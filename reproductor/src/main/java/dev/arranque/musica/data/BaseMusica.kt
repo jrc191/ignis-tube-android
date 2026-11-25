@@ -1,0 +1,92 @@
+package dev.arranque.musica.data
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+
+/** Base local de la biblioteca y las listas (no sale del móvil; se sincroniza aparte). */
+class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 9) {
+    override fun onConfigure(db: SQLiteDatabase) {
+        db.setForeignKeyConstraintsEnabled(true)
+        db.enableWriteAheadLogging()
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        crearLetras(db)
+        crearEscuchas(db)
+        crearOcultas(db)
+        crearEtiquetasPropias(db)
+        crearLetrasBuscadas(db)
+        crearNovedades(db)
+        db.execSQL(
+            """CREATE TABLE canciones(
+                id TEXT PRIMARY KEY, uri TEXT NOT NULL, titulo TEXT NOT NULL, artista TEXT NOT NULL, album TEXT NOT NULL,
+                duracion INTEGER NOT NULL, pista INTEGER NOT NULL, formato TEXT NOT NULL, carpeta TEXT NOT NULL,
+                lrc_uri TEXT, modificado INTEGER NOT NULL, tamano INTEGER NOT NULL, anio INTEGER NOT NULL DEFAULT 0, genero TEXT NOT NULL DEFAULT '')"""
+        )
+        db.execSQL("CREATE INDEX ix_canciones_carpeta ON canciones(carpeta)")
+        db.execSQL("CREATE TABLE carpetas(uri TEXT PRIMARY KEY)")
+        db.execSQL("CREATE TABLE listas(id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL, descripcion TEXT NOT NULL DEFAULT '', portada TEXT, portada_cancion TEXT)")
+        // Sin clave foránea a canciones: una canción que desaparece un momento (unidad desconectada) no se pierde de las listas.
+        db.execSQL(
+            """CREATE TABLE lista_canciones(
+                lista_id INTEGER NOT NULL REFERENCES listas(id) ON DELETE CASCADE,
+                cancion_id TEXT NOT NULL, orden INTEGER NOT NULL, PRIMARY KEY(lista_id, cancion_id))"""
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, antigua: Int, nueva: Int) {
+        if (antigua < 2) crearLetras(db)
+        if (antigua < 3) {
+            db.execSQL("ALTER TABLE canciones ADD COLUMN anio INTEGER NOT NULL DEFAULT 0")
+            // Fuerza releer las etiquetas en la próxima sincronización para rellenar el año.
+            db.execSQL("UPDATE canciones SET modificado=-1")
+        }
+        if (antigua < 4) {
+            db.execSQL("ALTER TABLE canciones ADD COLUMN genero TEXT NOT NULL DEFAULT ''")
+            db.execSQL("UPDATE canciones SET modificado=-1")
+            crearEscuchas(db)
+        }
+        if (antigua < 5) crearOcultas(db)
+        if (antigua < 6) crearEtiquetasPropias(db)
+        if (antigua < 7) crearLetrasBuscadas(db)
+        if (antigua < 8) {
+            db.execSQL("ALTER TABLE listas ADD COLUMN descripcion TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE listas ADD COLUMN portada TEXT")
+        }
+        if (antigua < 9) {
+            db.execSQL("ALTER TABLE listas ADD COLUMN portada_cancion TEXT")
+            crearNovedades(db)
+        }
+    }
+
+    /** Favoritas e historial de escucha por día y hora (para las listas automáticas y los resúmenes por periodo). */
+    private fun crearNovedades(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS favoritos(cancion_id TEXT PRIMARY KEY, fecha INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS escuchas_dia(cancion_id TEXT NOT NULL, dia INTEGER NOT NULL, hora INTEGER NOT NULL, veces INTEGER NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY(cancion_id, dia, hora))")
+    }
+
+    /** Canciones cuya letra ya se buscó en línea (hubiera o no resultado): así la búsqueda automática solo ocurre la primera vez. */
+    private fun crearLetrasBuscadas(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS letras_buscadas(cancion_id TEXT PRIMARY KEY)")
+    }
+
+    /** Etiquetas corregidas por el usuario. Van aparte de las del fichero (que no se tocan) y sobreviven a los reescaneos. */
+    private fun crearEtiquetasPropias(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS etiquetas_propias(cancion_id TEXT PRIMARY KEY, titulo TEXT, artista TEXT, album TEXT)")
+    }
+
+    /** Canciones que el usuario ha ocultado por repetidas. Sin clave foránea: sobreviven a un reescaneo. */
+    private fun crearOcultas(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS ocultas(cancion_id TEXT PRIMARY KEY)")
+    }
+
+    private fun crearEscuchas(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS escuchas(cancion_id TEXT PRIMARY KEY, veces INTEGER NOT NULL, ms INTEGER NOT NULL, ultima INTEGER NOT NULL)")
+    }
+
+    private fun crearLetras(db: SQLiteDatabase) {
+        // Letras propias o descargadas a petición; van por id de canción y no tocan los ficheros del usuario.
+        db.execSQL("CREATE TABLE IF NOT EXISTS letras(cancion_id TEXT PRIMARY KEY, texto TEXT NOT NULL)")
+    }
+}

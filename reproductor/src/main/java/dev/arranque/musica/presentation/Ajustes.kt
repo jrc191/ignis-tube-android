@@ -1,0 +1,91 @@
+package dev.arranque.musica.presentation
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+enum class ModoTema { SISTEMA, CLARO, OSCURO }
+
+/**
+ * Ajustes de la app. Cada propiedad es estado de Compose guardado en SharedPreferences, así que la interfaz
+ * se redibuja sola al cambiarla. Se inicia una vez desde la actividad.
+ */
+object Ajustes {
+    private lateinit var prefs: SharedPreferences
+
+    fun iniciar(contexto: Context) {
+        if (::prefs.isInitialized) return
+        prefs = contexto.applicationContext.getSharedPreferences("musica_ajustes", Context.MODE_PRIVATE)
+        tema = ModoTema.entries.firstOrNull { it.name == prefs.getString("tema", "") } ?: ModoTema.SISTEMA
+        amoled = prefs.getBoolean("amoled", false)
+        colorDinamico = prefs.getBoolean("color_dinamico", false)
+        tamanoUi = prefs.getFloat("tamano_ui", 1f)
+        velocidadAnim = prefs.getFloat("velocidad_anim", 1f)
+        fuenteSistema = prefs.getBoolean("fuente_sistema", false)
+        desenfoque = prefs.getBoolean("desenfoque", true)
+        seguirEscuchando = prefs.getBoolean("seguir_escuchando", true)
+        mixesEnInicio = prefs.getBoolean("mixes_inicio", true)
+        escaneoAutomatico = prefs.getBoolean("escaneo_auto", true)
+        letraTamano = prefs.getFloat("letra_tamano", 1f)
+        letraDesfaseMs = prefs.getLong("letra_desfase", 0L)
+        pantallaEncendidaLetra = prefs.getBoolean("letra_pantalla", true)
+        fotosArtistas = prefs.getBoolean("fotos_artistas", true)
+        colorSegunCancion = prefs.getBoolean("color_cancion", false)
+        eqPro = prefs.getBoolean("eq_pro", false)
+        letraAutomatica = prefs.getBoolean("letra_auto", true)
+        aleatorioInteligente = prefs.getBoolean("aleatorio_inteligente", true)
+        mostrarVelocidad = prefs.getBoolean("mostrar_velocidad", true)
+        mostrarBucle = prefs.getBoolean("mostrar_bucle", true)
+        vistaCanciones = VistaCanciones.entries.firstOrNull { it.name == prefs.getString("vista_canciones", "") } ?: VistaCanciones.LISTA
+    }
+
+    var tema by mutableStateOf(ModoTema.SISTEMA); private set
+    var amoled by mutableStateOf(false); private set
+    var colorDinamico by mutableStateOf(false); private set
+    var tamanoUi by mutableStateOf(1f); private set
+    var velocidadAnim by mutableStateOf(1f); private set
+    var fuenteSistema by mutableStateOf(false); private set
+    var desenfoque by mutableStateOf(true); private set
+    var seguirEscuchando by mutableStateOf(true); private set
+    var mixesEnInicio by mutableStateOf(true); private set
+    var escaneoAutomatico by mutableStateOf(true); private set
+    var letraTamano by mutableStateOf(1f); private set
+    var letraDesfaseMs by mutableStateOf(0L); private set
+    var pantallaEncendidaLetra by mutableStateOf(true); private set
+    var fotosArtistas by mutableStateOf(true); private set
+    var colorSegunCancion by mutableStateOf(false); private set
+    /** Ecualizador: false = sencillo (graves, medios, agudos y presets), true = pro (paramétrico). */
+    var eqPro by mutableStateOf(false); private set
+    /** Busca sola la letra de cada canción la primera vez que suena. */
+    var letraAutomatica by mutableStateOf(true); private set
+    /** El aleatorio de la app evita dos canciones seguidas del mismo artista. */
+    var aleatorioInteligente by mutableStateOf(true); private set
+    /** Muestran u ocultan «Velocidad» y «Bucle A-B» en el menú del reproductor. */
+    var mostrarVelocidad by mutableStateOf(true); private set
+    var mostrarBucle by mutableStateOf(true); private set
+    var vistaCanciones by mutableStateOf(VistaCanciones.LISTA); private set
+
+    fun fijarTema(v: ModoTema) { tema = v; prefs.edit().putString("tema", v.name).apply() }
+    fun fijarAmoled(v: Boolean) { amoled = v; prefs.edit().putBoolean("amoled", v).apply() }
+    fun fijarColorDinamico(v: Boolean) { colorDinamico = v; prefs.edit().putBoolean("color_dinamico", v).apply() }
+    fun fijarTamanoUi(v: Float) { tamanoUi = v.coerceIn(0.8f, 1.3f); prefs.edit().putFloat("tamano_ui", tamanoUi).apply() }
+    fun fijarVelocidadAnim(v: Float) { velocidadAnim = v.coerceIn(0.5f, 2f); prefs.edit().putFloat("velocidad_anim", velocidadAnim).apply() }
+    fun fijarFuenteSistema(v: Boolean) { fuenteSistema = v; prefs.edit().putBoolean("fuente_sistema", v).apply() }
+    fun fijarDesenfoque(v: Boolean) { desenfoque = v; prefs.edit().putBoolean("desenfoque", v).apply() }
+    fun fijarSeguirEscuchando(v: Boolean) { seguirEscuchando = v; prefs.edit().putBoolean("seguir_escuchando", v).apply() }
+    fun fijarMixesEnInicio(v: Boolean) { mixesEnInicio = v; prefs.edit().putBoolean("mixes_inicio", v).apply() }
+    fun fijarEscaneoAutomatico(v: Boolean) { escaneoAutomatico = v; prefs.edit().putBoolean("escaneo_auto", v).apply() }
+    fun fijarLetraTamano(v: Float) { letraTamano = v.coerceIn(0.8f, 1.8f); prefs.edit().putFloat("letra_tamano", letraTamano).apply() }
+    fun fijarLetraDesfase(v: Long) { letraDesfaseMs = v.coerceIn(-5000L, 5000L); prefs.edit().putLong("letra_desfase", letraDesfaseMs).apply() }
+    fun fijarPantallaEncendidaLetra(v: Boolean) { pantallaEncendidaLetra = v; prefs.edit().putBoolean("letra_pantalla", v).apply() }
+    fun fijarColorSegunCancion(v: Boolean) { colorSegunCancion = v; prefs.edit().putBoolean("color_cancion", v).apply() }
+    fun fijarLetraAutomatica(v: Boolean) { letraAutomatica = v; prefs.edit().putBoolean("letra_auto", v).apply() }
+    fun fijarMostrarVelocidad(v: Boolean) { mostrarVelocidad = v; prefs.edit().putBoolean("mostrar_velocidad", v).apply() }
+    fun fijarMostrarBucle(v: Boolean) { mostrarBucle = v; prefs.edit().putBoolean("mostrar_bucle", v).apply() }
+    fun fijarAleatorioInteligente(v: Boolean) { aleatorioInteligente = v; prefs.edit().putBoolean("aleatorio_inteligente", v).apply() }
+    fun fijarEqPro(v: Boolean) { eqPro = v; prefs.edit().putBoolean("eq_pro", v).apply() }
+    fun fijarFotosArtistas(v: Boolean) { fotosArtistas = v; prefs.edit().putBoolean("fotos_artistas", v).apply() }
+    fun fijarVistaCanciones(v: VistaCanciones) { vistaCanciones = v; prefs.edit().putString("vista_canciones", v.name).apply() }
+}

@@ -1,0 +1,354 @@
+package dev.arranque.musica.presentation
+
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import dev.arranque.musica.R
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.arranque.musica.data.EtiquetasAudio
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Duración de animación ajustada a la velocidad elegida en Ajustes. */
+fun ms(base: Int): Int = (base / Ajustes.velocidadAnim).toInt().coerceAtLeast(1)
+
+/** Juego completo de colores de un tema. */
+class DatosPaleta(
+    val oscuro: Boolean,
+    val lienzo: Color, val superficie: Color, val elevada: Color, val borde: Color,
+    val primario: Color, val secundario: Color, val sobrePrimario: Color,
+    val texto: Color, val textoSec: Color, val error: Color, val errorFondo: Color, val errorFuerte: Color,
+    val contenedorPrimario: Color, val tonal: Color, val activo: Color, val neutro: Color,
+)
+
+private val paletaOscura = DatosPaleta(
+    true, Color(0xFF0E1116), Color(0xFF151A22), Color(0xFF1D2430), Color(0xFF3A4252),
+    Color(0xFF76F265), Color(0xFF97FF8A), Color(0xFF0E1116),
+    Color(0xFFEEF1F6), Color(0xFFA9B2C1), Color(0xFFFFB4AB), Color(0xFF2A1416), Color(0xFF93000A),
+    Color(0xFF123A12), Color(0xFF2A3D27), Color(0xFF2F4A1F), Color(0xFF22262B),
+)
+private val paletaAmoled = DatosPaleta(
+    true, Color(0xFF000000), Color(0xFF0B0E13), Color(0xFF151A21), Color(0xFF2B323E),
+    Color(0xFF76F265), Color(0xFF97FF8A), Color(0xFF000000),
+    Color(0xFFEEF1F6), Color(0xFFA9B2C1), Color(0xFFFFB4AB), Color(0xFF220F11), Color(0xFF93000A),
+    Color(0xFF0F2F0F), Color(0xFF1F3020), Color(0xFF26401A), Color(0xFF181B20),
+)
+private val paletaClara = DatosPaleta(
+    false, Color(0xFFF6F8FB), Color(0xFFFFFFFF), Color(0xFFE8EDF4), Color(0xFFC3CCD8),
+    Color(0xFF1C7A12), Color(0xFF2E7D32), Color(0xFFFFFFFF),
+    Color(0xFF10151C), Color(0xFF4A5565), Color(0xFFB3261E), Color(0xFFFDECEA), Color(0xFFD93025),
+    Color(0xFFDDF5D8), Color(0xFFD3E8CE), Color(0xFFC4E6BC), Color(0xFFE1E6EE),
+)
+
+/**
+ * Colores activos. Cada propiedad lee el tema actual (estado de Compose), así que cambiar de tema
+ * redibuja toda la interfaz sin tocar el resto del código.
+ */
+object Paleta {
+    var datos by mutableStateOf(paletaOscura)
+    val Lienzo: Color get() = datos.lienzo
+    val Superficie: Color get() = datos.superficie
+    val Elevada: Color get() = datos.elevada
+    val Borde: Color get() = datos.borde
+    val Primario: Color get() = datos.primario
+    val Secundario: Color get() = datos.secundario
+    val SobrePrimario: Color get() = datos.sobrePrimario
+    val Texto: Color get() = datos.texto
+    val TextoSec: Color get() = datos.textoSec
+    val Error: Color get() = datos.error
+    val ErrorFondo: Color get() = datos.errorFondo
+    val ErrorFuerte: Color get() = datos.errorFuerte
+    val ContenedorPrimario: Color get() = datos.contenedorPrimario
+    val Tonal: Color get() = datos.tonal
+    val Activo: Color get() = datos.activo
+    val Neutro: Color get() = datos.neutro
+}
+
+private fun paletaDinamica(esquema: androidx.compose.material3.ColorScheme, oscuro: Boolean) = DatosPaleta(
+    oscuro, esquema.background, esquema.surfaceContainerLow, esquema.surfaceContainerHigh, esquema.outlineVariant,
+    esquema.primary, esquema.tertiary, esquema.onPrimary,
+    esquema.onSurface, esquema.onSurfaceVariant, esquema.error, esquema.errorContainer, esquema.error,
+    esquema.primaryContainer, esquema.secondaryContainer, esquema.primaryContainer, esquema.surfaceContainerHighest,
+)
+
+private fun esquemaMaterial(d: DatosPaleta) =
+    if (d.oscuro) darkColorScheme(
+        primary = d.primario, onPrimary = d.sobrePrimario, secondary = d.secundario, onSecondary = d.sobrePrimario,
+        primaryContainer = d.contenedorPrimario, onPrimaryContainer = d.secundario,
+        background = d.lienzo, onBackground = d.texto, surface = d.superficie, onSurface = d.texto,
+        surfaceVariant = d.elevada, onSurfaceVariant = d.textoSec, surfaceContainer = d.superficie, surfaceContainerHigh = d.elevada,
+        outline = d.borde, outlineVariant = d.borde, error = d.error,
+    ) else lightColorScheme(
+        primary = d.primario, onPrimary = d.sobrePrimario, secondary = d.secundario, onSecondary = d.sobrePrimario,
+        primaryContainer = d.contenedorPrimario, onPrimaryContainer = d.secundario,
+        background = d.lienzo, onBackground = d.texto, surface = d.superficie, onSurface = d.texto,
+        surfaceVariant = d.elevada, onSurfaceVariant = d.textoSec, surfaceContainer = d.superficie, surfaceContainerHigh = d.elevada,
+        outline = d.borde, outlineVariant = d.borde, error = d.error,
+    )
+
+/** Fuentes del diseño (Manrope para títulos, Inter para texto), ambas con licencia OFL e incluidas en la app. */
+@OptIn(ExperimentalTextApi::class)
+private fun familia(recurso: Int) = FontFamily(
+    listOf(300, 400, 500, 600, 700, 800).map { peso ->
+        Font(recurso, FontWeight(peso), variationSettings = FontVariation.Settings(FontVariation.weight(peso)))
+    },
+)
+private val ManropeReal = familia(R.font.manrope)
+private val InterReal = familia(R.font.inter)
+val Manrope: FontFamily get() = if (Ajustes.fuenteSistema) FontFamily.Default else ManropeReal
+val Inter: FontFamily get() = if (Ajustes.fuenteSistema) FontFamily.Default else InterReal
+
+private fun tipografia(): Typography = Typography().let { t ->
+    t.copy(
+        displayLarge = t.displayLarge.copy(fontFamily = Manrope), displayMedium = t.displayMedium.copy(fontFamily = Manrope),
+        displaySmall = t.displaySmall.copy(fontFamily = Manrope), headlineLarge = t.headlineLarge.copy(fontFamily = Manrope),
+        headlineMedium = t.headlineMedium.copy(fontFamily = Manrope), headlineSmall = t.headlineSmall.copy(fontFamily = Manrope),
+        titleLarge = t.titleLarge.copy(fontFamily = Manrope), titleMedium = t.titleMedium.copy(fontFamily = Manrope),
+        titleSmall = t.titleSmall.copy(fontFamily = Inter), bodyLarge = t.bodyLarge.copy(fontFamily = Inter),
+        bodyMedium = t.bodyMedium.copy(fontFamily = Inter), bodySmall = t.bodySmall.copy(fontFamily = Inter),
+        labelLarge = t.labelLarge.copy(fontFamily = Inter), labelMedium = t.labelMedium.copy(fontFamily = Inter),
+        labelSmall = t.labelSmall.copy(fontFamily = Inter),
+    )
+}
+
+/** Saca el «color principal» de una portada: el tono más presente y vivo, no la media (que sale siempre apagada). */
+object ColorPortada {
+    suspend fun deUri(contexto: android.content.Context, uri: String): Color? {
+        val b = CachePortadas.obtener(contexto, uri, 64) ?: return null
+        return withContext(Dispatchers.Default) { principal(b) }
+    }
+
+    fun principal(origen: Bitmap): Color? {
+        val b = Bitmap.createScaledBitmap(origen, 24, 24, true)
+        val px = IntArray(24 * 24)
+        b.getPixels(px, 0, 24, 0, 0, 24, 24)
+        val peso = DoubleArray(12); val r = DoubleArray(12); val g = DoubleArray(12); val bl = DoubleArray(12)
+        val hsv = FloatArray(3)
+        for (p in px) {
+            android.graphics.Color.colorToHSV(p, hsv)
+            if (hsv[1] < 0.2f || hsv[2] < 0.15f) continue    // grises y negros no dan color
+            val w = (hsv[1] * hsv[2]).toDouble()
+            val k = (hsv[0] / 30f).toInt().coerceIn(0, 11)
+            peso[k] += w
+            r[k] += android.graphics.Color.red(p) * w; g[k] += android.graphics.Color.green(p) * w; bl[k] += android.graphics.Color.blue(p) * w
+        }
+        val mejor = peso.indices.maxByOrNull { peso[it] } ?: return null
+        if (peso[mejor] < 4.0) return null     // portada casi gris: se queda el color de siempre
+        return Color((r[mejor] / peso[mejor] / 255).toFloat(), (g[mejor] / peso[mejor] / 255).toFloat(), (bl[mejor] / peso[mejor] / 255).toFloat())
+    }
+}
+
+private fun hsv(h: Float, s: Float, v: Float) = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
+
+/** Paleta con el acento de la canción: cambia solo los colores de énfasis, el fondo y el texto siguen siendo los del tema. */
+private fun paletaConAcento(b: DatosPaleta, acento: Color): DatosPaleta {
+    val h = FloatArray(3)
+    android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (acento.red * 255).toInt(), (acento.green * 255).toInt(), (acento.blue * 255).toInt()), h)
+    val s = h[1].coerceIn(0.5f, 0.9f)
+    return if (b.oscuro) DatosPaleta(
+        true, b.lienzo, b.superficie, b.elevada, b.borde,
+        hsv(h[0], s, 0.95f), hsv(h[0], s * 0.65f, 1f), b.lienzo,
+        b.texto, b.textoSec, b.error, b.errorFondo, b.errorFuerte,
+        hsv(h[0], 0.65f, 0.22f), hsv(h[0], 0.45f, 0.27f), hsv(h[0], 0.55f, 0.31f), b.neutro,
+    ) else DatosPaleta(
+        false, b.lienzo, b.superficie, b.elevada, b.borde,
+        hsv(h[0], s, 0.45f), hsv(h[0], s, 0.52f), Color.White,
+        b.texto, b.textoSec, b.error, b.errorFondo, b.errorFuerte,
+        hsv(h[0], 0.2f, 0.96f), hsv(h[0], 0.22f, 0.92f), hsv(h[0], 0.28f, 0.88f), b.neutro,
+    )
+}
+
+@Composable
+fun TemaMusica(acento: Color? = null, contenido: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val sistemaOscuro = androidx.compose.foundation.isSystemInDarkTheme()
+    val oscuro = when (Ajustes.tema) { ModoTema.OSCURO -> true; ModoTema.CLARO -> false; ModoTema.SISTEMA -> sistemaOscuro }
+    val dinamico = Ajustes.colorDinamico && android.os.Build.VERSION.SDK_INT >= 31
+    val acentoAnimado = if (acento != null) androidx.compose.animation.animateColorAsState(acento, androidx.compose.animation.core.tween(500), label = "acento").value else null
+    val datos0 = when {
+        dinamico -> paletaDinamica(if (oscuro) androidx.compose.material3.dynamicDarkColorScheme(ctx) else androidx.compose.material3.dynamicLightColorScheme(ctx), oscuro)
+        !oscuro -> paletaClara
+        Ajustes.amoled -> paletaAmoled
+        else -> paletaOscura
+    }
+    val datos = if (acentoAnimado != null) paletaConAcento(datos0, acentoAnimado) else datos0
+    Paleta.datos = datos
+    // Iconos de la barra de estado y de navegación legibles sobre el tema (claros en oscuro, oscuros en claro).
+    val vista = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val ventana = (vista.context as? android.app.Activity)?.window ?: return@SideEffect
+        androidx.core.view.WindowCompat.getInsetsController(ventana, vista).apply {
+            isAppearanceLightStatusBars = !datos.oscuro
+            isAppearanceLightNavigationBars = !datos.oscuro
+        }
+    }
+    // Tamaño de la interfaz: escala la densidad (todo, texto incluido, crece o se encoge).
+    val base = LocalDensity.current
+    val densidad = Density(base.density * Ajustes.tamanoUi, base.fontScale)
+    CompositionLocalProvider(LocalDensity provides densidad) {
+        MaterialTheme(colorScheme = esquemaMaterial(datos), typography = tipografia(), content = contenido)
+    }
+}
+
+/** Iconos vectoriales del conjunto Material (Apache 2.0), por su trazado, para no cargar la librería extendida. */
+object Iconos {
+    private fun v(nombre: String, vararg trazados: String): ImageVector {
+        val b = ImageVector.Builder(nombre, 24.dp, 24.dp, 24f, 24f)
+        for (t in trazados) b.addPath(PathParser().parsePathString(t).toNodes(), fill = SolidColor(Color.Black))
+        return b.build()
+    }
+    val Reproducir = v("play", "M8 5v14l11-7z")
+    val Pausa = v("pause", "M6 19h4V5H6v14zm8-14v14h4V5h-4z")
+    val Siguiente = v("next", "M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z")
+    val Anterior = v("prev", "M6 6h2v12H6zm3.5 6l8.5 6V6z")
+    val Aleatorio = v("shuffle", "M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z")
+    val Repetir = v("repeat", "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z")
+    val RepetirUna = v("repeat1", "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z", "M13 15V9h-1l-2 1v1h1.5v4H13z")
+    val Cola = v("queue", "M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z")
+    val ColaMusica = v("queue_music", "M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z")
+    val Letra = v("lyrics", "M4 4h16v2H4zm0 4h16v2H4zm0 4h10v2H4zm0 4h16v2H4z")
+    val Ecualizador = v("tune", "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z")
+    val Reloj = v("timer", "M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z")
+    val Mas = v("add", "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z")
+    val ListaMas = v("playlist_add", "M14 10H2v2h12v-2zm0-4H2v2h12V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM2 16h8v-2H2v2z")
+    val Buscar = v("search", "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z")
+    val Cerrar = v("close", "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z")
+    val Mas3 = v("more", "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z")
+    val Atras = v("back", "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z")
+    val Abajo = v("down", "M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z")
+    val Carpeta = v("folder", "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z")
+    val CarpetaMas = v("create_new_folder", "M20 6h-8l-2-2H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3v2z")
+    val Borrar = v("delete", "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z")
+    val Limpiar = v("delete_sweep", "M15 16h4v2h-4zm0-8h7v2h-7zm0 4h6v2h-6zM3 18c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2V8H3v10zM14 5h-3l-1-1H6L5 5H2v2h12z")
+    val Refrescar = v("refresh", "M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z")
+    val Altavoz = v("speaker", "M17 2H7c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-5 2c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 16c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z")
+    val VolBajo = v("volume_down", "M18.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z")
+    val VolAlto = v("volume_up", "M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z")
+    val Chevron = v("chevron_right", "M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z")
+    val Inicio = v("home", "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z")
+    val Ajustes = v("settings", "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z")
+    val Estadisticas = v("insights", "M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z")
+    val Paleta = v("palette", "M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z")
+    val Luna = v("dark_mode", "M9.37 5.51c-.18.64-.27 1.31-.27 1.99 0 4.08 3.32 7.4 7.4 7.4.68 0 1.35-.09 1.99-.27C17.45 17.19 14.93 19 12 19c-3.86 0-7-3.14-7-7 0-2.93 1.81-5.45 4.37-6.49zM12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-2.98 0-5.4-2.42-5.4-5.4 0-1.81.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z")
+    val Sol = v("light_mode", "M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z")
+    val Texto = v("text_fields", "M9 4v3h5v12h3V7h5V4H9zm-6 8h3v7h3v-7h3V9H3v3z")
+    val Desenfoque = v("blur", "M12 4a8 8 0 100 16 8 8 0 000-16zm0 3a5 5 0 110 10 5 5 0 010-10z")
+    val Nota = v("note", "M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z")
+    val Disco = v("album", "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z")
+    val Persona = v("person", "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z")
+    val Info = v("info", "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z")
+    val Check = v("check", "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z")
+    val Arrastrar = v("drag_handle", "M20 9H4v2h16V9zM4 15h16v-2H4v2z")
+    val Orden = v("sort", "M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z")
+    val Aviso = v("error", "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z")
+    val Biblioteca = v("library_music", "M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 5h-3v5.5c0 1.38-1.12 2.5-2.5 2.5S10 13.88 10 12.5s1.12-2.5 2.5-2.5c.57 0 1.08.19 1.5.51V5h4v2zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6z")
+    val Corazon = v("favorite", "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z")
+    val CorazonVacio = v("favorite_border", "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z")
+    val Editar = v("edit", "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z")
+    val Cuadricula = v("grid_view", "M3 3v8h8V3H3zm6 6H5V5h4v4zm-6 4v8h8v-8H3zm6 6H5v-4h4v4zm4-16v8h8V3h-8zm6 6h-4V5h4v4zm-6 4v8h8v-8h-8zm6 6h-4v-4h4v4z")
+    val SinSincronizar = v("sync_disabled", "M10 6.35V4.26c-.8.21-1.55.54-2.23.96l1.46 1.46c.25-.12.5-.24.77-.33zm-7.14-.94l2.36 2.36C4.45 8.99 4 10.44 4 12c0 2.21.91 4.2 2.36 5.64L4 20h6v-6l-2.24 2.24C6.68 15.15 6 13.66 6 12c0-1 .25-1.94.68-2.77l8.08 8.08c-.25.13-.5.25-.77.34v2.09c.8-.21 1.55-.54 2.23-.96l2.36 2.36 1.27-1.27L4.14 4.14 2.86 5.41zM20 4h-6v6l2.24-2.24C17.32 8.85 18 10.34 18 12c0 1-.25 1.94-.68 2.77l1.46 1.46C19.55 15.01 20 13.56 20 12c0-2.21-.91-4.2-2.36-5.64L20 4z")
+}
+
+/** Portadas: se leen del fichero en segundo plano y se guardan en una caché pequeña. */
+object CachePortadas {
+    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(clave: String, valor: Bitmap) = valor.byteCount
+    }
+    private val sinPortada = HashSet<String>()
+
+    /** Solo 3 lecturas de ficheros a la vez: al deslizar rápido las filas que ya salieron se cancelan antes de empezar. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val lectores = Dispatchers.IO.limitedParallelism(3)
+
+    /** Portada ya en memoria (sin tocar disco), para pintarla en el mismo fotograma sin parpadeo. */
+    fun enMemoria(uri: String, lado: Int): Bitmap? = cache.get("$lado|$uri")
+
+    suspend fun obtener(contexto: android.content.Context, uri: String, lado: Int): Bitmap? {
+        val clave = "$lado|$uri"
+        cache.get(clave)?.let { return it }
+        if (synchronized(sinPortada) { clave in sinPortada }) return null
+        return withContext(lectores) {
+            cache.get(clave) ?: EtiquetasAudio.portada(contexto, Uri.parse(uri), lado)?.also { cache.put(clave, it) }
+                ?: run { synchronized(sinPortada) { sinPortada.add(clave) }; null }
+        }
+    }
+}
+
+@Composable
+fun Portada(uri: String?, tamano: Dp, modifier: Modifier = Modifier, lado: Int = 256, esquina: Dp = 10.dp) {
+    val ctx = LocalContext.current.applicationContext
+    val bmp by produceState<Bitmap?>(uri?.let { CachePortadas.enMemoria(it, lado) }, uri) {
+        value = if (uri == null) null else CachePortadas.enMemoria(uri, lado) ?: CachePortadas.obtener(ctx, uri, lado)
+    }
+    Box(
+        modifier.size(tamano).clip(RoundedCornerShape(esquina)).background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        val b = bmp
+        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Text("♪", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+/** Color medio de la portada, oscurecido para teñir el fondo del reproductor. */
+@Composable
+fun colorDePortada(uri: String?): Color {
+    val ctx = LocalContext.current.applicationContext
+    val color by produceState(Paleta.Lienzo, uri) {
+        value = if (uri == null) Paleta.Lienzo else {
+            val b = CachePortadas.obtener(ctx, uri, 64)
+            if (b == null) Paleta.Lienzo else withContext(Dispatchers.Default) {
+                val p = Bitmap.createScaledBitmap(b, 1, 1, true).getPixel(0, 0)
+                Color(android.graphics.Color.red(p) / 255f, android.graphics.Color.green(p) / 255f, android.graphics.Color.blue(p) / 255f)
+            }
+        }
+    }
+    return color
+}
+
+/** Portada que rellena todo su espacio (recorta lo que sobra). */
+@Composable
+fun PortadaLlena(uri: String?, modifier: Modifier = Modifier, lado: Int = 900) {
+    val ctx = LocalContext.current.applicationContext
+    val bmp by produceState<Bitmap?>(null, uri) { value = if (uri == null) null else CachePortadas.obtener(ctx, uri, lado) }
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        val b = bmp
+        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Text("♪", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.displayLarge)
+    }
+}

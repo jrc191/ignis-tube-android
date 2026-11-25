@@ -1,0 +1,125 @@
+package dev.arranque.musica.domain
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Resultado de sincronizar una carpeta con la biblioteca. */
+data class ResultadoEscaneo(val carpeta: String, val nuevas: Int, val quitadas: Int, val total: Int, val carpetaDisponible: Boolean)
+
+interface BibliotecaRepositorio {
+    val canciones: Flow<List<Cancion>>
+    /** Si está activo, la biblioteca oculta los audios de menos de 30 s (notas de voz, tonos). */
+    val ignorarCortas: StateFlow<Boolean>
+    fun fijarIgnorarCortas(activo: Boolean)
+    val carpetas: Flow<List<String>>
+    val escaneando: StateFlow<Boolean>
+    suspend fun anadirCarpeta(uri: String)
+    suspend fun quitarCarpeta(uri: String)
+    /** Reconcilia la biblioteca con lo que hay en las carpetas elegidas. */
+    suspend fun sincronizar(): List<ResultadoEscaneo>
+    suspend fun letraDe(cancion: Cancion): Letra?
+    /** ¿Ya se buscó la letra de esta canción en línea? */
+    suspend fun letraYaBuscada(cancionId: String): Boolean
+    suspend fun marcarLetraBuscada(cancionId: String)
+    /** Guarda una letra propia (texto plano o LRC) para la canción. */
+    suspend fun guardarLetra(cancion: Cancion, texto: String)
+    /** Momento (ms de época) de la última sincronización completa; 0 si nunca. */
+    val ultimoEscaneo: StateFlow<Long>
+    /** Fuerza releer las etiquetas de todos los ficheros en la próxima sincronización. */
+    suspend fun forzarAnalisis()
+    /** Quita de la biblioteca las canciones cuyo fichero ya no se puede abrir. Devuelve cuántas quitó. */
+    suspend fun limpiarFaltantes(): Int
+    /** Vacía la biblioteca (no toca los ficheros ni las carpetas elegidas). */
+    suspend fun limpiarBiblioteca()
+    /**
+     * Corrige las etiquetas que se ven en la app (no modifica el archivo de audio). `null` deja ese campo como está.
+     * Sobrevive a los reescaneos.
+     */
+    suspend fun guardarEtiquetas(ids: List<String>, titulo: String?, artista: String?, album: String?)
+    /** Quita las correcciones y vuelve a mostrar lo que dice el archivo. */
+    suspend fun restaurarEtiquetas(ids: List<String>)
+    /** Guarda en un archivo (que elige el usuario) las listas, favoritas, etiquetas, estadísticas y letras. */
+    suspend fun exportarCopia(destinoUri: String): Boolean
+    /** Fusiona una copia con lo que hay. Devuelve el texto para el usuario. */
+    suspend fun importarCopia(origenUri: String): String
+    suspend fun exportarM3u(listaId: Long, destinoUri: String): Boolean
+    suspend fun importarM3u(origenUri: String, nombreLista: String): String
+    /** Ids de las canciones marcadas como favoritas. */
+    val favoritos: Flow<Set<String>>
+    suspend fun alternarFavorito(cancionId: String)
+    /** Cuántas canciones ha ocultado el usuario (copias repetidas). Siguen en el móvil, solo no salen en la app. */
+    val cantidadOcultas: Flow<Int>
+    suspend fun ocultar(ids: List<String>)
+    /** Vuelve a mostrar todas las ocultas. Devuelve cuántas. */
+    suspend fun restaurarOcultas(): Int
+    /** Borra del almacenamiento los ficheros de esas canciones (irreversible). Devuelve cuántos se borraron. */
+    suspend fun eliminarArchivos(ids: List<String>): Int
+}
+
+/** Historial de escucha, solo local. */
+interface EstadisticasRepositorio {
+    val resumen: Flow<ResumenEscucha>
+    /** Suma `ms` escuchados a una canción; `nueva` cuenta una reproducción más. */
+    fun registrar(cancionId: String, ms: Long, nueva: Boolean)
+    /** Lo escuchado de cada canción, con el reparto por horas del día. */
+    val escuchas: Flow<Map<String, Escucha>>
+    /** Resumen de un periodo (últimos 7 días, 30 días, 1 año). El historial por días empieza a contar desde que existe. */
+    fun resumenDe(periodo: Periodo): Flow<ResumenEscucha>
+    suspend fun borrar()
+}
+
+/** Búsqueda de letras en un servicio en línea. Solo se usa cuando el usuario lo pide. */
+interface LetrasEnLinea {
+    /** Texto de la letra (LRC si está sincronizada), o null si no se encuentra. Lanza excepción si no hay red. */
+    suspend fun buscar(cancion: Cancion): String?
+}
+
+interface ListasRepositorio {
+    val listas: Flow<List<ListaReproduccion>>
+    fun cancionesDe(listaId: Long): Flow<List<Cancion>>
+    /** Ids de listas que contienen la canción. */
+    fun listasDe(cancionId: String): Flow<Set<Long>>
+    suspend fun crear(nombre: String): Long
+    suspend fun renombrar(listaId: Long, nombre: String)
+    suspend fun editar(listaId: Long, nombre: String, descripcion: String)
+    /** Pone como portada de la lista la imagen elegida (se copia a la app); null la quita. */
+    suspend fun fijarPortada(listaId: Long, imagenUri: String?)
+    /** Usa como portada la de esta canción de la lista; null vuelve a la automática (la primera canción). */
+    suspend fun fijarPortadaCancion(listaId: Long, cancionId: String?)
+    suspend fun eliminar(listaId: Long)
+    suspend fun anadir(listaId: Long, cancionId: String)
+    suspend fun quitar(listaId: Long, cancionId: String)
+    suspend fun mover(listaId: Long, desde: Int, hasta: Int)
+}
+
+interface ReproductorControl {
+    val estado: StateFlow<EstadoReproductor>
+    /** Ecualizador y demás ajustes de sonido. */
+    val audio: StateFlow<AjustesAudio>
+    fun reproducir(canciones: List<Cancion>, indice: Int)
+    fun anadirALaCola(cancion: Cancion, tras: Boolean)
+    fun quitarDeCola(indice: Int)
+    fun insertarEnCola(posicion: Int, cancion: Cancion)
+    fun moverEnCola(desde: Int, hasta: Int)
+    /** Quita de la cola todo salvo la canción actual. */
+    fun limpiarCola()
+    /** Descarta el aviso de error y pasa a la siguiente canción. */
+    fun saltarError()
+    fun saltarA(indice: Int)
+    /** Fuerza la salida de audio a un dispositivo (por id); null vuelve al automático. */
+    fun fijarSalida(id: Int?)
+    fun alternar()
+    fun siguiente()
+    fun anterior()
+    fun buscar(ms: Long)
+    fun aleatorio(activo: Boolean)
+    fun repetir(modo: Repetir)
+    fun temporizador(minutos: Int)
+    fun actualizarAudio(cambio: (AjustesAudio) -> AjustesAudio)
+    fun fijarVelocidad(velocidad: Float)
+    /** Marca el inicio (A), luego el fin (B) del bucle, y después lo quita. */
+    fun marcarBucle()
+    fun quitarBucle()
+    /** Actualiza la posición desde el motor (la interfaz la pide mientras suena). */
+    fun refrescarPosicion()
+}

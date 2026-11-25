@@ -1,0 +1,176 @@
+package dev.arranque.musica.player
+
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.common.util.UnstableApi
+import dev.arranque.musica.domain.AjustesAudio
+import dev.arranque.musica.domain.Dsp
+import java.nio.ByteBuffer
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.tanh
+
+/**
+ * Procesador de audio del reproductor: ecualizador paramétrico (biquads en cascada), preamplificación, balance,
+ * mono y limitador suave. Trabaja en `double` sobre PCM de 16, 24 y 32 bits o coma flotante, sin pasar a 16 bits,
+ * y no hace nada (copia directa) cuando todo está en su valor neutro.
+ *
+ * Los ajustes llegan desde la interfaz como un objeto inmutable; el hilo de audio solo lee la última versión.
+ */
+@UnstableApi
+class ProcesadorAudio : BaseAudioProcessor() {
+    @Volatile private var ajustes = AjustesAudio()
+    @Volatile private var version = 0
+    @Volatile private var preampLineal = 1.0
+    @Volatile private var normalizacionLineal = 1.0
+
+    private var versionAplicada = -1
+    private var fs = 44100
+    private var canales = 2
+    private var codificacion = C.ENCODING_PCM_16BIT
+
+    // Coeficientes por banda (iguales para todos los canales) y estado por canal y banda.
+    private var b0 = DoubleArray(0); private var b1 = DoubleArray(0); private var b2 = DoubleArray(0)
+    private var a1 = DoubleArray(0); private var a2 = DoubleArray(0)
+    private var z1 = DoubleArray(0); private var z2 = DoubleArray(0)
+    private var nBandas = 0
+    private var usaEq = false
+    private var gananciaIzq = 1.0
+    private var gananciaDer = 1.0
+    private var mono = false
+    private var limitador = true
+
+    /** Ganancia de ReplayGain de la canción que suena (dB). Se aplica igual con el ecualizador apagado. */
+    fun fijarNormalizacion(db: Float) { normalizacionLineal = 10.0.pow(db / 20.0) }
+
+    fun fijar(nuevos: AjustesAudio) {
+        preampLineal = 10.0.pow(nuevos.preampEfectivoDb / 20.0)
+        ajustes = nuevos
+        version++
+    }
+
+    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        if (inputAudioFormat.encoding !in soportados || inputAudioFormat.channelCount !in 1..8) {
+            throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+        }
+        fs = inputAudioFormat.sampleRate
+        canales = inputAudioFormat.channelCount
+        codificacion = inputAudioFormat.encoding
+        versionAplicada = -1
+        return inputAudioFormat
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val total = inputBuffer.remaining()
+        if (total == 0) return
+        val salida = replaceOutputBuffer(total)
+        val a = ajustes
+        val neutro = !(a.activo && a.bandas.any { abs(it.db) >= 0.01f } || (a.activo && abs(a.preampEfectivoDb) >= 0.05f) || a.balance != 0f || a.mono || normalizacionLineal != 1.0)
+        if (neutro) {
+            salida.put(inputBuffer)
+            salida.flip()
+            return
+        }
+        if (versionAplicada != version) reconstruir(a)
+
+        val bytes = bytesPorMuestra(codificacion)
+        val tramaBytes = bytes * canales
+        val tramas = total / tramaBytes
+        val preamp = (if (usaEq) preampLineal else 1.0) * normalizacionLineal
+        val muestras = DoubleArray(canales)
+        for (t in 0 until tramas) {
+            for (ch in 0 until canales) {
+                var x = leer(inputBuffer) * preamp
+                if (usaEq) {
+                    val base = ch * nBandas
+                    for (k in 0 until nBandas) {
+                        // Forma directa II transpuesta.
+                        val y = b0[k] * x + z1[base + k]
+                        z1[base + k] = b1[k] * x - a1[k] * y + z2[base + k]
+                        z2[base + k] = b2[k] * x - a2[k] * y
+                        x = y
+                    }
+                }
+                muestras[ch] = x
+            }
+            if (canales >= 2) {
+                if (mono) { val m = (muestras[0] + muestras[1]) * 0.5; muestras[0] = m; muestras[1] = m }
+                muestras[0] *= gananciaIzq
+                muestras[1] *= gananciaDer
+            }
+            for (ch in 0 until canales) escribir(salida, limitar(muestras[ch]))
+        }
+        // Si llegaran bytes sueltos que no forman una trama completa, pasan sin tocar.
+        while (inputBuffer.hasRemaining()) salida.put(inputBuffer.get())
+        salida.flip()
+    }
+
+    override fun onFlush() {
+        z1.fill(0.0); z2.fill(0.0)
+        versionAplicada = -1
+    }
+
+    override fun onReset() {
+        z1 = DoubleArray(0); z2 = DoubleArray(0)
+        nBandas = 0
+        versionAplicada = -1
+    }
+
+    private fun reconstruir(a: AjustesAudio) {
+        val activas = if (a.activo) a.bandas.filter { abs(it.db) >= 0.01f } else emptyList()
+        val coefs = activas.map { Dsp.coeficientes(it, fs.toDouble()) }
+        val n = coefs.size
+        if (n != nBandas || z1.size != n * canales) { z1 = DoubleArray(n * canales); z2 = DoubleArray(n * canales) }
+        nBandas = n
+        b0 = DoubleArray(n) { coefs[it].b0 }; b1 = DoubleArray(n) { coefs[it].b1 }; b2 = DoubleArray(n) { coefs[it].b2 }
+        a1 = DoubleArray(n) { coefs[it].a1 }; a2 = DoubleArray(n) { coefs[it].a2 }
+        usaEq = a.activo && (n > 0 || abs(a.preampEfectivoDb) >= 0.05f)
+        mono = a.mono
+        limitador = a.limitador
+        gananciaIzq = if (a.balance > 0f) 1.0 - a.balance else 1.0
+        gananciaDer = if (a.balance < 0f) 1.0 + a.balance else 1.0
+        versionAplicada = version
+    }
+
+    /** Limitador suave: por debajo de -1 dBFS no toca nada; por encima, curva que no llega a pasar de 0 dBFS. */
+    private fun limitar(x: Double): Double {
+        val u = abs(x)
+        if (limitador) {
+            if (u <= UMBRAL) return x
+            val y = UMBRAL + (1.0 - UMBRAL) * tanh((u - UMBRAL) / (1.0 - UMBRAL))
+            return if (x < 0) -y else y
+        }
+        return if (codificacion == C.ENCODING_PCM_FLOAT) x else x.coerceIn(-1.0, 1.0)
+    }
+
+    private fun leer(b: ByteBuffer): Double = when (codificacion) {
+        C.ENCODING_PCM_16BIT -> b.short / 32768.0
+        C.ENCODING_PCM_24BIT -> {
+            // Tres bytes con el menos significativo primero, con signo.
+            val v = (b.get().toInt() and 0xFF) or ((b.get().toInt() and 0xFF) shl 8) or (b.get().toInt() shl 16)
+            v / 8388608.0
+        }
+        C.ENCODING_PCM_32BIT -> b.int / 2147483648.0
+        else -> b.float.toDouble()
+    }
+
+    private fun escribir(o: ByteBuffer, x: Double) {
+        when (codificacion) {
+            C.ENCODING_PCM_16BIT -> o.putShort(Math.round(x.coerceIn(-1.0, 1.0) * 32767.0).toInt().toShort())
+            C.ENCODING_PCM_24BIT -> {
+                val v = Math.round(x.coerceIn(-1.0, 1.0) * 8388607.0).toInt()
+                o.put(v.toByte()); o.put((v shr 8).toByte()); o.put((v shr 16).toByte())
+            }
+            C.ENCODING_PCM_32BIT -> o.putInt(Math.round(x.coerceIn(-1.0, 1.0) * 2147483647.0).toInt())
+            else -> o.putFloat(x.toFloat())
+        }
+    }
+
+    private fun bytesPorMuestra(c: Int) = when (c) { C.ENCODING_PCM_16BIT -> 2; C.ENCODING_PCM_24BIT -> 3; else -> 4 }
+
+    private companion object {
+        const val UMBRAL = 0.89   // ≈ -1 dBFS
+        val soportados = setOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_24BIT, C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT)
+    }
+}

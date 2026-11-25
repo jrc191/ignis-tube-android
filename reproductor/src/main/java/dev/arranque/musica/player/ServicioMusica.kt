@@ -1,0 +1,40 @@
+package dev.arranque.musica.player
+
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+
+/** Servicio de medios: da la notificación multimedia, el control desde auriculares/pantalla de bloqueo y mantiene el audio vivo. */
+class ServicioMusica : MediaSessionService() {
+    private var sesion: MediaSession? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val abrir = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, dev.arranque.musica.presentation.MusicaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        // Canal de notificación con nombre en español (el predeterminado de Media3 sale en inglés).
+        setMediaNotificationProvider(
+            androidx.media3.session.DefaultMediaNotificationProvider.Builder(this)
+                .setChannelId("reproduccion").setChannelName(dev.arranque.musica.R.string.canal_reproduccion).build(),
+        )
+        sesion = MediaSession.Builder(this, MotorMusica.obtener(this).player).setSessionActivity(abrir).build()
+    }
+
+    override fun onGetSession(controlInfo: MediaSession.ControllerInfo): MediaSession? = sesion
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Si no suena nada, el servicio no tiene motivo para seguir vivo.
+        val p = sesion?.player
+        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
+    }
+
+    override fun onDestroy() {
+        sesion?.run { release() }
+        sesion = null
+        super.onDestroy()
+    }
+}

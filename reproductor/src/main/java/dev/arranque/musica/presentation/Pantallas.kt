@@ -1,0 +1,1180 @@
+package dev.arranque.musica.presentation
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.ListaReproduccion
+import dev.arranque.musica.domain.Mix
+import dev.arranque.musica.domain.agruparPorArtista
+import dev.arranque.musica.domain.formatearDuracionLarga
+import dev.arranque.musica.domain.tieneArtista
+import dev.arranque.musica.domain.formatearTiempo
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private sealed interface Destino {
+    data class Album(val nombre: String) : Destino
+    data class Artista(val nombre: String) : Destino
+    data class Lista(val id: Long, val nombre: String) : Destino
+    data object Carpetas : Destino
+    data class Mix(val clave: String) : Destino
+    data object Ecualizador : Destino
+    data object Estadisticas : Destino
+    data object Ajustes : Destino
+    data object AjustesApariencia : Destino
+    data object AjustesLibreria : Destino
+    data object AjustesLetra : Destino
+    data object AjustesSonido : Destino
+    data object AjustesOverlay : Destino
+    data object Duplicados : Destino
+    data class AnadirALista(val id: Long) : Destino
+}
+
+private const val SEP = ""
+
+private fun Destino.codigo(): String = when (this) {
+    is Destino.Album -> "album$SEP$nombre"
+    is Destino.Artista -> "artista$SEP$nombre"
+    is Destino.Lista -> "lista$SEP$id$SEP$nombre"
+    is Destino.Mix -> "mix$SEP$clave"
+    Destino.Carpetas -> "carpetas"
+    Destino.Ecualizador -> "eq"
+    Destino.Estadisticas -> "estadisticas"
+    Destino.Ajustes -> "ajustes"
+    Destino.AjustesApariencia -> "apariencia"
+    Destino.AjustesLibreria -> "libreria"
+    Destino.AjustesLetra -> "letra"
+    Destino.AjustesSonido -> "sonido"
+    Destino.AjustesOverlay -> "overlay"
+    Destino.Duplicados -> "duplicados"
+    is Destino.AnadirALista -> "anadir$SEP$id"
+}
+
+private fun decodificarDestino(t: String): Destino? {
+    val p = t.split(SEP)
+    return when (p[0]) {
+        "album" -> Destino.Album(p.getOrElse(1) { "" })
+        "artista" -> Destino.Artista(p.getOrElse(1) { "" })
+        "lista" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.Lista(it, p.getOrElse(2) { "" }) }
+        "mix" -> Destino.Mix(p.getOrElse(1) { "" })
+        "carpetas" -> Destino.Carpetas
+        "eq" -> Destino.Ecualizador
+        "estadisticas" -> Destino.Estadisticas
+        "ajustes" -> Destino.Ajustes
+        "apariencia" -> Destino.AjustesApariencia
+        "libreria" -> Destino.AjustesLibreria
+        "letra" -> Destino.AjustesLetra
+        "sonido" -> Destino.AjustesSonido
+        "overlay" -> Destino.AjustesOverlay
+        "duplicados" -> Destino.Duplicados
+        "anadir" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.AnadirALista(it) }
+        else -> null
+    }
+}
+
+private val SaverDestino = androidx.compose.runtime.saveable.Saver<Destino?, String>(
+    save = { it?.codigo() ?: "" },
+    restore = { if (it.isEmpty()) null else decodificarDestino(it) },
+)
+
+private val SaverPila = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.snapshots.SnapshotStateList<Destino>, List<String>>(
+    save = { l -> l.map { it.codigo() } },
+    restore = { l -> mutableStateListOf<Destino>().apply { l.mapNotNullTo(this) { decodificarDestino(it) } } },
+)
+
+/** Qué pantalla se ve: sirve de clave para animar el cambio según de dónde viene. */
+private data class VistaClave(val pestana: Int, val destino: Destino?, val buscar: Boolean)
+
+private val MS_RAPIDO: Int get() = ms(200)
+private val suavizado = FastOutSlowInEasing
+
+private val titulosPestana = listOf("Inicio", "Canciones", "Biblioteca", "Ajustes")
+private val iconosPestana get() = listOf(Iconos.Inicio, Iconos.Nota, Iconos.Biblioteca, Iconos.Ajustes)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -> Unit) {
+    val canciones by bib.filtradas.collectAsState()
+    val todas by bib.canciones.collectAsState()
+    val listas by bib.listas.collectAsState()
+    // Sin la posición: así esta pantalla no se redibuja cuatro veces por segundo mientras suena la música.
+    val estado by rep.estadoSinPosicion.collectAsState()
+    val mostrar by rep.mostrarReproductor.collectAsState()
+    val aviso by bib.aviso.collectAsState()
+    val busqueda by bib.busqueda.collectAsState()
+    val mixes by bib.mixes.collectAsState()
+    val automaticas by bib.automaticas.collectAsState()
+    val resumen by bib.resumen.collectAsState()
+    val favoritos by bib.favoritos.collectAsState()
+    val orden by bib.orden.collectAsState()
+    val filtro by bib.filtro.collectAsState()
+    val vista = Ajustes.vistaCanciones
+    var pestana by rememberSaveable { mutableIntStateOf(0) }
+    // Guardados con rememberSaveable: al girar el móvil (o si Android recrea la app) se sigue en la misma pantalla.
+    var destino by rememberSaveable(stateSaver = SaverDestino) { mutableStateOf<Destino?>(null) }
+    // Pantallas por las que se ha pasado: atrás (botón o gesto) vuelve a la anterior, sea Ajustes, Estadísticas o un artista.
+    val pila = rememberSaveable(saver = SaverPila) { mutableStateListOf<Destino>() }
+    var buscando by rememberSaveable { mutableStateOf(false) }
+    var seleccion by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var opciones by remember { mutableStateOf<Pair<Cancion, List<Accion>>?>(null) }
+    var paraListas by remember { mutableStateOf<List<Cancion>?>(null) }
+    var info by remember { mutableStateOf<Cancion?>(null) }
+    var editando by remember { mutableStateOf<List<Cancion>?>(null) }
+    var dialogoNuevaLista by remember { mutableStateOf(false) }
+    val snack = remember { SnackbarHostState() }
+    val ambito = rememberCoroutineScope()
+
+    // Sincroniza con las carpetas al abrir y cada pocos minutos mientras la pantalla está a la vista.
+    val ciclo = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(ciclo) { ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { if (Ajustes.escaneoAutomatico) bib.sincronizar(); delay(180_000) } } }
+    // Mientras suena y la pantalla está a la vista, la posición se actualiza varias veces por segundo.
+    LaunchedEffect(ciclo, estado.reproduciendo) {
+        ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (estado.reproduciendo) { rep.refrescar(); delay(250) }
+            rep.refrescar()
+        }
+    }
+
+    // Permiso de notificaciones (Android 13+): sin él no hay notificación ni controles en la pantalla de bloqueo.
+    val ctx = LocalContext.current
+    fun permitido() = android.os.Build.VERSION.SDK_INT < 33 ||
+        ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    var notifOk by remember { mutableStateOf(permitido()) }
+    LaunchedEffect(ciclo) { ciclo.repeatOnLifecycle(Lifecycle.State.RESUMED) { notifOk = permitido() } }
+    val pedirNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        notifOk = ok
+        if (!ok) try {
+            // Android ya no deja preguntar: se lleva al usuario a los ajustes de notificaciones de la app.
+            ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+        } catch (_: Exception) {}
+    }
+
+    fun volverDestino() { destino = pila.removeLastOrNull() }
+    /** Abre una pantalla recordando la actual, para que atrás vuelva a ella. */
+    fun abrir(d: Destino) { destino?.let { pila.add(it) }; destino = d }
+
+    // Atrás (botón o deslizar desde un lateral): cierra lo que hay encima, luego vuelve a Inicio y, desde Inicio, hace falta repetirlo para salir.
+    var ultimoAtras by remember { mutableLongStateOf(0L) }
+    BackHandler(enabled = true) {
+        when {
+            mostrar -> rep.abrirReproductor(false)
+            seleccion.isNotEmpty() -> seleccion = emptySet()
+            destino != null -> volverDestino()
+            buscando -> { buscando = false; bib.busqueda.value = "" }
+            pestana != 0 -> { pestana = 0; pila.clear() }
+            else -> {
+                val ahora = System.currentTimeMillis()
+                if (ahora - ultimoAtras < 2500) alSalir()
+                else {
+                    ultimoAtras = ahora
+                    ambito.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar("Para salir, deslice dos veces desde un lateral", duration = SnackbarDuration.Short) }
+                }
+            }
+        }
+    }
+
+    // El mini controlador flotante solo se ofrece en la versión por APK (no si la app viene de Google Play).
+    val alOverlay: (() -> Unit)? = if (dev.arranque.musica.overlay.Distribucion.overlayPermitido(ctx)) ({ abrir(Destino.AjustesOverlay) }) else null
+    fun irA(d: Destino) { rep.abrirReproductor(false); buscando = false; bib.busqueda.value = ""; abrir(d) }
+    fun accionesDe(c: Cancion, extra: List<Accion> = emptyList()): List<Accion> = buildList {
+        add(Accion("Reproducir a continuación", Iconos.Siguiente) { rep.alCola(c, true) })
+        add(Accion("Añadir a la cola", Iconos.ColaMusica) { rep.alCola(c, false) })
+        add(Accion(if (c.id in favoritos) "Quitar de favoritas" else "Añadir a favoritas", if (c.id in favoritos) Iconos.Corazon else Iconos.CorazonVacio) { bib.alternarFavorito(c.id) })
+        add(Accion("Añadir a listas…", Iconos.ListaMas) { paraListas = listOf(c) })
+        add(Accion("Ir al álbum", Iconos.Disco) { irA(Destino.Album(c.album)) })
+        val artistas = c.artistas.take(4)
+        artistas.forEach { a -> add(Accion(if (artistas.size == 1) "Ir al artista" else "Ir al artista: $a", Iconos.Persona) { irA(Destino.Artista(a)) }) }
+        addAll(extra)
+        add(Accion("Editar etiquetas", Iconos.Editar) { editando = listOf(c) })
+        add(Accion("Información del archivo", Iconos.Info) { info = c })
+    }
+    fun abrirOpciones(c: Cancion, extra: List<Accion> = emptyList()) { opciones = c to accionesDe(c, extra) }
+
+    val enSeleccion = seleccion.isNotEmpty()
+    val buscandoAhora = buscando && busqueda.isNotBlank()
+    // En horizontal la barra de pestañas pasa a un lateral: la altura es lo que falta.
+    val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+    Surface(Modifier.fillMaxSize(), color = Paleta.Lienzo) {
+        Box(Modifier.fillMaxSize()) {
+          Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            if (horizontal) NavigationRail(
+                containerColor = Paleta.Superficie.copy(alpha = 0.86f), windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical),
+            ) {
+                Spacer(Modifier.weight(1f))
+                iconosPestana.forEachIndexed { i, ic ->
+                    NavigationRailItem(
+                        selected = pestana == i && (destino == null || i == 3) && !enSeleccion, onClick = { pestana = i; destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() },
+                        icon = { Icon(ic, null) }, label = { Text(titulosPestana[i], fontSize = 11.sp) },
+                        colors = NavigationRailItemDefaults.colors(selectedIconColor = Paleta.Primario, selectedTextColor = Paleta.Primario, indicatorColor = Paleta.ContenedorPrimario),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+            }
+            Scaffold(
+                Modifier.weight(1f),
+                contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Vertical),
+                containerColor = Paleta.Lienzo,
+                snackbarHost = { SnackbarHost(snack) },
+                topBar = {
+                    Crossfade(
+                        targetState = listOf(enSeleccion, destino, buscando, pestana),
+                        animationSpec = tween(ms(130)), label = "barra-superior",
+                    ) { _ ->
+                    when {
+                        enSeleccion -> BarraSuperior("${seleccion.size} seleccionadas", alAtras = { seleccion = emptySet() }) {
+                            TextButton(onClick = { seleccion = canciones.map { it.id }.toSet() }) { Text("TODO", color = Paleta.Secundario, fontWeight = FontWeight.Bold) }
+                        }
+                        destino != null -> BarraSuperior(
+                            when (val d = destino) {
+                                is Destino.Album -> d.nombre; is Destino.Artista -> d.nombre; is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.nombre ?: d.nombre; is Destino.AnadirALista -> "Añadir canciones"
+                                is Destino.Mix -> mixes.firstOrNull { it.clave == d.clave }?.titulo ?: "Mix"
+                                Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"
+                                Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
+                                Destino.AjustesLibreria -> "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.Duplicados -> "Duplicados"
+                                else -> "Carpetas de música"
+                            },
+                            alAtras = { volverDestino() },
+                        )
+                        buscando -> Row(Modifier.statusBarsPadding().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { buscando = false; bib.busqueda.value = "" }) { Icon(Iconos.Atras, "Cerrar búsqueda") }
+                            OutlinedTextField(
+                                busqueda, { bib.busqueda.value = it }, Modifier.weight(1f), singleLine = true,
+                                placeholder = { Text("Buscar canciones, artistas, álbumes") },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Paleta.Superficie, unfocusedContainerColor = Paleta.Superficie, unfocusedBorderColor = Paleta.Borde, focusedBorderColor = Paleta.Primario),
+                                trailingIcon = { if (busqueda.isNotEmpty()) IconButton(onClick = { bib.busqueda.value = "" }) { Icon(Iconos.Cerrar, "Borrar texto") } },
+                            )
+                        }
+                        pestana == 3 -> BarraSuperior(titulosPestana[pestana])
+                        else -> BarraSuperior(titulosPestana[pestana]) {
+                            IconButton(onClick = { buscando = true }) { Icon(Iconos.Buscar, "Buscar") }
+                        }
+                    }
+                    }
+                },
+                bottomBar = {
+                    AnimatedContent(
+                        targetState = enSeleccion,
+                        transitionSpec = { (slideInVertically(tween(ms(180), easing = suavizado)) { it / 2 } + fadeIn(tween(ms(150)))) togetherWith fadeOut(tween(ms(100))) },
+                        label = "barra-inferior",
+                    ) { enSel -> if (enSel) {
+                        val elegidas = canciones.filter { it.id in seleccion }
+                        NavigationBar(containerColor = Paleta.Superficie.copy(alpha = 0.86f)) {
+                            NavigationBarItem(false, { rep.reproducir(elegidas, 0); seleccion = emptySet() }, { Icon(Iconos.Reproducir, null) }, label = { Text("Reproducir", fontSize = 11.sp) })
+                            NavigationBarItem(false, { elegidas.forEach { rep.alCola(it, false) }; seleccion = emptySet() }, { Icon(Iconos.ColaMusica, null) }, label = { Text("A la cola", fontSize = 11.sp) })
+                            NavigationBarItem(false, { paraListas = elegidas }, { Icon(Iconos.ListaMas, null) }, label = { Text("A lista", fontSize = 11.sp) })
+                            NavigationBarItem(false, { editando = elegidas }, { Icon(Iconos.Editar, null) }, label = { Text("Editar", fontSize = 11.sp) })
+                        }
+                    } else Column {
+                        AnimatedVisibility(estado.error != null, enter = expandVertically(tween(ms(180))) + fadeIn(tween(ms(150))), exit = shrinkVertically(tween(ms(150))) + fadeOut(tween(ms(100)))) {
+                            Column { AvisoError(estado.error ?: "", rep::saltarError); Spacer(Modifier.height(6.dp)) }
+                        }
+                        AnimatedVisibility(estado.actual != null, enter = expandVertically(tween(ms(200), easing = suavizado)) + fadeIn(tween(ms(150))), exit = shrinkVertically(tween(ms(160))) + fadeOut(tween(ms(100)))) {
+                            MiniReproductorVivo(rep)
+                        }
+                        if (!horizontal) NavigationBar(containerColor = Paleta.Superficie.copy(alpha = 0.86f)) {
+                            iconosPestana.forEachIndexed { i, ic ->
+                                NavigationBarItem(
+                                    selected = pestana == i && (destino == null || i == 3), onClick = { pestana = i; destino = null; pila.clear(); buscando = false; bib.busqueda.value = "" },
+                                    icon = { Icon(ic, null) }, label = { Text(titulosPestana[i], fontSize = 11.sp) },
+                                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Paleta.Primario, selectedTextColor = Paleta.Primario, indicatorColor = Paleta.ContenedorPrimario),
+                                )
+                            }
+                        }
+                    } }
+                },
+            ) { m ->
+                CompositionLocalProvider(LocalRellenoInferior provides m.calculateBottomPadding()) {
+                Column(Modifier.padding(top = m.calculateTopPadding()).fillMaxSize()) {
+                    if (bib.escaneando.collectAsState().value) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = Paleta.Primario, trackColor = Paleta.Borde)
+                    if (!notifOk && estado.actual != null) Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie)
+                            .border(1.dp, Paleta.Primario.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(start = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Activa las notificaciones para controlar la música desde la pantalla de bloqueo.", Modifier.weight(1f), fontSize = 13.sp)
+                        TextButton(onClick = { pedirNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS) }) { Text("Activar", color = Paleta.Secundario, fontWeight = FontWeight.Bold) }
+                    }
+                    if (aviso != null && destino != Destino.Carpetas) AvisoSync(aviso!!.texto, bib::descartarAviso)
+
+                    AnimatedContent(
+                        targetState = VistaClave(pestana, destino, buscandoAhora),
+                        modifier = Modifier.fillMaxSize(),
+                        transitionSpec = {
+                            val nivelNuevo = if (targetState.destino != null) 1 else 0
+                            val nivelViejo = if (initialState.destino != null) 1 else 0
+                            val dir = when {
+                                nivelNuevo > nivelViejo || (nivelNuevo == 1 && targetState.destino != initialState.destino) -> 1   // entra una pantalla de detalle: llega desde la derecha
+                                nivelNuevo < nivelViejo -> -1                                                                        // se vuelve atrás: sale hacia la derecha
+                                targetState.buscar != initialState.buscar -> 0                                                       // búsqueda: solo se funde
+                                targetState.pestana > initialState.pestana -> 2                                                      // pestaña a la derecha
+                                else -> -2                                                                                           // pestaña a la izquierda
+                            }
+                            val t = tween<Float>(MS_RAPIDO, easing = suavizado)
+                            val ti = tween<androidx.compose.ui.unit.IntOffset>(MS_RAPIDO, easing = suavizado)
+                            when (dir) {
+                                1 -> (slideInHorizontally(ti) { it / 4 } + fadeIn(t)) togetherWith (slideOutHorizontally(ti) { -it / 8 } + fadeOut(tween(MS_RAPIDO / 2)))
+                                -1 -> (slideInHorizontally(ti) { -it / 8 } + fadeIn(t)) togetherWith (slideOutHorizontally(ti) { it / 4 } + fadeOut(tween(MS_RAPIDO / 2)))
+                                2 -> (slideInHorizontally(ti) { it / 8 } + fadeIn(t)) togetherWith (slideOutHorizontally(ti) { -it / 8 } + fadeOut(tween(MS_RAPIDO / 2)))
+                                -2 -> (slideInHorizontally(ti) { -it / 8 } + fadeIn(t)) togetherWith (slideOutHorizontally(ti) { it / 8 } + fadeOut(tween(MS_RAPIDO / 2)))
+                                else -> fadeIn(tween(ms(150))) togetherWith fadeOut(tween(ms(100)))
+                            }.using(SizeTransform(clip = false))
+                        },
+                        label = "pantalla",
+                    ) { v ->
+                        when (val d = v.destino) {
+                            Destino.Carpetas -> PantallaCarpetas(bib)
+                            Destino.Ecualizador -> Box(Modifier.padding(horizontal = 16.dp)) { VistaEcualizador(rep) }
+                            Destino.Estadisticas -> EstadisticasVivas(bib) { abrir(Destino.Artista(it)) }
+                            Destino.Ajustes -> PantallaAjustes({ abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) }, { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, alOverlay)
+                            Destino.AjustesApariencia -> PantallaApariencia()
+                            Destino.AjustesLibreria -> PantallaAjustesLibreria(bib, { abrir(Destino.Carpetas) }, { abrir(Destino.Duplicados) })
+                            Destino.Duplicados -> PantallaDuplicados(bib, rep)
+                            Destino.AjustesLetra -> PantallaAjustesLetra()
+                            Destino.AjustesSonido -> PantallaAjustesSonido(rep)
+                            Destino.AjustesOverlay -> PantallaAjustesOverlay()
+                            is Destino.Mix -> {
+                                val mix = mixes.firstOrNull { it.clave == d.clave }
+                                if (mix == null) EstadoVacio(Iconos.Aleatorio, "Mix no disponible", "Vuelve a Inicio para ver tus mixes.")
+                                else DetalleColeccion(titulo = mix.titulo, subtitulo = mix.subtitulo, canciones = mix.canciones, rep = rep, numerar = false, alMenu = { abrirOpciones(it) }, enlace = null)
+                            }
+                            is Destino.Album -> {
+                                val pistas = todas.filter { it.album == d.nombre }.sortedWith(compareBy({ it.pista }, { it.titulo.lowercase() }))
+                                DetalleColeccion(
+                                    titulo = d.nombre, subtitulo = pistas.firstOrNull()?.artista ?: "", canciones = pistas, rep = rep, numerar = true,
+                                    alMenu = { abrirOpciones(it) }, enlace = pistas.firstOrNull()?.artistas?.firstOrNull()?.let { a -> "Ver discografía completa" to { abrir(Destino.Artista(a)) } },
+                                )
+                            }
+                            is Destino.Artista -> {
+                                val pistas = remember(todas, d.nombre) { todas.filter { it.tieneArtista(d.nombre) }.sortedWith(compareBy({ it.album.lowercase() }, { it.pista })) }
+                                DetalleColeccion(
+                                    titulo = d.nombre, subtitulo = "${pistas.map { it.album }.distinct().size} álbumes", canciones = pistas, rep = rep,
+                                    numerar = false, alMenu = { abrirOpciones(it) }, enlace = null, esArtista = true,
+                                )
+                            }
+                            is Destino.AnadirALista -> PantallaAnadirCanciones(d.id, todas, bib) { volverDestino() }
+                            is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.let { l ->
+                                DetalleLista(l, bib, rep, { abrir(Destino.AnadirALista(l.id)) }, { c, extra -> abrirOpciones(c, extra) }) { portada, extra, cs ->
+                                    DetalleColeccion(
+                                        titulo = l.nombre, subtitulo = "Lista", canciones = cs, rep = rep, numerar = false, alMenu = {}, enlace = null,
+                                        extras = { c, i ->
+                                            buildList {
+                                                add(Accion("Quitar de esta lista", Iconos.Borrar) { bib.quitarDeLista(l.id, c.id) })
+                                                if (i > 0) add(Accion("Subir", Iconos.Anterior) { bib.moverEnLista(l.id, i, i - 1) })
+                                                if (i < cs.lastIndex) add(Accion("Bajar", Iconos.Siguiente) { bib.moverEnLista(l.id, i, i + 1) })
+                                            }
+                                        },
+                                        alMenuExtra = { c, ex -> abrirOpciones(c, ex) }, portada = portada, extra = extra,
+                                    )
+                                }
+                            }
+                            null -> when {
+                                v.buscar -> PantallaBusqueda(
+                                    busqueda, canciones, todas, rep, seleccion, { seleccion = it }, { abrirOpciones(it) },
+                                    { abrir(Destino.Album(it)) }, { abrir(Destino.Artista(it)) }, { bib.busqueda.value = "" },
+                                )
+                                v.pestana == 0 -> PantallaInicio(
+                                    todas, mixes, resumen, estado, rep, { destino = Destino.Mix(it.clave) },
+                                    { destino = Destino.Ecualizador }, { destino = Destino.Estadisticas }, { destino = Destino.Carpetas },
+                                )
+                                v.pestana == 1 -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)
+                                    Column(Modifier.fillMaxSize()) {
+                                    Box(Modifier.weight(1f)) { EstadoVacio(Iconos.CarpetaMas, "Tu biblioteca está vacía", "Elige la carpeta donde tienes tu música. Se mantendrá sincronizada sola.", "Elegir carpeta") { destino = Destino.Carpetas } }
+                                    Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).border(1.dp, Paleta.Borde, RoundedCornerShape(16.dp)).padding(16.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Iconos.Check, null, tint = Paleta.Primario)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Reproductor local seguro · Sin telemetría", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text("Reproduce tu colección directamente desde tu dispositivo, con ecualizador integrado. Sin cuentas, sin anuncios y sin necesidad de internet.", fontSize = 12.sp, color = Paleta.TextoSec)
+                                        Spacer(Modifier.height(10.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Insignia("MicroSD / OTG"); Insignia("100% PRIVADO"); Insignia("AUTO-SYNC") }
+                                    }
+                                }
+                                else Column(Modifier.fillMaxSize()) {
+                                    Text("${canciones.size} canciones · ${formatearDuracionLarga(canciones.sumOf { it.duracionMs })}", Modifier.padding(horizontal = 20.dp), color = Paleta.TextoSec, fontSize = 14.sp)
+                                    Spacer(Modifier.height(10.dp))
+                                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        item { ChipFiltro("Aleatorio", false, Iconos.Aleatorio, relleno = true) { if (canciones.isNotEmpty()) rep.reproducir(mezclar(canciones), 0) } }
+                                        item {
+                                            var menuOrden by remember { mutableStateOf(false) }
+                                            Box {
+                                                ChipFiltro("Ordenar: ${orden.etiqueta} ▾", true, Iconos.Orden) { menuOrden = true }
+                                                DropdownMenu(menuOrden, { menuOrden = false }) {
+                                                    Orden.entries.forEach { o ->
+                                                        DropdownMenuItem(
+                                                            text = { Text(o.etiqueta, color = if (o == orden) Paleta.Primario else Paleta.Texto) },
+                                                            onClick = { bib.orden.value = o; menuOrden = false },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        item {
+                                            var menuVista by remember { mutableStateOf(false) }
+                                            Box {
+                                                ChipFiltro("Vista: ${vista.etiqueta} ▾", true, Iconos.Cuadricula) { menuVista = true }
+                                                DropdownMenu(menuVista, { menuVista = false }) {
+                                                    VistaCanciones.entries.forEach { v ->
+                                                        DropdownMenuItem(
+                                                            text = { Text(v.etiqueta, color = if (v == vista) Paleta.Primario else Paleta.Texto) },
+                                                            onClick = { Ajustes.fijarVistaCanciones(v); menuVista = false },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        item { ChipFiltro("Sin pérdida", filtro == FiltroFormato.SIN_PERDIDA) { bib.filtro.value = if (filtro == FiltroFormato.SIN_PERDIDA) FiltroFormato.TODOS else FiltroFormato.SIN_PERDIDA } }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    if (canciones.isEmpty()) EstadoVacio(Iconos.Nota, "Sin canciones", "Ninguna canción cumple el filtro actual.")
+                                    else ContenidoCanciones(vista, canciones, orden == Orden.NOMBRE, rep, seleccion, { seleccion = it }, { abrirOpciones(it) })
+                                }
+                                v.pestana == 2 -> PestanaBiblioteca(
+                                    todas, listas, bib, automaticas, { destino = Destino.Mix(it.clave) }, { destino = Destino.Album(it) }, { abrir(Destino.Artista(it)) },
+                                    { destino = Destino.Lista(it.id, it.nombre) }, { dialogoNuevaLista = true },
+                                )
+                                else -> PantallaAjustes(
+                                    { abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) },
+                                    { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, alOverlay,
+                                )
+                            }
+                        }
+                    }
+                }
+                }
+            }
+          }
+            // El reproductor sube desde el mini reproductor (abajo) y baja al cerrarse.
+            AnimatedVisibility(
+                visible = mostrar && estado.actual != null,
+                enter = slideInVertically(tween(ms(240), easing = suavizado)) { it / 3 } + fadeIn(tween(ms(160))),
+                exit = slideOutVertically(tween(ms(200), easing = suavizado)) { it / 3 } + fadeOut(tween(ms(140))),
+            ) { PantallaReproductorVivo(rep, onAnadir = { paraListas = listOf(it) }, onOpciones = { c, extra -> abrirOpciones(c, extra) }) }
+        }
+    }
+
+    opciones?.let { (c, acciones) -> HojaOpciones(c, acciones) { opciones = null } }
+    info?.let { c -> DialogoInfo(c) { info = null } }
+    editando?.let { cs ->
+        DialogoEtiquetas(
+            cs,
+            alGuardar = { t, a, al -> bib.editarEtiquetas(cs.map { it.id }, t, a, al); seleccion = emptySet() },
+            alRestaurar = { bib.restaurarEtiquetas(cs.map { it.id }); seleccion = emptySet() },
+        ) { editando = null }
+    }
+    paraListas?.let { cs ->
+        DialogoListas(cs, listas, bib, alNueva = { dialogoNuevaLista = true }, alCerrar = { paraListas = null; seleccion = emptySet() })
+    }
+    if (dialogoNuevaLista) DialogoTexto("Nueva lista", "Nombre de la lista", "", { dialogoNuevaLista = false }) { nombre ->
+        val cs = paraListas
+        bib.crearLista(nombre) { id -> if (cs != null && cs.size == 1) bib.fijarListas(cs[0].id, emptySet(), setOf(id)) else if (cs != null) bib.anadirVariasAListas(cs.map { it.id }, setOf(id)) }
+        dialogoNuevaLista = false
+        ambito.launch { snack.showSnackbar("Lista «$nombre» creada") }
+    }
+}
+
+@Composable
+private fun AvisoSync(texto: String, alCerrar: () -> Unit) {
+    // Se cierra solo a los pocos segundos; la ✕ lo quita al momento.
+    LaunchedEffect(texto) { delay(5000); alCerrar() }
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie)
+            .border(1.dp, Paleta.Borde, RoundedCornerShape(12.dp)).padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(texto, Modifier.weight(1f), color = Paleta.Texto, fontSize = 14.sp)
+        IconButton(onClick = alCerrar) { Icon(Iconos.Cerrar, "Cerrar aviso", tint = Paleta.TextoSec) }
+    }
+}
+
+/** Biblioteca: Álbumes, Artistas y Listas juntos, con un selector arriba. */
+@Composable
+private fun PestanaBiblioteca(
+    todas: List<Cancion>, listas: List<ListaReproduccion>, bib: BibliotecaViewModel, automaticas: List<Mix>, alMix: (Mix) -> Unit,
+    alAlbum: (String) -> Unit, alArtista: (String) -> Unit, alLista: (ListaReproduccion) -> Unit, alCrearLista: () -> Unit,
+) {
+    var seccion by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Álbumes" to Iconos.Disco, "Artistas" to Iconos.Persona, "Listas" to Iconos.ColaMusica).forEachIndexed { i, (t, ic) ->
+                item { ChipFiltro(t, seccion == i, ic) { seccion = i } }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.weight(1f)) {
+            when (seccion) {
+                0 -> PestanaAlbumes(todas, bib, alAlbum)
+                1 -> PestanaArtistas(todas, alArtista)
+                else -> PestanaListas(listas, alLista, alCrearLista, bib, automaticas, alMix)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PestanaAlbumes(todas: List<Cancion>, bib: BibliotecaViewModel, alAbrir: (String) -> Unit) {
+    var f by rememberSaveable { mutableStateOf(FiltroFormato.TODOS) }
+    val grupos = remember(todas, f) { todas.filter { f.admite(it) }.groupBy { it.album }.entries.sortedBy { it.key.lowercase() } }
+    Column(Modifier.fillMaxSize()) {
+        Text("${grupos.size} álbumes", Modifier.padding(horizontal = 20.dp), color = Paleta.TextoSec, fontSize = 14.sp)
+        Spacer(Modifier.height(10.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(FiltroFormato.TODOS to "Todos", FiltroFormato.SIN_PERDIDA to "Sin pérdida", FiltroFormato.CON_PERDIDA to "Con pérdida", FiltroFormato.DSD to "DSD").forEach { (fi, t) ->
+                item { ChipFiltro(t, f == fi) { f = fi } }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (grupos.isEmpty()) EstadoVacio(Iconos.Disco, "Sin álbumes", "No hay álbumes con este filtro.")
+        else LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp)), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            items(grupos, key = { it.key }) { e ->
+                Column(Modifier.clickable { alAbrir(e.key) }) {
+                    BoxWithConstraints { Portada(e.value.firstOrNull()?.uri, maxWidth, lado = 400) }
+                    Spacer(Modifier.height(8.dp))
+                    Text(e.key, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    Text("${e.value.firstOrNull()?.artista ?: ""} · ${e.value.size} canciones", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PestanaArtistas(todas: List<Cancion>, alAbrir: (String) -> Unit) {
+    // Cada artista por separado y sin distinguir mayúsculas: «Xiyo, Fernandezz, dn.aire» cuenta para los tres.
+    val grupos = remember(todas) { agruparPorArtista(todas) }
+    Column(Modifier.fillMaxSize()) {
+        Text("${grupos.size} artistas", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = Paleta.TextoSec, fontSize = 14.sp)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior()) {
+            items(grupos.size, key = { grupos[it].clave }, contentType = { "artista" }) { i ->
+                val g = grupos[i]
+                Row(Modifier.fillMaxWidth().height(64.dp).clickable { alAbrir(g.nombre) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Portada(g.canciones.firstOrNull()?.uri, 44.dp, lado = 96, esquina = 22.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(g.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
+                        Text("${g.canciones.map { it.album }.distinct().size} álbumes · ${g.canciones.size} canciones", fontSize = 12.sp, color = Paleta.TextoSec)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PestanaListas(
+    listas: List<ListaReproduccion>, alAbrir: (ListaReproduccion) -> Unit, alCrear: () -> Unit, bib: BibliotecaViewModel,
+    automaticas: List<Mix> = emptyList(), alMix: (Mix) -> Unit = {},
+) {
+    var renombrar by remember { mutableStateOf<ListaReproduccion?>(null) }
+    var borrar by remember { mutableStateOf<ListaReproduccion?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        Text("${listas.size} listas · Almacenamiento local", Modifier.padding(horizontal = 20.dp), color = Paleta.TextoSec, fontSize = 14.sp)
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie)
+                .border(1.dp, Paleta.Borde, RoundedCornerShape(12.dp)).clickable(onClick = alCrear).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Paleta.ContenedorPrimario), contentAlignment = Alignment.Center) { Icon(Iconos.Mas, null, tint = Paleta.Primario) }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("Crear lista nueva", fontWeight = FontWeight.SemiBold)
+                Text("Agrupa tus canciones para cada momento", fontSize = 12.sp, color = Paleta.TextoSec)
+            }
+        }
+        val importar = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) bib.importarM3u(uri.toString(), Uri.decode(uri.toString()).substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.').ifBlank { "Lista importada" })
+        }
+        TextButton(onClick = { importar.launch(arrayOf("*/*")) }, Modifier.padding(horizontal = 8.dp)) { Text("Importar lista .m3u", color = Paleta.Secundario) }
+        if (listas.isEmpty() && automaticas.isEmpty()) EstadoVacio(Iconos.ColaMusica, "Sin listas de reproducción", "Organiza tu música en listas personalizadas para tus sesiones de escucha.", "+ Crear lista", alCrear)
+        else LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior()) {
+            if (automaticas.isNotEmpty()) {
+                item { Text("AUTOMÁTICAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                items(automaticas.size, key = { "auto" + automaticas[it].clave }) { i ->
+                    val m = automaticas[i]
+                    Row(Modifier.fillMaxWidth().height(64.dp).clickable { alMix(m) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Portada(m.portadaUri, 44.dp, lado = 96, esquina = 10.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(m.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
+                            Text("${m.canciones.size} canciones · ${m.subtitulo}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
+                        }
+                    }
+                }
+                item { Text("TUS LISTAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            }
+            itemsIndexed(listas, key = { _, l -> l.id }) { _, l ->
+                var menu by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth().height(68.dp).clickable { alAbrir(l) }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MiniaturaLista(l)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(l.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
+                        Text(
+                            "${l.canciones} canciones · ${formatearDuracionLarga(l.duracionMs)}" + if (l.descripcion.isNotBlank()) " · ${l.descripcion}" else "",
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec,
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Iconos.Mas3, "Opciones de ${l.nombre}", tint = Paleta.TextoSec) }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(text = { Text("Renombrar") }, onClick = { menu = false; renombrar = l })
+                            DropdownMenuItem(text = { Text("Eliminar") }, onClick = { menu = false; borrar = l })
+                        }
+                    }
+                }
+                HorizontalDivider(color = Paleta.Borde.copy(alpha = 0.35f), modifier = Modifier.padding(start = 72.dp))
+            }
+        }
+    }
+    renombrar?.let { l -> DialogoTexto("Renombrar lista", "Nombre", l.nombre, { renombrar = null }) { bib.renombrarLista(l.id, it); renombrar = null } }
+    borrar?.let { l ->
+        AlertDialog(
+            onDismissRequest = { borrar = null }, containerColor = Paleta.Elevada, title = { Text("¿Eliminar «${l.nombre}»?") },
+            text = { Text("Las canciones no se borran, solo la lista.") },
+            confirmButton = { TextButton(onClick = { bib.eliminarLista(l.id); borrar = null }) { Text("Eliminar", color = Paleta.Error) } },
+            dismissButton = { TextButton(onClick = { borrar = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+/** Álbum, artista: cabecera con portada, botones y pistas. */
+@Composable
+private fun DetalleColeccion(
+    titulo: String, subtitulo: String, canciones: List<Cancion>, rep: ReproductorViewModel, numerar: Boolean,
+    alMenu: (Cancion) -> Unit, enlace: Pair<String, () -> Unit>?,
+    extras: (Cancion, Int) -> List<Accion> = { _, _ -> emptyList() }, alMenuExtra: ((Cancion, List<Accion>) -> Unit)? = null,
+    esArtista: Boolean = false,
+    portada: (@Composable () -> Unit)? = null, extra: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val actual by rep.actualId.collectAsState()
+    // Las mismas formas de ver las canciones que en la pestaña Canciones (lista, compacta, cuadrícula, por álbum...).
+    val vista = Ajustes.vistaCanciones
+    val columnas = if (androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 5 else 3
+    val grupos = remember(canciones, vista) { if (vista.agrupada) agruparVista(canciones, vista) else emptyList() }
+    var cerrados by remember(vista) { mutableStateOf(emptySet<String>()) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(bottom = 8.dp))) {
+        item {
+            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // La ficha de un artista lleva su foto de perfil, la misma que en el podio de estadísticas.
+                if (portada != null) portada()
+                else if (esArtista) FotoArtista(titulo, 200.dp, respaldo = canciones.firstOrNull()?.uri)
+                else Portada(canciones.firstOrNull()?.uri, 200.dp, lado = 500, esquina = 14.dp)
+                Spacer(Modifier.height(14.dp))
+                Text(titulo, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (subtitulo.isNotEmpty()) Text(subtitulo, color = Paleta.Secundario, fontWeight = FontWeight.SemiBold)
+                Text("${canciones.size} canciones · ${formatearDuracionLarga(canciones.sumOf { it.duracionMs })}", color = Paleta.TextoSec, fontSize = 13.sp)
+                extra?.invoke(this)
+                val ctxDetalle = LocalContext.current.applicationContext
+                val canales by produceState(0, canciones.firstOrNull()?.id) {
+                    value = canciones.firstOrNull()?.let { c -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.arranque.musica.data.EtiquetasAudio.canales(ctxDetalle, Uri.parse(c.uri)) } } ?: 0
+                }
+                canciones.groupingBy { it.etiquetaFormato }.eachCount().maxByOrNull { it.value }?.key?.let { f ->
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Insignia(f)
+                        when (canales) { 0 -> {}; 1 -> Insignia("MONO"); 2 -> Insignia("ESTÉREO"); else -> Insignia("$canales CANALES") }
+                        canciones.maxOf { it.anio }.takeIf { it > 0 }?.let { Insignia(it.toString()) }
+                        Insignia("${canciones.size} PISTAS")
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { if (canciones.isNotEmpty()) rep.reproducir(canciones, 0) }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) {
+                        Icon(Iconos.Reproducir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir", fontWeight = FontWeight.Bold)
+                    }
+                    FilledTonalButton(onClick = { if (canciones.isNotEmpty()) rep.reproducir(mezclar(canciones), 0) }) {
+                        Icon(Iconos.Aleatorio, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Aleatorio")
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("PISTAS  ${canciones.size}", Modifier.weight(1f), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                SelectorVista(vista)
+            }
+        }
+        val abrirMenu: (Cancion) -> Unit = { c -> val i = canciones.indexOfFirst { it.id == c.id }; if (alMenuExtra != null) alMenuExtra(c, extras(c, i)) else alMenu(c) }
+        when {
+            vista == VistaCanciones.CUADRICULA -> itemsIndexed(canciones.chunked(columnas), key = { r, _ -> "fila$r" }) { r, fila ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    fila.forEachIndexed { k, c ->
+                        CeldaCancion(Modifier.weight(1f), c, c.id == actual, { rep.reproducir(canciones, r * columnas + k) }, { abrirMenu(c) })
+                    }
+                    repeat(columnas - fila.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            vista.agrupada -> grupos.forEach { g ->
+                val abierto = g.clave !in cerrados
+                item(key = "h|${g.clave}") {
+                    CabeceraGrupo(g, abierto, { cerrados = if (abierto) cerrados + g.clave else cerrados - g.clave }, { rep.reproducir(g.canciones, 0) })
+                }
+                if (abierto) itemsIndexed(g.canciones, key = { _, c -> "${g.clave}|${c.id}" }) { i, c ->
+                    FilaCancion(
+                        c, c.id == actual, { rep.reproducir(g.canciones, i) }, { abrirMenu(c) },
+                        numero = if (vista == VistaCanciones.ALBUM) (if (c.pista > 0) c.pista else i + 1) else null,
+                    )
+                }
+            }
+            else -> itemsIndexed(canciones, key = { _, c -> c.id }) { i, c ->
+                FilaCancion(
+                    c, c.id == actual, { rep.reproducir(canciones, i) }, { abrirMenu(c) },
+                    numero = if (numerar && vista == VistaCanciones.LISTA) (if (c.pista > 0) c.pista else i + 1) else null,
+                    compacta = vista == VistaCanciones.COMPACTA,
+                )
+            }
+        }
+        if (enlace != null) item {
+            Row(
+                Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie).clickable(onClick = enlace.second).padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Iconos.Persona, null, tint = Paleta.Secundario)
+                Spacer(Modifier.width(12.dp))
+                Text(enlace.first, Modifier.weight(1f))
+                Icon(Iconos.Siguiente, null, tint = Paleta.TextoSec)
+            }
+        }
+    }
+}
+
+fun nombreCarpeta(uri: String): String {
+    val d = Uri.decode(uri)
+    val ultimo = d.substringAfterLast("/tree/").substringAfterLast(':').substringAfterLast('/')
+    return ultimo.ifBlank { "Almacenamiento" }
+}
+
+@Composable
+private fun PantallaCarpetas(bib: BibliotecaViewModel) {
+    val carpetas by bib.carpetas.collectAsState()
+    val todas by bib.canciones.collectAsState()
+    val noDisp by bib.noDisponibles.collectAsState()
+    val ignorar by bib.ignorarCortas.collectAsState()
+    val aviso by bib.aviso.collectAsState()
+    val ctx = LocalContext.current
+    val elegir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                // Lectura y escritura: la escritura solo se usa si el usuario decide borrar duplicados. Si no se concede, basta con leer.
+                try { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+                catch (_: SecurityException) { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                bib.anadirCarpeta(uri.toString())
+            } catch (_: SecurityException) { }
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                aviso?.let { AvisoSync(it.texto, bib::descartarAviso) }
+                if (noDisp.isNotEmpty()) Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).border(1.dp, Paleta.Borde, RoundedCornerShape(16.dp)).padding(16.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Paleta.Elevada), contentAlignment = Alignment.Center) { Icon(Iconos.Aviso, null, tint = Paleta.Primario) }
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("Una carpeta no está disponible", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text("Se conserva lo guardado. La música de esta carpeta seguirá en tu biblioteca y se volverá a reproducir en cuanto conectes el dispositivo o la tarjeta SD.", fontSize = 13.sp, color = Paleta.TextoSec)
+                    }
+                }
+                Text("La biblioteca se actualiza sola con lo que haya dentro de estas carpetas.", color = Paleta.TextoSec, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { elegir.launch(null) }, Modifier.weight(1f).height(48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario),
+                    ) { Icon(Iconos.CarpetaMas, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Añadir carpeta", fontWeight = FontWeight.Bold) }
+                    OutlinedButton(onClick = { bib.sincronizar() }, Modifier.weight(1f).height(48.dp)) {
+                        Icon(Iconos.Refrescar, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Sincronizar")
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("UBICACIONES MONITORIZADAS (${carpetas.size})", Modifier.weight(1f), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Lectura local", color = Paleta.Secundario, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        if (carpetas.isEmpty()) item { Text("Aún no hay carpetas. Pulsa «Añadir carpeta».", color = Paleta.TextoSec) }
+        items(carpetas.size, key = { carpetas[it] }) { i ->
+            val c = carpetas[i]
+            val fallo = c in noDisp
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (fallo) Paleta.ErrorFondo else Paleta.Superficie)
+                    .border(1.dp, if (fallo) Paleta.ErrorFuerte else Paleta.Borde, RoundedCornerShape(12.dp)).padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Paleta.Elevada), contentAlignment = Alignment.Center) {
+                    Icon(if (fallo) Iconos.Aviso else Iconos.Carpeta, null, tint = if (fallo) Paleta.Error else Paleta.Primario)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(nombreCarpeta(c), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
+                    Text(
+                        if (fallo) "No disponible · ${todas.count { it.carpeta == c }} pistas guardadas" else "Almacenamiento local · ${todas.count { it.carpeta == c }} pistas",
+                        fontSize = 12.sp, color = if (fallo) Paleta.Error else Paleta.TextoSec,
+                    )
+                }
+                IconButton(onClick = {
+                    try { ctx.contentResolver.releasePersistableUriPermission(Uri.parse(c), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}
+                    bib.quitarCarpeta(c)
+                }) { Icon(Iconos.Borrar, "Quitar carpeta ${nombreCarpeta(c)}", tint = Paleta.TextoSec) }
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie).border(1.dp, Paleta.Borde, RoundedCornerShape(12.dp)).padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ignorar audios menores de 30 s", fontWeight = FontWeight.SemiBold)
+                    Text("Omite notas de voz, ringtones y fragmentos breves", fontSize = 12.sp, color = Paleta.TextoSec)
+                }
+                Switch(ignorar, bib::ignorarCortas, colors = SwitchDefaults.colors(checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HojaOpciones(c: Cancion, acciones: List<Accion>, alCerrar: () -> Unit) {
+    val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    ModalBottomSheet(
+        onDismissRequest = alCerrar, containerColor = Paleta.Elevada, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // En horizontal la hoja usa todo el ancho en vez de quedarse en una columna estrecha.
+        sheetMaxWidth = if (horizontal) androidx.compose.ui.unit.Dp.Unspecified else BottomSheetDefaults.SheetMaxWidth,
+    ) {
+        if (horizontal) {
+            // Canción a la izquierda y las acciones en dos columnas a la derecha: se ven todas casi sin deslizar.
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Column(Modifier.width(190.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Portada(c.uri, 110.dp, lado = 240, esquina = 14.dp)
+                    Spacer(Modifier.height(10.dp))
+                    Text(c.titulo, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    Text(c.artista, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec, textAlign = TextAlign.Center)
+                }
+                Column(Modifier.weight(1f).heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                    acciones.chunked(2).forEach { par ->
+                        Row(Modifier.fillMaxWidth()) {
+                            par.forEach { a -> FilaAccion(a, Modifier.weight(1f), alCerrar) }
+                            if (par.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        } else Column(Modifier.verticalScroll(rememberScrollState())) {
+            Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Portada(c.uri, 48.dp, lado = 96)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    Text(c.artista, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
+                }
+            }
+            HorizontalDivider(color = Paleta.Borde)
+            acciones.forEach { a -> FilaAccion(a, Modifier.fillMaxWidth().height(56.dp), alCerrar, 24.dp) }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun FilaAccion(a: Accion, modifier: Modifier, alCerrar: () -> Unit, margen: androidx.compose.ui.unit.Dp = 8.dp) {
+    Row(
+        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { alCerrar(); a.alPulsar() }.padding(horizontal = margen, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(a.icono, null, tint = Paleta.Secundario)
+        Spacer(Modifier.width(16.dp))
+        Text(a.texto, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun DialogoInfo(c: Cancion, alCerrar: () -> Unit) {
+    val archivo = Uri.decode(c.uri).substringAfterLast('/').substringAfterLast(':')
+    val ctx = LocalContext.current.applicationContext
+    val tecnica by produceState(emptyList<Pair<String, String>>(), c.uri) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.arranque.musica.data.EtiquetasAudio.tecnica(ctx, Uri.parse(c.uri), c.duracionMs) }
+    }
+    AlertDialog(
+        onDismissRequest = alCerrar, containerColor = Paleta.Elevada, title = { Text("Información del archivo") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    "Título" to c.titulo, "Artista" to c.artista, "Álbum" to c.album, "Formato" to c.etiquetaFormato,
+                    "Duración" to formatearTiempo(c.duracionMs), "Carpeta" to nombreCarpeta(c.carpeta), "Archivo" to archivo,
+                ).plus(listOfNotNull(c.anio.takeIf { it > 0 }?.let { "Año" to it.toString() }, c.genero.takeIf { it.isNotBlank() }?.let { "Género" to it }))
+                    .plus(tecnica).forEach { (k, v) ->
+                    Column { Text(k.uppercase(), fontSize = 10.sp, color = Paleta.TextoSec, fontWeight = FontWeight.Bold); Text(v, fontSize = 14.sp) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+    )
+}
+
+/**
+ * Corrige título, artista y álbum solo dentro de la app (el archivo no se toca) y se mantiene tras reescanear.
+ * Con varias canciones seleccionadas solo se edita el artista.
+ */
+@Composable
+private fun DialogoEtiquetas(
+    cs: List<Cancion>, alGuardar: (titulo: String?, artista: String?, album: String?) -> Unit, alRestaurar: () -> Unit, alCerrar: () -> Unit,
+) {
+    val una = cs.singleOrNull()
+    var titulo by remember { mutableStateOf(una?.titulo ?: "") }
+    var album by remember { mutableStateOf(una?.album ?: "") }
+    var artista by remember { mutableStateOf(if (una != null) una.artista else cs.map { it.artista }.distinct().singleOrNull() ?: "") }
+    DialogoFormulario(
+        if (una != null) "Editar etiquetas" else "Editar artista de ${cs.size} canciones", alCerrar,
+        alGuardar = {
+            if (una != null) alGuardar(titulo.takeIf { it != una.titulo }, artista.takeIf { it != una.artista }, album.takeIf { it != una.album })
+            else alGuardar(null, artista.takeIf { it.isNotBlank() }, null)
+            alCerrar()
+        },
+    ) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (una != null) OutlinedTextField(titulo, { titulo = it.take(200) }, label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    artista, { artista = it.take(200) }, label = { Text("Artistas") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { if (cs.size > 1 && artista.isEmpty()) Text("Varios: escribe para cambiarlos todos") },
+                )
+                Text("Separa los artistas con comas. Se verán como: " + dev.arranque.musica.domain.Artistas.separar(artista).joinToString(" · "), fontSize = 12.sp, color = Paleta.TextoSec)
+                if (una != null) OutlinedTextField(album, { album = it.take(200) }, label = { Text("Álbum") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                TextButton(onClick = { alRestaurar(); alCerrar() }) { Text("Restaurar los originales del archivo", color = Paleta.Secundario, fontSize = 13.sp) }
+            }
+    }
+}
+
+@Composable
+private fun DialogoListas(canciones: List<Cancion>, listas: List<ListaReproduccion>, bib: BibliotecaViewModel, alNueva: () -> Unit, alCerrar: () -> Unit) {
+    val una = canciones.singleOrNull()
+    val actuales by remember(una?.id) { if (una != null) bib.listasDeCancion(una.id) else kotlinx.coroutines.flow.flowOf(emptySet()) }.collectAsState(null)
+    val base = actuales
+    var marcadas by remember(una?.id, base) { mutableStateOf(base ?: emptySet()) }
+    AlertDialog(
+        onDismissRequest = alCerrar, containerColor = Paleta.Elevada,
+        title = { Text("Añadir a listas") },
+        text = {
+            Column {
+                Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Paleta.Superficie).fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Portada(canciones.firstOrNull()?.uri, 40.dp, lado = 96)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(una?.titulo ?: "${canciones.size} canciones", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        Text(una?.artista ?: "Selección múltiple", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                    items(listas.size, key = { listas[it].id }) { i ->
+                        val l = listas[i]
+                        Row(
+                            Modifier.fillMaxWidth().height(52.dp).clickable { marcadas = if (l.id in marcadas) marcadas - l.id else marcadas + l.id },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Casilla(l.id in marcadas)
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(l.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${l.canciones} canciones", fontSize = 12.sp, color = Paleta.TextoSec)
+                            }
+                        }
+                    }
+                }
+                if (listas.isEmpty()) Text("Aún no tienes listas.", color = Paleta.TextoSec)
+                TextButton(onClick = alNueva) { Icon(Iconos.Mas, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Nueva lista") }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = una == null || base != null, onClick = {
+                    if (una != null) bib.fijarListas(una.id, base ?: emptySet(), marcadas) else bib.anadirVariasAListas(canciones.map { it.id }, marcadas)
+                    alCerrar()
+                }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario),
+            ) { Text("Guardar", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = alCerrar) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+fun DialogoTexto(titulo: String, etiqueta: String, inicial: String, alCerrar: () -> Unit, alAceptar: (String) -> Unit) {
+    var texto by remember { mutableStateOf(inicial) }
+    DialogoFormulario(titulo, alCerrar, { alAceptar(texto) }, texto.isNotBlank(), "Aceptar") {
+        OutlinedTextField(texto, { texto = it.take(80) }, label = { Text(etiqueta) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun SinResultados(consulta: String, alBorrar: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(96.dp).clip(RoundedCornerShape(28.dp)).background(Paleta.Superficie), contentAlignment = Alignment.Center) {
+            Icon(Iconos.Buscar, null, Modifier.size(44.dp), tint = Paleta.Primario)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Sin resultados", fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                append("No se encontraron canciones, álbumes ni artistas que coincidan con ")
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = Paleta.Primario, fontWeight = FontWeight.SemiBold)); append("«$consulta»"); pop()
+                append(". Comprueba que el archivo esté en tus carpetas sincronizadas.")
+            },
+            color = Paleta.TextoSec, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Spacer(Modifier.height(20.dp))
+        FilledTonalButton(onClick = alBorrar, colors = ButtonDefaults.filledTonalButtonColors(containerColor = Paleta.Elevada, contentColor = Paleta.Primario)) { Text("Borrar búsqueda", fontWeight = FontWeight.Bold) }
+    }
+}
+
+/** Resultados de búsqueda con filtros Todo / Canciones / Artistas / Álbumes. */
+@Composable
+private fun PantallaBusqueda(
+    consulta: String, canciones: List<Cancion>, todas: List<Cancion>, rep: ReproductorViewModel,
+    seleccion: Set<String>, cambiarSeleccion: (Set<String>) -> Unit, alMenu: (Cancion) -> Unit,
+    alAlbum: (String) -> Unit, alArtista: (String) -> Unit, alBorrar: () -> Unit,
+) {
+    var tipo by rememberSaveable { mutableIntStateOf(0) }
+    val q = consulta.trim()
+    val artistas = remember(todas, q) { agruparPorArtista(todas).filter { it.nombre.contains(q, true) } }
+    val albumes = remember(todas, q) { todas.groupBy { it.album }.filter { it.key.contains(q, true) }.entries.sortedBy { it.key.lowercase() } }
+    if (canciones.isEmpty() && artistas.isEmpty() && albumes.isEmpty()) { SinResultados(q, alBorrar); return }
+    val actual by rep.actualId.collectAsState()
+    Column(Modifier.fillMaxSize()) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Todo", "Canciones (${canciones.size})", "Artistas (${artistas.size})", "Álbumes (${albumes.size})").forEachIndexed { i, t ->
+                item { ChipFiltro(t, tipo == i) { tipo = i } }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior()) {
+            if (tipo == 0 || tipo == 2) {
+                artistas.firstOrNull()?.let { e ->
+                    item {
+                        Row(
+                            Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie)
+                                .border(1.dp, Paleta.Borde, RoundedCornerShape(16.dp)).clickable { alArtista(e.nombre) }.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Portada(e.canciones.firstOrNull()?.uri, 56.dp, lado = 128, esquina = 28.dp)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("ARTISTA ENCONTRADO", fontSize = 10.sp, color = Paleta.Primario, fontWeight = FontWeight.Bold)
+                                Text(e.nombre, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${e.canciones.map { it.album }.distinct().size} álbumes locales · ${e.canciones.size} archivos", fontSize = 12.sp, color = Paleta.TextoSec)
+                            }
+                            BotonPlay(false, 44) { rep.reproducir(e.canciones, 0) }
+                        }
+                    }
+                }
+                if (artistas.size > 1) item { Text("MÁS ARTISTAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                items((artistas.size - 1).coerceAtLeast(0)) { idx ->
+                    val e = artistas[idx + 1]
+                    Row(Modifier.fillMaxWidth().height(64.dp).clickable { alArtista(e.nombre) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Portada(e.canciones.firstOrNull()?.uri, 44.dp, lado = 96, esquina = 22.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column { Text(e.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${e.canciones.map { it.album }.distinct().size} álbumes · ${e.canciones.size} canciones", fontSize = 12.sp, color = Paleta.TextoSec) }
+                    }
+                }
+            }
+            if ((tipo == 0 || tipo == 1) && canciones.isNotEmpty()) {
+                item { Text("CANCIONES COINCIDENTES (${canciones.size})", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                itemsIndexed(canciones.take(if (tipo == 0) 6 else canciones.size), key = { _, c -> c.id }) { i, c ->
+                    val enSel = seleccion.isNotEmpty()
+                    FilaCancion(
+                        c, c.id == actual,
+                        { if (enSel) cambiarSeleccion(if (c.id in seleccion) seleccion - c.id else seleccion + c.id) else rep.reproducir(canciones, i) },
+                        if (enSel) null else { { alMenu(c) } }, alMantener = { cambiarSeleccion(if (c.id in seleccion) seleccion - c.id else seleccion + c.id) },
+                        seleccionado = if (enSel) c.id in seleccion else null,
+                    )
+                }
+            }
+            if (tipo == 0 || tipo == 3) {
+                if (albumes.isNotEmpty()) item { Text("ÁLBUMES (${albumes.size})", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                items(albumes.size) { i ->
+                    val e = albumes[i]
+                    Row(Modifier.fillMaxWidth().height(64.dp).clickable { alAlbum(e.key) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Portada(e.value.firstOrNull()?.uri, 44.dp, lado = 96)
+                        Spacer(Modifier.width(12.dp))
+                        Column { Text(e.key, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${e.value.firstOrNull()?.artista ?: ""} · ${e.value.size} pistas", fontSize = 12.sp, color = Paleta.TextoSec) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** El mini reproductor sí pinta la posición: solo él se redibuja con ella. */
+@Composable
+private fun MiniReproductorVivo(rep: ReproductorViewModel) {
+    val e by rep.estado.collectAsState()
+    MiniReproductor(e, rep)
+}
+
+@Composable
+private fun PantallaReproductorVivo(rep: ReproductorViewModel, onAnadir: (Cancion) -> Unit, onOpciones: (Cancion, List<Accion>) -> Unit) {
+    val e by rep.estado.collectAsState()
+    PantallaReproductor(e, rep, onAnadir, onOpciones)
+}
+
+/** Estadísticas del periodo elegido; solo se calculan mientras esta pantalla está abierta. */
+@Composable
+private fun EstadisticasVivas(bib: BibliotecaViewModel, alArtista: (String) -> Unit) {
+    val r by bib.resumenPeriodo.collectAsState()
+    val periodo by bib.periodo.collectAsState()
+    PantallaEstadisticas(r, bib::borrarEstadisticas, alArtista, periodo) { bib.periodo.value = it }
+}

@@ -1,0 +1,565 @@
+package dev.arranque.musica.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import dev.arranque.musica.domain.Artistas
+import dev.arranque.musica.domain.BibliotecaRepositorio
+import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.Formatos
+import dev.arranque.musica.domain.LectorLrc
+import dev.arranque.musica.domain.Letra
+import dev.arranque.musica.domain.EstadisticasRepositorio
+import dev.arranque.musica.domain.Escucha
+import dev.arranque.musica.domain.Periodo
+import dev.arranque.musica.domain.ListaReproduccion
+import dev.arranque.musica.domain.ResumenEscucha
+import dev.arranque.musica.domain.ListasRepositorio
+import dev.arranque.musica.domain.ResultadoEscaneo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
+
+/** Biblioteca y listas sobre SQLite. Todo el acceso a disco va en `Dispatchers.IO`. */
+class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio {
+    private val cambios = MutableStateFlow(0)
+    private val exclusion = Mutex()
+    private val _escaneando = MutableStateFlow(false)
+    override val escaneando: StateFlow<Boolean> = _escaneando.asStateFlow()
+
+    private val prefs = contexto.getSharedPreferences("musica_biblioteca", Context.MODE_PRIVATE)
+    private val _ignorarCortas = MutableStateFlow(prefs.getBoolean("ignorar_cortas", true))
+    override val ignorarCortas: StateFlow<Boolean> = _ignorarCortas.asStateFlow()
+
+    override fun fijarIgnorarCortas(activo: Boolean) {
+        prefs.edit().putBoolean("ignorar_cortas", activo).apply()
+        _ignorarCortas.value = activo
+        avisar()
+    }
+
+    private val _ultimoEscaneo = MutableStateFlow(prefs.getLong("ultimo_escaneo", 0L))
+    override val ultimoEscaneo: StateFlow<Long> = _ultimoEscaneo.asStateFlow()
+
+    private fun avisar() { cambios.value = cambios.value + 1 }
+
+    // ---------- Biblioteca ----------
+
+    override val canciones: Flow<List<Cancion>> = cambios.map { consultarCanciones(null) }.flowOn(Dispatchers.IO).conflate().distinctUntilChanged()
+
+    override val carpetas: Flow<List<String>> = cambios.map {
+        base.readableDatabase.rawQuery("SELECT uri FROM carpetas ORDER BY uri", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+    }.flowOn(Dispatchers.IO).distinctUntilChanged()
+
+    private fun consultarCanciones(listaId: Long?): List<Cancion> {
+        val sql = if (listaId == null)
+            "SELECT $COLUMNAS FROM canciones c LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id " +
+                "WHERE c.id NOT IN (SELECT cancion_id FROM ocultas) " +
+                (if (_ignorarCortas.value) "AND (c.duracion=0 OR c.duracion>=30000) " else "") + "ORDER BY COALESCE(e.titulo,c.titulo) COLLATE NOCASE"
+        else
+            "SELECT $COLUMNAS " +
+                "FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id WHERE lc.lista_id=? AND c.id NOT IN (SELECT cancion_id FROM ocultas) ORDER BY lc.orden"
+        return base.readableDatabase.rawQuery(sql, if (listaId == null) null else arrayOf(listaId.toString())).use { c ->
+            buildList {
+                while (c.moveToNext()) add(
+                    Cancion(
+                        c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4),
+                        c.getLong(5), c.getInt(6), c.getString(7), c.getString(8), c.getString(9), c.getLong(10), c.getInt(11), c.getString(12),
+                    )
+                )
+            }
+        }
+    }
+
+    override suspend fun anadirCarpeta(uri: String) = withContext(Dispatchers.IO) {
+        base.writableDatabase.insertWithOnConflict("carpetas", null, ContentValues().apply { put("uri", uri) }, 4)
+        avisar()
+    }
+
+    override suspend fun quitarCarpeta(uri: String) = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("carpetas", "uri=?", arrayOf(uri))
+            db.delete("canciones", "carpeta=?", arrayOf(uri))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        avisar()
+    }
+
+    override suspend fun sincronizar(): List<ResultadoEscaneo> = exclusion.withLock {
+        _escaneando.value = true
+        try {
+            withContext(Dispatchers.IO) {
+                val carpetas = base.readableDatabase.rawQuery("SELECT uri FROM carpetas ORDER BY uri", null)
+                    .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+                carpetas.map { sincronizarCarpeta(it) }.also {
+                    val ahora = System.currentTimeMillis()
+                    prefs.edit().putLong("ultimo_escaneo", ahora).apply()
+                    _ultimoEscaneo.value = ahora
+                    avisar()
+                }
+            }
+        } finally {
+            _escaneando.value = false
+        }
+    }
+
+    private class Fila(val id: String, val h: Hallazgo, val titulo: String, val artista: String, val album: String, val duracion: Long, val pista: Int, val anio: Int, val genero: String)
+
+    private suspend fun sincronizarCarpeta(carpeta: String): ResultadoEscaneo = coroutineScope {
+        val hallazgos = try {
+            EscanerSaf(contexto).escanear(Uri.parse(carpeta))
+        } catch (_: Exception) {
+            // Carpeta o unidad no disponible: se conserva lo guardado (no se vacía la biblioteca).
+            val total = base.readableDatabase.rawQuery("SELECT COUNT(*) FROM canciones WHERE carpeta=?", arrayOf(carpeta))
+                .use { it.moveToFirst(); it.getInt(0) }
+            return@coroutineScope ResultadoEscaneo(carpeta, 0, 0, total, false)
+        }
+        val db = base.writableDatabase
+        val conocidas = HashMap<String, Triple<Long, Long, String?>>() // id -> (modificado, tamaño, lrc)
+        db.rawQuery("SELECT id,modificado,tamano,lrc_uri FROM canciones WHERE carpeta=?", arrayOf(carpeta)).use { c ->
+            while (c.moveToNext()) conocidas[c.getString(0)] = Triple(c.getLong(1), c.getLong(2), c.getString(3))
+        }
+        val vistas = HashSet<String>()
+        val permiso = Semaphore(4)
+        val pendientes = hallazgos.mapNotNull { h ->
+            val id = idDe(h.uri)
+            vistas += id
+            val k = conocidas[id]
+            if (k != null && k.first == h.modificado && k.second == h.tamano && k.third == h.lrcUri) null else Pair(id, h)
+        }
+        val leidas = pendientes.map { (id, h) ->
+            async {
+                permiso.withPermit {
+                    val e = EtiquetasAudio.leer(contexto, Uri.parse(h.uri))
+                    Fila(
+                        id, h, e?.titulo ?: h.nombre.substringBeforeLast('.'), e?.artista ?: "Artista desconocido",
+                        e?.album ?: "Álbum desconocido", e?.duracionMs ?: 0, e?.pista ?: 0, e?.anio ?: 0, e?.genero ?: "",
+                    )
+                }
+            }
+        }.awaitAll()
+
+        val quitadas = conocidas.keys - vistas
+        db.beginTransaction()
+        try {
+            for (f in leidas) {
+                val v = ContentValues()
+                v.put("id", f.id); v.put("uri", f.h.uri); v.put("titulo", f.titulo); v.put("artista", f.artista)
+                v.put("album", f.album); v.put("duracion", f.duracion); v.put("pista", f.pista)
+                v.put("formato", Formatos.extensionDe(f.h.nombre)); v.put("carpeta", carpeta)
+                v.put("lrc_uri", f.h.lrcUri); v.put("modificado", f.h.modificado); v.put("tamano", f.h.tamano); v.put("anio", f.anio); v.put("genero", f.genero)
+                db.insertWithOnConflict("canciones", null, v, 5)
+            }
+            for (id in quitadas) db.delete("canciones", "id=?", arrayOf(id))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        ResultadoEscaneo(carpeta, leidas.size, quitadas.size, vistas.size, true)
+    }
+
+    override suspend fun guardarLetra(cancion: Cancion, texto: String) = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        if (texto.isBlank()) db.delete("letras", "cancion_id=?", arrayOf(cancion.id))
+        else {
+            val v = ContentValues()
+            v.put("cancion_id", cancion.id); v.put("texto", texto)
+            db.insertWithOnConflict("letras", null, v, 5)
+        }
+        Unit
+    }
+
+    override suspend fun letraYaBuscada(cancionId: String): Boolean = withContext(Dispatchers.IO) {
+        base.readableDatabase.rawQuery("SELECT 1 FROM letras_buscadas WHERE cancion_id=?", arrayOf(cancionId)).use { it.moveToFirst() }
+    }
+
+    override suspend fun marcarLetraBuscada(cancionId: String) = withContext(Dispatchers.IO) {
+        base.writableDatabase.insertWithOnConflict("letras_buscadas", null, ContentValues().apply { put("cancion_id", cancionId) }, 4)
+        Unit
+    }
+
+    override suspend fun letraDe(cancion: Cancion): Letra? = withContext(Dispatchers.IO) {
+        // Primero la letra guardada en la app; si no hay, el .lrc junto al fichero.
+        val propia = base.readableDatabase.rawQuery("SELECT texto FROM letras WHERE cancion_id=?", arrayOf(cancion.id))
+            .use { if (it.moveToFirst()) it.getString(0) else null }
+        if (propia != null) return@withContext LectorLrc.leer(propia)
+        val uri = cancion.lrcUri ?: return@withContext null
+        try {
+            contexto.contentResolver.openInputStream(Uri.parse(uri))?.use { s ->
+                LectorLrc.leer(String(s.readNBytes(256 * 1024), Charsets.UTF_8))
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override suspend fun forzarAnalisis() = withContext(Dispatchers.IO) {
+        base.writableDatabase.execSQL("UPDATE canciones SET modificado=-1")
+        avisar()
+    }
+
+    override suspend fun limpiarFaltantes(): Int = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        val ids = db.rawQuery("SELECT id,uri FROM canciones", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) } }
+        var quitadas = 0
+        for ((id, uri) in ids) {
+            val existe = try { contexto.contentResolver.openFileDescriptor(Uri.parse(uri), "r")?.use { true } ?: false } catch (_: Exception) { false }
+            if (!existe) { db.delete("canciones", "id=?", arrayOf(id)); quitadas++ }
+        }
+        if (quitadas > 0) avisar()
+        quitadas
+    }
+
+    override suspend fun limpiarBiblioteca() = withContext(Dispatchers.IO) {
+        base.writableDatabase.delete("canciones", null, null)
+        avisar()
+    }
+
+    // ---------- Etiquetas propias ----------
+
+    override suspend fun guardarEtiquetas(ids: List<String>, titulo: String?, artista: String?, album: String?) = withContext(Dispatchers.IO) {
+        fun limpio(t: String?) = t?.trim()?.take(200)?.takeIf { it.isNotEmpty() }
+        val nuevo = Triple(limpio(titulo), limpio(artista), limpio(album))
+        val db = base.writableDatabase
+        db.beginTransaction()
+        try {
+            for (id in ids) {
+                val previo = db.rawQuery("SELECT titulo,artista,album FROM etiquetas_propias WHERE cancion_id=?", arrayOf(id))
+                    .use { if (it.moveToFirst()) Triple(it.getString(0), it.getString(1), it.getString(2)) else Triple(null, null, null) }
+                val v = ContentValues()
+                v.put("cancion_id", id)
+                v.put("titulo", nuevo.first ?: previo.first); v.put("artista", nuevo.second ?: previo.second); v.put("album", nuevo.third ?: previo.third)
+                db.insertWithOnConflict("etiquetas_propias", null, v, 5)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        avisar()
+    }
+
+    override suspend fun restaurarEtiquetas(ids: List<String>) = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        db.beginTransaction()
+        try {
+            for (id in ids) db.delete("etiquetas_propias", "cancion_id=?", arrayOf(id))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        avisar()
+    }
+
+    // ---------- Duplicados ----------
+
+    override val cantidadOcultas: Flow<Int> = cambios.map {
+        base.readableDatabase.rawQuery("SELECT COUNT(*) FROM ocultas", null).use { it.moveToFirst(); it.getInt(0) }
+    }.flowOn(Dispatchers.IO).distinctUntilChanged()
+
+    override suspend fun ocultar(ids: List<String>) = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        db.beginTransaction()
+        try {
+            for (id in ids) db.insertWithOnConflict("ocultas", null, ContentValues().apply { put("cancion_id", id) }, 4)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        avisar()
+    }
+
+    override suspend fun restaurarOcultas(): Int = withContext(Dispatchers.IO) {
+        val n = base.writableDatabase.delete("ocultas", null, null)
+        if (n > 0) avisar()
+        n
+    }
+
+    override suspend fun eliminarArchivos(ids: List<String>): Int = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        var borradas = 0
+        for (id in ids) {
+            // La ruta sale de la biblioteca, nunca de quien llama: solo se pueden borrar ficheros que la app ya conoce.
+            val uri = db.rawQuery("SELECT uri FROM canciones WHERE id=?", arrayOf(id)).use { if (it.moveToFirst()) it.getString(0) else null } ?: continue
+            val ok = try { android.provider.DocumentsContract.deleteDocument(contexto.contentResolver, Uri.parse(uri)) } catch (_: Exception) { false }
+            if (ok) {
+                db.delete("canciones", "id=?", arrayOf(id))
+                db.delete("ocultas", "cancion_id=?", arrayOf(id))
+                borradas++
+            }
+        }
+        if (borradas > 0) avisar()
+        borradas
+    }
+
+    // ---------- Estadísticas ----------
+
+    private val ambitoEscritura = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+
+    private var ultimoAviso = 0L
+
+    override fun registrar(cancionId: String, ms: Long, nueva: Boolean) {
+        ambitoEscritura.launch {
+            val db = base.writableDatabase
+            val ahora = System.currentTimeMillis()
+            val v = if (nueva) 1 else 0
+            db.execSQL(
+                "INSERT INTO escuchas(cancion_id,veces,ms,ultima) VALUES(?,?,?,?) ON CONFLICT(cancion_id) DO UPDATE SET veces=veces+?, ms=ms+?, ultima=?",
+                arrayOf<Any>(cancionId, v, ms, ahora, v, ms, ahora),
+            )
+            val dia = java.time.LocalDate.now().toEpochDay()
+            val hora = java.time.LocalTime.now().hour
+            db.execSQL(
+                "INSERT INTO escuchas_dia(cancion_id,dia,hora,veces,ms) VALUES(?,?,?,?,?) ON CONFLICT(cancion_id,dia,hora) DO UPDATE SET veces=veces+?, ms=ms+?",
+                arrayOf<Any>(cancionId, dia, hora, v, ms, v, ms),
+            )
+            // Avisar a las pantallas reconsulta toda la biblioteca: se hace al contar una reproducción nueva y, como mucho, una vez por minuto.
+            if (nueva || ahora - ultimoAviso > 60_000) { ultimoAviso = ahora; avisar() }
+        }
+    }
+
+    private class FilaEscucha(val id: String, val veces: Int, val ms: Long, val ultima: Long)
+
+    private fun construirResumen(porId: Map<String, Cancion>, filas: List<FilaEscucha>): ResumenEscucha {
+        val conCancion = filas.mapNotNull { f -> porId[f.id]?.let { c -> Triple(c, f.veces, f.ms) to f.ultima } }
+        return ResumenEscucha(
+            totalMs = filas.sumOf { it.ms },
+            reproducciones = filas.sumOf { it.veces },
+            topCanciones = conCancion.map { it.first }.filter { it.second > 0 }.sortedByDescending { it.second }.take(10).map { it.first to it.second },
+            topArtistas = topArtistas(conCancion.map { it.first.first to it.first.third }),
+            recientes = conCancion.sortedByDescending { it.second }.take(15).map { it.first.first },
+        )
+    }
+
+    override val resumen: Flow<ResumenEscucha> = cambios.map {
+        val porId = consultarCanciones(null).associateBy { it.id }
+        val filas = base.readableDatabase.rawQuery("SELECT cancion_id,veces,ms,ultima FROM escuchas", null).use { c ->
+            buildList { while (c.moveToNext()) add(FilaEscucha(c.getString(0), c.getInt(1), c.getLong(2), c.getLong(3))) }
+        }
+        construirResumen(porId, filas)
+    }.flowOn(Dispatchers.IO).conflate()
+
+    override fun resumenDe(periodo: Periodo): Flow<ResumenEscucha> {
+        if (periodo == Periodo.TODO) return resumen
+        return cambios.map {
+            val desde = java.time.LocalDate.now().toEpochDay() - periodo.dias + 1
+            val porId = consultarCanciones(null).associateBy { it.id }
+            val filas = base.readableDatabase.rawQuery(
+                "SELECT cancion_id,SUM(veces),SUM(ms),MAX(dia) FROM escuchas_dia WHERE dia>=? GROUP BY cancion_id", arrayOf(desde.toString()),
+            ).use { c -> buildList { while (c.moveToNext()) add(FilaEscucha(c.getString(0), c.getInt(1), c.getLong(2), c.getLong(3) * 86_400_000L)) } }
+            construirResumen(porId, filas)
+        }.flowOn(Dispatchers.IO).conflate()
+    }
+
+    override val escuchas: Flow<Map<String, Escucha>> = cambios.map {
+        val db = base.readableDatabase
+        val horas = HashMap<String, LongArray>()
+        db.rawQuery("SELECT cancion_id,hora,SUM(ms) FROM escuchas_dia GROUP BY cancion_id,hora", null).use { c ->
+            while (c.moveToNext()) horas.getOrPut(c.getString(0)) { LongArray(24) }[c.getInt(1).coerceIn(0, 23)] = c.getLong(2)
+        }
+        buildMap {
+            db.rawQuery("SELECT cancion_id,veces,ms,ultima FROM escuchas", null).use { c ->
+                while (c.moveToNext()) put(c.getString(0), Escucha(c.getInt(1), c.getLong(2), c.getLong(3), horas[c.getString(0)] ?: LongArray(24)))
+            }
+        }
+    }.flowOn(Dispatchers.IO).conflate()
+
+    // ---------- Copia de seguridad y .m3u ----------
+
+    private val copia by lazy { CopiaSeguridad(contexto, base) { avisar() } }
+
+    override suspend fun exportarCopia(destinoUri: String) = copia.exportar(Uri.parse(destinoUri))
+    override suspend fun importarCopia(origenUri: String) = copia.importar(Uri.parse(origenUri))
+    override suspend fun exportarM3u(listaId: Long, destinoUri: String) = copia.exportarM3u(listaId, Uri.parse(destinoUri))
+    override suspend fun importarM3u(origenUri: String, nombreLista: String): String {
+        val canciones = withContext(Dispatchers.IO) { consultarCanciones(null) }
+        return copia.importarM3u(
+            Uri.parse(origenUri), nombreLista, canciones,
+            crearLista = { n -> base.writableDatabase.insert("listas", null, ContentValues().apply { put("nombre", n) }) },
+            anadir = { lista, id ->
+                val db = base.writableDatabase
+                val orden = db.rawQuery("SELECT COALESCE(MAX(orden),-1)+1 FROM lista_canciones WHERE lista_id=?", arrayOf(lista.toString())).use { it.moveToFirst(); it.getInt(0) }
+                db.insertWithOnConflict("lista_canciones", null, ContentValues().apply { put("lista_id", lista); put("cancion_id", id); put("orden", orden) }, 4)
+            },
+        ).also { avisar() }
+    }
+
+    // ---------- Favoritos ----------
+
+    override val favoritos: Flow<Set<String>> = cambios.map {
+        base.readableDatabase.rawQuery("SELECT cancion_id FROM favoritos", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+    }.flowOn(Dispatchers.IO).distinctUntilChanged()
+
+    override suspend fun alternarFavorito(cancionId: String) = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        val ya = db.rawQuery("SELECT 1 FROM favoritos WHERE cancion_id=?", arrayOf(cancionId)).use { it.moveToFirst() }
+        if (ya) db.delete("favoritos", "cancion_id=?", arrayOf(cancionId))
+        else db.insertWithOnConflict("favoritos", null, ContentValues().apply { put("cancion_id", cancionId); put("fecha", System.currentTimeMillis()) }, 4)
+        avisar()
+    }
+
+    /** Cada artista de una canción con varios suma el tiempo entero de esa canción; «dn.aire» y «Dn.Aire» cuentan como uno. */
+    private fun topArtistas(escuchas: List<Pair<Cancion, Long>>): List<Pair<String, Long>> {
+        val ms = HashMap<String, Long>()
+        val formas = HashMap<String, HashMap<String, Int>>()
+        for ((c, t) in escuchas) for (a in c.artistas) {
+            val k = Artistas.clave(a)
+            ms.merge(k, t, Long::plus)
+            formas.getOrPut(k) { HashMap() }.merge(a, 1, Int::plus)
+        }
+        return ms.entries.sortedByDescending { it.value }.take(20).map { Artistas.elegirNombre(formas.getValue(it.key)) to it.value }
+    }
+
+    override suspend fun borrar() = withContext(Dispatchers.IO) {
+        base.writableDatabase.delete("escuchas", null, null)
+        base.writableDatabase.delete("escuchas_dia", null, null)
+        avisar()
+    }
+
+    // ---------- Listas ----------
+
+    override val listas: Flow<List<ListaReproduccion>> = cambios.map {
+        base.readableDatabase.rawQuery(
+            "SELECT l.id,l.nombre,(SELECT COUNT(*) FROM lista_canciones lc WHERE lc.lista_id=l.id)," +
+                "(SELECT COALESCE(SUM(c.duracion),0) FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id WHERE lc.lista_id=l.id)," +
+                "l.descripcion,l.portada," +
+                "COALESCE((SELECT c.uri FROM canciones c WHERE c.id=l.portada_cancion)," +
+                "(SELECT c.uri FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id WHERE lc.lista_id=l.id ORDER BY lc.orden LIMIT 1)),l.portada_cancion " +
+                "FROM listas l ORDER BY l.nombre COLLATE NOCASE", null,
+        ).use { c -> buildList { while (c.moveToNext()) add(ListaReproduccion(c.getLong(0), c.getString(1), c.getInt(2), c.getLong(3), c.getString(4), c.getString(5)?.let { f -> File(carpetaPortadas(), File(f).name).path }, c.getString(6), c.getString(7))) } }
+    }.flowOn(Dispatchers.IO).conflate()
+
+    override fun cancionesDe(listaId: Long): Flow<List<Cancion>> = cambios.map { consultarCanciones(listaId) }.flowOn(Dispatchers.IO).conflate()
+
+    override fun listasDe(cancionId: String): Flow<Set<Long>> = cambios.map {
+        base.readableDatabase.rawQuery("SELECT lista_id FROM lista_canciones WHERE cancion_id=?", arrayOf(cancionId))
+            .use { c -> buildSet { while (c.moveToNext()) add(c.getLong(0)) } }
+    }.flowOn(Dispatchers.IO).distinctUntilChanged()
+
+    override suspend fun crear(nombre: String): Long = withContext(Dispatchers.IO) {
+        base.writableDatabase.insert("listas", null, ContentValues().apply { put("nombre", nombre) }).also { avisar() }
+    }
+
+    override suspend fun renombrar(listaId: Long, nombre: String) = withContext(Dispatchers.IO) {
+        base.writableDatabase.update("listas", ContentValues().apply { put("nombre", nombre) }, "id=?", arrayOf(listaId.toString()))
+        avisar()
+    }
+
+    private fun carpetaPortadas() = File(contexto.filesDir, "portadas_listas").apply { mkdirs() }
+
+    override suspend fun editar(listaId: Long, nombre: String, descripcion: String) = withContext(Dispatchers.IO) {
+        val v = ContentValues().apply { put("nombre", nombre); put("descripcion", descripcion) }
+        base.writableDatabase.update("listas", v, "id=?", arrayOf(listaId.toString()))
+        avisar()
+    }
+
+    override suspend fun fijarPortada(listaId: Long, imagenUri: String?): Unit = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        val previa = db.rawQuery("SELECT portada FROM listas WHERE id=?", arrayOf(listaId.toString())).use { if (it.moveToFirst()) it.getString(0) else null }
+        var nueva: String? = null
+        if (imagenUri != null) {
+            val bmp = prepararPortada(Uri.parse(imagenUri)) ?: return@withContext
+            // El nombre sale del id (un número) y de la hora: nada que venga de fuera forma parte de la ruta.
+            nueva = "${listaId}_${System.currentTimeMillis()}.jpg"
+            File(carpetaPortadas(), nueva).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+        }
+        db.update("listas", ContentValues().apply { put("portada", nueva); putNull("portada_cancion") }, "id=?", arrayOf(listaId.toString()))
+        previa?.let { File(carpetaPortadas(), File(it).name).delete() }
+        avisar()
+    }
+
+    override suspend fun fijarPortadaCancion(listaId: Long, cancionId: String?): Unit = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        val previa = db.rawQuery("SELECT portada FROM listas WHERE id=?", arrayOf(listaId.toString())).use { if (it.moveToFirst()) it.getString(0) else null }
+        db.update("listas", ContentValues().apply { putNull("portada"); if (cancionId != null) put("portada_cancion", cancionId) else putNull("portada_cancion") }, "id=?", arrayOf(listaId.toString()))
+        previa?.let { File(carpetaPortadas(), File(it).name).delete() }
+        avisar()
+    }
+
+    /** Lee la imagen elegida (máx. 12 MB), la recorta en cuadrado y la reduce a 800 px. */
+    private fun prepararPortada(uri: Uri): android.graphics.Bitmap? = try {
+        val bytes = contexto.contentResolver.openInputStream(uri)?.use { it.readNBytes(12 * 1024 * 1024) } ?: return null
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        var muestra = 1
+        while (o.outWidth / (muestra * 2) >= 800 && o.outHeight / (muestra * 2) >= 800) muestra *= 2
+        val b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = muestra })
+        if (b == null) null else {
+            val lado = minOf(b.width, b.height)
+            val cuadrada = android.graphics.Bitmap.createBitmap(b, (b.width - lado) / 2, (b.height - lado) / 2, lado, lado)
+            if (lado > 800) android.graphics.Bitmap.createScaledBitmap(cuadrada, 800, 800, true) else cuadrada
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    override suspend fun eliminar(listaId: Long) = withContext(Dispatchers.IO) {
+        base.readableDatabase.rawQuery("SELECT portada FROM listas WHERE id=?", arrayOf(listaId.toString())).use { if (it.moveToFirst()) it.getString(0) else null }
+            ?.let { File(carpetaPortadas(), File(it).name).delete() }
+        base.writableDatabase.delete("listas", "id=?", arrayOf(listaId.toString()))
+        avisar()
+    }
+
+    override suspend fun anadir(listaId: Long, cancionId: String) = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        val orden = db.rawQuery("SELECT COALESCE(MAX(orden),-1)+1 FROM lista_canciones WHERE lista_id=?", arrayOf(listaId.toString()))
+            .use { it.moveToFirst(); it.getInt(0) }
+        val v = ContentValues()
+        v.put("lista_id", listaId); v.put("cancion_id", cancionId); v.put("orden", orden)
+        db.insertWithOnConflict("lista_canciones", null, v, 4)
+        avisar()
+    }
+
+    override suspend fun quitar(listaId: Long, cancionId: String) = withContext(Dispatchers.IO) {
+        base.writableDatabase.delete("lista_canciones", "lista_id=? AND cancion_id=?", arrayOf(listaId.toString(), cancionId))
+        avisar()
+    }
+
+    override suspend fun mover(listaId: Long, desde: Int, hasta: Int) = withContext(Dispatchers.IO) {
+        val ids = base.readableDatabase.rawQuery("SELECT cancion_id FROM lista_canciones WHERE lista_id=? ORDER BY orden", arrayOf(listaId.toString()))
+            .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }.toMutableList()
+        if (desde !in ids.indices || hasta !in ids.indices || desde == hasta) return@withContext
+        ids.add(hasta, ids.removeAt(desde))
+        val db = base.writableDatabase
+        db.beginTransaction()
+        try {
+            ids.forEachIndexed { i, id ->
+                db.update("lista_canciones", ContentValues().apply { put("orden", i) }, "lista_id=? AND cancion_id=?", arrayOf(listaId.toString(), id))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        avisar()
+    }
+
+    companion object {
+        /** Columnas de una canción: la etiqueta corregida por el usuario manda sobre la del archivo. */
+        private const val COLUMNAS = "c.id,c.uri,COALESCE(e.titulo,c.titulo),COALESCE(e.artista,c.artista),COALESCE(e.album,c.album)," +
+            "c.duracion,c.pista,c.formato,c.carpeta,c.lrc_uri,c.modificado,c.anio,c.genero"
+
+        fun idDe(uri: String): String {
+            val h = MessageDigest.getInstance("SHA-256").digest(uri.toByteArray(Charsets.UTF_8))
+            return h.take(8).joinToString("") { "%02x".format(it) }
+        }
+    }
+}

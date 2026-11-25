@@ -1,0 +1,193 @@
+package dev.arranque.musica.presentation
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.ListaReproduccion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private object CacheImagenes {
+    val cache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount }
+}
+
+/** Imagen guardada en la app (la foto de una lista). La ruta cambia al cambiar la foto, así que nunca se ve una vieja. */
+@Composable
+fun ImagenArchivo(ruta: String, tamano: Dp, esquina: Dp, modifier: Modifier = Modifier) {
+    val bmp by produceState<Bitmap?>(CacheImagenes.cache.get(ruta), ruta) {
+        value = CacheImagenes.cache.get(ruta) ?: withContext(Dispatchers.IO) { BitmapFactory.decodeFile(ruta)?.also { CacheImagenes.cache.put(ruta, it) } }
+    }
+    Box(modifier.size(tamano).clip(RoundedCornerShape(esquina)).background(Paleta.Elevada), contentAlignment = Alignment.Center) {
+        val b = bmp
+        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Icon(Iconos.ColaMusica, null, tint = Paleta.Secundario)
+    }
+}
+
+/** Cuadrado pequeño de una lista en los listados: su foto o, si no tiene, un icono. */
+@Composable
+fun MiniaturaLista(l: ListaReproduccion, tamano: Dp = 44.dp) {
+    if (l.portada != null) ImagenArchivo(l.portada, tamano, 10.dp)
+    else if (l.portadaUri != null) Portada(l.portadaUri, tamano, lado = 120, esquina = 10.dp)
+    else Box(Modifier.size(tamano).clip(RoundedCornerShape(10.dp)).background(Paleta.Elevada), contentAlignment = Alignment.Center) { Icon(Iconos.ColaMusica, null, tint = Paleta.Secundario) }
+}
+
+/** Ficha de una lista: foto (toca para cambiarla), descripción, y botones para editar y añadir canciones. */
+@Composable
+fun DetalleLista(
+    lista: ListaReproduccion, bib: BibliotecaViewModel, rep: ReproductorViewModel,
+    alAnadir: () -> Unit, abrir: (Cancion, List<Accion>) -> Unit,
+    contenido: @Composable (portada: @Composable () -> Unit, extra: @Composable ColumnScope.() -> Unit, canciones: List<Cancion>) -> Unit,
+) {
+    val id = lista.id
+    val canciones by remember(id) { bib.cancionesDeLista(id) }.collectAsState(emptyList())
+    var editar by remember { mutableStateOf(false) }
+    // El selector de fotos del sistema no pide permisos: la app solo recibe la imagen que elijas.
+    val elegirFoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) bib.fijarPortadaLista(id, uri.toString()) }
+    val exportar = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri -> if (uri != null) bib.exportarM3u(id, uri.toString()) }
+    val pedirFoto = { elegirFoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+
+    contenido(
+        {
+            Box(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = pedirFoto)) {
+                if (lista.portada != null) ImagenArchivo(lista.portada, 200.dp, 14.dp) else Portada(lista.portadaUri ?: canciones.firstOrNull()?.uri, 200.dp, lado = 500, esquina = 14.dp)
+            }
+        },
+        {
+            if (lista.descripcion.isNotBlank()) Text(lista.descripcion, Modifier.padding(top = 6.dp), color = Paleta.TextoSec, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 5, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = alAnadir) { Icon(Iconos.ListaMas, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Añadir canciones") }
+                OutlinedButton(onClick = { editar = true }) { Icon(Iconos.Editar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Editar") }
+            }
+            if (canciones.isNotEmpty()) TextButton(onClick = { exportar.launch(lista.nombre.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".m3u") }) { Text("Exportar como .m3u", color = Paleta.Secundario, fontSize = 13.sp) }
+            if (canciones.isEmpty()) Text("La lista está vacía. Pulsa «Añadir canciones» para elegir varias de golpe.", Modifier.padding(top = 10.dp), color = Paleta.TextoSec, fontSize = 13.sp, textAlign = TextAlign.Center)
+        },
+        canciones,
+    )
+    var elegirDeCancion by remember { mutableStateOf(false) }
+    if (editar) DialogoEditarLista(
+        lista, { n, d -> bib.editarLista(id, n, d); editar = false }, pedirFoto,
+        { elegirDeCancion = true }, { bib.fijarPortadaDeCancion(id, null) },
+    ) { editar = false }
+    if (elegirDeCancion) DialogoPortadaDeCancion(canciones, lista.portadaCancionId, { bib.fijarPortadaDeCancion(id, it); elegirDeCancion = false }) { elegirDeCancion = false }
+}
+
+@Composable
+private fun DialogoEditarLista(
+    lista: ListaReproduccion, alGuardar: (String, String) -> Unit, alCambiarFoto: () -> Unit, alDeCancion: () -> Unit, alAutomatica: () -> Unit, alCerrar: () -> Unit,
+) {
+    var nombre by remember { mutableStateOf(lista.nombre) }
+    var descripcion by remember { mutableStateOf(lista.descripcion) }
+    DialogoFormulario("Editar lista", alCerrar, { alGuardar(nombre, descripcion) }, nombre.isNotBlank()) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(nombre, { nombre = it.take(80) }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(descripcion, { descripcion = it.take(300) }, label = { Text("Descripción") }, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
+                Text("Portada", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                OutlinedButton(onClick = alCambiarFoto, Modifier.fillMaxWidth()) { Text("Elegir una foto de la galería") }
+                OutlinedButton(onClick = alDeCancion, Modifier.fillMaxWidth()) { Text("Usar la portada de una canción de la lista") }
+                if (lista.portada != null || lista.portadaCancionId != null) {
+                    TextButton(onClick = alAutomatica, Modifier.fillMaxWidth()) { Text("Automática (la de la primera canción)", color = Paleta.Secundario) }
+                }
+            }
+    }
+}
+
+/**
+ * Elegir canciones para meter en una lista: buscador y casillas para marcar una o varias, y un solo botón para añadirlas.
+ * No aparecen las que la lista ya tiene.
+ */
+@Composable
+fun PantallaAnadirCanciones(listaId: Long, todas: List<Cancion>, bib: BibliotecaViewModel, alTerminar: () -> Unit) {
+    val enLista by remember(listaId) { bib.cancionesDeLista(listaId) }.collectAsState(emptyList())
+    val ya = remember(enLista) { enLista.map { it.id }.toSet() }
+    var q by rememberSaveable { mutableStateOf("") }
+    var marcadas by remember { mutableStateOf(setOf<String>()) }
+    val candidatas = remember(todas, ya, q) {
+        val t = q.trim()
+        todas.filter { it.id !in ya && (t.isEmpty() || it.titulo.contains(t, true) || it.artista.contains(t, true) || it.album.contains(t, true)) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, placeholder = { Text("Buscar canciones, artistas, álbumes") },
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Paleta.Superficie, unfocusedContainerColor = Paleta.Superficie, unfocusedBorderColor = Paleta.Borde, focusedBorderColor = Paleta.Primario),
+            trailingIcon = { if (q.isNotEmpty()) IconButton(onClick = { q = "" }) { Icon(Iconos.Cerrar, "Borrar texto") } },
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${candidatas.size} disponibles · ${marcadas.size} marcadas", Modifier.weight(1f), color = Paleta.TextoSec, fontSize = 13.sp)
+            TextButton(onClick = { marcadas = if (candidatas.all { it.id in marcadas } && candidatas.isNotEmpty()) marcadas - candidatas.map { it.id }.toSet() else marcadas + candidatas.map { it.id } }) {
+                Text(if (candidatas.isNotEmpty() && candidatas.all { it.id in marcadas }) "Quitar marcas" else "Marcar todas", color = Paleta.Secundario, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (candidatas.isEmpty()) Box(Modifier.weight(1f)) {
+            EstadoVacio(Iconos.Nota, if (ya.isNotEmpty() && q.isBlank()) "Ya está todo añadido" else "Sin resultados", if (q.isBlank()) "No quedan canciones por añadir a esta lista." else "Ninguna canción coincide con la búsqueda.")
+        } else LazyColumn(Modifier.weight(1f)) {
+            items(candidatas, key = { it.id }, contentType = { "cancion" }) { c ->
+                FilaCancion(
+                    c, false, { marcadas = if (c.id in marcadas) marcadas - c.id else marcadas + c.id }, null,
+                    alMantener = { marcadas = if (c.id in marcadas) marcadas - c.id else marcadas + c.id }, seleccionado = c.id in marcadas,
+                )
+            }
+        }
+        Button(
+            onClick = { bib.anadirCancionesALista(listaId, marcadas.toList()); alTerminar() }, enabled = marcadas.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp + LocalRellenoInferior.current).height(48.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario),
+        ) { Text(if (marcadas.isEmpty()) "Marca canciones para añadirlas" else "Añadir ${marcadas.size} ${if (marcadas.size == 1) "canción" else "canciones"}", fontWeight = FontWeight.Bold) }
+    }
+}
+
+/** Cuadrícula con las portadas de las canciones de la lista (una por álbum) para elegir la de la lista. */
+@Composable
+private fun DialogoPortadaDeCancion(canciones: List<Cancion>, actual: String?, alElegir: (String) -> Unit, alCerrar: () -> Unit) {
+    val opciones = remember(canciones) { canciones.distinctBy { it.album + "|" + it.carpeta } }
+    AlertDialog(
+        onDismissRequest = alCerrar, containerColor = Paleta.Elevada, title = { Text("Portada de la lista") },
+        text = {
+            if (opciones.isEmpty()) Text("La lista aún no tiene canciones. Añade alguna para poder usar su portada.", color = Paleta.TextoSec)
+            else androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                androidx.compose.foundation.lazy.grid.GridCells.Adaptive(88.dp), Modifier.heightIn(max = 340.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(opciones.size, key = { opciones[it].id }) { i ->
+                    val c = opciones[i]
+                    Box(Modifier.clip(RoundedCornerShape(10.dp)).clickable { alElegir(c.id) }) {
+                        BoxWithConstraints { Portada(c.uri, maxWidth, lado = 200, esquina = 10.dp) }
+                        if (c.id == actual) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(22.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Paleta.Primario), contentAlignment = Alignment.Center) {
+                            Icon(Iconos.Check, null, Modifier.size(16.dp), tint = Paleta.SobrePrimario)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+    )
+}

@@ -1,0 +1,345 @@
+package dev.arranque.musica.presentation
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.arranque.musica.data.BaseMusica
+import dev.arranque.musica.data.LrcLib
+import dev.arranque.musica.data.RepositorioSqlite
+import dev.arranque.musica.domain.BibliotecaRepositorio
+import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.DetectorDuplicados
+import dev.arranque.musica.domain.GrupoDuplicados
+import dev.arranque.musica.domain.BuscarLetraEnLinea
+import dev.arranque.musica.domain.CargarLetra
+import dev.arranque.musica.domain.EstadisticasRepositorio
+import dev.arranque.musica.domain.EstadoReproductor
+import dev.arranque.musica.domain.GeneradorMixes
+import dev.arranque.musica.domain.Mix
+import dev.arranque.musica.domain.ResumenEscucha
+import dev.arranque.musica.domain.GuardarLetraPropia
+import dev.arranque.musica.domain.GestionarListas
+import dev.arranque.musica.domain.Letra
+import dev.arranque.musica.domain.ListaReproduccion
+import dev.arranque.musica.domain.ListasRepositorio
+import dev.arranque.musica.domain.Repetir
+import dev.arranque.musica.domain.ReproducirCanciones
+import dev.arranque.musica.domain.ReproductorControl
+import dev.arranque.musica.domain.SincronizarBiblioteca
+import dev.arranque.musica.player.MotorMusica
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Composición manual de dependencias (sin framework): el dominio solo ve interfaces. */
+class ContenedorMusica private constructor(contexto: Context) {
+    private val repo = RepositorioSqlite(contexto, BaseMusica(contexto))
+    val biblioteca: BibliotecaRepositorio = repo
+    val listas: ListasRepositorio = repo
+    val reproductor: ReproductorControl = MotorMusica.obtener(contexto)
+    val sincronizar = SincronizarBiblioteca(biblioteca)
+    val cargarLetra = CargarLetra(biblioteca)
+    val buscarLetraEnLinea = BuscarLetraEnLinea(biblioteca, dev.arranque.musica.data.LetrasEnCadena(listOf(LrcLib(), dev.arranque.musica.data.LyricsOvh())))
+    val guardarLetra = GuardarLetraPropia(biblioteca)
+    val reproducir = ReproducirCanciones(reproductor)
+    val gestionarListas = GestionarListas(listas)
+    val estadisticas: EstadisticasRepositorio = repo
+    private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+    init {
+        (reproductor as MotorMusica).registro = repo
+        // Lo que suena (cola, mini reproductor, notificación) refleja siempre las etiquetas actuales de la biblioteca.
+        ambito.launch { biblioteca.canciones.collect { reproductor.actualizarCanciones(it) } }
+    }
+
+    companion object {
+        @Volatile private var instancia: ContenedorMusica? = null
+        fun obtener(contexto: Context): ContenedorMusica =
+            instancia ?: synchronized(this) { instancia ?: ContenedorMusica(contexto.applicationContext).also { instancia = it } }
+
+        fun fabrica(contexto: Context): ViewModelProvider.Factory {
+            val c = obtener(contexto)
+            return viewModelFactory {
+                initializer { BibliotecaViewModel(c) }
+                initializer { ReproductorViewModel(c) }
+            }
+        }
+    }
+}
+
+enum class Orden(val etiqueta: String) { NOMBRE("Título"), ARTISTA("Artista"), ALBUM("Álbum"), DURACION("Duración"), RECIENTES("Recientes") }
+enum class FiltroFormato { TODOS, SIN_PERDIDA, CON_PERDIDA, DSD }
+
+fun FiltroFormato.admite(c: Cancion) = when (this) {
+    FiltroFormato.TODOS -> true
+    FiltroFormato.SIN_PERDIDA -> c.sinPerdida
+    FiltroFormato.CON_PERDIDA -> !c.sinPerdida
+    FiltroFormato.DSD -> c.esDsd
+}
+
+data class Aviso(val texto: String)
+
+/** Biblioteca, carpetas y listas de reproducción. */
+class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
+    val canciones: StateFlow<List<Cancion>> = c.biblioteca.canciones.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val carpetas: StateFlow<List<String>> = c.biblioteca.carpetas.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val listas: StateFlow<List<ListaReproduccion>> = c.listas.listas.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val escaneando: StateFlow<Boolean> = c.biblioteca.escaneando
+    val ignorarCortas: StateFlow<Boolean> = c.biblioteca.ignorarCortas
+    val ultimoEscaneo: StateFlow<Long> = c.biblioteca.ultimoEscaneo
+    val resumen: StateFlow<ResumenEscucha> = c.estadisticas.resumen.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ResumenEscucha())
+    /** Mixes locales; salen igual durante todo el día. */
+    val mixes: StateFlow<List<Mix>> = combine(canciones, c.estadisticas.escuchas, c.biblioteca.favoritos) { lista, esc, favs ->
+        val dia = java.time.LocalDate.now().toEpochDay()
+        val base = GeneradorMixes.generar(lista, dia)
+        // «Tu mix» primero, luego las listas que se arman con lo que escuchas, luego los mixes por artista y género.
+        val autos = dev.arranque.musica.domain.ListasAutomaticas.generar(lista, esc, favs, java.time.LocalTime.now().hour, System.currentTimeMillis(), dia)
+        base.take(1) + autos + base.drop(1)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** Solo las listas automáticas (favoritas, más escuchadas…), para mostrarlas en Listas. */
+    val automaticas: StateFlow<List<Mix>> = mixes.map { l -> l.filter { it.clave.startsWith("auto:") } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Canciones repetidas (misma canción bajada de varios artistas, formatos distintos...). Solo se calcula con la pantalla abierta. */
+    val duplicados: StateFlow<List<GrupoDuplicados>> = canciones.map { DetectorDuplicados.detectar(it) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val ocultas: StateFlow<Int> = c.biblioteca.cantidadOcultas.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val favoritos: StateFlow<Set<String>> = c.biblioteca.favoritos.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    fun alternarFavorito(id: String) = viewModelScope.launch { c.biblioteca.alternarFavorito(id) }
+    /** Estadísticas del periodo elegido (la pantalla de estadísticas). */
+    val periodo = MutableStateFlow(dev.arranque.musica.domain.Periodo.TODO)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val resumenPeriodo: StateFlow<ResumenEscucha> = periodo.flatMapLatest { c.estadisticas.resumenDe(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ResumenEscucha())
+
+    val aviso = MutableStateFlow<Aviso?>(null)
+    val busqueda = MutableStateFlow("")
+    val orden = MutableStateFlow(Orden.NOMBRE)
+    val filtro = MutableStateFlow(FiltroFormato.TODOS)
+    /** Carpetas que la última sincronización no pudo leer (se conserva lo guardado). */
+    val noDisponibles = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Canciones tras aplicar búsqueda, filtro de formato y orden. */
+    val filtradas: StateFlow<List<Cancion>> = combine(canciones, busqueda, orden, filtro) { lista, q, o, f ->
+        val t = q.trim()
+        val base = lista.filter { f.admite(it) && (t.isEmpty() || it.titulo.contains(t, true) || it.artista.contains(t, true) || it.album.contains(t, true)) }
+        when (o) {
+            Orden.NOMBRE -> base
+            Orden.RECIENTES -> base.sortedByDescending { it.anadida }
+            Orden.ARTISTA -> base.sortedWith(compareBy({ it.artista.lowercase() }, { it.album.lowercase() }, { it.pista }))
+            Orden.ALBUM -> base.sortedWith(compareBy({ it.album.lowercase() }, { it.pista }))
+            Orden.DURACION -> base.sortedByDescending { it.duracionMs }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun cancionesDeLista(id: Long): Flow<List<Cancion>> = c.listas.cancionesDe(id)
+    fun listasDeCancion(id: String): Flow<Set<Long>> = c.listas.listasDe(id)
+
+    fun sincronizar() {
+        viewModelScope.launch {
+            try {
+                val r = c.sincronizar()
+                noDisponibles.value = r.filter { !it.carpetaDisponible }.map { it.carpeta }.toSet()
+                val nuevas = r.sumOf { it.nuevas }
+                val quitadas = r.sumOf { it.quitadas }
+                val partes = buildList {
+                    if (nuevas > 0) add("$nuevas nuevas")
+                    if (quitadas > 0) add("$quitadas quitadas")
+                }
+                if (partes.isNotEmpty()) aviso.value = Aviso(partes.joinToString(" · "))
+            } catch (e: Exception) {
+                aviso.value = Aviso("No se pudo sincronizar la biblioteca")
+            }
+        }
+    }
+
+    fun anadirCarpeta(uri: String) = viewModelScope.launch { c.biblioteca.anadirCarpeta(uri); sincronizar() }
+    fun quitarCarpeta(uri: String) = viewModelScope.launch { c.biblioteca.quitarCarpeta(uri) }
+    fun ignorarCortas(activo: Boolean) = c.biblioteca.fijarIgnorarCortas(activo)
+    fun crearLista(nombre: String, alCrear: (Long) -> Unit = {}) = viewModelScope.launch { c.gestionarListas.crear(nombre)?.let(alCrear) }
+    fun renombrarLista(id: Long, nombre: String) = viewModelScope.launch { c.gestionarListas.renombrar(id, nombre) }
+    fun editarLista(id: Long, nombre: String, descripcion: String) = viewModelScope.launch { c.gestionarListas.editar(id, nombre, descripcion) }
+    fun fijarPortadaLista(id: Long, imagenUri: String?) = viewModelScope.launch { c.gestionarListas.fijarPortada(id, imagenUri) }
+    fun fijarPortadaDeCancion(id: Long, cancionId: String?) = viewModelScope.launch { c.gestionarListas.fijarPortadaCancion(id, cancionId) }
+    /** Añade varias canciones de golpe a una lista (las que ya estaban se ignoran). */
+    fun anadirCancionesALista(listaId: Long, ids: List<String>) = viewModelScope.launch {
+        for (id in ids) c.gestionarListas.fijarPertenencia(id, emptySet(), setOf(listaId))
+        aviso.value = Aviso(if (ids.size == 1) "1 canción añadida a la lista" else "${ids.size} canciones añadidas a la lista")
+    }
+    fun eliminarLista(id: Long) = viewModelScope.launch { c.gestionarListas.eliminar(id) }
+    fun fijarListas(cancionId: String, actuales: Set<Long>, deseadas: Set<Long>) =
+        viewModelScope.launch { c.gestionarListas.fijarPertenencia(cancionId, actuales, deseadas) }
+    /** Añade varias canciones a las listas indicadas, sin quitarlas de otras. */
+    fun anadirVariasAListas(ids: List<String>, listas: Set<Long>) = viewModelScope.launch {
+        for (id in ids) c.gestionarListas.fijarPertenencia(id, emptySet(), listas)
+    }
+    fun quitarDeLista(listaId: Long, cancionId: String) = viewModelScope.launch { c.gestionarListas.quitar(listaId, cancionId) }
+    fun moverEnLista(listaId: Long, desde: Int, hasta: Int) = viewModelScope.launch { c.gestionarListas.mover(listaId, desde, hasta) }
+    fun descartarAviso() { aviso.value = null }
+    /** Corrige título, artista o álbum de varias canciones a la vez (solo en la app, el archivo no se toca). */
+    fun editarEtiquetas(ids: List<String>, titulo: String?, artista: String?, album: String?) = viewModelScope.launch {
+        c.biblioteca.guardarEtiquetas(ids, titulo, artista, album)
+        aviso.value = Aviso(if (ids.size == 1) "Etiquetas guardadas" else "Etiquetas de ${ids.size} canciones guardadas")
+    }
+    fun restaurarEtiquetas(ids: List<String>) = viewModelScope.launch {
+        c.biblioteca.restaurarEtiquetas(ids)
+        aviso.value = Aviso("Etiquetas originales restauradas")
+    }
+    fun exportarCopia(uri: String) = viewModelScope.launch {
+        aviso.value = Aviso(if (c.biblioteca.exportarCopia(uri)) "Copia de seguridad guardada" else "No se pudo guardar la copia")
+    }
+    fun importarCopia(uri: String) = viewModelScope.launch { aviso.value = Aviso(c.biblioteca.importarCopia(uri)) }
+    fun exportarM3u(listaId: Long, uri: String) = viewModelScope.launch {
+        aviso.value = Aviso(if (c.biblioteca.exportarM3u(listaId, uri)) "Lista exportada" else "No se pudo exportar la lista")
+    }
+    fun importarM3u(uri: String, nombre: String) = viewModelScope.launch { aviso.value = Aviso(c.biblioteca.importarM3u(uri, nombre)) }
+    fun ocultarCopias(ids: List<String>) = viewModelScope.launch {
+        c.biblioteca.ocultar(ids)
+        aviso.value = Aviso("${ids.size} ${if (ids.size == 1) "copia oculta" else "copias ocultas"}")
+    }
+    fun restaurarOcultas() = viewModelScope.launch { aviso.value = Aviso("${c.biblioteca.restaurarOcultas()} canciones restauradas") }
+    fun borrarCopias(ids: List<String>) = viewModelScope.launch {
+        val n = c.biblioteca.eliminarArchivos(ids)
+        aviso.value = Aviso(
+            when {
+                n == ids.size -> "$n ${if (n == 1) "archivo borrado" else "archivos borrados"}"
+                n == 0 -> "No se pudo borrar: añade de nuevo la carpeta para dar permiso de escritura"
+                else -> "$n de ${ids.size} archivos borrados; el resto no se pudo"
+            },
+        )
+    }
+    fun borrarEstadisticas() = viewModelScope.launch { c.estadisticas.borrar() }
+    fun forzarAnalisis() = viewModelScope.launch { c.biblioteca.forzarAnalisis(); sincronizar() }
+    fun limpiarFaltantes() = viewModelScope.launch {
+        val n = c.biblioteca.limpiarFaltantes()
+        aviso.value = Aviso(if (n == 0) "No hay archivos faltantes" else "$n canciones quitadas")
+    }
+    fun limpiarBiblioteca() = viewModelScope.launch { c.biblioteca.limpiarBiblioteca(); aviso.value = Aviso("Biblioteca vaciada") }
+}
+
+/** Reproducción, letra, ecualizador y temporizador. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
+    val estado = c.reproductor.estado
+    /** El estado sin la posición, que cambia cuatro veces por segundo: para pantallas que no la pintan. */
+    val estadoSinPosicion: StateFlow<EstadoReproductor> = estado.map { it.copy(posicionMs = 0) }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), estado.value.copy(posicionMs = 0))
+    /** Dirección de la canción que suena (para sacar el color de su portada). */
+    val uriActual: StateFlow<String?> = estado.map { it.actual?.uri }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), estado.value.actual?.uri)
+    /** Id de la canción que suena; solo emite al cambiar de canción. */
+    val actualId: StateFlow<String?> = estado.map { it.actual?.id }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), estado.value.actual?.id)
+    val audio = c.reproductor.audio
+    val favoritos: StateFlow<Set<String>> = c.biblioteca.favoritos.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    fun alternarFavorito(id: String) = viewModelScope.launch { c.biblioteca.alternarFavorito(id) }
+    fun fijarVelocidad(v: Float) = c.reproductor.fijarVelocidad(v)
+    fun marcarBucle() = c.reproductor.marcarBucle()
+    fun quitarBucle() = c.reproductor.quitarBucle()
+    fun cambiarAudio(cambio: (dev.arranque.musica.domain.AjustesAudio) -> dev.arranque.musica.domain.AjustesAudio) = c.reproductor.actualizarAudio(cambio)
+
+    private val recargaLetra = MutableStateFlow(0)
+
+    /** Letra de la canción que suena (se recarga sola al cambiar de canción o al guardar una nueva). */
+    val letra: StateFlow<Letra?> = combine(estado.map { it.actual }.distinctUntilChanged { a, b -> a?.id == b?.id }, recargaLetra) { c, _ -> c }
+        .flatMapLatest { cancion -> if (cancion == null) flowOf<Letra?>(null) else kotlinx.coroutines.flow.flow<Letra?> { emit(c.cargarLetra(cancion)) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Estado de la búsqueda de letra en línea: null = nada, texto = mensaje para mostrar. */
+    val buscandoLetra = MutableStateFlow(false)
+    val mensajeLetra = MutableStateFlow<String?>(null)
+
+    /** Id de la canción cuya búsqueda automática no encontró letra (para ofrecer «buscar de nuevo» o hacerlo a mano). */
+    val sinLetraAuto = MutableStateFlow<String?>(null)
+
+    /** Busca y guarda la letra. true = encontrada, false = no existe en el servicio, null = sin conexión o error. */
+    private suspend fun intentarLetra(cancion: dev.arranque.musica.domain.Cancion): Boolean? {
+        buscandoLetra.value = true
+        return try {
+            val ok = c.buscarLetraEnLinea(cancion)
+            c.biblioteca.marcarLetraBuscada(cancion.id)
+            if (ok) { sinLetraAuto.value = null; recargaLetra.update { it + 1 } }
+            ok
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } finally {
+            buscandoLetra.value = false
+        }
+    }
+
+    init {
+        // La primera vez que suena una canción sin letra, se busca sola; si no está, la pantalla ofrece reintentar o hacerlo a mano.
+        viewModelScope.launch {
+            estado.map { it.actual }.distinctUntilChanged { a, b -> a?.id == b?.id }.collectLatest { cancion ->
+                if (cancion == null || !Ajustes.letraAutomatica) return@collectLatest
+                if (c.cargarLetra(cancion) != null) return@collectLatest
+                if (c.biblioteca.letraYaBuscada(cancion.id)) { sinLetraAuto.value = cancion.id; return@collectLatest }
+                sinLetraAuto.value = null
+                if (intentarLetra(cancion) == false) sinLetraAuto.value = cancion.id
+            }
+        }
+    }
+
+    fun buscarLetraEnLinea() {
+        val cancion = estado.value.actual ?: return
+        if (buscandoLetra.value) return
+        viewModelScope.launch {
+            mensajeLetra.value = when (intentarLetra(cancion)) {
+                true -> null
+                false -> "No se encontró la letra de esta canción"
+                null -> "No se pudo buscar: comprueba tu conexión"
+            }
+        }
+    }
+
+    fun guardarLetra(texto: String) {
+        val cancion = estado.value.actual ?: return
+        viewModelScope.launch { c.guardarLetra(cancion, texto); recargaLetra.update { it + 1 } }
+    }
+
+    fun descartarMensajeLetra() { mensajeLetra.value = null }
+    fun fijarSalida(id: Int?) = c.reproductor.fijarSalida(id)
+
+    /** Desfase de la letra en ms (positivo = la letra va antes). */
+    val desfaseMs = MutableStateFlow(0L)
+    fun ajustarDesfase(deltaMs: Long) = desfaseMs.update { (it + deltaMs).coerceIn(-10_000, 10_000) }
+
+    private val _mostrarReproductor = MutableStateFlow(false)
+    val mostrarReproductor: StateFlow<Boolean> = _mostrarReproductor
+    fun abrirReproductor(abrir: Boolean) = _mostrarReproductor.update { abrir }
+
+    fun reproducir(lista: List<Cancion>, indice: Int) { desfaseMs.value = 0; c.reproducir(lista, indice) }
+    fun alCola(cancion: Cancion, tras: Boolean) = c.reproductor.anadirALaCola(cancion, tras)
+    fun quitarDeCola(i: Int) = c.reproductor.quitarDeCola(i)
+    fun insertarEnCola(i: Int, cancion: Cancion) = c.reproductor.insertarEnCola(i, cancion)
+    fun moverEnCola(desde: Int, hasta: Int) = c.reproductor.moverEnCola(desde, hasta)
+    fun limpiarCola() = c.reproductor.limpiarCola()
+    fun saltarError() = c.reproductor.saltarError()
+    fun saltarA(i: Int) = c.reproductor.saltarA(i)
+    fun alternar() = c.reproductor.alternar()
+    fun siguiente() { desfaseMs.value = 0; c.reproductor.siguiente() }
+    fun anterior() = c.reproductor.anterior()
+    fun buscar(ms: Long) = c.reproductor.buscar(ms)
+    fun aleatorio() = c.reproductor.aleatorio(!estado.value.aleatorio)
+    fun repetir() = c.reproductor.repetir(
+        when (estado.value.repetir) { Repetir.NO -> Repetir.TODO; Repetir.TODO -> Repetir.UNA; Repetir.UNA -> Repetir.NO }
+    )
+    fun temporizador(min: Int) = c.reproductor.temporizador(min)
+    fun refrescar() = c.reproductor.refrescarPosicion()
+}
