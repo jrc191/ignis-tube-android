@@ -86,11 +86,9 @@ no tener que fiarte de nadie para ello.
 
 ### Integración con el sistema
 
-| Widgets | Mini controlador en navegación |
-|---|---|
-| <img src="docs/capturas/widgets.png" width="260" alt="Widgets de pantalla de inicio"> | <img src="docs/capturas/overlay.png" width="260" alt="Controlador flotante sobre una app de mapas"> |
-| Widget de una fila (con barra de progreso táctil) y widget grande con aleatorio, repetir y saltos de ±10 s. | Un controlador flotante aparece sobre Waze, Google Maps, OsmAnd, Organic Maps… solo mientras los usas. |
-
+- **Widgets** de pantalla de inicio: uno de una fila (con barra de progreso táctil) y uno grande con aleatorio, repetir
+  y saltos de ±10 s.
+- **Mini controlador flotante** sobre Waze, Google Maps, OsmAnd, Organic Maps… que aparece solo mientras usas esas apps.
 - Notificación multimedia, pantalla de bloqueo, auriculares y mandos Bluetooth a través de `MediaSession`.
 - Tema claro, oscuro, AMOLED o del sistema, **color dinámico** (Material You) o **acento según la portada** que suena.
 - Tamaño de interfaz, tamaño de letra y velocidad de animaciones ajustables.
@@ -100,6 +98,14 @@ no tener que fiarte de nadie para ello.
 - **Copia de seguridad** en un único JSON: listas, favoritas, etiquetas corregidas, canciones ocultas, estadísticas y
   letras. Al restaurar **fusiona** (nunca borra ni duplica) y reencuentra las canciones aunque cambies de móvil.
 - Importa y exporta listas `.m3u`.
+
+## Capturas
+
+| Álbum | Tema claro con acento de la portada | Sonido | Ajustes |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/capturas/album.png" width="200" alt="Ficha de un álbum"> | <img src="docs/capturas/claro-inicio.png" width="200" alt="Inicio con tema claro y acento según la portada"> | <img src="docs/capturas/sonido.png" width="200" alt="Ajustes de sonido"> | <img src="docs/capturas/ajustes.png" width="200" alt="Menú de ajustes"> |
+
+<sub>Las capturas usan una biblioteca de demostración: música sintetizada, artistas, portadas y letras inventados.</sub>
 
 ## Descargar
 
