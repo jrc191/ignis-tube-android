@@ -20,7 +20,7 @@ if not exist "%ANDROID_HOME%\platforms" (
 )
 
 cd /d "%RAIZ%"
-set "SDK_BARRAS=%ANDROID_HOME:\=\%"
+set "SDK_BARRAS=%ANDROID_HOME:\=/%"
 > local.properties echo sdk.dir=%SDK_BARRAS%
 
 echo Compilando Ignis Musica (la primera vez descarga Gradle y las librerias; puede tardar varios minutos)...

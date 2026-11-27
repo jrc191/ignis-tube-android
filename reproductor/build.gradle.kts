@@ -1,6 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Firma de las versiones publicadas: datos en keystore.properties (fuera de git). Sin ese archivo, la release sale sin firmar.
+val propsFirma = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -12,14 +20,24 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1"
+        versionName = "0.1.0-beta.1"
         // El movil es arm64: se omiten las librerias nativas de otras arquitecturas (FFmpeg pesa mucho).
         if (!project.hasProperty("abiTodas")) ndk { abiFilters += "arm64-v8a" }
+    }
+
+    signingConfigs {
+        if (propsFirma.containsKey("storeFile")) create("publicacion") {
+            storeFile = rootProject.file(propsFirma.getProperty("storeFile"))
+            storePassword = propsFirma.getProperty("storePassword")
+            keyAlias = propsFirma.getProperty("keyAlias")
+            keyPassword = propsFirma.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfigs.findByName("publicacion")?.let { signingConfig = it }
         }
     }
 

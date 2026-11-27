@@ -1,23 +1,249 @@
-# Ignis Música (Android)
+<div align="center">
 
-Reproductor de música local para Android, parte de la suite [Ignis](https://github.com/jrc191/ignis).
-Solo reproduce (sin descargas ni edición de etiquetas) y se puede controlar desde Ignis Desktop y al revés.
+<img src="docs/icono.svg" width="112" alt="Icono de Ignis Música">
 
-- **Motor:** Media3 / ExoPlayer con decodificadores FFmpeg (`nextlib`) para formatos que Android no abre (APE, WavPack, DSD, WMA…).
-- **Interfaz:** Jetpack Compose (Material 3).
-- **Requisitos:** Android 8.0+ (minSdk 26). Las librerías nativas se limitan a arm64 salvo que se pase `-PabiTodas`.
+# Ignis Música
+
+**Reproductor de música local para Android, pensado para quien tiene su biblioteca en archivos y la cuida.**
+Sin cuentas, sin anuncios, sin telemetría. Tu biblioteca y lo que escuchas se quedan en tu móvil.
+
+[![Versión](https://img.shields.io/github/v/release/jrc191/ignis-music-android?include_prereleases&label=versi%C3%B3n&color=76F265)](https://github.com/jrc191/ignis-music-android/releases)
+[![Licencia: GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-blue)](LICENSE)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
+![Media3](https://img.shields.io/badge/motor-Media3%20%2B%20FFmpeg-0E1116)
+
+[Descargar](#descargar) · [Funciones](#funciones) · [Arquitectura](#arquitectura) · [Compilar](#compilar) · [Privacidad](#privacidad) · [Hoja de ruta](#hoja-de-ruta)
+
+</div>
+
+<p align="center">
+  <img src="docs/capturas/inicio.png" width="23%" alt="Pantalla de inicio">
+  <img src="docs/capturas/biblioteca.png" width="23%" alt="Biblioteca">
+  <img src="docs/capturas/reproductor.png" width="23%" alt="Reproductor">
+  <img src="docs/capturas/letra.png" width="23%" alt="Letra sincronizada">
+</p>
+
+---
+
+## Por qué
+
+La mayoría de reproductores de Android dan por hecho que escuchas en streaming. Ignis Música parte de lo contrario:
+tienes tus archivos (FLAC, APE, DSD, MP3…), en las carpetas que tú eliges, y quieres oírlos bien, encontrarlos rápido y
+no tener que fiarte de nadie para ello.
+
+- **Abre lo que Android no abre.** Media3/ExoPlayer con decodificadores FFmpeg: APE, WavPack, DSD, TTA, TAK, Musepack, WMA…
+- **Suena como tú quieres.** Ecualizador paramétrico de hasta 12 bandas, ReplayGain, limitador suave y salida USB *bit-perfect*.
+- **Es tuyo.** La biblioteca, las listas y las estadísticas viven en una base SQLite del móvil. Internet solo se usa
+  para buscar letras y fotos de artistas, y ambas cosas se pueden apagar.
+
+## Funciones
+
+### Biblioteca
+
+| | |
+|---|---|
+| **Carpetas que eliges tú** | Se añaden con el selector del sistema (SAF), sin pedir permiso de almacenamiento completo. |
+| **23 extensiones** | `flac` `alac` `wav` `aiff` `ape` `wv` `dsf` `dff` `tta` `tak` `opus` `ogg` `mp3` `aac` `m4a` `mpc` `wma` `mka` `webm`… |
+| **Vistas** | Canciones, álbumes, artistas y listas; lista o cuadrícula; filtros sin pérdida / con pérdida / DSD. |
+| **Artistas bien contados** | Separa colaboraciones (`feat.`, comas) sin romper nombres que llevan coma. |
+| **Duplicados** | Detecta copias de la misma canción y sugiere cuál conservar (sin pérdida primero). La decisión es tuya. |
+| **Edición** | Corrige etiquetas dentro de la app sin tocar el archivo original. Oculta notas de voz y tonos (< 30 s). |
+
+### Reproducción y sonido
+
+<img src="docs/capturas/ecualizador.png" width="30%" align="right" alt="Ecualizador paramétrico">
+
+- **Ecualizador** en dos modos: *sencillo* (graves, medios, agudos y 9 presets) y *pro* (paramétrico: frecuencia,
+  ganancia, Q y tipo de filtro por banda, presets propios).
+- **ReplayGain** por canción o por álbum, leído de Vorbis/FLAC, ID3 y etiquetas de iTunes. Con margen automático.
+- **Limitador suave**: no toca nada por debajo de −1 dBFS y nunca pasa de 0 dBFS.
+- **Gapless** o **fundido** entre canciones (1–12 s), saltar silencios, velocidad 0,5×–2× sin cambiar el tono.
+- **Mono, balance y preamplificación.**
+- **Temporizador** con apagado suave en el último medio minuto.
+- **Salida USB bit-perfect** hacia un DAC externo (Android 14+, experimental).
+- Aleatorio *inteligente* que evita poner seguidas canciones del mismo artista.
+
+<br clear="right">
+
+### Letras
+
+- Letras sincronizadas desde `.lrc` junto al archivo o desde las etiquetas.
+- Búsqueda en línea en [LRCLIB](https://lrclib.net) (sincronizadas) y, si no la tiene, en [lyrics.ovh](https://lyrics.ovh).
+  Solo se envían artista y título, y solo la primera vez que suena cada canción. Se puede apagar en Ajustes → Letras.
+- Tamaño del texto ajustable; la línea actual se sigue sola.
+
+### Para ti, sin algoritmos de terceros
+
+<img src="docs/capturas/estadisticas.png" width="30%" align="right" alt="Estadísticas de escucha">
+
+- **Seguir escuchando**, **mixes del día** por artista y género, y listas automáticas (*Tu mañana*, *Tu noche*,
+  más escuchadas, olvidadas…). Todo se calcula en el móvil.
+- **Estadísticas** por semana, mes, año o todo: tiempo total, canciones y artistas top.
+- **Resumen en imagen** tipo *historia* (1080×1920) con tus minutos, el podio de artistas y tu canción del periodo, dibujado en el propio móvil.
+
+<br clear="right">
+
+### Integración con el sistema
+
+| Widgets | Mini controlador en navegación |
+|---|---|
+| <img src="docs/capturas/widgets.png" width="260" alt="Widgets de pantalla de inicio"> | <img src="docs/capturas/overlay.png" width="260" alt="Controlador flotante sobre una app de mapas"> |
+| Widget de una fila (con barra de progreso táctil) y widget grande con aleatorio, repetir y saltos de ±10 s. | Un controlador flotante aparece sobre Waze, Google Maps, OsmAnd, Organic Maps… solo mientras los usas. |
+
+- Notificación multimedia, pantalla de bloqueo, auriculares y mandos Bluetooth a través de `MediaSession`.
+- Tema claro, oscuro, AMOLED o del sistema, **color dinámico** (Material You) o **acento según la portada** que suena.
+- Tamaño de interfaz, tamaño de letra y velocidad de animaciones ajustables.
+
+### Tus datos, a salvo
+
+- **Copia de seguridad** en un único JSON: listas, favoritas, etiquetas corregidas, canciones ocultas, estadísticas y
+  letras. Al restaurar **fusiona** (nunca borra ni duplica) y reencuentra las canciones aunque cambies de móvil.
+- Importa y exporta listas `.m3u`.
+
+## Descargar
+
+> [!NOTE]
+> Ignis Música está en **beta pública**. Es estable en el día a día, pero se ha probado en pocos dispositivos.
+> Si algo falla, [abre una incidencia](https://github.com/jrc191/ignis-music-android/issues/new/choose).
+
+1. Ve a [**Releases**](https://github.com/jrc191/ignis-music-android/releases) y descarga `IgnisMusica-v….-arm64.apk`.
+2. (Opcional) Comprueba la huella: `certutil -hashfile IgnisMusica-….apk SHA256` debe coincidir con el `.sha256` publicado.
+3. Ábrelo en el móvil y permite *instalar apps de origen desconocido* para tu navegador o gestor de archivos.
+4. En la app, pulsa **Añadir carpeta** y elige dónde guardas tu música. El primer escaneo tarda según el tamaño de la biblioteca.
+
+**Requisitos:** Android 8.0 (API 26) o superior, procesador de 64 bits (arm64-v8a). Prácticamente cualquier móvil desde 2017.
+
+## Arquitectura
+
+Una sola app, un solo módulo (`reproductor`), organizada por capas al estilo *Clean Architecture* y **MVVM**.
+El dominio no conoce Android: solo define modelos, interfaces y casos de uso.
+
+```mermaid
+flowchart LR
+    subgraph UI["presentation · Jetpack Compose"]
+        A[MusicaActivity] --> VM[BibliotecaViewModel<br/>ReproductorViewModel]
+        VM --> P[Pantallas · Ajustes · Ecualizador]
+    end
+    subgraph D["domain · Kotlin puro"]
+        UC[Casos de uso] --> R[(Interfaces<br/>Repositorios)]
+        M[Modelos · Mixes · Duplicados · LRC]
+    end
+    subgraph DATA["data"]
+        SQL[RepositorioSqlite] --> DB[(SQLite)]
+        SAF[EscanerSaf + EtiquetasAudio]
+        NET[LrcLib · lyrics.ovh · fotos]
+        BK[CopiaSeguridad]
+    end
+    subgraph PL["player · Media3"]
+        MM[MotorMusica] --> EXO[ExoPlayer + FFmpeg]
+        EXO --> PA[ProcesadorAudio<br/>EQ · ReplayGain · limitador]
+        SV[ServicioMusica<br/>MediaSession]
+    end
+    VM --> UC
+    VM --> MM
+    SQL -.implementa.-> R
+    SV --> MM
+    W[widget] --> MM
+    O[overlay] --> MM
+```
+
+| Paquete | Qué contiene |
+|---|---|
+| [`domain`](reproductor/src/main/java/dev/arranque/musica/domain) | Modelos (`Cancion`, `Lista`…), casos de uso, generador de mixes, detector de duplicados, lector LRC, ajustes de audio. |
+| [`data`](reproductor/src/main/java/dev/arranque/musica/data) | SQLite, escáner SAF, lectura de etiquetas, letras en línea, fotos de artistas, copia de seguridad. |
+| [`player`](reproductor/src/main/java/dev/arranque/musica/player) | Motor sobre ExoPlayer, procesador de audio propio en la cadena (EQ biquad, ReplayGain, limitador) y servicio `MediaSession`. |
+| [`presentation`](reproductor/src/main/java/dev/arranque/musica/presentation) | Interfaz Compose, ViewModels, tema y paletas, generación de imágenes para compartir. |
+| [`widget`](reproductor/src/main/java/dev/arranque/musica/widget) / [`overlay`](reproductor/src/main/java/dev/arranque/musica/overlay) | Widgets de inicio y mini controlador flotante. |
+
+**Decisiones de diseño**
+
+- **Inyección de dependencias a mano** (`ContenedorMusica`): sin Hilt ni Koin, para mantener la app ligera y el grafo legible.
+- **El audio se procesa dentro del reproductor**, no con el `Equalizer` del sistema: suena igual en todos los
+  fabricantes y funciona también con los decodificadores FFmpeg.
+- **SAF en lugar de `READ_MEDIA_AUDIO`**: la app solo ve las carpetas que le das, y así lee también `.lrc` y formatos que
+  `MediaStore` no indexa.
+- **Sin dependencias para etiquetas**: se leen con `MediaMetadataRetriever` y un lector propio de ReplayGain.
+
+### Tecnologías
+
+[Kotlin](https://kotlinlang.org) · [Jetpack Compose](https://developer.android.com/compose) + Material 3 ·
+[AndroidX Media3](https://developer.android.com/media/media3) (ExoPlayer, MediaSession) ·
+[NextLib](https://github.com/anilbeesetti/nextlib) (FFmpeg para Media3) · SQLite · Gradle Kotlin DSL
 
 ## Compilar
 
-Con Android Studio instalado:
+Necesitas [Android Studio](https://developer.android.com/studio) (trae el JDK 17+ y el SDK de Android).
 
 ```powershell
-.\compilar.bat
+git clone https://github.com/jrc191/ignis-music-android.git
+cd ignis-music-android
+.\compilar.bat          # APK de depuración en IgnisMusica.apk
 ```
 
-o desde Android Studio, abriendo esta carpeta y ejecutando el módulo `reproductor`.
+O ábrelo en Android Studio y ejecuta el módulo `reproductor`. En Linux/macOS: `./gradlew :reproductor:assembleDebug`.
 
-## Repositorios relacionados
+Por defecto solo se empaquetan las librerías nativas de **arm64** (FFmpeg pesa mucho). Para un APK universal:
+`./gradlew :reproductor:assembleDebug -PabiTodas`.
 
-- [ignis](https://github.com/jrc191/ignis): visión, hoja de ruta y [plan del reproductor](https://github.com/jrc191/ignis/blob/main/docs/PLAN-REPRODUCTOR.md).
-- [ignis-desktop](https://github.com/jrc191/ignis-desktop): escritorio de Ignis, con el reproductor de PC y el servidor del enlace.
+<details>
+<summary><b>Publicar una versión firmada</b></summary>
+
+1. Crea una clave de firma (una sola vez, y guárdala fuera del repositorio con copia de seguridad: si la pierdes,
+   los usuarios tendrán que desinstalar para actualizar):
+
+   ```powershell
+   & "$env:ProgramFiles\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -v -keystore ignis-musica.jks -alias ignis-musica -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+2. Crea `keystore.properties` en la raíz (está en `.gitignore`):
+
+   ```properties
+   storeFile=ignis-musica.jks
+   storePassword=…
+   keyAlias=ignis-musica
+   keyPassword=…
+   ```
+
+3. Sube `versionCode` y `versionName` en [`reproductor/build.gradle.kts`](reproductor/build.gradle.kts) y ejecuta
+   `.\publicar.bat`. Deja el APK y su SHA-256 en `dist\`.
+
+</details>
+
+## Privacidad
+
+| Permiso | Para qué |
+|---|---|
+| `INTERNET` | Letras (LRCLIB, lyrics.ovh) y fotos de artistas ([Deezer](https://developers.deezer.com/api)). Se envían solo el artista y el título. Las dos opciones vienen activadas y se apagan en Ajustes. |
+| `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK` | Seguir sonando con la pantalla apagada. |
+| `POST_NOTIFICATIONS` | La notificación con los controles. |
+| `MODIFY_AUDIO_SETTINGS` | Pedir la salida USB bit-perfect (Android 14+). |
+| `SYSTEM_ALERT_WINDOW`, `PACKAGE_USAGE_STATS` | Solo el mini controlador sobre apps de navegación; se conceden a mano en Ajustes del sistema y están apagados por defecto. |
+
+No hay analíticas, ni registro de errores remoto, ni cuentas. La copia de seguridad la guardas tú donde quieras.
+`allowBackup` está desactivado para que Android no suba la base de datos a la nube por su cuenta.
+
+## Hoja de ruta
+
+- [x] Biblioteca por carpetas, 23 formatos, duplicados, edición de etiquetas
+- [x] Ecualizador paramétrico, ReplayGain, limitador, gapless/fundido, USB bit-perfect
+- [x] Letras sincronizadas, mixes y estadísticas locales, widgets, copia de seguridad
+- [ ] Pruebas automatizadas del dominio y CI con GitHub Actions
+- [ ] Traducción al inglés
+- [ ] Control remoto desde el reproductor de escritorio (en desarrollo)
+- [ ] Publicación en F-Droid
+
+Los cambios de cada versión están en el [CHANGELOG](CHANGELOG.md).
+
+## Contribuir
+
+Las incidencias y sugerencias son bienvenidas: usa las [plantillas](https://github.com/jrc191/ignis-music-android/issues/new/choose).
+Para un cambio grande, abre antes una incidencia para comentarlo. El código, los comentarios y los mensajes de commit
+están en español.
+
+## Licencia
+
+[GPL-3.0](LICENSE) © José Ramos Contioso.
+La app incluye [NextLib](https://github.com/anilbeesetti/nextlib) (GPL-3.0) y FFmpeg; Media3 y AndroidX son Apache-2.0.
+Las fuentes [Inter](https://rsms.me/inter/) y [Manrope](https://github.com/sharanda/manrope) se distribuyen con la
+licencia SIL Open Font License 1.1.

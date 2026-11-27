@@ -1,0 +1,30 @@
+name: Informar de un error
+description: Algo no funciona como debería
+labels: ["error"]
+body:
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué pasa
+      description: Qué hiciste, qué esperabas y qué ocurrió.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión de Ignis Música
+      placeholder: 0.1.0-beta.1
+    validations:
+      required: true
+  - type: input
+    id: movil
+    attributes:
+      label: Móvil y versión de Android
+      placeholder: Pixel 8, Android 15
+    validations:
+      required: true
+  - type: input
+    id: formato
+    attributes:
+      label: Formato del archivo (si es un problema de reproducción)
+      placeholder: FLAC 24 bit / 96 kHz
