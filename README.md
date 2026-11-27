@@ -105,6 +105,15 @@ no tener que fiarte de nadie para ello.
 |:---:|:---:|:---:|:---:|
 | <img src="docs/capturas/album.png" width="200" alt="Ficha de un álbum"> | <img src="docs/capturas/claro-inicio.png" width="200" alt="Inicio con tema claro y acento según la portada"> | <img src="docs/capturas/sonido.png" width="200" alt="Ajustes de sonido"> | <img src="docs/capturas/ajustes.png" width="200" alt="Menú de ajustes"> |
 
+### En horizontal
+
+La interfaz se adapta: barra de navegación lateral y el reproductor a dos columnas, con la letra junto a los controles.
+
+| | |
+|:---:|:---:|
+| <img src="docs/capturas/horizontal-reproductor.png" alt="Reproductor en horizontal"> | <img src="docs/capturas/horizontal-letra.png" alt="Letra sincronizada en horizontal"> |
+| <img src="docs/capturas/horizontal-biblioteca.png" alt="Biblioteca en horizontal"> | <img src="docs/capturas/horizontal-inicio.png" alt="Inicio en horizontal"> |
+
 <sub>Las capturas usan una biblioteca de demostración: música sintetizada, artistas, portadas y letras inventados.</sub>
 
 ## Descargar
