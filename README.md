@@ -268,7 +268,7 @@ No hay analíticas, ni registro de errores remoto, ni cuentas. La copia de segur
 - [x] Letras sincronizadas, mixes y estadísticas locales, widgets, copia de seguridad
 - [x] Recap anual y mensual en formato historias
 - [x] Gestos que siguen al dedo, atrás predictivo, animaciones activables una a una y vibración
-- [ ] Pruebas automatizadas del dominio y CI con GitHub Actions
+- [x] Pruebas automatizadas del dominio (fundido, Camelot, orden y análisis) y CI con GitHub Actions
 - [ ] Traducción al inglés
 - [ ] Control remoto desde el reproductor de escritorio (en desarrollo)
 - [ ] Publicación en F-Droid

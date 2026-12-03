@@ -27,6 +27,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   queda para que cada paso a la siguiente encaje, como en una sesión de DJ. Lo que suena no se interrumpe. El tempo y
   la tonalidad de cada canción se ven en la cola.
 
+- Pruebas automáticas del dominio (curvas del fundido, rueda Camelot, orden para mezclar y análisis con audio
+  sintético) que se ejecutan en GitHub Actions junto al APK de prueba de cada rama.
+
 ### Cambiado
 
 - Al volver atrás, la pantalla que se va queda opaca por encima y encoge, en lugar de fundirse con la de debajo.

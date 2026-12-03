@@ -18,6 +18,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      - name: Pruebas del dominio
+        run: bash ./gradlew :reproductor:testDebugUnitTest -Pprueba --stacktrace
       - name: Compilar
         run: bash ./gradlew :reproductor:assembleDebug -Pprueba --stacktrace
       - uses: actions/upload-artifact@v4
