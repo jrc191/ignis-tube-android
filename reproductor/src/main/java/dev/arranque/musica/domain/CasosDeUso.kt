@@ -45,3 +45,36 @@ class BuscarLetraEnLinea(private val biblioteca: BibliotecaRepositorio, private 
 class GuardarLetraPropia(private val biblioteca: BibliotecaRepositorio) {
     suspend operator fun invoke(c: Cancion, texto: String) = biblioteca.guardarLetra(c, texto.take(100_000))
 }
+
+/**
+ * Reordena lo que queda de la cola para mezclar como un DJ: analiza cada canción (solo la primera vez; luego se lee lo
+ * guardado) y las ordena por tonalidad y tempo. Lo que suena no se toca ni se interrumpe, y se quita el aleatorio.
+ */
+class OrdenarParaMezclar(private val reproductor: ReproductorControl, private val analisis: AnalisisRepositorio) {
+    /** `datos`: lo analizado de cada canción; `conDatos`: cuántas tienen tempo o tonalidad. */
+    class Resultado(val canciones: Int, val conDatos: Int, val datos: Map<String, AnalisisCancion>)
+
+    /** `progreso(hechas, total)` se llama mientras se analiza. */
+    suspend operator fun invoke(progreso: (Int, Int) -> Unit): Resultado {
+        val antes = reproductor.estado.value
+        val porAnalizar = (listOfNotNull(antes.actual) + antes.cola.drop(antes.indice + 1)).distinctBy { it.id }
+        val datos = HashMap<String, AnalisisCancion>()
+        porAnalizar.forEachIndexed { i, c ->
+            progreso(i, porAnalizar.size)
+            datos[c.id] = analisis.analizar(c)
+        }
+        reproductor.aleatorio(false)
+        // Mientras se analizaba pudo pasar de canción o cambiar la cola: se ordena lo que hay ahora.
+        val ahora = reproductor.estado.value
+        if (ahora.indice < 0) return Resultado(0, 0, datos)
+        val base = ahora.indice + 1
+        val orden = OrdenMezcla.ordenar(ahora.actual, ahora.cola.drop(base), datos)
+        orden.forEachIndexed { k, c ->
+            val destino = base + k
+            val cola = reproductor.estado.value.cola
+            val desde = (destino until cola.size).firstOrNull { cola[it].id == c.id } ?: return@forEachIndexed
+            if (desde != destino) reproductor.moverEnCola(desde, destino)
+        }
+        return Resultado(orden.size, orden.count { datos[it.id]?.let { a -> a.bpm != null || a.camelot != null } == true }, datos)
+    }
+}

@@ -60,6 +60,8 @@ no tener que fiarte de nadie para ello.
 - **Limitador suave**: no toca nada por debajo de −1 dBFS y nunca pasa de 0 dBFS.
 - **Gapless** o **fundido cruzado** entre canciones (1–12 s): la siguiente entra mientras la anterior se apaga.
   Saltar silencios y velocidad 0,5×–2× sin cambiar el tono.
+- **Mezclar la cola como un DJ**: tempo y tonalidad (rueda Camelot) calculados en el móvil, y la cola ordenada para
+  que cada canción encaje con la siguiente. Opción de quitar el silencio del final de las canciones.
 - **Mono, balance y preamplificación.**
 - **Temporizador** con apagado suave en el último medio minuto.
 - **Salida USB bit-perfect** hacia un DAC externo (Android 14+, experimental).

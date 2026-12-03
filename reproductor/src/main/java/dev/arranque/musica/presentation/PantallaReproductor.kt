@@ -750,13 +750,30 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
     val estadoLista = rememberLazyListState()
     val filaPx = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
     LaunchedEffect(Unit) { if (e.indice > 0) estadoLista.scrollToItem(e.indice) }
+    val ordenando by rep.ordenando.collectAsState()
+    val analisis by rep.analisisCola.collectAsState()
+    val mensaje by rep.mensajeCola.collectAsState()
+    LaunchedEffect(e.cola.size) { rep.cargarAnalisisCola() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("${e.cola.size} canciones · ${formatearDuracionLarga(e.cola.sumOf { it.duracionMs })} de audio local", fontSize = 12.sp, color = Paleta.TextoSec)
             }
+            // Ordena lo que queda por tonalidad y tempo para que las mezclas suenen como las de un DJ.
+            OutlinedButton(onClick = rep::ordenarParaMezclar, enabled = ordenando == null && e.cola.size - e.indice > 2) {
+                Icon(Iconos.Orden, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Mezclar")
+            }
+            Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = rep::limpiarCola, enabled = e.cola.size > 1) { Icon(Iconos.Limpiar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Limpiar") }
         }
+        ordenando?.let { (hechas, total) ->
+            Text(
+                if (total == 0) "Preparando…" else "Analizando tempo y tonalidad: $hechas de $total (solo la primera vez)",
+                Modifier.padding(bottom = 4.dp), fontSize = 12.sp, color = Paleta.Secundario,
+            )
+            LinearProgressIndicator(progress = { if (total == 0) 0f else hechas / total.toFloat() }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+        }
+        if (ordenando == null) mensaje?.let { Text(it, Modifier.padding(bottom = 8.dp), fontSize = 12.sp, color = Paleta.Secundario) }
         val colaSize by rememberUpdatedState(e.cola.size)
         val hapticaCola = androidx.compose.ui.platform.LocalHapticFeedback.current
         LazyColumn(Modifier.fillMaxSize(), state = estadoLista) {
@@ -785,7 +802,9 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (actual) Paleta.Primario else Paleta.Texto, fontWeight = if (actual) FontWeight.SemiBold else FontWeight.Normal)
-                        Text(c.artista, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
+                        // Tempo y tonalidad, si ya se analizaron: «Artista · 128 BPM · 8A».
+                        val datos = analisis[c.id]?.let { a -> listOfNotNull(a.bpm?.let { "${it.roundToInt()} BPM" }, a.camelot?.toString()) }.orEmpty()
+                        Text((listOf(c.artista) + datos).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
                     }
                     Text(formatearTiempo(c.duracionMs), fontSize = 12.sp, color = Paleta.TextoSec)
                     if (!actual) IconButton(onClick = { alQuitar(c, i); rep.quitarDeCola(i) }) { Icon(Iconos.Cerrar, "Quitar ${c.titulo} de la cola", tint = Paleta.TextoSec) }

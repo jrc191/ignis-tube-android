@@ -23,6 +23,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - Burbuja con la letra junto al dedo en el índice alfabético.
 - Ajustes → Sonido → «Quitar el silencio del final»: pasa a la siguiente canción (o empieza la mezcla) en cuanto deja
   de sonar. Cada canción se analiza una vez y el resultado se guarda; no funciona con APE, WavPack ni DSD.
+- «Mezclar» en la cola: analiza el tempo (BPM) y la tonalidad (rueda Camelot) de cada canción y reordena lo que
+  queda para que cada paso a la siguiente encaje, como en una sesión de DJ. Lo que suena no se interrumpe. El tempo y
+  la tonalidad de cada canción se ven en la cola.
 
 ### Cambiado
 

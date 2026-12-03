@@ -61,6 +61,7 @@ class ContenedorMusica private constructor(contexto: Context) {
     val gestionarListas = GestionarListas(listas)
     val estadisticas: EstadisticasRepositorio = repo
     val analisis: dev.arranque.musica.domain.AnalisisRepositorio = repo
+    val ordenarParaMezclar = dev.arranque.musica.domain.OrdenarParaMezclar(reproductor, analisis)
     private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
     init {
@@ -364,6 +365,44 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     fun insertarEnCola(i: Int, cancion: Cancion) = c.reproductor.insertarEnCola(i, cancion)
     fun moverEnCola(desde: Int, hasta: Int) = c.reproductor.moverEnCola(desde, hasta)
     fun limpiarCola() = c.reproductor.limpiarCola()
+
+    /** «Ordenar para mezclar»: progreso (hechas, total) mientras analiza; null si no está en marcha. */
+    val ordenando = MutableStateFlow<Pair<Int, Int>?>(null)
+    /** Tempo y tonalidad ya conocidos de canciones de la cola (se ven junto a cada una). */
+    val analisisCola = MutableStateFlow<Map<String, dev.arranque.musica.domain.AnalisisCancion>>(emptyMap())
+    val mensajeCola = MutableStateFlow<String?>(null)
+
+    fun ordenarParaMezclar() {
+        if (ordenando.value != null) return
+        val e = estado.value
+        if (e.cola.size - e.indice - 1 < 2) { mensajeCola.value = "Hacen falta al menos dos canciones después de la que suena"; return }
+        mensajeCola.value = null
+        ordenando.value = 0 to 0
+        viewModelScope.launch {
+            try {
+                val r = c.ordenarParaMezclar { hechas, total -> ordenando.value = hechas to total }
+                analisisCola.update { it + r.datos }
+                val sinDatos = r.canciones - r.conDatos
+                mensajeCola.value = when {
+                    r.conDatos == 0 -> "No se pudo analizar ninguna (APE, WavPack o DSD no se pueden): el orden apenas cambia"
+                    sinDatos > 0 -> "Ordenadas para mezclar ($sinDatos sin analizar)"
+                    else -> "Ordenadas para mezclar"
+                }
+            } catch (_: Exception) {
+                mensajeCola.value = "No se pudo ordenar la cola"
+            } finally {
+                ordenando.value = null
+            }
+        }
+    }
+
+    /** Lee lo ya analizado de la cola (sin analizar nada nuevo), para enseñar tempo y tonalidad. */
+    fun cargarAnalisisCola() = viewModelScope.launch {
+        val conocidos = analisisCola.value
+        val leidos = estado.value.cola.take(500).map { it.id }.distinct().filter { it !in conocidos }
+            .mapNotNull { id -> c.analisis.guardado(id)?.let { id to it } }
+        if (leidos.isNotEmpty()) analisisCola.update { it + leidos }
+    }
     fun saltarError() = c.reproductor.saltarError()
     fun saltarA(i: Int) = c.reproductor.saltarA(i)
     fun alternar() = c.reproductor.alternar()

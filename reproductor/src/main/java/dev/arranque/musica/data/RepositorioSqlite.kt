@@ -6,6 +6,7 @@ import android.net.Uri
 import dev.arranque.musica.domain.AnalisisCancion
 import dev.arranque.musica.domain.AnalisisRepositorio
 import dev.arranque.musica.domain.Artistas
+import dev.arranque.musica.domain.Camelot
 import dev.arranque.musica.domain.BibliotecaRepositorio
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.Formatos
@@ -565,9 +566,16 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
 
     override suspend fun guardado(cancionId: String): AnalisisCancion? = withContext(Dispatchers.IO) {
         base.readableDatabase.rawQuery(
-            "SELECT fin_ms FROM analisis WHERE cancion_id=? AND version=?",
+            "SELECT fin_ms, bpm, camelot FROM analisis WHERE cancion_id=? AND version=?",
             arrayOf(cancionId, AnalizadorArchivo.VERSION.toString()),
-        ).use { c -> if (c.moveToFirst()) AnalisisCancion(finSonidoMs = if (c.isNull(0)) null else c.getLong(0)) else null }
+        ).use { c ->
+            if (!c.moveToFirst()) null
+            else AnalisisCancion(
+                finSonidoMs = if (c.isNull(0)) null else c.getLong(0),
+                bpm = if (c.isNull(1)) null else c.getFloat(1),
+                camelot = Camelot.leer(c.getString(2)),
+            )
+        }
     }
 
     override suspend fun analizar(cancion: Cancion): AnalisisCancion {
@@ -578,6 +586,8 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
                 put("cancion_id", cancion.id)
                 put("version", AnalizadorArchivo.VERSION)
                 put("fin_ms", a.finSonidoMs)
+                put("bpm", a.bpm)
+                put("camelot", a.camelot?.toString())
             }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
             a
         }
