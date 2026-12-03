@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package dev.arranque.musica.presentation
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -16,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -24,6 +27,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.togetherWith
+import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -108,20 +115,32 @@ fun FilaCancion(
     /** Fila baja y sin portada: caben muchas más canciones en pantalla. */
     compacta: Boolean = false,
 ) {
-    val fondo = if (sonando || seleccionado == true) Paleta.Superficie else Color.Transparent
+    val anim = Animacion.FILA_ACTIVA
+    val fondo by androidx.compose.animation.animateColorAsState(if (sonando || seleccionado == true) Paleta.Superficie else Paleta.Superficie.copy(alpha = 0f), anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "fondo-fila")
+    val colorTitulo by androidx.compose.animation.animateColorAsState(if (sonando) Paleta.Primario else Paleta.Texto, anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "titulo-fila")
+    val marca by androidx.compose.animation.core.animateFloatAsState(if (sonando) 1f else 0f, anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "marca-fila")
+    // Barritas de audio solo en la que suena y mientras no está en pausa.
+    val barritas = sonando && anim.activa && LocalReproduciendo.current
     val tiempo = remember(c.duracionMs) { formatearTiempo(c.duracionMs) }
     val descripcion = remember(c.titulo, c.artista, sonando) { "${c.titulo}, ${c.artista}${if (sonando) ", sonando" else ""}" }
     Row(
         modifier.fillMaxWidth().height(if (compacta) 48.dp else 64.dp).background(fondo)
-            .drawBehind { if (sonando) drawRect(Paleta.Primario, Offset.Zero, Size(2.dp.toPx(), size.height)) }
+            .drawBehind { if (marca > 0f) drawRect(Paleta.Primario, Offset(0f, size.height * (1f - marca) / 2f), Size(2.dp.toPx(), size.height * marca)) }
             .combinedClickable(onClick = alPulsar, onLongClick = alMantener)
             .semantics { contentDescription = descripcion }
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (seleccionado != null) {
-            Casilla(seleccionado)
-            Spacer(Modifier.width(12.dp))
+        // Las casillas entran deslizándose al activar la selección múltiple (sin empujar el contenido de golpe).
+        androidx.compose.animation.AnimatedVisibility(
+            seleccionado != null,
+            enter = androidx.compose.animation.expandHorizontally(anim.specFinita(androidx.compose.animation.core.tween(ms(180)))) + androidx.compose.animation.fadeIn(anim.specFinita(androidx.compose.animation.core.tween(ms(160)))),
+            exit = androidx.compose.animation.shrinkHorizontally(anim.specFinita(androidx.compose.animation.core.tween(ms(160)))) + androidx.compose.animation.fadeOut(anim.specFinita(androidx.compose.animation.core.tween(ms(120)))),
+        ) {
+            Row {
+                Casilla(seleccionado == true)
+                Spacer(Modifier.width(12.dp))
+            }
         }
         if (numero != null) {
             Text(
@@ -129,11 +148,20 @@ fun FilaCancion(
                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
             )
         } else if (!compacta) {
-            Portada(c.uri, 44.dp, lado = 96)
+            Box(contentAlignment = Alignment.Center) {
+                Portada(c.uri, 44.dp, lado = 96)
+                if (barritas) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f)))
+                    MiniEcualizador(Modifier.size(18.dp), Paleta.Primario)
+                }
+            }
             Spacer(Modifier.width(12.dp))
+        } else if (barritas) {
+            MiniEcualizador(Modifier.size(12.dp), Paleta.Primario)
+            Spacer(Modifier.width(8.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = if (compacta) 15.sp else 16.sp, color = if (sonando) Paleta.Primario else Paleta.Texto)
+            Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = if (compacta) 15.sp else 16.sp, color = colorTitulo)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (numero == null && !compacta) { Insignia(c.etiquetaFormato); Spacer(Modifier.width(6.dp)) }
                 Text(
@@ -149,23 +177,32 @@ fun FilaCancion(
 
 @Composable
 fun Casilla(marcada: Boolean) {
+    val anim = Animacion.FILA_ACTIVA
+    val fondo by androidx.compose.animation.animateColorAsState(if (marcada) Paleta.Primario else Paleta.Elevada, anim.spec(androidx.compose.animation.core.tween(ms(160))), label = "casilla")
+    val check by androidx.compose.animation.core.animateFloatAsState(
+        if (marcada) 1f else 0f,
+        anim.spec(androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium)), label = "check",
+    )
     Box(
         Modifier.size(22.dp).clip(RoundedCornerShape(4.dp))
-            .background(if (marcada) Paleta.Primario else Paleta.Elevada)
+            .background(fondo)
             .then(if (marcada) Modifier else Modifier.border(2.dp, Paleta.Borde, RoundedCornerShape(4.dp))),
         contentAlignment = Alignment.Center,
-    ) { if (marcada) Icon(Iconos.Check, null, Modifier.size(16.dp), tint = Paleta.SobrePrimario) }
+    ) { if (check > 0.01f) Icon(Iconos.Check, null, Modifier.size(16.dp).graphicsLayer { scaleX = check; scaleY = check }, tint = Paleta.SobrePrimario) }
 }
 
 /** Chip de filtro o de orden; el seleccionado lleva borde verde. */
 @Composable
 fun ChipFiltro(texto: String, seleccionado: Boolean, icono: ImageVector? = null, relleno: Boolean = false, alPulsar: () -> Unit) {
     val forma = RoundedCornerShape(50)
-    val fondo = if (relleno) Paleta.Primario else Paleta.Superficie
-    val color = if (relleno) Paleta.Lienzo else if (seleccionado) Paleta.Texto else Paleta.TextoSec
+    val anim = Animacion.CHIPS
+    val t = anim.spec(androidx.compose.animation.core.tween<Color>(ms(180)))
+    val fondo by androidx.compose.animation.animateColorAsState(if (relleno) Paleta.Primario else Paleta.Superficie, t, label = "chip-fondo")
+    val color by androidx.compose.animation.animateColorAsState(if (relleno) Paleta.Lienzo else if (seleccionado) Paleta.Texto else Paleta.TextoSec, t, label = "chip-texto")
+    val borde by androidx.compose.animation.animateColorAsState(if (seleccionado && !relleno) Paleta.Primario else Paleta.Borde.copy(alpha = if (relleno) 0f else 0.7f), t, label = "chip-borde")
     Row(
         Modifier.height(36.dp).clip(forma).background(fondo)
-            .border(1.dp, if (seleccionado && !relleno) Paleta.Primario else Paleta.Borde.copy(alpha = if (relleno) 0f else 0.7f), forma)
+            .border(1.dp, borde, forma)
             .clickable(onClick = alPulsar).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -179,14 +216,65 @@ fun ChipFiltro(texto: String, seleccionado: Boolean, icono: ImageVector? = null,
 fun IndiceAlfabetico(alLetra: (Char) -> Unit, modifier: Modifier = Modifier) {
     val letras = remember { listOf('#') + ('A'..'Z').toList() }
     var alto by remember { mutableIntStateOf(1) }
+    val alLetraActual by rememberUpdatedState(alLetra)
+    // Burbuja junto al dedo con la letra actual, mientras se arrastra.
+    var burbuja by remember { mutableStateOf<Pair<Char, Float>?>(null) }
+    // Última letra a la que se ha saltado en este arrastre (aunque la burbuja esté apagada).
+    var letraArrastre by remember { mutableStateOf<Char?>(null) }
+    val haptica = androidx.compose.ui.platform.LocalHapticFeedback.current
     fun letraEn(y: Float) = letras[((y / alto) * letras.size).toInt().coerceIn(0, letras.lastIndex)]
-    Column(
-        modifier.width(24.dp).fillMaxHeight().padding(vertical = 8.dp)
-            .pointerInput(Unit) { detectVerticalDragGestures(onDragStart = { alLetra(letraEn(it.y)) }) { cambio, _ -> alLetra(letraEn(cambio.position.y)) } }
-            .pointerInput(Unit) { detectTapGestures { alLetra(letraEn(it.y)) } }
-            .androidxOnSize { alto = it },
-        verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally,
-    ) { letras.forEach { Text(it.toString(), fontSize = 10.sp, color = Paleta.TextoSec) } }
+    fun ir(y: Float, arrastrando: Boolean) {
+        val l = letraEn(y)
+        if (l != letraArrastre) {
+            if (letraArrastre != null) haptica.vibrar(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+            letraArrastre = l
+            alLetraActual(l)
+        }
+        burbuja = if (arrastrando && Animacion.BURBUJA_INDICE.activa) l to y.coerceIn(0f, alto.toFloat()) else null
+    }
+    val densidad = androidx.compose.ui.platform.LocalDensity.current
+    Box(modifier.width(24.dp).fillMaxHeight()) {
+        Column(
+            Modifier.fillMaxSize().padding(vertical = 8.dp)
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragStart = { letraArrastre = null; ir(it.y, true) },
+                        onDragEnd = { burbuja = null; letraArrastre = null }, onDragCancel = { burbuja = null; letraArrastre = null },
+                    ) { cambio, _ -> ir(cambio.position.y, true) }
+                }
+                .pointerInput(Unit) { detectTapGestures { alLetraActual(letraEn(it.y)) } }
+                .androidxOnSize { alto = it.coerceAtLeast(1) },
+            verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Cada letra ocupa exactamente 1/27 del alto (lo mismo que supone letraEn): así caben todas siempre,
+            // en vez de salirse por abajo cuando el texto con su interlineado no cabe.
+            letras.forEach { l ->
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(l.toString(), fontSize = 10.sp, lineHeight = 10.sp, color = if (l == burbuja?.first) Paleta.Primario else Paleta.TextoSec)
+                }
+            }
+        }
+        var ultima by remember { mutableStateOf('A' to 0f) }
+        burbuja?.let { ultima = it }
+        val yBurbuja = with(densidad) {
+            val tamPx = 56.dp.toPx()
+            (ultima.second - tamPx / 2f).coerceIn(0f, (alto - tamPx).coerceAtLeast(0f)).toDp()
+        }
+        Box(
+            Modifier.align(Alignment.TopStart).wrapContentSize(Alignment.TopStart, unbounded = true)
+                .offset(x = (-68).dp, y = yBurbuja),
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                burbuja != null,
+                enter = androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(ms(140)), 0.6f) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(ms(120))),
+                exit = androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(ms(140)), 0.6f) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(ms(120))),
+            ) {
+                Box(Modifier.requiredSize(56.dp).clip(CircleShape).background(Paleta.Primario), contentAlignment = Alignment.Center) {
+                    Text(ultima.first.toString(), color = Paleta.SobrePrimario, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
 }
 
 private fun Modifier.androidxOnSize(f: (Int) -> Unit): Modifier = this.then(Modifier.onSizeChanged { f(it.height) })
@@ -197,30 +285,121 @@ fun letraIndice(titulo: String): Char {
     return if (c in 'A'..'Z') c else '#'
 }
 
-/** Mini reproductor: toque abre, deslizar a los lados cambia de canción, deslizar hacia arriba abre. */
+/**
+ * Mini reproductor: toque abre, deslizar a los lados cambia de canción, deslizar hacia arriba abre.
+ * Con los gestos animados, portada y título siguen al dedo y la canción nueva entra desde el lado contrario.
+ * `abierto` = el reproductor completo está a la vista (la portada «viaja» hasta él).
+ */
 @Composable
-fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel) {
+fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Boolean = false) {
     val c = e.actual ?: return
+    val ambito = rememberCoroutineScope()
+    val densidad = androidx.compose.ui.platform.LocalDensity.current
     var dx by remember { mutableFloatStateOf(0f) }
+    var dy by remember { mutableFloatStateOf(0f) }
+    val desX = remember { androidx.compose.animation.core.Animatable(0f) }
+    val desY = remember { androidx.compose.animation.core.Animatable(0f) }
+    var anchoInfoPx by remember { mutableFloatStateOf(1f) }
+    var dirPendiente by remember { mutableIntStateOf(0) }
+    val tiron = with(densidad) { 22.dp.toPx() }
+    val umbralX = with(densidad) { 64.dp.toPx() }
+    val umbralY = with(densidad) { 36.dp.toPx() }
+    // Vibra al pasar el punto de cambiar de canción (a los lados) o de abrir el reproductor (hacia arriba).
+    val haptica = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val umbralLados = remember { Umbral() }
+    val umbralArriba = remember { Umbral() }
+    // Cuando cambia la canción tras un deslizamiento horizontal, entra desde el lado contrario.
+    LaunchedEffect(c.id) {
+        val dir = dirPendiente
+        if (dir != 0) {
+            dirPendiente = 0
+            if (Animacion.GESTOS_REPRODUCTOR.activa) {
+                desX.snapTo(-dir * anchoInfoPx * 0.35f)
+                desX.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
+            } else desX.snapTo(0f)
+        }
+    }
     Column(
-        Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Elevada.copy(alpha = 0.88f))
+        Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()
+            .graphicsLayer { translationY = desY.value }
+            .clip(RoundedCornerShape(16.dp)).background(Paleta.Elevada.copy(alpha = 0.88f))
             .border(1.dp, Paleta.Borde.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
             .clickable { rep.abrirReproductor(true) }
             .pointerInput(Unit) {
-                detectHorizontalDragGestures(onDragEnd = { if (dx > 90) rep.anterior() else if (dx < -90) rep.siguiente(); dx = 0f }, onDragCancel = { dx = 0f }) { _, d -> dx += d }
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        val gestos = Animacion.GESTOS_REPRODUCTOR.activa
+                        val dir = if (dx > umbralX) 1 else if (dx < -umbralX) -1 else 0
+                        dx = 0f
+                        umbralLados.reiniciar()
+                        ambito.launch {
+                            if (dir == 0) { desX.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.65f)); return@launch }
+                            dirPendiente = dir
+                            if (gestos) desX.animateTo(dir * anchoInfoPx * 0.45f, androidx.compose.animation.core.tween(ms(100)))
+                            if (dir > 0) rep.anterior() else rep.siguiente()
+                            // Si la canción no cambia (p. ej. cola de 1 pista o reinicio al principio), vuelve suavemente al centro.
+                            kotlinx.coroutines.delay(80)
+                            if (dirPendiente == dir) {
+                                dirPendiente = 0
+                                desX.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.7f))
+                            }
+                        }
+                    },
+                    onDragCancel = { dx = 0f; dirPendiente = 0; umbralLados.reiniciar(); ambito.launch { desX.animateTo(0f) } },
+                ) { _, d ->
+                    dx += d
+                    umbralLados.actualizar(haptica, kotlin.math.abs(dx) > umbralX)
+                    if (Animacion.GESTOS_REPRODUCTOR.activa) {
+                        val limite = anchoInfoPx * 0.65f
+                        ambito.launch { desX.snapTo(dx.coerceIn(-limite, limite)) }
+                    }
+                }
             }
-            .pointerInput(Unit) { var dy = 0f; detectVerticalDragGestures(onDragEnd = { if (dy < -40) rep.abrirReproductor(true); dy = 0f }) { _, d -> dy += d } },
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        val abrir = dy < -umbralY
+                        dy = 0f
+                        umbralArriba.reiniciar()
+                        if (abrir) {
+                            ambito.launch { desY.snapTo(0f) }
+                            rep.abrirReproductor(true)
+                        } else {
+                            ambito.launch { desY.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium)) }
+                        }
+                    },
+                    onDragCancel = { dy = 0f; umbralArriba.reiniciar(); ambito.launch { desY.animateTo(0f) } },
+                ) { _, d ->
+                    dy += d
+                    umbralArriba.actualizar(haptica, dy < -umbralY)
+                    // Respuesta elástica al tirar hacia arriba; si se vuelve hacia abajo, regresa a 0.
+                    if (Animacion.GESTOS_REPRODUCTOR.activa) {
+                        val objetivo = if (dy < 0f) -tiron * (1f - 1f / (1f + -dy / 120f)) else 0f
+                        ambito.launch { desY.snapTo(objetivo) }
+                    }
+                }
+            },
     ) {
         LinearProgressIndicator(
             progress = { if (e.duracionMs > 0) (e.posicionMs.toFloat() / e.duracionMs).coerceIn(0f, 1f) else 0f },
             Modifier.fillMaxWidth().height(3.dp), color = Paleta.Primario, trackColor = Paleta.Borde,
         )
         Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Portada(c.uri, 44.dp, lado = 96)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Paleta.Primario, fontWeight = FontWeight.SemiBold)
-                Text("${c.artista} • ${c.album}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
+            Box(Modifier.weight(1f).clipToBounds().onSizeChanged { anchoInfoPx = it.width.toFloat().coerceAtLeast(1f) }) {
+                Row(
+                    Modifier.fillMaxWidth().graphicsLayer {
+                        translationX = desX.value
+                        alpha = 1f - (kotlin.math.abs(desX.value) / anchoInfoPx * 1.4f).coerceIn(0f, 0.85f)
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(44.dp)) { PortadaMini(c.uri, abierto) }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Paleta.Primario, fontWeight = FontWeight.SemiBold)
+                        Text("${c.artista} • ${c.album}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
+                    }
+                }
             }
             IconButton(onClick = rep::anterior) { Icon(Iconos.Anterior, "Anterior") }
             BotonPlay(e.reproduciendo, 44, rep::alternar)
@@ -229,13 +408,29 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel) {
     }
 }
 
+/** Portada del mini reproductor; con la animación activa, es la misma pieza que la portada grande del reproductor. */
+@Composable
+private fun PortadaMini(uri: String, abierto: Boolean) {
+    if (!Animacion.MINI_A_COMPLETO.activa || LocalTransicionCompartida.current == null) { Portada(uri, 44.dp, lado = 96); return }
+    androidx.compose.animation.AnimatedVisibility(!abierto, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(ms(120))), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(ms(120)))) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalVisibilidadAnimada provides this) {
+            Portada(uri, 44.dp, Modifier.compartido("portada-reproductor"), lado = 96)
+        }
+    }
+}
+
 @Composable
 fun BotonPlay(reproduciendo: Boolean, tamano: Int, alPulsar: () -> Unit) {
+    val a = Animacion.CONTROLES
+    val interaccion = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
-        Modifier.size(tamano.dp).clip(CircleShape).background(Paleta.Primario).clickable(onClick = alPulsar)
+        Modifier.size(tamano.dp).encogerAlPulsar(interaccion, a).clip(CircleShape).background(Paleta.Primario)
+            .clickable(interaccion, androidx.compose.material3.ripple(), onClick = alPulsar)
             .semantics { contentDescription = if (reproduciendo) "Pausa" else "Reproducir" },
         contentAlignment = Alignment.Center,
-    ) { Icon(if (reproduciendo) Iconos.Pausa else Iconos.Reproducir, null, Modifier.size((tamano * 0.5f).dp), tint = Paleta.SobrePrimario) }
+    ) {
+        IconoPlayPausa(reproduciendo, Paleta.SobrePrimario, Modifier.size((tamano * 0.5f).dp))
+    }
 }
 
 /** Aviso de error de reproducción con botón «Saltar». */

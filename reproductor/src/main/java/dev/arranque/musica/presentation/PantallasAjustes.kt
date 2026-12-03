@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -93,7 +94,7 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
 }
 
 @Composable
-fun PantallaApariencia() {
+fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
         item { Seccion("Tema") }
         item {
@@ -115,7 +116,26 @@ fun PantallaApariencia() {
                 FilaInterruptor(Iconos.Texto, "Usar la fuente del sistema", "En vez de Manrope e Inter", Ajustes.fuenteSistema, Ajustes::fijarFuenteSistema)
                 FilaInterruptor(Iconos.Desenfoque, "Fondo desenfocado en el reproductor", "Difumina la portada detrás de los controles (Android 12+)", Ajustes.desenfoque, Ajustes::fijarDesenfoque)
                 FilaDeslizador("Tamaño de la interfaz", "${(Ajustes.tamanoUi * 100).roundToInt()} %", Ajustes.tamanoUi, 0.8f..1.3f, 9, { Ajustes.fijarTamanoUi((it * 20).roundToInt() / 20f) }, { Ajustes.fijarTamanoUi(1f) })
-                FilaDeslizador("Velocidad de animaciones", "${(Ajustes.velocidadAnim * 100).roundToInt()} %", Ajustes.velocidadAnim, 0.5f..2f, 5, { Ajustes.fijarVelocidadAnim((it * 4).roundToInt() / 4f) }, { Ajustes.fijarVelocidadAnim(1f) })
+            }
+        }
+        item { Seccion("Movimiento") }
+        item {
+            Tarjeta {
+                val apagadas = Ajustes.animacionesApagadas.size
+                FilaAjuste(
+                    Iconos.Aleatorio, "Animaciones",
+                    when {
+                        !Ajustes.animaciones -> "Todas desactivadas"
+                        apagadas == 0 -> "Todas activadas · velocidad ${(Ajustes.velocidadAnim * 100).roundToInt()} %"
+                        else -> "$apagadas de ${Animacion.entries.size} desactivadas"
+                    },
+                    alAnimaciones,
+                )
+                FilaInterruptor(
+                    Iconos.Vibracion, "Vibración",
+                    "Un toque suave al pasar el punto de un gesto, al reordenar la cola y al recorrer el índice",
+                    Ajustes.vibracion, Ajustes::fijarVibracion,
+                )
             }
         }
         item { Seccion("Inicio") }
@@ -125,6 +145,71 @@ fun PantallaApariencia() {
                 FilaInterruptor(Iconos.Aleatorio, "Mixes para ti", "Mixes por artista y género hechos con tu biblioteca", Ajustes.mixesEnInicio, Ajustes::fijarMixesEnInicio)
             }
         }
+    }
+}
+
+/** Ajustes → Apariencia → Animaciones: interruptor general, velocidad y cada animación por apartados. */
+@Composable
+fun PantallaAjustesAnimaciones() {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+        item {
+            Tarjeta {
+                FilaInterruptor(
+                    Iconos.Aleatorio, "Animaciones",
+                    if (Ajustes.animaciones) "Activadas. Abajo puedes apagar las que quieras, una a una o por apartados"
+                    else "Desactivadas: todo cambia al instante, también las transiciones básicas",
+                    Ajustes.animaciones, Ajustes::fijarAnimaciones,
+                )
+                AparecePlegado(Ajustes.animaciones) {
+                    FilaDeslizador("Velocidad", "${(Ajustes.velocidadAnim * 100).roundToInt()} %", Ajustes.velocidadAnim, 0.5f..2f, 5, { Ajustes.fijarVelocidadAnim((it * 4).roundToInt() / 4f) }, { Ajustes.fijarVelocidadAnim(1f) })
+                }
+            }
+        }
+        GrupoAnimacion.entries.forEach { g ->
+            val del = Animacion.entries.filter { it.grupo == g }
+            item(key = "g-${g.name}") {
+                Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Seccion(g.titulo) }
+                    val todas = del.none { it in Ajustes.animacionesApagadas }
+                    TextButton(onClick = { Ajustes.fijarGrupo(g, !todas) }, enabled = Ajustes.animaciones, modifier = Modifier.padding(top = 10.dp)) {
+                        Text(if (todas) "Ninguna" else "Todas", color = Paleta.Secundario, fontSize = 12.sp)
+                    }
+                }
+            }
+            item(key = "t-${g.name}") {
+                Tarjeta(Modifier.alpha(if (Ajustes.animaciones) 1f else 0.45f)) {
+                    del.forEach { a ->
+                        FilaInterruptorSimple(a.titulo, a.detalle, a !in Ajustes.animacionesApagadas, Ajustes.animaciones) { Ajustes.fijarAnimacion(a, it) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Opción que aparece desplegándose (y se pliega al ocultarse) en vez de empujar el resto de golpe. */
+@Composable
+private fun AparecePlegado(visible: Boolean, contenido: @Composable () -> Unit) {
+    val a = Animacion.AJUSTES_TEMA
+    androidx.compose.animation.AnimatedVisibility(
+        visible,
+        enter = androidx.compose.animation.expandVertically(a.specFinita(androidx.compose.animation.core.tween(ms(200)))) + androidx.compose.animation.fadeIn(a.specFinita(androidx.compose.animation.core.tween(ms(160)))),
+        exit = androidx.compose.animation.shrinkVertically(a.specFinita(androidx.compose.animation.core.tween(ms(160)))) + androidx.compose.animation.fadeOut(a.specFinita(androidx.compose.animation.core.tween(ms(120)))),
+    ) { contenido() }
+}
+
+@Composable
+private fun FilaInterruptorSimple(titulo: String, detalle: String, valor: Boolean, habilitado: Boolean, alCambiar: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = habilitado) { alCambiar(!valor) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(titulo, fontSize = 15.sp)
+            Text(detalle, fontSize = 12.sp, color = Paleta.TextoSec)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(valor, alCambiar, enabled = habilitado, colors = SwitchDefaults.colors(checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario))
     }
 }
 
@@ -176,6 +261,7 @@ fun PantallaAjustesLibreria(bib: BibliotecaViewModel, alCarpetas: () -> Unit, al
                 FilaAjuste(Iconos.Limpiar, "Buscar duplicados", "Canciones repetidas, p. ej. bajadas de cada artista que participa. Tú decides qué se quita", alDuplicados)
             }
         }
+
         item { Seccion("Fotos de artistas") }
         item {
             Tarjeta {
@@ -260,10 +346,12 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         dev.arranque.musica.domain.Normalizacion.entries.forEach { n -> ChipFiltro(n.etiqueta, a.normalizacion == n) { rep.cambiarAudio { it.copy(normalizacion = n) } } }
                     }
-                    if (a.normalizacion != dev.arranque.musica.domain.Normalizacion.NO) Text(
-                        e.normalizacionDb?.let { "Aplicando ${"%+.1f".format(it)} dB a la canción que suena" } ?: "La canción que suena no trae ReplayGain: suena tal cual",
-                        Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Paleta.Secundario,
-                    )
+                    AparecePlegado(a.normalizacion != dev.arranque.musica.domain.Normalizacion.NO) {
+                        Text(
+                            e.normalizacionDb?.let { "Aplicando ${"%+.1f".format(it)} dB a la canción que suena" } ?: "La canción que suena no trae ReplayGain: suena tal cual",
+                            Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Paleta.Secundario,
+                        )
+                    }
                 }
             }
         }
@@ -273,10 +361,12 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
                 FilaInterruptor(Iconos.Reloj, "Fundido entre canciones", "Baja el volumen al acabar cada canción y lo sube al empezar la siguiente. Apagado = sin cortes (gapless)", a.fundidoSeg > 0) { v ->
                     rep.cambiarAudio { it.copy(fundidoSeg = if (v) 4 else 0) }
                 }
-                if (a.fundidoSeg > 0) FilaDeslizador(
-                    "Duración del fundido", "${a.fundidoSeg} s", a.fundidoSeg.toFloat(), 1f..12f, 10,
-                    { v -> rep.cambiarAudio { it.copy(fundidoSeg = v.roundToInt().coerceIn(1, 12)) } }, { rep.cambiarAudio { it.copy(fundidoSeg = 4) } },
-                )
+                AparecePlegado(a.fundidoSeg > 0) {
+                    FilaDeslizador(
+                        "Duración del fundido", "${a.fundidoSeg.coerceAtLeast(1)} s", a.fundidoSeg.coerceAtLeast(1).toFloat(), 1f..12f, 10,
+                        { v -> rep.cambiarAudio { it.copy(fundidoSeg = v.roundToInt().coerceIn(1, 12)) } }, { rep.cambiarAudio { it.copy(fundidoSeg = 4) } },
+                    )
+                }
                 FilaInterruptor(Iconos.Reloj, "Apagado suave del temporizador", "El último medio minuto baja el volumen en vez de cortar de golpe", a.apagadoSuave) { v -> rep.cambiarAudio { it.copy(apagadoSuave = v) } }
             }
         }

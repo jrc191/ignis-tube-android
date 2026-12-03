@@ -1,8 +1,22 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package dev.arranque.musica.presentation
 
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.core.Transition
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.rememberTransition
+import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -41,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +90,7 @@ private sealed interface Destino {
     data object AjustesLetra : Destino
     data object AjustesSonido : Destino
     data object AjustesOverlay : Destino
+    data object AjustesAnimaciones : Destino
     data object Duplicados : Destino
     data class AnadirALista(val id: Long) : Destino
 }
@@ -95,6 +111,7 @@ private fun Destino.codigo(): String = when (this) {
     Destino.AjustesLetra -> "letra"
     Destino.AjustesSonido -> "sonido"
     Destino.AjustesOverlay -> "overlay"
+    Destino.AjustesAnimaciones -> "animaciones"
     Destino.Duplicados -> "duplicados"
     is Destino.AnadirALista -> "anadir$SEP$id"
 }
@@ -115,6 +132,7 @@ private fun decodificarDestino(t: String): Destino? {
         "letra" -> Destino.AjustesLetra
         "sonido" -> Destino.AjustesSonido
         "overlay" -> Destino.AjustesOverlay
+        "animaciones" -> Destino.AjustesAnimaciones
         "duplicados" -> Destino.Duplicados
         "anadir" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.AnadirALista(it) }
         else -> null
@@ -132,10 +150,35 @@ private val SaverPila = androidx.compose.runtime.saveable.Saver<androidx.compose
 )
 
 /** Qué pantalla se ve: sirve de clave para animar el cambio según de dónde viene. */
-private data class VistaClave(val pestana: Int, val destino: Destino?, val buscar: Boolean)
+/** `profundidad` = destinos apilados: distingue avanzar (más profundo) de volver atrás entre dos pantallas de detalle. */
+private data class VistaClave(val pestana: Int, val destino: Destino?, val buscar: Boolean, val profundidad: Int = 0)
+
+/** Lo que decide qué barra superior se ve. El fundido usa esta clave (no las variables de fuera) para que fundan dos barras distintas. */
+private data class BarraClave(val enSeleccion: Boolean, val destino: Destino?, val buscando: Boolean, val pestana: Int)
 
 private val MS_RAPIDO: Int get() = ms(200)
 private val suavizado = FastOutSlowInEasing
+
+/**
+ * Parte de la transición de volver atrás que recorre el gesto predictivo mientras el dedo está en pantalla:
+ * en ese tramo la pantalla solo encoge y asoma la de debajo; el deslizamiento hacia la derecha va después, al soltar.
+ */
+private const val TRAMO_GESTO = 0.35f
+
+/**
+ * Fondo opaco de cada pantalla de la navegación: al volver atrás, la que se va tapa a la de debajo (sin mezclar textos)
+ * y redondea las esquinas mientras encoge. `empuje` = desplazamiento lateral pequeño hacia el lado del dedo durante
+ * el gesto de atrás (solo se aplica a la pantalla que se va).
+ */
+@Composable
+private fun CapaPantalla(transicion: Transition<EnterExitState>, empuje: () -> Float, contenido: @Composable () -> Unit) {
+    val esquina by transicion.animateDp({ tween(MS_RAPIDO, easing = suavizado) }, label = "esquinas") { if (it == EnterExitState.PostExit) 28.dp else 0.dp }
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer { if (transicion.targetState == EnterExitState.PostExit) translationX = empuje() }
+            .clip(RoundedCornerShape(esquina)).background(Paleta.Lienzo),
+    ) { contenido() }
+}
 
 private val titulosPestana = listOf("Inicio", "Canciones", "Biblioteca", "Ajustes")
 private val iconosPestana get() = listOf(Iconos.Inicio, Iconos.Nota, Iconos.Biblioteca, Iconos.Ajustes)
@@ -199,6 +242,29 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     }
 
     fun volverDestino() { destino = pila.removeLastOrNull() }
+
+    // Pestañas en carrusel: se pasa de una a otra deslizando. `pestana` sigue siendo la fuente de verdad (se guarda al
+    // girar el móvil); al tocar la barra o volver atrás el carrusel va a ella, y al deslizar se fija cuando se asienta.
+    val paginas = rememberPagerState(initialPage = pestana) { titulosPestana.size }
+    // Si se elige pestaña desde una pantalla de detalle o la búsqueda, el carrusel no está a la vista: salta sin animar.
+    var saltoDirecto by remember { mutableStateOf(false) }
+    // Mientras el carrusel va solo a una pestaña elegida (toque o atrás), la barra no debe parpadear con las intermedias.
+    var yendoAPestana by remember { mutableStateOf(false) }
+    LaunchedEffect(pestana) {
+        if (paginas.currentPage != pestana) {
+            yendoAPestana = true
+            try {
+                if (saltoDirecto || !Ajustes.animaciones) paginas.scrollToPage(pestana) else paginas.animateScrollToPage(pestana)
+            } finally { yendoAPestana = false }
+        }
+        saltoDirecto = false
+    }
+    LaunchedEffect(paginas) { snapshotFlow { paginas.settledPage }.collect { pestana = it } }
+    fun elegirPestana(i: Int) { saltoDirecto = destino != null || buscando; pestana = i }
+    // Gesto de atrás: empujoncito lateral hacia el lado del dedo (como mucho 32 dp). La salida, al soltar, es siempre
+    // hacia la derecha, como con el botón o la flecha: la pantalla anterior está «a la izquierda».
+    val empujeAtras = remember { androidx.compose.animation.core.Animatable(0f) }
+    val empujeMaxPx = with(androidx.compose.ui.platform.LocalDensity.current) { 32.dp.toPx() }
     /** Abre una pantalla recordando la actual, para que atrás vuelva a ella. */
     fun abrir(d: Destino) { destino?.let { pila.add(it) }; destino = d }
 
@@ -240,10 +306,16 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     fun abrirOpciones(c: Cancion, extra: List<Accion> = emptyList()) { opciones = c to accionesDe(c, extra) }
 
     val enSeleccion = seleccion.isNotEmpty()
+    // Al deslizar entre pestañas, la barra y el título muestran la que ocupa más de media pantalla.
+    val pestanaVista = if (destino == null && !buscando && !yendoAPestana) paginas.currentPage else pestana
     val buscandoAhora = buscando && busqueda.isNotBlank()
     // En horizontal la barra de pestañas pasa a un lateral: la altura es lo que falta.
     val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
+    // La capa de transición compartida permite que la portada viaje del mini reproductor al reproductor completo.
+    androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize()) {
+    val sonandoAhora by rep.reproduciendo.collectAsState()
+    CompositionLocalProvider(LocalTransicionCompartida provides this@SharedTransitionLayout, LocalReproduciendo provides sonandoAhora) {
     Surface(Modifier.fillMaxSize(), color = Paleta.Lienzo) {
         Box(Modifier.fillMaxSize()) {
           Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -253,7 +325,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 Spacer(Modifier.weight(1f))
                 iconosPestana.forEachIndexed { i, ic ->
                     NavigationRailItem(
-                        selected = pestana == i && (destino == null || i == 3) && !enSeleccion, onClick = { pestana = i; destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() },
+                        selected = pestanaVista == i && (destino == null || i == 3) && !enSeleccion, onClick = { elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() },
                         icon = { Icon(ic, null) }, label = { Text(titulosPestana[i], fontSize = 11.sp) },
                         colors = NavigationRailItemDefaults.colors(selectedIconColor = Paleta.Primario, selectedTextColor = Paleta.Primario, indicatorColor = Paleta.ContenedorPrimario),
                     )
@@ -267,25 +339,25 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 snackbarHost = { SnackbarHost(snack) },
                 topBar = {
                     Crossfade(
-                        targetState = listOf(enSeleccion, destino, buscando, pestana),
+                        targetState = BarraClave(enSeleccion, destino, buscando, pestanaVista),
                         animationSpec = tween(ms(130)), label = "barra-superior",
-                    ) { _ ->
+                    ) { k ->
                     when {
-                        enSeleccion -> BarraSuperior("${seleccion.size} seleccionadas", alAtras = { seleccion = emptySet() }) {
+                        k.enSeleccion -> BarraSuperior("${seleccion.size} seleccionadas", alAtras = { seleccion = emptySet() }) {
                             TextButton(onClick = { seleccion = canciones.map { it.id }.toSet() }) { Text("TODO", color = Paleta.Secundario, fontWeight = FontWeight.Bold) }
                         }
-                        destino != null -> BarraSuperior(
-                            when (val d = destino) {
+                        k.destino != null -> BarraSuperior(
+                            when (val d = k.destino) {
                                 is Destino.Album -> d.nombre; is Destino.Artista -> d.nombre; is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.nombre ?: d.nombre; is Destino.AnadirALista -> "Añadir canciones"
                                 is Destino.Mix -> mixes.firstOrNull { it.clave == d.clave }?.titulo ?: "Mix"
                                 Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
-                                Destino.AjustesLibreria -> "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.Duplicados -> "Duplicados"
+                                Destino.AjustesLibreria -> "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.Duplicados -> "Duplicados"
                                 else -> "Carpetas de música"
                             },
                             alAtras = { volverDestino() },
                         )
-                        buscando -> Row(Modifier.statusBarsPadding().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        k.buscando -> Row(Modifier.statusBarsPadding().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { buscando = false; bib.busqueda.value = "" }) { Icon(Iconos.Atras, "Cerrar búsqueda") }
                             OutlinedTextField(
                                 busqueda, { bib.busqueda.value = it }, Modifier.weight(1f), singleLine = true,
@@ -295,8 +367,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 trailingIcon = { if (busqueda.isNotEmpty()) IconButton(onClick = { bib.busqueda.value = "" }) { Icon(Iconos.Cerrar, "Borrar texto") } },
                             )
                         }
-                        pestana == 3 -> BarraSuperior(titulosPestana[pestana])
-                        else -> BarraSuperior(titulosPestana[pestana]) {
+                        k.pestana == 3 -> BarraSuperior(titulosPestana[k.pestana])
+                        else -> BarraSuperior(titulosPestana[k.pestana]) {
                             IconButton(onClick = { buscando = true }) { Icon(Iconos.Buscar, "Buscar") }
                         }
                     }
@@ -325,7 +397,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         if (!horizontal) NavigationBar(containerColor = Paleta.Superficie.copy(alpha = 0.86f)) {
                             iconosPestana.forEachIndexed { i, ic ->
                                 NavigationBarItem(
-                                    selected = pestana == i && (destino == null || i == 3), onClick = { pestana = i; destino = null; pila.clear(); buscando = false; bib.busqueda.value = "" },
+                                    selected = pestanaVista == i && (destino == null || i == 3), onClick = { elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = "" },
                                     icon = { Icon(ic, null) }, label = { Text(titulosPestana[i], fontSize = 11.sp) },
                                     colors = NavigationBarItemDefaults.colors(selectedIconColor = Paleta.Primario, selectedTextColor = Paleta.Primario, indicatorColor = Paleta.ContenedorPrimario),
                                 )
@@ -336,26 +408,62 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
             ) { m ->
                 CompositionLocalProvider(LocalRellenoInferior provides m.calculateBottomPadding()) {
                 Column(Modifier.padding(top = m.calculateTopPadding()).fillMaxSize()) {
-                    if (bib.escaneando.collectAsState().value) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = Paleta.Primario, trackColor = Paleta.Borde)
-                    if (!notifOk && estado.actual != null) Row(
+                    // Avisos superiores: con la animación activa aparecen y se van plegándose, sin empujar la lista de golpe.
+                    val bAnim = Animacion.BANNERS
+                    val bEntra = expandVertically(bAnim.specFinita(tween(ms(200)))) + fadeIn(bAnim.specFinita(tween(ms(160))))
+                    val bSale = shrinkVertically(bAnim.specFinita(tween(ms(160)))) + fadeOut(bAnim.specFinita(tween(ms(120))))
+                    AnimatedVisibility(bib.escaneando.collectAsState().value, enter = bEntra, exit = bSale) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = Paleta.Primario, trackColor = Paleta.Borde)
+                    }
+                    AnimatedVisibility(!notifOk && estado.actual != null, enter = bEntra, exit = bSale) { Row(
                         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie)
                             .border(1.dp, Paleta.Primario.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(start = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Activa las notificaciones para controlar la música desde la pantalla de bloqueo.", Modifier.weight(1f), fontSize = 13.sp)
                         TextButton(onClick = { pedirNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS) }) { Text("Activar", color = Paleta.Secundario, fontWeight = FontWeight.Bold) }
-                    }
-                    if (aviso != null && destino != Destino.Carpetas) AvisoSync(aviso!!.texto, bib::descartarAviso)
+                    } }
+                    // Se recuerda el último texto para que el aviso se vea mientras se pliega al descartarlo.
+                    var ultimoAviso by remember { mutableStateOf("") }
+                    aviso?.let { ultimoAviso = it.texto }
+                    AnimatedVisibility(aviso != null && destino != Destino.Carpetas, enter = bEntra, exit = bSale) { AvisoSync(ultimoAviso, bib::descartarAviso) }
 
-                    AnimatedContent(
-                        targetState = VistaClave(pestana, destino, buscandoAhora),
+                    // Transición «buscable»: el gesto de atrás predictivo la mueve con el dedo antes de confirmar.
+                    val clave = VistaClave(0, destino, buscandoAhora, if (destino != null) pila.size + 1 else 0)
+                    val estadoVista = remember { SeekableTransitionState(clave) }
+                    LaunchedEffect(clave) { estadoVista.animateTo(clave) }
+                    PredictiveBackHandler(enabled = Animacion.ATRAS_PREDICTIVO.activa && destino != null && !mostrar && !enSeleccion) { eventos ->
+                        val previa = pila.lastOrNull()
+                        // La clave que habrá tras volverDestino(): misma pestaña y búsqueda, un nivel menos de pila.
+                        val anterior = VistaClave(0, previa, buscandoAhora, if (previa != null) pila.size else 0)
+                        try {
+                            eventos.collect { e ->
+                                // El dedo solo recorre el primer tramo (encoger y asomar la de debajo), más el empujoncito
+                                // hacia su lado: desde el borde izquierdo a la derecha, desde el derecho a la izquierda.
+                                val lado = if (e.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                                estadoVista.seekTo(e.progress * TRAMO_GESTO, anterior)
+                                empujeAtras.snapTo(lado * e.progress * empujeMaxPx)
+                            }
+                            // Al soltar: el empujón vuelve a cero mientras la transición termina saliendo por la derecha.
+                            ambito.launch { empujeAtras.animateTo(0f, tween(MS_RAPIDO, easing = suavizado)) }
+                            volverDestino()   // cambia la clave: el LaunchedEffect termina la transición desde donde la dejó el dedo
+                        } catch (c: CancellationException) {
+                            // Gesto cancelado: la pantalla vuelve a su sitio (en el ámbito de la pantalla, que sigue vivo).
+                            ambito.launch { estadoVista.animateTo(estadoVista.currentState) }
+                            ambito.launch { empujeAtras.animateTo(0f, tween(MS_RAPIDO, easing = suavizado)) }
+                            throw c
+                        }
+                    }
+                    rememberTransition(estadoVista, label = "pantalla").AnimatedContent(
                         modifier = Modifier.fillMaxSize(),
                         transitionSpec = {
                             val nivelNuevo = if (targetState.destino != null) 1 else 0
                             val nivelViejo = if (initialState.destino != null) 1 else 0
                             val dir = when {
-                                nivelNuevo > nivelViejo || (nivelNuevo == 1 && targetState.destino != initialState.destino) -> 1   // entra una pantalla de detalle: llega desde la derecha
+                                nivelNuevo > nivelViejo -> 1                                                                         // entra una pantalla de detalle: llega desde la derecha
                                 nivelNuevo < nivelViejo -> -1                                                                        // se vuelve atrás: sale hacia la derecha
+                                nivelNuevo == 1 && targetState.destino != initialState.destino ->                                    // entre dos detalles: según la pila
+                                    if (targetState.profundidad < initialState.profundidad) -1 else 1
                                 targetState.buscar != initialState.buscar -> 0                                                       // búsqueda: solo se funde
                                 targetState.pestana > initialState.pestana -> 2                                                      // pestaña a la derecha
                                 else -> -2                                                                                           // pestaña a la izquierda
@@ -364,25 +472,36 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             val ti = tween<androidx.compose.ui.unit.IntOffset>(MS_RAPIDO, easing = suavizado)
                             when (dir) {
                                 1 -> (slideInHorizontally(ti) { it / 4 } + fadeIn(t)) togetherWith (slideOutHorizontally(ti) { -it / 8 } + fadeOut(tween(MS_RAPIDO / 2)))
-                                -1 -> (slideInHorizontally(ti) { -it / 8 } + fadeIn(t)) togetherWith (slideOutHorizontally(ti) { it / 4 } + fadeOut(tween(MS_RAPIDO / 2)))
+                                // Atrás, en dos tramos. Primero (el que recorre el dedo en el gesto) la pantalla que se va,
+                                // opaca y por encima, encoge y la de debajo aparece. Después sale hacia la derecha y la de
+                                // debajo se recoloca desde la izquierda. Solo se funde al final, para no mezclar textos.
+                                -1 -> {
+                                    val tramo = (MS_RAPIDO * TRAMO_GESTO).toInt()
+                                    val resto = (MS_RAPIDO - tramo).coerceAtLeast(1)
+                                    val desliz = tween<androidx.compose.ui.unit.IntOffset>(resto, delayMillis = tramo, easing = suavizado)
+                                    ((slideInHorizontally(desliz) { -it / 8 } + fadeIn(tween(tramo.coerceAtLeast(1)), initialAlpha = 0.5f)) togetherWith
+                                        (scaleOut(tween(tramo.coerceAtLeast(1), easing = suavizado), targetScale = 0.9f) + slideOutHorizontally(desliz) { it / 3 } +
+                                            fadeOut(tween(MS_RAPIDO / 3, delayMillis = MS_RAPIDO * 2 / 3))))
+                                        .apply { targetContentZIndex = -1f }
+                                }
                                 2 -> (slideInHorizontally(ti) { it / 8 } + fadeIn(t)) togetherWith (slideOutHorizontally(ti) { -it / 8 } + fadeOut(tween(MS_RAPIDO / 2)))
                                 -2 -> (slideInHorizontally(ti) { -it / 8 } + fadeIn(t)) togetherWith (slideOutHorizontally(ti) { it / 8 } + fadeOut(tween(MS_RAPIDO / 2)))
                                 else -> fadeIn(tween(ms(150))) togetherWith fadeOut(tween(ms(100)))
                             }.using(SizeTransform(clip = false))
                         },
-                        label = "pantalla",
-                    ) { v ->
+                    ) { v -> CapaPantalla(transition, { empujeAtras.value }) {
                         when (val d = v.destino) {
                             Destino.Carpetas -> PantallaCarpetas(bib)
                             Destino.Ecualizador -> Box(Modifier.padding(horizontal = 16.dp)) { VistaEcualizador(rep) }
                             Destino.Estadisticas -> EstadisticasVivas(bib) { abrir(Destino.Artista(it)) }
                             Destino.Ajustes -> PantallaAjustes({ abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) }, { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, alOverlay)
-                            Destino.AjustesApariencia -> PantallaApariencia()
+                            Destino.AjustesApariencia -> PantallaApariencia { abrir(Destino.AjustesAnimaciones) }
                             Destino.AjustesLibreria -> PantallaAjustesLibreria(bib, { abrir(Destino.Carpetas) }, { abrir(Destino.Duplicados) })
                             Destino.Duplicados -> PantallaDuplicados(bib, rep)
                             Destino.AjustesLetra -> PantallaAjustesLetra()
                             Destino.AjustesSonido -> PantallaAjustesSonido(rep)
                             Destino.AjustesOverlay -> PantallaAjustesOverlay()
+                            Destino.AjustesAnimaciones -> PantallaAjustesAnimaciones()
                             is Destino.Mix -> {
                                 val mix = mixes.firstOrNull { it.clave == d.clave }
                                 if (mix == null) EstadoVacio(Iconos.Aleatorio, "Mix no disponible", "Vuelve a Inicio para ver tus mixes.")
@@ -418,16 +537,15 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     )
                                 }
                             }
-                            null -> when {
-                                v.buscar -> PantallaBusqueda(
-                                    busqueda, canciones, todas, rep, seleccion, { seleccion = it }, { abrirOpciones(it) },
-                                    { abrir(Destino.Album(it)) }, { abrir(Destino.Artista(it)) }, { bib.busqueda.value = "" },
-                                )
-                                v.pestana == 0 -> PantallaInicio(
+                            null -> if (v.buscar) PantallaBusqueda(
+                                busqueda, canciones, todas, rep, seleccion, { seleccion = it }, { abrirOpciones(it) },
+                                { abrir(Destino.Album(it)) }, { abrir(Destino.Artista(it)) }, { bib.busqueda.value = "" },
+                            ) else HorizontalPager(paginas, Modifier.fillMaxSize(), userScrollEnabled = !enSeleccion, key = { it }) { pag -> when {
+                                pag == 0 -> PantallaInicio(
                                     todas, mixes, resumen, estado, rep, { destino = Destino.Mix(it.clave) },
                                     { destino = Destino.Ecualizador }, { destino = Destino.Estadisticas }, { destino = Destino.Carpetas },
                                 )
-                                v.pestana == 1 -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)
+                                pag == 1 -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)
                                     Column(Modifier.fillMaxSize()) {
                                     Box(Modifier.weight(1f)) { EstadoVacio(Iconos.CarpetaMas, "Tu biblioteca está vacía", "Elige la carpeta donde tienes tu música. Se mantendrá sincronizada sola.", "Elegir carpeta") { destino = Destino.Carpetas } }
                                     Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).border(1.dp, Paleta.Borde, RoundedCornerShape(16.dp)).padding(16.dp)) {
@@ -481,7 +599,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     if (canciones.isEmpty()) EstadoVacio(Iconos.Nota, "Sin canciones", "Ninguna canción cumple el filtro actual.")
                                     else ContenidoCanciones(vista, canciones, orden == Orden.NOMBRE, rep, seleccion, { seleccion = it }, { abrirOpciones(it) })
                                 }
-                                v.pestana == 2 -> PestanaBiblioteca(
+                                pag == 2 -> PestanaBiblioteca(
                                     todas, listas, bib, automaticas, { destino = Destino.Mix(it.clave) }, { destino = Destino.Album(it) }, { abrir(Destino.Artista(it)) },
                                     { destino = Destino.Lista(it.id, it.nombre) }, { dialogoNuevaLista = true },
                                 )
@@ -489,20 +607,30 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     { abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) },
                                     { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, alOverlay,
                                 )
-                            }
+                            } }
                         }
-                    }
+                    } }
                 }
                 }
             }
           }
-            // El reproductor sube desde el mini reproductor (abajo) y baja al cerrarse.
+            // El reproductor sube desde el mini reproductor (abajo) y baja al cerrarse. Con la animación activa,
+            // un velo oscuro crece detrás y la entrada usa una curva más suave.
+            val conexion = Animacion.MINI_A_COMPLETO.activa
+            val velo by androidx.compose.animation.core.animateFloatAsState(if (conexion && mostrar && estado.actual != null) 0.55f else 0f, tween(ms(280)), label = "velo")
+            if (velo > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = velo)))
             AnimatedVisibility(
                 visible = mostrar && estado.actual != null,
-                enter = slideInVertically(tween(ms(240), easing = suavizado)) { it / 3 } + fadeIn(tween(ms(160))),
+                enter = slideInVertically(tween(ms(if (conexion) 320 else 240), easing = if (conexion) EaseOutCubic else suavizado)) { it / 3 } + fadeIn(tween(ms(160))),
                 exit = slideOutVertically(tween(ms(200), easing = suavizado)) { it / 3 } + fadeOut(tween(ms(140))),
-            ) { PantallaReproductorVivo(rep, onAnadir = { paraListas = listOf(it) }, onOpciones = { c, extra -> abrirOpciones(c, extra) }) }
+            ) {
+                CompositionLocalProvider(LocalVisibilidadAnimada provides this) {
+                    PantallaReproductorVivo(rep, onAnadir = { paraListas = listOf(it) }, onOpciones = { c, extra -> abrirOpciones(c, extra) })
+                }
+            }
         }
+    }
+    }
     }
 
     opciones?.let { (c, acciones) -> HojaOpciones(c, acciones) { opciones = null } }
@@ -554,10 +682,24 @@ private fun PestanaBiblioteca(
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.weight(1f)) {
-            when (seccion) {
-                0 -> PestanaAlbumes(todas, bib, alAlbum)
-                1 -> PestanaArtistas(todas, alArtista)
-                else -> PestanaListas(listas, alLista, alCrearLista, bib, automaticas, alMix)
+            // Deslizamiento corto en la dirección del chip elegido, como entre pestañas.
+            val anim = Animacion.SUBSECCIONES
+            AnimatedContent(
+                seccion, label = "seccion-biblioteca",
+                transitionSpec = {
+                    if (!anim.activa) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                    else {
+                        val d = if (targetState > initialState) 1 else -1
+                        val ti = tween<androidx.compose.ui.unit.IntOffset>(ms(180), easing = suavizado)
+                        (slideInHorizontally(ti) { d * it / 10 } + fadeIn(tween(ms(180)))) togetherWith (slideOutHorizontally(ti) { -d * it / 10 } + fadeOut(tween(ms(120))))
+                    }
+                },
+            ) { s ->
+                when (s) {
+                    0 -> PestanaAlbumes(todas, bib, alAlbum)
+                    1 -> PestanaArtistas(todas, alArtista)
+                    else -> PestanaListas(listas, alLista, alCrearLista, bib, automaticas, alMix)
+                }
             }
         }
     }
@@ -749,8 +891,8 @@ private fun DetalleColeccion(
         }
         val abrirMenu: (Cancion) -> Unit = { c -> val i = canciones.indexOfFirst { it.id == c.id }; if (alMenuExtra != null) alMenuExtra(c, extras(c, i)) else alMenu(c) }
         when {
-            vista == VistaCanciones.CUADRICULA -> itemsIndexed(canciones.chunked(columnas), key = { r, _ -> "fila$r" }) { r, fila ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            vista == VistaCanciones.CUADRICULA -> itemsIndexed(canciones.chunked(columnas), key = { r, _ -> "${vista.name}|fila$r" }) { r, fila ->
+                Row(Modifier.then(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier).fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     fila.forEachIndexed { k, c ->
                         CeldaCancion(Modifier.weight(1f), c, c.id == actual, { rep.reproducir(canciones, r * columnas + k) }, { abrirMenu(c) })
                     }
@@ -763,18 +905,23 @@ private fun DetalleColeccion(
                     CabeceraGrupo(g, abierto, { cerrados = if (abierto) cerrados + g.clave else cerrados - g.clave }, { rep.reproducir(g.canciones, 0) })
                 }
                 if (abierto) itemsIndexed(g.canciones, key = { _, c -> "${g.clave}|${c.id}" }) { i, c ->
-                    FilaCancion(
-                        c, c.id == actual, { rep.reproducir(g.canciones, i) }, { abrirMenu(c) },
-                        numero = if (vista == VistaCanciones.ALBUM) (if (c.pista > 0) c.pista else i + 1) else null,
-                    )
+                    Box(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier) {
+                        FilaCancion(
+                            c, c.id == actual, { rep.reproducir(g.canciones, i) }, { abrirMenu(c) },
+                            numero = if (vista == VistaCanciones.ALBUM) (if (c.pista > 0) c.pista else i + 1) else null,
+                        )
+                    }
                 }
             }
-            else -> itemsIndexed(canciones, key = { _, c -> c.id }) { i, c ->
-                FilaCancion(
-                    c, c.id == actual, { rep.reproducir(canciones, i) }, { abrirMenu(c) },
-                    numero = if (numerar && vista == VistaCanciones.LISTA) (if (c.pista > 0) c.pista else i + 1) else null,
-                    compacta = vista == VistaCanciones.COMPACTA,
-                )
+            else -> itemsIndexed(canciones, key = { _, c -> "${vista.name}|${c.id}" }) { i, c ->
+                // Al cambiar de vista en el detalle, las filas se funden (las claves cambian entre vistas).
+                Box(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier) {
+                    FilaCancion(
+                        c, c.id == actual, { rep.reproducir(canciones, i) }, { abrirMenu(c) },
+                        numero = if (numerar && vista == VistaCanciones.LISTA) (if (c.pista > 0) c.pista else i + 1) else null,
+                        compacta = vista == VistaCanciones.COMPACTA,
+                    )
+                }
             }
         }
         if (enlace != null) item {
@@ -1092,7 +1239,12 @@ private fun PantallaBusqueda(
     val q = consulta.trim()
     val artistas = remember(todas, q) { agruparPorArtista(todas).filter { it.nombre.contains(q, true) } }
     val albumes = remember(todas, q) { todas.groupBy { it.album }.filter { it.key.contains(q, true) }.entries.sortedBy { it.key.lowercase() } }
-    if (canciones.isEmpty() && artistas.isEmpty() && albumes.isEmpty()) { SinResultados(q, alBorrar); return }
+    val vacio = canciones.isEmpty() && artistas.isEmpty() && albumes.isEmpty()
+    val anim = Animacion.BUSQUEDA
+    // Fundido entre «sin resultados» y la lista; dentro, las filas se recolocan al filtrar.
+    Crossfade(vacio, animationSpec = anim.specFinita(tween(ms(180))), label = "busqueda-vacia") { sinNada ->
+    if (sinNada) { SinResultados(q, alBorrar); return@Crossfade }
+    val fila = if (anim.activa) Modifier else null
     val actual by rep.actualId.collectAsState()
     Column(Modifier.fillMaxSize()) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1104,9 +1256,9 @@ private fun PantallaBusqueda(
         LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior()) {
             if (tipo == 0 || tipo == 2) {
                 artistas.firstOrNull()?.let { e ->
-                    item {
+                    item(key = "ar1-${e.nombre}") {
                         Row(
-                            Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie)
+                            Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie)
                                 .border(1.dp, Paleta.Borde, RoundedCornerShape(16.dp)).clickable { alArtista(e.nombre) }.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1121,10 +1273,10 @@ private fun PantallaBusqueda(
                         }
                     }
                 }
-                if (artistas.size > 1) item { Text("MÁS ARTISTAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                items((artistas.size - 1).coerceAtLeast(0)) { idx ->
+                if (artistas.size > 1) item(key = "cab-artistas") { Text("MÁS ARTISTAS", Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                items((artistas.size - 1).coerceAtLeast(0), key = { "ar-" + artistas[it + 1].nombre }) { idx ->
                     val e = artistas[idx + 1]
-                    Row(Modifier.fillMaxWidth().height(64.dp).clickable { alArtista(e.nombre) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).fillMaxWidth().height(64.dp).clickable { alArtista(e.nombre) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Portada(e.canciones.firstOrNull()?.uri, 44.dp, lado = 96, esquina = 22.dp)
                         Spacer(Modifier.width(12.dp))
                         Column { Text(e.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${e.canciones.map { it.album }.distinct().size} álbumes · ${e.canciones.size} canciones", fontSize = 12.sp, color = Paleta.TextoSec) }
@@ -1132,22 +1284,24 @@ private fun PantallaBusqueda(
                 }
             }
             if ((tipo == 0 || tipo == 1) && canciones.isNotEmpty()) {
-                item { Text("CANCIONES COINCIDENTES (${canciones.size})", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                item(key = "cab-canciones") { Text("CANCIONES COINCIDENTES (${canciones.size})", Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 itemsIndexed(canciones.take(if (tipo == 0) 6 else canciones.size), key = { _, c -> c.id }) { i, c ->
                     val enSel = seleccion.isNotEmpty()
-                    FilaCancion(
-                        c, c.id == actual,
-                        { if (enSel) cambiarSeleccion(if (c.id in seleccion) seleccion - c.id else seleccion + c.id) else rep.reproducir(canciones, i) },
-                        if (enSel) null else { { alMenu(c) } }, alMantener = { cambiarSeleccion(if (c.id in seleccion) seleccion - c.id else seleccion + c.id) },
-                        seleccionado = if (enSel) c.id in seleccion else null,
-                    )
+                    Box(if (fila != null) Modifier.animateItem() else Modifier) {
+                        FilaCancion(
+                            c, c.id == actual,
+                            { if (enSel) cambiarSeleccion(if (c.id in seleccion) seleccion - c.id else seleccion + c.id) else rep.reproducir(canciones, i) },
+                            if (enSel) null else { { alMenu(c) } }, alMantener = { cambiarSeleccion(if (c.id in seleccion) seleccion - c.id else seleccion + c.id) },
+                            seleccionado = if (enSel) c.id in seleccion else null,
+                        )
+                    }
                 }
             }
             if (tipo == 0 || tipo == 3) {
-                if (albumes.isNotEmpty()) item { Text("ÁLBUMES (${albumes.size})", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                items(albumes.size) { i ->
+                if (albumes.isNotEmpty()) item(key = "cab-albumes") { Text("ÁLBUMES (${albumes.size})", Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                items(albumes.size, key = { "al-" + albumes[it].key }) { i ->
                     val e = albumes[i]
-                    Row(Modifier.fillMaxWidth().height(64.dp).clickable { alAlbum(e.key) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).fillMaxWidth().height(64.dp).clickable { alAlbum(e.key) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Portada(e.value.firstOrNull()?.uri, 44.dp, lado = 96)
                         Spacer(Modifier.width(12.dp))
                         Column { Text(e.key, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${e.value.firstOrNull()?.artista ?: ""} · ${e.value.size} pistas", fontSize = 12.sp, color = Paleta.TextoSec) }
@@ -1156,13 +1310,15 @@ private fun PantallaBusqueda(
             }
         }
     }
+    }
 }
 
 /** El mini reproductor sí pinta la posición: solo él se redibuja con ella. */
 @Composable
 private fun MiniReproductorVivo(rep: ReproductorViewModel) {
     val e by rep.estado.collectAsState()
-    MiniReproductor(e, rep)
+    val abierto by rep.mostrarReproductor.collectAsState()
+    MiniReproductor(e, rep, abierto)
 }
 
 @Composable
@@ -1176,5 +1332,25 @@ private fun PantallaReproductorVivo(rep: ReproductorViewModel, onAnadir: (Cancio
 private fun EstadisticasVivas(bib: BibliotecaViewModel, alArtista: (String) -> Unit) {
     val r by bib.resumenPeriodo.collectAsState()
     val periodo by bib.periodo.collectAsState()
-    PantallaEstadisticas(r, bib::borrarEstadisticas, alArtista, periodo) { bib.periodo.value = it }
+    val ampliadas by bib.recapPeriodo.collectAsState()
+    var recapAbierto by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    // Al cambiar de periodo, el contenido se funde (los datos llegan justo después y se ven ya en la pantalla nueva).
+    androidx.compose.animation.AnimatedContent(
+        Triple(periodo, r, ampliadas), contentKey = { it.first }, label = "periodo",
+        transitionSpec = {
+            if (!Animacion.ESTADISTICAS.activa) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+            else fadeIn(tween(ms(200), delayMillis = ms(60))) togetherWith fadeOut(tween(ms(120)))
+        },
+    ) { (p, rr, xx) ->
+        PantallaEstadisticas(rr, bib::borrarEstadisticas, alArtista, p, { bib.periodo.value = it }, xx) { rango ->
+            bib.rangoRecap.value = rango
+            recapAbierto = true
+        }
+    }
+    if (recapAbierto) {
+        val recap by bib.recap.collectAsState()
+        val rango by bib.rangoRecap.collectAsState()
+        // Mientras se recalcula para otro tramo se muestra «preparando», no el recap anterior.
+        DialogoRecap(recap?.takeIf { it.rango == rango }, rango, { recapAbierto = false }, bib::crearListaCon)
+    }
 }

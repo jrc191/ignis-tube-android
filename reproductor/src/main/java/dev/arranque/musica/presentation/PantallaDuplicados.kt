@@ -44,13 +44,15 @@ fun PantallaDuplicados(bib: BibliotecaViewModel, rep: ReproductorViewModel) {
         manual = marcadas + id
     }
 
-    if (grupos.isEmpty()) {
+    // Fundido al quedarse sin duplicados (tras ocultar o borrar las últimas copias).
+    androidx.compose.animation.Crossfade(grupos.isEmpty(), animationSpec = Animacion.ESTADISTICAS.specFinita(androidx.compose.animation.core.tween(ms(220))), label = "duplicados") { vacio ->
+    if (vacio) {
         EstadoVacio(
             Iconos.Check, "Sin duplicados",
             "No hay canciones repetidas en tu biblioteca." + if (ocultas > 0) " Tienes $ocultas ocultas." else "",
             if (ocultas > 0) "Restaurar $ocultas ocultas" else null, bib::restaurarOcultas,
         )
-        return
+        return@Crossfade
     }
 
     Column(Modifier.fillMaxSize().padding(bottom = LocalRellenoInferior.current)) {
@@ -69,7 +71,7 @@ fun PantallaDuplicados(bib: BibliotecaViewModel, rep: ReproductorViewModel) {
             }
             items(grupos, key = { g -> g.canciones.joinToString("|") { it.id } }) { g ->
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie)
+                    Modifier.then(if (Animacion.ESTADISTICAS.activa) Modifier.animateItem() else Modifier).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie)
                         .border(1.dp, Paleta.Borde.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(vertical = 8.dp),
                 ) {
                     Text(g.titulo, Modifier.padding(horizontal = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
@@ -93,6 +95,7 @@ fun PantallaDuplicados(bib: BibliotecaViewModel, rep: ReproductorViewModel) {
                 Text("Borrar archivos…", color = if (marcadas.isNotEmpty()) Paleta.Error else Paleta.TextoSec)
             }
         }
+    }
     }
 
     if (confirmarBorrado) AlertDialog(

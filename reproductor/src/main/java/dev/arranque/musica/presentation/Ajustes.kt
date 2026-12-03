@@ -38,6 +38,10 @@ object Ajustes {
         aleatorioInteligente = prefs.getBoolean("aleatorio_inteligente", true)
         mostrarVelocidad = prefs.getBoolean("mostrar_velocidad", true)
         mostrarBucle = prefs.getBoolean("mostrar_bucle", true)
+        animaciones = prefs.getBoolean("animaciones", true)
+        vibracion = prefs.getBoolean("vibracion", true)
+        animacionesApagadas = prefs.getStringSet("animaciones_apagadas", emptySet()).orEmpty()
+            .mapNotNull { n -> Animacion.entries.firstOrNull { it.name == n } }.toSet()
         vistaCanciones = VistaCanciones.entries.firstOrNull { it.name == prefs.getString("vista_canciones", "") } ?: VistaCanciones.LISTA
     }
 
@@ -66,6 +70,12 @@ object Ajustes {
     var mostrarVelocidad by mutableStateOf(true); private set
     var mostrarBucle by mutableStateOf(true); private set
     var vistaCanciones by mutableStateOf(VistaCanciones.LISTA); private set
+    /** Interruptor general: apagado, todas las animaciones de la app son instantáneas. */
+    var animaciones by mutableStateOf(true); private set
+    /** Vibración suave en los gestos (umbrales, reordenar, índice) y en el Recap. */
+    var vibracion by mutableStateOf(true); private set
+    /** Animaciones opcionales que el usuario ha apagado una a una. */
+    var animacionesApagadas by mutableStateOf<Set<Animacion>>(emptySet()); private set
 
     fun fijarTema(v: ModoTema) { tema = v; prefs.edit().putString("tema", v.name).apply() }
     fun fijarAmoled(v: Boolean) { amoled = v; prefs.edit().putBoolean("amoled", v).apply() }
@@ -87,5 +97,17 @@ object Ajustes {
     fun fijarAleatorioInteligente(v: Boolean) { aleatorioInteligente = v; prefs.edit().putBoolean("aleatorio_inteligente", v).apply() }
     fun fijarEqPro(v: Boolean) { eqPro = v; prefs.edit().putBoolean("eq_pro", v).apply() }
     fun fijarFotosArtistas(v: Boolean) { fotosArtistas = v; prefs.edit().putBoolean("fotos_artistas", v).apply() }
+    fun fijarVibracion(v: Boolean) { vibracion = v; prefs.edit().putBoolean("vibracion", v).apply() }
+    fun fijarAnimaciones(v: Boolean) { animaciones = v; prefs.edit().putBoolean("animaciones", v).apply() }
+    fun fijarAnimacion(a: Animacion, activa: Boolean) {
+        animacionesApagadas = if (activa) animacionesApagadas - a else animacionesApagadas + a
+        prefs.edit().putStringSet("animaciones_apagadas", animacionesApagadas.map { it.name }.toSet()).apply()
+    }
+    /** Enciende o apaga de golpe todas las de un apartado. */
+    fun fijarGrupo(g: GrupoAnimacion, activas: Boolean) {
+        val del = Animacion.entries.filter { it.grupo == g }.toSet()
+        animacionesApagadas = if (activas) animacionesApagadas - del else animacionesApagadas + del
+        prefs.edit().putStringSet("animaciones_apagadas", animacionesApagadas.map { it.name }.toSet()).apply()
+    }
     fun fijarVistaCanciones(v: VistaCanciones) { vistaCanciones = v; prefs.edit().putString("vista_canciones", v.name).apply() }
 }

@@ -41,12 +41,13 @@ private object CacheImagenes {
 /** Imagen guardada en la app (la foto de una lista). La ruta cambia al cambiar la foto, así que nunca se ve una vieja. */
 @Composable
 fun ImagenArchivo(ruta: String, tamano: Dp, esquina: Dp, modifier: Modifier = Modifier) {
-    val bmp by produceState<Bitmap?>(CacheImagenes.cache.get(ruta), ruta) {
+    val inicial = remember(ruta) { CacheImagenes.cache.get(ruta) }
+    val bmp by produceState(inicial, ruta) {
         value = CacheImagenes.cache.get(ruta) ?: withContext(Dispatchers.IO) { BitmapFactory.decodeFile(ruta)?.also { CacheImagenes.cache.put(ruta, it) } }
     }
     Box(modifier.size(tamano).clip(RoundedCornerShape(esquina)).background(Paleta.Elevada), contentAlignment = Alignment.Center) {
         val b = bmp
-        if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (b != null) ImagenQueAparece(b, b === inicial, null, Modifier.fillMaxSize())
         else Icon(Iconos.ColaMusica, null, tint = Paleta.Secundario)
     }
 }

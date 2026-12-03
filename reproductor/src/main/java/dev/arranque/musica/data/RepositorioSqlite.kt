@@ -11,6 +11,7 @@ import dev.arranque.musica.domain.LectorLrc
 import dev.arranque.musica.domain.Letra
 import dev.arranque.musica.domain.EstadisticasRepositorio
 import dev.arranque.musica.domain.Escucha
+import dev.arranque.musica.domain.FilaHistorial
 import dev.arranque.musica.domain.Periodo
 import dev.arranque.musica.domain.ListaReproduccion
 import dev.arranque.musica.domain.ResumenEscucha
@@ -380,6 +381,12 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
             db.rawQuery("SELECT cancion_id,veces,ms,ultima FROM escuchas", null).use { c ->
                 while (c.moveToNext()) put(c.getString(0), Escucha(c.getInt(1), c.getLong(2), c.getLong(3), horas[c.getString(0)] ?: LongArray(24)))
             }
+        }
+    }.flowOn(Dispatchers.IO).conflate()
+
+    override val historial: Flow<List<FilaHistorial>> = cambios.map {
+        base.readableDatabase.rawQuery("SELECT cancion_id,dia,hora,veces,ms FROM escuchas_dia", null).use { c ->
+            ArrayList<FilaHistorial>(c.count).apply { while (c.moveToNext()) add(FilaHistorial(c.getString(0), c.getLong(1), c.getInt(2), c.getInt(3), c.getLong(4))) }
         }
     }.flowOn(Dispatchers.IO).conflate()
 

@@ -36,6 +36,7 @@ object OverlayNavegacion {
     private var tarea: Job? = null
     private var alcance: CoroutineScope? = null
     private var vista: View? = null
+    private var saliendo: View? = null
     private var botonPlay: ImageButton? = null
     private var params: WindowManager.LayoutParams? = null
     private var iconoCancion: android.widget.ImageView? = null
@@ -82,9 +83,21 @@ object OverlayNavegacion {
         return setOfNotNull(inicio, "com.android.systemui")
     }
 
+    /** La animación del mini controlador está activa (se lee de los ajustes de la app; el servicio puede arrancar sin la pantalla). */
+    private fun animar(app: Context): Boolean {
+        dev.arranque.musica.presentation.Ajustes.iniciar(app)
+        return dev.arranque.musica.presentation.Animacion.OVERLAY.activa
+    }
+
     private fun mostrar(app: Context, motor: MotorMusica) {
-        if (vista != null) { vista?.alpha = 1f; return }
+        if (vista != null) return
         val wm = app.getSystemService(WindowManager::class.java)
+        // Si la ventana anterior aún estaba haciendo la animación de salida, la retiramos ya para no duplicarla.
+        saliendo?.let { v ->
+            saliendo = null
+            v.animate().cancel()
+            try { wm.removeView(v) } catch (_: Exception) {}
+        }
         val d = app.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
         val opacidad = ConfigOverlay.opacidad(app)
@@ -128,6 +141,14 @@ object OverlayNavegacion {
             if (fondo != null) setBackgroundResource(fondo) else background = null
             layoutParams = LinearLayout.LayoutParams(px(lado), px(lado)).apply { marginStart = px(2) }
             setOnClickListener { alPulsar() }
+            // Respuesta táctil: el botón se encoge un instante al pulsarlo (útil para confirmarlo de reojo mientras se conduce).
+            setOnTouchListener { v, e ->
+                if (animar(app)) when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.9f).scaleY(0.9f).setDuration(dev.arranque.musica.presentation.ms(70).toLong()).start()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().scaleX(1f).scaleY(1f).setDuration(dev.arranque.musica.presentation.ms(140).toLong()).start()
+                }
+                false
+            }
         }
         fila.addView(asa)
         fila.addView(boton(R.drawable.w_prev, "Canción anterior", 42) { motor.anterior() })
@@ -166,6 +187,11 @@ object OverlayNavegacion {
         }
         try {
             wm.addView(raiz, p)
+            // Entrada: aparece y crece un poco (0,92 → 1).
+            if (animar(app)) {
+                raiz.alpha = 0f; raiz.scaleX = 0.92f; raiz.scaleY = 0.92f
+                raiz.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(dev.arranque.musica.presentation.ms(180).toLong()).start()
+            }
             alcance?.launch { pintarCancion(app) }
             vista = raiz; botonPlay = play; params = p
         } catch (_: Exception) {
@@ -175,8 +201,17 @@ object OverlayNavegacion {
 
     private fun ocultar(app: Context) {
         val v = vista ?: return
-        try { app.getSystemService(WindowManager::class.java).removeView(v) } catch (_: Exception) {}
         vista = null; botonPlay = null; params = null; iconoCancion = null; textoCancion = null
+        v.animate().cancel()
+        val quitar = {
+            if (saliendo === v) saliendo = null
+            try { app.getSystemService(WindowManager::class.java).removeView(v) } catch (_: Exception) {}
+        }
+        // Salida: se desvanece y encoge antes de quitar la ventana.
+        if (animar(app) && v.isAttachedToWindow) {
+            saliendo = v
+            v.animate().alpha(0f).scaleX(0.92f).scaleY(0.92f).setDuration(dev.arranque.musica.presentation.ms(150).toLong()).withEndAction { quitar() }.start()
+        } else quitar()
     }
 
     /** Pone el título y la portada de la canción actual en la cabecera (si la ventana está visible). */

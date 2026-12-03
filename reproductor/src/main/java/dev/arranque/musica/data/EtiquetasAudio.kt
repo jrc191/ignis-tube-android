@@ -22,13 +22,21 @@ object EtiquetasAudio {
                 duracionMs = t(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L,
                 pista = t(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.substringBefore('/')?.toIntOrNull() ?: 0,
                 genero = t(MediaMetadataRetriever.METADATA_KEY_GENRE)?.take(60) ?: "",
-                anio = (t(MediaMetadataRetriever.METADATA_KEY_YEAR) ?: t(MediaMetadataRetriever.METADATA_KEY_DATE))?.take(4)?.toIntOrNull() ?: 0,
+                anio = (t(MediaMetadataRetriever.METADATA_KEY_YEAR) ?: t(MediaMetadataRetriever.METADATA_KEY_DATE))?.take(4)?.toIntOrNull()?.takeIf { it > 0 }
+                    // Android no da el año de ID3v2.4 (TDRC): se lee directamente de la etiqueta.
+                    ?: anioId3(contexto, uri),
             )
         } catch (_: Exception) {
             null
         } finally {
             try { r.release() } catch (_: Exception) {}
         }
+    }
+
+    private fun anioId3(contexto: Context, uri: Uri): Int = try {
+        contexto.contentResolver.openInputStream(uri)?.use { Id3Anio.leer(it) } ?: 0
+    } catch (_: Exception) {
+        0
     }
 
     /** Datos técnicos del archivo para la ficha: códec, frecuencia, canales y tasa de bits media. */

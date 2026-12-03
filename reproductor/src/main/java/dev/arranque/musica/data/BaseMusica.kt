@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Base local de la biblioteca y las listas (no sale del móvil; se sincroniza aparte). */
-class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 9) {
+class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 12) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
@@ -58,6 +58,13 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
             db.execSQL("ALTER TABLE listas ADD COLUMN portada_cancion TEXT")
             crearNovedades(db)
         }
+        // La versión 10 traía huellas acústicas (para duplicados por sonido); se quitaron. Se borran sus tablas para liberar espacio.
+        if (antigua < 11) {
+            db.execSQL("DROP TABLE IF EXISTS huellas")
+            db.execSQL("DROP TABLE IF EXISTS misma_grabacion")
+        }
+        // El año de ID3v2.4 (MP3) no se leía: se releen solo las canciones que se quedaron sin año.
+        if (antigua < 12) db.execSQL("UPDATE canciones SET modificado=-1 WHERE anio=0")
     }
 
     /** Favoritas e historial de escucha por día y hora (para las listas automáticas y los resúmenes por periodo). */

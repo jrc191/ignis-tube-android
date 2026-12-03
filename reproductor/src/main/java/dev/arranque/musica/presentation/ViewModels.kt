@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -60,6 +61,7 @@ class ContenedorMusica private constructor(contexto: Context) {
     val gestionarListas = GestionarListas(listas)
     val estadisticas: EstadisticasRepositorio = repo
     private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+
     init {
         (reproductor as MotorMusica).registro = repo
         // Lo que suena (cola, mini reproductor, notificación) refleja siempre las etiquetas actuales de la biblioteca.
@@ -125,6 +127,25 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     @OptIn(ExperimentalCoroutinesApi::class)
     val resumenPeriodo: StateFlow<ResumenEscucha> = periodo.flatMapLatest { c.estadisticas.resumenDe(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ResumenEscucha())
+
+    /** Historial por días compartido por el recap y las estadísticas ampliadas; solo se lee con esas pantallas abiertas. */
+    private val historial = c.estadisticas.historial.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
+    private val porId = canciones.map { l -> l.associateBy { it.id } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+
+    /** Estadísticas ampliadas (géneros, horas, meses…) del periodo elegido en Estadísticas. */
+    val recapPeriodo: StateFlow<dev.arranque.musica.domain.Recap?> = combine(historial, porId, periodo) { f, ids, p ->
+        val hoy = java.time.LocalDate.now()
+        val rango = if (p == dev.arranque.musica.domain.Periodo.TODO)
+            dev.arranque.musica.domain.Rango(f.minOfOrNull { it.dia } ?: hoy.toEpochDay(), hoy.toEpochDay(), "Todo el tiempo")
+        else dev.arranque.musica.domain.Rango.ultimosDias(p.dias, hoy)
+        dev.arranque.musica.domain.CalculadoraRecap.calcular(f, ids, rango)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Tramo de «Tu año en música» (o de un mes) que se está viendo en formato historias. */
+    val rangoRecap = MutableStateFlow(dev.arranque.musica.domain.Rango.anio(java.time.LocalDate.now().year))
+    val recap: StateFlow<dev.arranque.musica.domain.Recap?> = combine(historial, porId, rangoRecap) { f, ids, r ->
+        dev.arranque.musica.domain.CalculadoraRecap.calcular(f, ids, r)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val aviso = MutableStateFlow<Aviso?>(null)
     val busqueda = MutableStateFlow("")
@@ -223,13 +244,21 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
         )
     }
     fun borrarEstadisticas() = viewModelScope.launch { c.estadisticas.borrar() }
+    /** Crea una lista nueva con esas canciones (p. ej. «Top 2026» desde el recap) y avisa. */
+    fun crearListaCon(nombre: String, canciones: List<Cancion>) = viewModelScope.launch {
+        val id = c.gestionarListas.crear(nombre) ?: return@launch
+        for (cancion in canciones) c.listas.anadir(id, cancion.id)
+        aviso.value = Aviso("Lista «$nombre» creada con ${canciones.size} canciones")
+    }
     fun forzarAnalisis() = viewModelScope.launch { c.biblioteca.forzarAnalisis(); sincronizar() }
     fun limpiarFaltantes() = viewModelScope.launch {
         val n = c.biblioteca.limpiarFaltantes()
         aviso.value = Aviso(if (n == 0) "No hay archivos faltantes" else "$n canciones quitadas")
     }
     fun limpiarBiblioteca() = viewModelScope.launch { c.biblioteca.limpiarBiblioteca(); aviso.value = Aviso("Biblioteca vaciada") }
+
 }
+
 
 /** Reproducción, letra, ecualizador y temporizador. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -244,6 +273,9 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     /** Id de la canción que suena; solo emite al cambiar de canción. */
     val actualId: StateFlow<String?> = estado.map { it.actual?.id }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), estado.value.actual?.id)
+    /** Solo cambia al pausar o reanudar (las listas lo usan para las barritas de audio sin redibujarse con la posición). */
+    val reproduciendo: StateFlow<Boolean> = estado.map { it.reproduciendo }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), estado.value.reproduciendo)
     val audio = c.reproductor.audio
     val favoritos: StateFlow<Set<String>> = c.biblioteca.favoritos.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
     fun alternarFavorito(id: String) = viewModelScope.launch { c.biblioteca.alternarFavorito(id) }

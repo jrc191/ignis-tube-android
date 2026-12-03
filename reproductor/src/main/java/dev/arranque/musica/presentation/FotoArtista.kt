@@ -30,11 +30,14 @@ import dev.arranque.musica.data.FotosArtistas
 fun FotoArtista(nombre: String, tamano: Dp, modifier: Modifier = Modifier, respaldo: String? = null) {
     val ctx = LocalContext.current.applicationContext
     val activa = Ajustes.fotosArtistas
-    val res by produceState<Pair<Boolean, Bitmap?>>(false to null, nombre, activa) { value = true to (if (activa) FotosArtistas.obtener(ctx, nombre) else null) }
+    val inicial = androidx.compose.runtime.remember(nombre, activa) { if (activa) FotosArtistas.enMemoria(nombre) else null }
+    val res by produceState<Pair<Boolean, Bitmap?>>((inicial != null) to inicial, nombre, activa) {
+        value = true to (if (activa) FotosArtistas.enMemoria(nombre) ?: FotosArtistas.obtener(ctx, nombre) else null)
+    }
     Box(modifier.size(tamano).clip(CircleShape).background(Paleta.Elevada), contentAlignment = Alignment.Center) {
         val (listo, f) = res
         when {
-            f != null -> Image(f.asImageBitmap(), "Foto de $nombre", Modifier.size(tamano), contentScale = ContentScale.Crop)
+            f != null -> ImagenQueAparece(f, f === inicial, "Foto de $nombre", Modifier.size(tamano))
             respaldo != null && (listo || !activa) -> Portada(respaldo, tamano, esquina = 0.dp, lado = 400)
             respaldo == null -> Text(nombre.trim().take(1).uppercase(), fontSize = (tamano.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = Paleta.Secundario)
         }

@@ -65,6 +65,8 @@ interface EstadisticasRepositorio {
     val escuchas: Flow<Map<String, Escucha>>
     /** Resumen de un periodo (últimos 7 días, 30 días, 1 año). El historial por días empieza a contar desde que existe. */
     fun resumenDe(periodo: Periodo): Flow<ResumenEscucha>
+    /** Todo el historial por días y horas, para el recap y las estadísticas ampliadas. */
+    val historial: Flow<List<FilaHistorial>>
     suspend fun borrar()
 }
 

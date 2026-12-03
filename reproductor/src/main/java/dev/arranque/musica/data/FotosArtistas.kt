@@ -33,6 +33,9 @@ object FotosArtistas {
     private val red = Semaphore(2)
     private val fallosRecientes = HashMap<String, Long>()
 
+    /** Foto ya en memoria (sin tocar disco ni red), para pintarla al instante sin fundido al hacer scroll. */
+    fun enMemoria(nombre: String): Bitmap? = Artistas.clave(nombre).takeIf { it.isNotEmpty() }?.let { memoria.get(it) }
+
     suspend fun obtener(contexto: Context, nombre: String): Bitmap? = withContext(Dispatchers.IO) {
         val clave = Artistas.clave(nombre)
         if (clave.isEmpty() || clave.startsWith("artista desconocido")) return@withContext null

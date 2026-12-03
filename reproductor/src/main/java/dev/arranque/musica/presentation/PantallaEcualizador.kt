@@ -9,6 +9,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -48,7 +51,9 @@ private fun colorDeslizador() = SliderDefaults.colors(thumbColor = Paleta.Primar
  */
 @Composable
 internal fun VistaEcualizador(rep: ReproductorViewModel) {
-    val a by rep.audio.collectAsState()
+    val real by rep.audio.collectAsState()
+    // Lo que se dibuja: al cambiar de preset, las ganancias viajan suavemente; al arrastrar, siguen al dedo sin retraso.
+    val a = real.copy(bandas = bandasAnimadas(real.bandas, real.preset))
     var parametrico by rememberSaveable { mutableStateOf(false) }
     var guardando by remember { mutableStateOf(false) }
     val pro = Ajustes.eqPro
@@ -66,6 +71,7 @@ internal fun VistaEcualizador(rep: ReproductorViewModel) {
         }
 
         CurvaRespuesta(a.bandas, a.activo)
+        val anim = Animacion.ECUALIZADOR
 
         // Presets: los de serie, los propios y guardar el actual.
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -80,13 +86,31 @@ internal fun VistaEcualizador(rep: ReproductorViewModel) {
             }
             item { ChipFiltro("Guardar actual", false, Iconos.Mas) { guardando = true } }
         }
-        a.presetsUsuario.firstOrNull { a.preset == "★" + it.nombre }?.let { p ->
-            TextButton(onClick = { rep.cambiarAudio { it.copy(presetsUsuario = it.presetsUsuario - p, preset = PresetsEq.PERSONALIZADO) } }) {
-                Text("Borrar el preset «${p.nombre}»", color = Paleta.Error, fontSize = 13.sp)
+        val presetPropio = a.presetsUsuario.firstOrNull { a.preset == "★" + it.nombre }
+        var ultimoPropio by remember { mutableStateOf(presetPropio) }
+        if (presetPropio != null) ultimoPropio = presetPropio
+        androidx.compose.animation.AnimatedVisibility(
+            presetPropio != null,
+            enter = androidx.compose.animation.expandVertically(anim.specFinita(tween(ms(180)))) + androidx.compose.animation.fadeIn(anim.specFinita(tween(ms(160)))),
+            exit = androidx.compose.animation.shrinkVertically(anim.specFinita(tween(ms(160)))) + androidx.compose.animation.fadeOut(anim.specFinita(tween(ms(120)))),
+        ) {
+            ultimoPropio?.let { p ->
+                TextButton(onClick = { rep.cambiarAudio { it.copy(presetsUsuario = it.presetsUsuario - p, preset = PresetsEq.PERSONALIZADO) } }) {
+                    Text("Borrar el preset «${p.nombre}»", color = Paleta.Error, fontSize = 13.sp)
+                }
             }
         }
 
-        if (!pro) {
+        // Sencillo ↔ Pro con fundido y el alto ajustándose suavemente.
+        androidx.compose.animation.AnimatedContent(
+            pro, label = "eq-modo",
+            transitionSpec = {
+                if (!anim.activa) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                else androidx.compose.animation.fadeIn(tween(ms(200), delayMillis = ms(60))) togetherWith androidx.compose.animation.fadeOut(tween(ms(120)))
+            },
+        ) { esPro ->
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!esPro) {
             EcualizadorSencillo(a, rep)
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -95,7 +119,13 @@ internal fun VistaEcualizador(rep: ReproductorViewModel) {
                 Spacer(Modifier.weight(1f))
                 ChipFiltro("Restablecer", false) { rep.cambiarAudio { it.copy(bandas = PresetsEq.bandasBase(), preset = PresetsEq.PLANO, preampDb = 0f, balance = 0f, mono = false) } }
             }
-            if (!parametrico) BandasGraficas(a, rep) else BandasParametricas(a, rep)
+            androidx.compose.animation.AnimatedContent(
+                parametrico, label = "eq-tipo",
+                transitionSpec = {
+                    if (!anim.activa) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                    else androidx.compose.animation.fadeIn(tween(ms(200), delayMillis = ms(60))) togetherWith androidx.compose.animation.fadeOut(tween(ms(120)))
+                },
+            ) { par -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { if (!par) BandasGraficas(a, rep) else BandasParametricas(a, rep) } }
             AjustesExtra(a, rep)
             Text("Normalización de volumen, fundido, saltar silencios y USB bit-perfect: Ajustes → Sonido.", fontSize = 12.sp, color = Paleta.TextoSec)
             Text(
@@ -103,6 +133,8 @@ internal fun VistaEcualizador(rep: ReproductorViewModel) {
                     "así que funciona igual con altavoz, Bluetooth o un DAC por USB.",
                 fontSize = 12.sp, color = Paleta.TextoSec,
             )
+        }
+        }
         }
         Spacer(Modifier.height(16.dp + LocalRellenoInferior.current))
     }
@@ -152,7 +184,7 @@ private fun EcualizadorSencillo(a: AjustesAudio, rep: ReproductorViewModel) {
 @Composable
 private fun CurvaRespuesta(bandas: List<BandaParam>, activo: Boolean) {
     val puntos = remember(bandas) { (0..119).map { i -> val f = 20.0 * Math.pow(1000.0, i / 119.0); Dsp.respuestaDb(bandas, f).toFloat() } }
-    val color = if (activo) Paleta.Primario else Paleta.TextoSec
+    val color by androidx.compose.animation.animateColorAsState(if (activo) Paleta.Primario else Paleta.TextoSec, Animacion.ECUALIZADOR.spec(tween(ms(240))), label = "curva")
     val rejilla = Paleta.Borde
     val textoMax = PresetsEq.MAX_DB
     Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).padding(12.dp)) {
@@ -197,6 +229,8 @@ private fun BandasGraficas(a: AjustesAudio, rep: ReproductorViewModel) {
 
 @Composable
 private fun BandasParametricas(a: AjustesAudio, rep: ReproductorViewModel) {
+    val anim = Animacion.ECUALIZADOR
+    Column(Modifier.then(if (anim.activa) Modifier.animateContentSize(tween(ms(180))) else Modifier), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     a.bandas.forEachIndexed { i, b ->
         fun cambiar(nueva: BandaParam) = rep.cambiarAudio { s -> s.conBandas(s.bandas.mapIndexed { k, x -> if (k == i) nueva else x }) }
         var menuTipo by remember { mutableStateOf(false) }
@@ -215,6 +249,7 @@ private fun BandasParametricas(a: AjustesAudio, rep: ReproductorViewModel) {
             FilaValor("Ganancia", textoDb(b.db), b.db, -PresetsEq.MAX_DB..PresetsEq.MAX_DB, { cambiar(b.copy(db = (it * 2).roundToInt() / 2f)) })
             if (b.tipo == TipoBanda.PICO || true) FilaValor("Q (anchura)", "%.2f".format(b.q), b.q, 0.3f..10f, { cambiar(b.copy(q = (it * 20).roundToInt() / 20f)) })
         }
+    }
     }
     if (a.bandas.size < PresetsEq.MAX_BANDAS) OutlinedButton(
         onClick = { rep.cambiarAudio { s -> s.conBandas(s.bandas + BandaParam(1000)) } }, Modifier.fillMaxWidth(),
@@ -255,5 +290,20 @@ private fun FilaInterruptorSimple(titulo: String, detalle: String, valor: Boolea
         Column(Modifier.weight(1f)) { Text(titulo, fontSize = 15.sp); Text(detalle, fontSize = 12.sp, color = Paleta.TextoSec) }
         Spacer(Modifier.width(8.dp))
         Switch(valor, alCambiar, colors = SwitchDefaults.colors(checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario))
+    }
+}
+
+/**
+ * Ganancias que se dibujan: con un preset (no «Personalizado», que es el que se fija al arrastrar a mano),
+ * cada banda viaja suavemente a su nuevo valor en ~220 ms; al arrastrar, el valor es el real al instante.
+ */
+@Composable
+private fun bandasAnimadas(bandas: List<BandaParam>, preset: String): List<BandaParam> {
+    val suave = Animacion.ECUALIZADOR.activa && preset != PresetsEq.PERSONALIZADO
+    return bandas.mapIndexed { i, b ->
+        key(i) {
+            val db by androidx.compose.animation.core.animateFloatAsState(b.db, if (suave) tween(ms(220)) else androidx.compose.animation.core.snap(), label = "banda")
+            if (db == b.db) b else b.copy(db = db)
+        }
     }
 }

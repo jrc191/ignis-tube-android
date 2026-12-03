@@ -6,6 +6,10 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.zIndex
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -61,6 +65,7 @@ import dev.arranque.musica.domain.EstadoReproductor
 import dev.arranque.musica.domain.Repetir
 import dev.arranque.musica.domain.formatearDuracionLarga
 import dev.arranque.musica.domain.formatearTiempo
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -82,33 +87,124 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
     var dialogoTemporizador by remember { mutableStateOf(false) }
     var dialogoBuscarLetra by remember { mutableStateOf(false) }
     var dialogoEscribirLetra by remember { mutableStateOf(false) }
-    val tinte = colorDePortada(c.uri)
+    val tinte by androidx.compose.animation.animateColorAsState(colorDePortada(c.uri), Animacion.CAMBIO_CANCION.spec(tween(ms(450))), label = "tinte")
     val fondo = Brush.verticalGradient(listOf(Color(tinte.red * 0.4f + 0.05f, tinte.green * 0.4f + 0.06f, tinte.blue * 0.4f + 0.07f), Paleta.Lienzo), endY = 1600f)
     val snack = remember { SnackbarHostState() }
     val ambito = rememberCoroutineScope()
-    var arrastreY by remember { mutableFloatStateOf(0f) }
+    var arrastreArriba by remember { mutableFloatStateOf(0f) }
     // La barra superior se esconde sola a los 4 s; se recupera deslizando hacia abajo desde arriba.
     var barraVisible by remember { mutableStateOf(true) }
     var toques by remember { mutableIntStateOf(0) }
     LaunchedEffect(barraVisible, toques, sub) { if (barraVisible) { delay(4000); barraVisible = false } }
     var inicioArriba by remember { mutableStateOf(false) }
-    val zonaSuperior = with(LocalDensity.current) { 150.dp.toPx() }
+    val densidad = LocalDensity.current
+    val zonaSuperior = with(densidad) { 150.dp.toPx() }
+    val umbralBarra = with(densidad) { 24.dp.toPx() }
+    val umbralCerrar = with(densidad) { 100.dp.toPx() }
 
     BackHandlerSub(sub != SubVista.PRINCIPAL) { sub = SubVista.PRINCIPAL }
 
+    // Con la animación de gestos, la pantalla sigue al dedo al bajarla; al soltar se cierra o vuelve con un muelle.
+    val desplazamiento = remember { androidx.compose.animation.core.Animatable(0f) }
+    var cerrandoPorGesto by remember { mutableStateOf(false) }
+    val subActualState by rememberUpdatedState(sub)
+    val letraVisibleState by rememberUpdatedState(letraVisible)
+    val altoPx = with(densidad) { androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx() }.coerceAtLeast(1f)
+    val empujeMaxPx = with(densidad) { 32.dp.toPx() }
+    // Empujoncito lateral del atrás predictivo hacia el lado del dedo (el vertical lo comparte con el arrastre hacia abajo).
+    val apartadoX = remember { androidx.compose.animation.core.Animatable(0f) }
+    // Vibra al pasar el punto en que, al soltar, el reproductor se cierra (y otra vez si se vuelve a cruzar).
+    val haptica = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val umbralCierre = remember { Umbral() }
+
+    // Atrás predictivo: deslizar desde un lateral baja y encoge el reproductor con el dedo (el mismo efecto que arrastrarlo
+    // hacia abajo); al soltar se cierra y, si te arrepientes, vuelve con un muelle. Las subvistas usan su propio atrás.
+    androidx.activity.compose.PredictiveBackHandler(
+        enabled = Animacion.ATRAS_PREDICTIVO.activa && Animacion.GESTOS_REPRODUCTOR.activa && sub == SubVista.PRINCIPAL && !cerrandoPorGesto,
+    ) { eventos ->
+        try {
+            eventos.collect { e ->
+                // Un poco hacia el lado del dedo (como mucho 32 dp); al soltar se cierra hacia abajo, venga de donde venga.
+                val lado = if (e.swipeEdge == androidx.activity.BackEventCompat.EDGE_RIGHT) -1f else 1f
+                desplazamiento.snapTo(e.progress * altoPx * 0.2f)
+                apartadoX.snapTo(lado * e.progress * empujeMaxPx)
+            }
+            cerrandoPorGesto = true
+            ambito.launch { apartadoX.animateTo(0f, tween(ms(160), easing = FastOutSlowInEasing)) }
+            desplazamiento.animateTo(altoPx, tween(ms(160), easing = FastOutSlowInEasing))
+            rep.abrirReproductor(false)
+        } catch (c: kotlin.coroutines.cancellation.CancellationException) {
+            ambito.launch { desplazamiento.animateTo(0f, resorte(0.72f, androidx.compose.animation.core.Spring.StiffnessMediumLow)) }
+            ambito.launch { apartadoX.animateTo(0f, resorte(0.72f, androidx.compose.animation.core.Spring.StiffnessMediumLow)) }
+            throw c
+        }
+    }
     Surface(
-        Modifier.fillMaxSize().pointerInput(Unit) {
-            // Deslizar hacia abajo cierra el reproductor.
-            detectVerticalDragGestures(
-                onDragStart = { inicioArriba = it.y < zonaSuperior },
-                onDragEnd = {
-                    if (inicioArriba) { if (arrastreY > 30) { barraVisible = true; toques++ } }
-                    else if (arrastreY > 200) rep.abrirReproductor(false)
-                    arrastreY = 0f; inicioArriba = false
-                },
-                onDragCancel = { arrastreY = 0f; inicioArriba = false },
-            ) { _, d -> arrastreY += d }
-        },
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                if (!Animacion.GESTOS_REPRODUCTOR.activa) return@graphicsLayer
+                val y = desplazamiento.value
+                val p = (y / altoPx).coerceIn(0f, 1f)
+                translationY = y
+                translationX = apartadoX.value
+                val s = 1f - 0.08f * p
+                scaleX = s; scaleY = s
+                shape = RoundedCornerShape((48f * (p * 4f).coerceAtMost(1f)).dp)
+                clip = p > 0f
+            }
+            .pointerInput(Unit) {
+                // Deslizar hacia abajo cierra el reproductor (solo en la vista principal sin letra).
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        inicioArriba = it.y < zonaSuperior
+                        arrastreArriba = 0f
+                        umbralCierre.reiniciar()
+                    },
+                    onDragEnd = {
+                        val eraArriba = inicioArriba
+                        val distArriba = arrastreArriba
+                        inicioArriba = false; arrastreArriba = 0f
+                        if (eraArriba) {
+                            if (distArriba > umbralBarra) { barraVisible = true; toques++ }
+                        } else if (!cerrandoPorGesto) {
+                            val gestos = Animacion.GESTOS_REPRODUCTOR.activa
+                            val cerrar = if (gestos) desplazamiento.value > umbralCerrar else distArriba > umbralCerrar
+                            if (cerrar) {
+                                cerrandoPorGesto = true
+                                if (gestos) {
+                                    ambito.launch {
+                                        desplazamiento.animateTo(altoPx, tween(ms(160), easing = FastOutSlowInEasing))
+                                        rep.abrirReproductor(false)
+                                    }
+                                } else rep.abrirReproductor(false)
+                            } else if (desplazamiento.value > 0f) {
+                                ambito.launch {
+                                    desplazamiento.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
+                                }
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        inicioArriba = false; arrastreArriba = 0f
+                        if (!cerrandoPorGesto && desplazamiento.value > 0f) {
+                            ambito.launch { desplazamiento.animateTo(0f, androidx.compose.animation.core.spring()) }
+                        }
+                    },
+                ) { _, d ->
+                    if (inicioArriba) {
+                        arrastreArriba += d
+                    } else if (!cerrandoPorGesto && subActualState == SubVista.PRINCIPAL && !letraVisibleState) {
+                        if (Animacion.GESTOS_REPRODUCTOR.activa) {
+                            val y = (desplazamiento.value + d).coerceAtLeast(0f)
+                            ambito.launch { desplazamiento.snapTo(y) }
+                            umbralCierre.actualizar(haptica, y > umbralCerrar)
+                        } else {
+                            arrastreArriba += d
+                            umbralCierre.actualizar(haptica, arrastreArriba > umbralCerrar)
+                        }
+                    }
+                }
+            },
         color = Paleta.Lienzo,
     ) {
         Box(Modifier.fillMaxSize().background(Paleta.Lienzo)) {
@@ -126,7 +222,7 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
             ) { subActual ->
             when (subActual) {
                 SubVista.PRINCIPAL -> Principal(
-                    c, e, rep, letraVisible, barraVisible, horizontal,
+                    c, e, rep, letraVisible, barraVisible, horizontal, compartirPortada = !cerrandoPorGesto,
                     alCerrar = { rep.abrirReproductor(false) }, alCola = { sub = SubVista.COLA },
                     alMenu = {
                         onOpciones(
@@ -178,7 +274,7 @@ private fun FondoDesenfocado(uri: String?, respaldo: Brush) {
     val nativo = android.os.Build.VERSION.SDK_INT >= 31
     Box(Modifier.fillMaxSize()) {
         if (Ajustes.desenfoque) {
-            PortadaLlena(uri, Modifier.fillMaxSize().then(if (nativo) Modifier.blur(56.dp) else Modifier), lado = 160)
+            PortadaLlena(uri, Modifier.fillMaxSize().then(if (nativo) Modifier.blur(56.dp) else Modifier), lado = 160, fundidoMs = 350)
             Box(Modifier.fillMaxSize().background(Paleta.Lienzo.copy(alpha = if (nativo) 0.58f else 0.84f)))
         } else Box(Modifier.fillMaxSize().background(respaldo))
     }
@@ -190,7 +286,7 @@ private fun BackHandlerSub(activo: Boolean, alAtras: () -> Unit) = androidx.acti
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Principal(
-    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, barraVisible: Boolean, horizontal: Boolean,
+    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, barraVisible: Boolean, horizontal: Boolean, compartirPortada: Boolean,
     alCerrar: () -> Unit, alCola: () -> Unit, alMenu: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit,
     alBuscarLetra: () -> Unit, alEscribirLetra: () -> Unit,
 ) {
@@ -202,7 +298,7 @@ private fun Principal(
         ) {
             Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(20.dp))) {
                 AnimatedContent(letraVisible, transitionSpec = { fadeIn(tween(ms(180))) togetherWith fadeOut(tween(ms(120))) }, label = "portada-letra-h") { conLetra ->
-                    if (!conLetra) PortadaLlena(c.uri, Modifier.fillMaxSize())
+                    if (!conLetra) PortadaLlena(c.uri, Modifier.fillMaxSize().then(if (compartirPortada && Animacion.MINI_A_COMPLETO.activa) Modifier.compartido("portada-reproductor") else Modifier))
                     else Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) { LetraEnPantalla(c, e, rep, alBuscarLetra, alEscribirLetra) }
                 }
             }
@@ -212,17 +308,17 @@ private fun Principal(
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Box(Modifier.fillMaxWidth().height(48.dp)) {
                     // El título va en el centro exacto de la fila de iconos; si es largo, se desplaza solo en vez de cortarse.
-                    Text(
-                        c.titulo, Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 150.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500),
-                        fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-                    )
+                    TextoCambiante(c, Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 150.dp)) { cc ->
+                        Text(
+                            cc.titulo, Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500),
+                            fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                        )
+                    }
                     IconButton(onClick = alCerrar, Modifier.align(Alignment.CenterStart)) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
                     Row(Modifier.align(Alignment.CenterEnd)) {
                         val favs by rep.favoritos.collectAsState()
                         val favorita = c.id in favs
-                        IconButton(onClick = { rep.alternarFavorito(c.id) }) {
-                            Icon(if (favorita) Iconos.Corazon else Iconos.CorazonVacio, if (favorita) "Quitar de favoritas" else "Añadir a favoritas", tint = if (favorita) Paleta.Primario else LocalContentColor.current)
-                        }
+                        BotonFavorito(favorita, LocalContentColor.current) { rep.alternarFavorito(c.id) }
                         IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
                         IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
                     }
@@ -255,7 +351,8 @@ private fun Principal(
                 // Portada a sangre, difuminada hacia el fondo por abajo.
                 PortadaLlena(
                     c.uri,
-                    Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    Modifier.fillMaxSize().then(if (compartirPortada && Animacion.MINI_A_COMPLETO.activa) Modifier.compartido("portada-reproductor") else Modifier)
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
                             drawRect(Brush.verticalGradient(0.62f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
@@ -294,13 +391,13 @@ private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: Reproducto
         val favs by rep.favoritos.collectAsState()
         val favorita = c.id in favs
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(c.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
-                Text(c.artista, fontSize = 17.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextoCambiante(c, Modifier.weight(1f)) { cc ->
+                Column {
+                    Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
+                    Text(cc.artista, fontSize = 17.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-            IconButton(onClick = { rep.alternarFavorito(c.id) }) {
-                Icon(if (favorita) Iconos.Corazon else Iconos.CorazonVacio, if (favorita) "Quitar de favoritas" else "Añadir a favoritas", tint = if (favorita) Paleta.Primario else Paleta.TextoSec)
-            }
+            BotonFavorito(favorita, Paleta.TextoSec) { rep.alternarFavorito(c.id) }
         }
         Spacer(Modifier.height(4.dp))
         Barra(e, rep, e.infoAudio)
@@ -327,31 +424,83 @@ private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: Reproducto
     }
 }
 
+/** Título y artista que se funden (con un leve desplazamiento) al cambiar de canción. */
+@Composable
+private fun TextoCambiante(c: Cancion, modifier: Modifier, contenido: @Composable (Cancion) -> Unit) {
+    if (!Animacion.CAMBIO_CANCION.activa) { Box(modifier) { contenido(c) }; return }
+    AnimatedContent(
+        c, modifier, contentKey = { it.id }, label = "titulo-cancion",
+        transitionSpec = {
+            (fadeIn(tween(ms(220), delayMillis = ms(60))) + slideInVertically(tween(ms(220))) { it / 5 }) togetherWith
+                (fadeOut(tween(ms(120))) + slideOutVertically(tween(ms(120))) { -it / 6 })
+        },
+    ) { contenido(it) }
+}
+
+/** Corazón de favorita: color animado y un rebote elástico breve al marcarla. */
+@Composable
+private fun BotonFavorito(favorita: Boolean, colorApagado: Color, alPulsar: () -> Unit) {
+    val a = Animacion.CONTROLES
+    val tinte by androidx.compose.animation.animateColorAsState(if (favorita) Paleta.Primario else colorApagado, a.spec(tween(ms(200))), label = "corazon")
+    val escala = remember { androidx.compose.animation.core.Animatable(1f) }
+    val previo = remember { booleanArrayOf(favorita) }
+    LaunchedEffect(favorita) {
+        if (favorita && !previo[0] && a.activa) {
+            escala.animateTo(1.25f, tween(ms(110)))
+            escala.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium))
+        }
+        previo[0] = favorita
+    }
+    IconButton(onClick = alPulsar) {
+        Icon(
+            if (favorita) Iconos.Corazon else Iconos.CorazonVacio, if (favorita) "Quitar de favoritas" else "Añadir a favoritas",
+            Modifier.graphicsLayer { scaleX = escala.value; scaleY = escala.value }, tint = tinte,
+        )
+    }
+}
+
 @Composable
 private fun BotonAncho(modifier: Modifier, icono: androidx.compose.ui.graphics.vector.ImageVector, descripcion: String, principal: Boolean, alPulsar: () -> Unit, alto: androidx.compose.ui.unit.Dp = 56.dp) {
+    val a = Animacion.CONTROLES
+    val interaccion = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    // El principal (reproducir/pausa) redondea algo más las esquinas cuando está en pausa.
+    val esquina by androidx.compose.animation.core.animateDpAsState(if (principal && icono == Iconos.Reproducir) 28.dp else 22.dp, a.spec(tween(ms(220))), label = "esquina")
     Box(
-        modifier.height(alto).clip(RoundedCornerShape(22.dp)).background(if (principal) Paleta.Secundario.copy(alpha = 0.9f) else Paleta.Tonal)
-            .clickable(onClick = alPulsar).semantics { contentDescription = descripcion },
+        modifier.height(alto).encogerAlPulsar(interaccion, a).clip(RoundedCornerShape(esquina)).background(if (principal) Paleta.Secundario.copy(alpha = 0.9f) else Paleta.Tonal)
+            .clickable(interaccion, androidx.compose.material3.ripple(), onClick = alPulsar).semantics { contentDescription = descripcion },
         contentAlignment = Alignment.Center,
-    ) { Icon(icono, null, Modifier.size(28.dp), tint = if (principal) Paleta.Lienzo else Paleta.Secundario) }
+    ) {
+        if (principal && (icono == Iconos.Pausa || icono == Iconos.Reproducir)) IconoPlayPausa(icono == Iconos.Pausa, Paleta.Lienzo, Modifier.size(28.dp))
+        else Icon(icono, null, Modifier.size(28.dp), tint = if (principal) Paleta.Lienzo else Paleta.Secundario)
+    }
 }
 
 @Composable
-private fun BotonCuadrado(icono: androidx.compose.ui.graphics.vector.ImageVector, descripcion: String, activo: Boolean, alPulsar: () -> Unit) {
-    Box(
-        Modifier.size(width = 56.dp, height = 48.dp).clip(RoundedCornerShape(16.dp)).background(if (activo) Paleta.Activo else Paleta.Neutro)
-            .clickable(onClick = alPulsar).semantics { contentDescription = descripcion },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icono, null, Modifier.size(22.dp), tint = if (activo) Paleta.Secundario else Paleta.TextoSec) }
-}
+private fun BotonCuadrado(icono: androidx.compose.ui.graphics.vector.ImageVector, descripcion: String, activo: Boolean, alPulsar: () -> Unit) =
+    BotonEstado(icono, descripcion, activo, alPulsar, RoundedCornerShape(16.dp), anunciarEstado = false)
 
 @Composable
-private fun BotonGrupo(icono: androidx.compose.ui.graphics.vector.ImageVector, descripcion: String, activo: Boolean, alPulsar: () -> Unit, forma: androidx.compose.ui.graphics.Shape) {
+private fun BotonGrupo(icono: androidx.compose.ui.graphics.vector.ImageVector, descripcion: String, activo: Boolean, alPulsar: () -> Unit, forma: androidx.compose.ui.graphics.Shape) =
+    BotonEstado(icono, descripcion, activo, alPulsar, forma, anunciarEstado = true)
+
+/** Botón de estado (letra, aleatorio, repetir…): fondo y tinte se funden; el icono cambia con un fundido (repetir ↔ repetir una). */
+@Composable
+private fun BotonEstado(
+    icono: androidx.compose.ui.graphics.vector.ImageVector, descripcion: String, activo: Boolean, alPulsar: () -> Unit,
+    forma: androidx.compose.ui.graphics.Shape, anunciarEstado: Boolean,
+) {
+    val a = Animacion.CONTROLES
+    val fondo by androidx.compose.animation.animateColorAsState(if (activo) Paleta.Activo else Paleta.Neutro, a.spec(tween(ms(200))), label = "fondo-boton")
+    val tinte by androidx.compose.animation.animateColorAsState(if (activo) Paleta.Secundario else Paleta.TextoSec, a.spec(tween(ms(200))), label = "tinte-boton")
     Box(
-        Modifier.size(width = 56.dp, height = 48.dp).clip(forma).background(if (activo) Paleta.Activo else Paleta.Neutro)
-            .clickable(onClick = alPulsar).semantics { contentDescription = descripcion + if (activo) ", activado" else "" },
+        Modifier.size(width = 56.dp, height = 48.dp).clip(forma).background(fondo)
+            .clickable(onClick = alPulsar).semantics { contentDescription = descripcion + if (anunciarEstado && activo) ", activado" else "" },
         contentAlignment = Alignment.Center,
-    ) { Icon(icono, null, Modifier.size(22.dp), tint = if (activo) Paleta.Secundario else Paleta.TextoSec) }
+    ) {
+        if (a.activa) AnimatedContent(icono, label = "icono-estado", transitionSpec = { fadeIn(tween(ms(160))) togetherWith fadeOut(tween(ms(100))) }) { ic ->
+            Icon(ic, null, Modifier.size(22.dp), tint = tinte)
+        } else Icon(icono, null, Modifier.size(22.dp), tint = tinte)
+    }
 }
 
 /** Volumen del sistema (flujo de música) con altavoces a los lados. */
@@ -455,10 +604,17 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = estadoLista, contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp)) {
             itemsIndexed(l.lineas) { i, linea ->
                 val sonando = l.sincronizada && i == actual
+                // El verso que suena se ilumina y crece un poco (pivote a la izquierda); los demás se atenúan.
+                val anim = Animacion.LETRA
+                val colorVerso by androidx.compose.animation.animateColorAsState(
+                    when { !l.sincronizada -> Paleta.Texto; sonando -> Paleta.Texto; else -> Paleta.TextoSec.copy(alpha = 0.55f) }, anim.spec(tween(ms(260))), label = "verso",
+                )
+                val escalaVerso by androidx.compose.animation.core.animateFloatAsState(if (!l.sincronizada || sonando || !anim.activa) 1f else 0.95f, anim.spec(tween(ms(260))), label = "verso-escala")
                 Text(
                     linea.texto.ifEmpty { "• • •" },
-                    Modifier.fillMaxWidth().clickable(enabled = l.sincronizada) { rep.buscar((linea.ms - desfase).coerceAtLeast(0)) }.padding(vertical = 10.dp),
-                    color = when { !l.sincronizada -> Paleta.Texto; sonando -> Paleta.Texto; else -> Paleta.TextoSec.copy(alpha = 0.55f) },
+                    Modifier.fillMaxWidth().clickable(enabled = l.sincronizada) { rep.buscar((linea.ms - desfase).coerceAtLeast(0)) }.padding(vertical = 10.dp)
+                        .graphicsLayer { scaleX = escalaVerso; scaleY = escalaVerso; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) },
+                    color = colorVerso,
                     fontSize = (28 * Ajustes.letraTamano).sp, lineHeight = (36 * Ajustes.letraTamano).sp, fontWeight = FontWeight.Bold, fontFamily = Manrope,
                 )
             }
@@ -601,13 +757,27 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
             }
             OutlinedButton(onClick = rep::limpiarCola, enabled = e.cola.size > 1) { Icon(Iconos.Limpiar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Limpiar") }
         }
+        val colaSize by rememberUpdatedState(e.cola.size)
+        val hapticaCola = androidx.compose.ui.platform.LocalHapticFeedback.current
         LazyColumn(Modifier.fillMaxSize(), state = estadoLista) {
             itemsIndexed(e.cola, key = { i, c -> "${c.id}#${e.cola.take(i).count { it.id == c.id }}" }) { i, c ->
                 val actual = i == e.indice
                 val posicion by rememberUpdatedState(i)
                 var acumulado by remember { mutableFloatStateOf(0f) }
+                var arrastrando by remember { mutableStateOf(false) }
+                val anim = Animacion.COLA
+                // La fila que se arrastra se eleva un poco y sigue al dedo entre saltos de posición.
+                val elevacion by androidx.compose.animation.core.animateFloatAsState(if (arrastrando && anim.activa) 1f else 0f, tween(ms(140)), label = "elevar-fila")
                 Row(
-                    Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp)).background(if (actual) Paleta.Superficie else Color.Transparent)
+                    Modifier.then(if (anim.activa && !arrastrando) Modifier.animateItem(fadeInSpec = tween(ms(180)), placementSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow, visibilityThreshold = androidx.compose.ui.unit.IntOffset.VisibilityThreshold), fadeOutSpec = tween(ms(140))) else Modifier)
+                        .zIndex(if (arrastrando) 1f else 0f)
+                        .graphicsLayer {
+                            translationY = if (arrastrando) acumulado else 0f
+                            val s = 1f + 0.02f * elevacion; scaleX = s; scaleY = s
+                            shadowElevation = 12f * elevacion; shape = RoundedCornerShape(12.dp); clip = elevacion > 0f
+                        }
+                        .fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (arrastrando) Paleta.Elevada else if (actual) Paleta.Superficie else Color.Transparent)
                         .clickable { rep.saltarA(i) }.padding(start = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -625,12 +795,14 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
                         Modifier.size(48.dp).semantics { contentDescription = "Reordenar ${c.titulo}: mantén pulsado y arrastra" }
                             .pointerInput(Unit) {
                                 detectDragGesturesAfterLongPress(
-                                    onDragEnd = { acumulado = 0f }, onDragCancel = { acumulado = 0f },
+                                    onDragStart = { arrastrando = true; acumulado = 0f; hapticaCola.vibrar(HapticFeedbackType.LongPress) },
+                                    onDragEnd = { acumulado = 0f; arrastrando = false }, onDragCancel = { acumulado = 0f; arrastrando = false },
                                 ) { cambio, delta ->
                                     cambio.consume()
                                     acumulado += delta.y
-                                    if (acumulado > filaPx * 0.6f && posicion < e.cola.lastIndex) { rep.moverEnCola(posicion, posicion + 1); acumulado = 0f }
-                                    else if (acumulado < -filaPx * 0.6f && posicion > 0) { rep.moverEnCola(posicion, posicion - 1); acumulado = 0f }
+                                    val ultimo = colaSize - 1
+                                    if (acumulado > filaPx * 0.6f && posicion < ultimo) { rep.moverEnCola(posicion, posicion + 1); acumulado -= filaPx; hapticaCola.vibrar(HapticFeedbackType.SegmentTick) }
+                                    else if (acumulado < -filaPx * 0.6f && posicion > 0) { rep.moverEnCola(posicion, posicion - 1); acumulado += filaPx; hapticaCola.vibrar(HapticFeedbackType.SegmentTick) }
                                 }
                             },
                         contentAlignment = Alignment.Center,

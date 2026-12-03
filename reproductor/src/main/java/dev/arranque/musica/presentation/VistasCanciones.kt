@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,10 +35,13 @@ fun ContenidoCanciones(
     vista: VistaCanciones, lista: List<Cancion>, indiceAlfabetico: Boolean, rep: ReproductorViewModel,
     seleccion: Set<String>, cambiarSeleccion: (Set<String>) -> Unit, alMenu: (Cancion) -> Unit,
 ) {
-    when {
-        vista == VistaCanciones.CUADRICULA -> CuadriculaCanciones(lista, rep, seleccion, cambiarSeleccion, alMenu)
-        vista.agrupada -> CancionesAgrupadas(vista, lista, rep, seleccion, cambiarSeleccion, alMenu)
-        else -> ListaPlana(lista, vista == VistaCanciones.COMPACTA, indiceAlfabetico, rep, seleccion, cambiarSeleccion, alMenu)
+    // Fundido corto al cambiar de vista (lista, compacta, cuadrícula, agrupada).
+    androidx.compose.animation.Crossfade(vista, animationSpec = Animacion.VISTAS_CANCIONES.specFinita(androidx.compose.animation.core.tween(ms(160))), label = "vista-canciones") { v ->
+        when {
+            v == VistaCanciones.CUADRICULA -> CuadriculaCanciones(lista, rep, seleccion, cambiarSeleccion, alMenu)
+            v.agrupada -> CancionesAgrupadas(v, lista, rep, seleccion, cambiarSeleccion, alMenu)
+            else -> ListaPlana(lista, v == VistaCanciones.COMPACTA, indiceAlfabetico, rep, seleccion, cambiarSeleccion, alMenu)
+        }
     }
 }
 
@@ -74,7 +78,8 @@ private fun ListaPlana(
                 val i = lista.indexOfFirst { letraIndice(it.titulo) >= letra && (letra != '#' || letraIndice(it.titulo) == '#') }
                 if (i >= 0) ambito.launch { estadoLista.scrollToItem(i) }
             },
-            Modifier.align(Alignment.CenterEnd),
+            // La lista pasa por debajo de la barra inferior (translúcida), pero el índice no: si no, W-Z quedan tapadas.
+            Modifier.align(Alignment.CenterEnd).padding(bottom = LocalRellenoInferior.current),
         )
     }
 }
@@ -123,6 +128,7 @@ private fun CancionesAgrupadas(
     val grupos = remember(lista, vista) { agruparVista(lista, vista) }
     var cerrados by remember(vista) { mutableStateOf(emptySet<String>()) }
     val enSel = seleccion.isNotEmpty()
+    val plegar = Animacion.VISTAS_CANCIONES.activa
     LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(bottom = 8.dp))) {
         grupos.forEach { g ->
             val abierto = g.clave !in cerrados
@@ -130,6 +136,8 @@ private fun CancionesAgrupadas(
                 CabeceraGrupo(g, abierto, { cerrados = if (abierto) cerrados + g.clave else cerrados - g.clave }, { rep.reproducir(g.canciones, 0) }, Modifier.background(Paleta.Lienzo))
             }
             if (abierto) itemsIndexed(g.canciones, key = { _, c -> "${g.clave}|${c.id}" }, contentType = { _, _ -> "cancion" }) { i, c ->
+                // Al plegar/desplegar, las filas se funden y las de abajo se recolocan (no se anima al hacer scroll).
+                Box(if (plegar) Modifier.animateItem(fadeInSpec = androidx.compose.animation.core.tween(ms(160)), fadeOutSpec = androidx.compose.animation.core.tween(ms(120))) else Modifier) {
                 FilaCancion(
                     c, sonando = c.id == actual,
                     alPulsar = { if (enSel) cambiarSeleccion(alternar(seleccion, c.id)) else rep.reproducir(g.canciones, i) },
@@ -138,6 +146,7 @@ private fun CancionesAgrupadas(
                     seleccionado = if (enSel) c.id in seleccion else null,
                     numero = if (vista == VistaCanciones.ALBUM) (if (c.pista > 0) c.pista else i + 1) else null,
                 )
+                }
             }
         }
     }
@@ -183,7 +192,9 @@ fun CabeceraGrupo(g: GrupoVista, abierto: Boolean, alAlternar: () -> Unit, alRep
         modifier.fillMaxWidth().clickable(onClick = alAlternar).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(if (abierto) "▾" else "▸", Modifier.width(18.dp), color = Paleta.Secundario, fontSize = 14.sp)
+        // El indicador gira de ▸ (plegado) a ▾ (abierto).
+        val giro by androidx.compose.animation.core.animateFloatAsState(if (abierto) 90f else 0f, Animacion.VISTAS_CANCIONES.spec(androidx.compose.animation.core.tween(ms(180))), label = "plegado")
+        Text("▸", Modifier.width(18.dp).graphicsLayer { rotationZ = giro }, color = Paleta.Secundario, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         if (g.portadaUri != null) { Portada(g.portadaUri, 52.dp, lado = 120, esquina = 8.dp); Spacer(Modifier.width(12.dp)) }
         Column(Modifier.weight(1f)) {
             Text(g.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Paleta.Secundario)
