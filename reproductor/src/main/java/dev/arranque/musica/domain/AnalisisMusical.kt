@@ -91,16 +91,65 @@ object AnalisisMusical {
         }
         val o = DoubleArray(tramas)
         for (t in 1 until tramas) o[t] = maxOf(0.0, energia[t] - energia[t - 1])
-        // Sin la media local, para que cuenten los golpes y no los cambios lentos de volumen.
-        val ventana = 50
-        val salida = DoubleArray(tramas)
-        var suma = 0.0
+        return sinMediaLocal(o)
+    }
+
+    /**
+     * Flujo espectral a 100 valores por segundo: cuánto sube cada banda de frecuencia respecto a hace 10 ms. Aguanta mucho
+     * mejor que la energía los másteres muy comprimidos (trap, reggaetón), donde los golpes casi no cambian el volumen.
+     */
+    private fun flujoEspectral(m: FloatArray, fs: Int): DoubleArray {
+        val salto = (fs / 100).coerceAtLeast(1)
+        val n = 512
+        val tramas = (m.size - n) / salto
+        if (tramas < 3) return DoubleArray(0)
+        val ventana = DoubleArray(n) { 0.5 - 0.5 * cos(2 * PI * it / (n - 1)) }
+        val re = DoubleArray(n)
+        val im = DoubleArray(n)
+        var previa = DoubleArray(n / 2 + 1)
+        var actual = DoubleArray(n / 2 + 1)
+        val o = DoubleArray(tramas)
         for (t in 0 until tramas) {
+            for (k in 0 until n) { re[k] = m[t * salto + k] * ventana[k]; im[k] = 0.0 }
+            fft(re, im)
+            var suma = 0.0
+            for (k in 0..n / 2) {
+                actual[k] = ln(1.0 + 200.0 * sqrt(re[k] * re[k] + im[k] * im[k]) / n)
+                if (t > 0) suma += maxOf(0.0, actual[k] - previa[k])
+            }
+            o[t] = suma
+            val cambio = previa; previa = actual; actual = cambio
+        }
+        return sinMediaLocal(o)
+    }
+
+    /** Quita la media del último medio segundo, para que cuenten los golpes y no los cambios lentos. */
+    private fun sinMediaLocal(o: DoubleArray): DoubleArray {
+        val ventana = 50
+        val salida = DoubleArray(o.size)
+        var suma = 0.0
+        for (t in o.indices) {
             suma += o[t]
             if (t >= ventana) suma -= o[t - ventana]
             salida[t] = maxOf(0.0, o[t] - suma / minOf(t + 1, ventana))
         }
         return salida
+    }
+
+    /** Autocorrelación de una envolvente para los retardos 0..`hasta`. */
+    private fun autocorrelacion(o: DoubleArray, hasta: Int) = DoubleArray(hasta + 1) { lag ->
+        var s = 0.0
+        for (t in lag until o.size) s += o[t] * o[t - lag]
+        s / (o.size - lag)
+    }
+
+    /** Cuánto destaca el mejor periodo entre 60 y 200 BPM sobre la media: con pulso claro, 5 o más; sin pulso, menos de 4. */
+    private fun claridadPulso(ac: DoubleArray, minLag: Int, maxLag: Int): Double {
+        var maximo = 0.0
+        var media = 0.0
+        for (lag in minLag..maxLag) { maximo = maxOf(maximo, ac[lag]); media += ac[lag] }
+        media /= (maxLag - minLag + 1)
+        return if (media <= 0.0) 0.0 else maximo / media
     }
 
     /**
@@ -112,14 +161,8 @@ object AnalisisMusical {
         if (o.size < 1000) return null
         val minLag = 6000 / 200
         val maxLag = 6000 / 60
-        fun auto(lag: Int): Double {
-            var s = 0.0
-            for (t in lag until o.size) s += o[t] * o[t - lag]
-            return s / (o.size - lag)
-        }
-        val cero = auto(0)
-        if (cero <= 0.0) return null
-        val ac = DoubleArray(maxLag * 3 + 2) { if (it == 0) cero else auto(it) }
+        val ac = autocorrelacion(o, maxLag * 3 + 1)
+        if (ac[0] <= 0.0) return null
         val puntos = DoubleArray(maxLag + 2)
         for (lag in minLag..maxLag) {
             val bpm = 6000.0 / lag
@@ -128,13 +171,11 @@ object AnalisisMusical {
         }
         var mejor = minLag
         for (lag in minLag..maxLag) if (puntos[lag] > puntos[mejor]) mejor = lag
-        // Un pulso claro hace que un periodo destaque mucho sobre la media (más de 8 veces en música con batería; 4 como
-        // mucho sin pulso: ambiente, piano libre, ruido). Si no destaca, mejor no inventar un número.
-        var maximo = 0.0
-        var media = 0.0
-        for (lag in minLag..maxLag) { maximo = maxOf(maximo, ac[lag]); media += ac[lag] }
-        media /= (maxLag - minLag + 1)
-        if (media <= 0.0 || maximo / media < 4.5) return null
+        // ¿Hay pulso? Se decide con el flujo espectral, que no se deja engañar por los másteres comprimidos (con la energía,
+        // un trap bien masterizado parecía no tener pulso aunque el tempo saliera bien). Sin pulso, mejor no inventar un número.
+        val flujo = flujoEspectral(m, fs)
+        val claridad = maxOf(claridadPulso(ac, minLag, maxLag), if (flujo.size > maxLag) claridadPulso(autocorrelacion(flujo, maxLag), minLag, maxLag) else 0.0)
+        if (claridad < 4.5) return null
         // Afinado entre los dos periodos vecinos (interpolación parabólica).
         val a = puntos[mejor - 1]; val b = puntos[mejor]; val c = puntos[mejor + 1]
         val den = a - 2 * b + c

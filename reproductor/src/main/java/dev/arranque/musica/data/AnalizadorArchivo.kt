@@ -9,7 +9,7 @@ import dev.arranque.musica.domain.Cancion
 /** Decodifica los tramos que hacen falta de una canción y les pasa los cálculos del dominio. */
 object AnalizadorArchivo {
     /** Cambia cuando cambian los cálculos: lo analizado con otra versión se vuelve a analizar. */
-    const val VERSION = 2
+    const val VERSION = 3
 
     fun analizar(contexto: Context, c: Cancion): AnalisisCancion {
         val uri = Uri.parse(c.uri)
