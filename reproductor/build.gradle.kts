@@ -37,9 +37,20 @@ android {
             keyAlias = propsFirma.getProperty("keyAlias")
             keyPassword = propsFirma.getProperty("keyPassword")
         }
+        // Clave fija del APK de prueba: así cada versión de prueba se instala encima de la anterior. No es secreta (como
+        // la de depuración de Android) y solo firma `dev.arranque.musica.prueba`, nunca la app publicada.
+        if (project.hasProperty("prueba")) create("prueba") {
+            storeFile = file("prueba.jks")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfigs.findByName("prueba")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
             signingConfigs.findByName("publicacion")?.let { signingConfig = it }
