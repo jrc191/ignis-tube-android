@@ -25,6 +25,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### Cambiado
 
 - Al volver atrás, la pantalla que se va queda opaca por encima y encoge, en lugar de fundirse con la de debajo.
+- El fundido entre canciones ahora las mezcla: la siguiente empieza mientras la anterior se apaga, con curvas de
+  potencia constante. Si no se puede mezclar (repetir una, bucle A-B, fin de pista del temporizador, salida
+  bit-perfect), se queda el fundido de antes.
 
 ### Corregido
 

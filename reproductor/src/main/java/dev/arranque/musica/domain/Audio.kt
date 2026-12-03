@@ -36,7 +36,7 @@ data class AjustesAudio(
     val preset: String = PresetsEq.PLANO,
     val presetsUsuario: List<PresetUsuario> = emptyList(),
     val normalizacion: Normalizacion = Normalizacion.NO,
-    /** Segundos de fundido al principio y al final de cada canción (0 = sin fundido, gapless). */
+    /** Segundos que se solapan dos canciones al mezclarlas (0 = sin fundido, gapless). */
     val fundidoSeg: Int = 0,
     val saltarSilencios: Boolean = false,
     /** Android 14+: audio sin tocar hasta un DAC USB (experimental). */

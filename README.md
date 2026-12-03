@@ -58,7 +58,8 @@ no tener que fiarte de nadie para ello.
   ganancia, Q y tipo de filtro por banda, presets propios).
 - **ReplayGain** por canción o por álbum, leído de Vorbis/FLAC, ID3 y etiquetas de iTunes. Con margen automático.
 - **Limitador suave**: no toca nada por debajo de −1 dBFS y nunca pasa de 0 dBFS.
-- **Gapless** o **fundido** entre canciones (1–12 s), saltar silencios, velocidad 0,5×–2× sin cambiar el tono.
+- **Gapless** o **fundido cruzado** entre canciones (1–12 s): la siguiente entra mientras la anterior se apaga.
+  Saltar silencios y velocidad 0,5×–2× sin cambiar el tono.
 - **Mono, balance y preamplificación.**
 - **Temporizador** con apagado suave en el último medio minuto.
 - **Salida USB bit-perfect** hacia un DAC externo (Android 14+, experimental).

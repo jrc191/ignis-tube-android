@@ -358,7 +358,7 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
         item { Seccion("Transiciones") }
         item {
             Tarjeta {
-                FilaInterruptor(Iconos.Reloj, "Fundido entre canciones", "Baja el volumen al acabar cada canción y lo sube al empezar la siguiente. Apagado = sin cortes (gapless)", a.fundidoSeg > 0) { v ->
+                FilaInterruptor(Iconos.Reloj, "Fundido entre canciones", "La siguiente canción entra mientras la anterior se apaga, como en una mezcla de DJ. Apagado = sin cortes (gapless)", a.fundidoSeg > 0) { v ->
                     rep.cambiarAudio { it.copy(fundidoSeg = if (v) 4 else 0) }
                 }
                 AparecePlegado(a.fundidoSeg > 0) {
