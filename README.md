@@ -81,6 +81,9 @@ no tener que fiarte de nadie para ello.
   más escuchadas, olvidadas…). Todo se calcula en el móvil.
 - **Estadísticas** por semana, mes, año o todo: tiempo total, canciones y artistas top.
 - **Resumen en imagen** tipo *historia* (1080×1920) con tus minutos, el podio de artistas y tu canción del periodo, dibujado en el propio móvil.
+- **Tu año en música** (y el resumen del mes pasado) en formato historias: minutos, un test, canciones y artistas top,
+  la carrera entre artistas mes a mes, géneros, época, momentos del día, días, descubrimientos, calidad de audio y tu
+  personalidad musical, con fragmentos de las canciones de fondo.
 
 <br clear="right">
 
@@ -91,7 +94,24 @@ no tener que fiarte de nadie para ello.
 - **Mini controlador flotante** sobre Waze, Google Maps, OsmAnd, Organic Maps… que aparece solo mientras usas esas apps.
 - Notificación multimedia, pantalla de bloqueo, auriculares y mandos Bluetooth a través de `MediaSession`.
 - Tema claro, oscuro, AMOLED o del sistema, **color dinámico** (Material You) o **acento según la portada** que suena.
-- Tamaño de interfaz, tamaño de letra y velocidad de animaciones ajustables.
+- Tamaño de interfaz y tamaño de letra ajustables.
+
+### Gestos y animaciones
+
+<img src="docs/capturas/atras-predictivo-derecha.png" width="30%" align="right" alt="Gesto de atrás predictivo a medias: la pantalla encoge y deja ver la anterior">
+
+- **Atrás predictivo**: al deslizar desde un lateral, la pantalla encoge y sigue al dedo, y puedes arrepentirte antes
+  de soltar.
+- **Desliza entre pestañas** (Inicio, Canciones, Biblioteca, Ajustes) en vez de tocar la barra.
+- El reproductor y el mini reproductor **siguen al dedo** al cerrarlos, abrirlos o cambiar de canción.
+- El botón de reproducir **se transforma** en pausa en lugar de cambiar de icono.
+- **Vibración** suave al pasar el punto de un gesto, al reordenar la cola y al recorrer el índice alfabético.
+- Cada animación se puede apagar por separado, o todas a la vez, y su velocidad va del 50 % al 200 %. La vibración
+  también se puede apagar.
+
+Más detalles en [docs/ANIMACIONES.md](docs/ANIMACIONES.md).
+
+<br clear="right">
 
 ### Tus datos, a salvo
 
@@ -168,7 +188,7 @@ flowchart LR
 | [`domain`](reproductor/src/main/java/dev/arranque/musica/domain) | Modelos (`Cancion`, `Lista`…), casos de uso, generador de mixes, detector de duplicados, lector LRC, ajustes de audio. |
 | [`data`](reproductor/src/main/java/dev/arranque/musica/data) | SQLite, escáner SAF, lectura de etiquetas, letras en línea, fotos de artistas, copia de seguridad. |
 | [`player`](reproductor/src/main/java/dev/arranque/musica/player) | Motor sobre ExoPlayer, procesador de audio propio en la cadena (EQ biquad, ReplayGain, limitador) y servicio `MediaSession`. |
-| [`presentation`](reproductor/src/main/java/dev/arranque/musica/presentation) | Interfaz Compose, ViewModels, tema y paletas, generación de imágenes para compartir. |
+| [`presentation`](reproductor/src/main/java/dev/arranque/musica/presentation) | Interfaz Compose, ViewModels, tema y paletas, animaciones y gestos, Recap, generación de imágenes para compartir. |
 | [`widget`](reproductor/src/main/java/dev/arranque/musica/widget) / [`overlay`](reproductor/src/main/java/dev/arranque/musica/overlay) | Widgets de inicio y mini controlador flotante. |
 
 **Decisiones de diseño**
@@ -243,6 +263,8 @@ No hay analíticas, ni registro de errores remoto, ni cuentas. La copia de segur
 - [x] Biblioteca por carpetas, 23 formatos, duplicados, edición de etiquetas
 - [x] Ecualizador paramétrico, ReplayGain, limitador, gapless/fundido, USB bit-perfect
 - [x] Letras sincronizadas, mixes y estadísticas locales, widgets, copia de seguridad
+- [x] Recap anual y mensual en formato historias
+- [x] Gestos que siguen al dedo, atrás predictivo, animaciones activables una a una y vibración
 - [ ] Pruebas automatizadas del dominio y CI con GitHub Actions
 - [ ] Traducción al inglés
 - [ ] Control remoto desde el reproductor de escritorio (en desarrollo)

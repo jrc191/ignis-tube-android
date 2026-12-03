@@ -6,6 +6,31 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Añadido
+
+- **Tu año en música** y resumen del mes pasado en formato historias (desde Estadísticas), con fragmentos de audio y
+  una lista con tus canciones del periodo.
+- Gráficos en las estadísticas: barras de artistas, escucha mes a mes y mapa de calor por día y hora.
+- Ajustes → Apariencia → Animaciones: interruptor general, velocidad y un interruptor por cada animación.
+- Atrás predictivo: la pantalla sigue al dedo al deslizar desde un lateral y el gesto se puede cancelar. También
+  cierra el reproductor completo.
+- Deslizamiento entre las pestañas de la barra inferior (o lateral en horizontal).
+- El reproductor y el mini reproductor siguen al dedo al cerrarlos, abrirlos o cambiar de canción, y la cola se
+  reordena con animación.
+- El icono de reproducir se transforma en pausa (y al revés).
+- Vibración en los gestos (umbral de cierre y de cambio de canción, cola, índice alfabético), que se puede apagar en
+  Ajustes → Apariencia → Movimiento.
+- Burbuja con la letra junto al dedo en el índice alfabético.
+
+### Cambiado
+
+- Al volver atrás, la pantalla que se va queda opaca por encima y encoge, en lugar de fundirse con la de debajo.
+
+### Corregido
+
+- En la vista de lista, las letras W–Z del índice alfabético quedaban tapadas por la barra inferior.
+- El año de las canciones con etiqueta ID3v2.4 (marco `TDRC`) no se leía.
+
 ## [0.1.0-beta.1] - 2026-11-27
 
 Primera versión pública.
