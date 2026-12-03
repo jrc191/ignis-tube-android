@@ -3,6 +3,8 @@ package dev.arranque.musica.data
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import dev.arranque.musica.domain.AnalisisCancion
+import dev.arranque.musica.domain.AnalisisRepositorio
 import dev.arranque.musica.domain.Artistas
 import dev.arranque.musica.domain.BibliotecaRepositorio
 import dev.arranque.musica.domain.Cancion
@@ -39,7 +41,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /** Biblioteca y listas sobre SQLite. Todo el acceso a disco va en `Dispatchers.IO`. */
-class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio {
+class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio {
     private val cambios = MutableStateFlow(0)
     private val exclusion = Mutex()
     private val _escaneando = MutableStateFlow(false)
@@ -557,6 +559,28 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
             db.endTransaction()
         }
         avisar()
+    }
+
+    // ---------- Análisis del sonido ----------
+
+    override suspend fun guardado(cancionId: String): AnalisisCancion? = withContext(Dispatchers.IO) {
+        base.readableDatabase.rawQuery(
+            "SELECT fin_ms FROM analisis WHERE cancion_id=? AND version=?",
+            arrayOf(cancionId, AnalizadorArchivo.VERSION.toString()),
+        ).use { c -> if (c.moveToFirst()) AnalisisCancion(finSonidoMs = if (c.isNull(0)) null else c.getLong(0)) else null }
+    }
+
+    override suspend fun analizar(cancion: Cancion): AnalisisCancion {
+        guardado(cancion.id)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            val a = AnalizadorArchivo.analizar(contexto, cancion)
+            base.writableDatabase.insertWithOnConflict("analisis", null, ContentValues().apply {
+                put("cancion_id", cancion.id)
+                put("version", AnalizadorArchivo.VERSION)
+                put("fin_ms", a.finSonidoMs)
+            }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
+            a
+        }
     }
 
     companion object {

@@ -21,6 +21,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - Vibración en los gestos (umbral de cierre y de cambio de canción, cola, índice alfabético), que se puede apagar en
   Ajustes → Apariencia → Movimiento.
 - Burbuja con la letra junto al dedo en el índice alfabético.
+- Ajustes → Sonido → «Quitar el silencio del final»: pasa a la siguiente canción (o empieza la mezcla) en cuanto deja
+  de sonar. Cada canción se analiza una vez y el resultado se guarda; no funciona con APE, WavPack ni DSD.
 
 ### Cambiado
 

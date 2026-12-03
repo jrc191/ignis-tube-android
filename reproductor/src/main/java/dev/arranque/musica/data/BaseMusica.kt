@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Base local de la biblioteca y las listas (no sale del móvil; se sincroniza aparte). */
-class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 12) {
+class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 13) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
@@ -18,6 +18,7 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
         crearEtiquetasPropias(db)
         crearLetrasBuscadas(db)
         crearNovedades(db)
+        crearAnalisis(db)
         db.execSQL(
             """CREATE TABLE canciones(
                 id TEXT PRIMARY KEY, uri TEXT NOT NULL, titulo TEXT NOT NULL, artista TEXT NOT NULL, album TEXT NOT NULL,
@@ -65,6 +66,15 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
         }
         // El año de ID3v2.4 (MP3) no se leía: se releen solo las canciones que se quedaron sin año.
         if (antigua < 12) db.execSQL("UPDATE canciones SET modificado=-1 WHERE anio=0")
+        if (antigua < 13) crearAnalisis(db)
+    }
+
+    /**
+     * Análisis del sonido de cada canción (final real, tempo y tonalidad). Es una caché: se puede recalcular, así que no
+     * va en la copia de seguridad. `version` es la de los cálculos con que se hizo.
+     */
+    private fun crearAnalisis(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS analisis(cancion_id TEXT PRIMARY KEY, version INTEGER NOT NULL, fin_ms INTEGER, bpm REAL, camelot TEXT)")
     }
 
     /** Favoritas e historial de escucha por día y hora (para las listas automáticas y los resúmenes por periodo). */

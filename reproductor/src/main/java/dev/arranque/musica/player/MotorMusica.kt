@@ -70,6 +70,9 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     /** Lo que tarda el saliente en sonar de verdad: se arranca ese tiempo antes. Se aprende en cada mezcla. */
     private var adelantoMs = 60L
     private var dispositivoFijado: android.media.AudioDeviceInfo? = null
+    /** Fin real del sonido por id de canción (-1 = no se pudo saber), y las que ya se han pedido. */
+    private val finesSonido = HashMap<String, Long>()
+    private val finesPedidos = HashSet<String>()
 
     /** Igual que la fábrica de Next, pero con nuestro procesador de audio delante del sink. */
     private class FabricaConProcesador(contexto: Context, private val proc: ProcesadorAudio) : NextRenderersFactory(contexto) {
@@ -123,6 +126,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             val esLaEntrante = fase == Fase.MEZCLA && item?.mediaId == idEntrante
             if (!esLaEntrante) { cortarMezcla(); llegoPorMezcla = null }
             sinMezclaPara = null
+            pedirFinesDeSonido()
             // Pistas largas (audiolibros, sesiones): se retoman donde se dejaron.
             val id = item?.mediaId ?: return
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || !_audio.value.recordarPosicion) return
@@ -231,6 +235,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private var finPista = false
     /** Se rellena desde el contenedor; guarda lo que escuchas (historial local). */
     var registro: dev.arranque.musica.domain.EstadisticasRepositorio? = null
+    /** Se rellena desde el contenedor; dice dónde deja de sonar cada canción (para quitar el silencio final). */
+    var analisis: dev.arranque.musica.domain.AnalisisRepositorio? = null
     private var idRegistrado: String? = null
     private var msPendientes = 0L
     private var contada = false
@@ -411,13 +417,20 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (fase == Fase.RELEVO) return 10
         if (fase == Fase.MEZCLA) return avanzarMezcla()
         val n = _audio.value.fundidoSeg * 1000L
-        val dur = player.duration
-        if (n <= 0 || !player.isPlaying || dur == C.TIME_UNSET || dur <= 2 * n) {
-            if (n <= 0 && fase == Fase.PREPARADA) descartarSaliente()
+        val durReal = player.duration
+        if (!player.isPlaying || durReal == C.TIME_UNSET) {
             if (factorFundido != 1f) { factorFundido = 1f; aplicarVolumen() }
-            return if (n <= 0 || !player.isPlaying) 500 else 100
+            return if (!player.isPlaying) 500 else 100
         }
+        // Con «quitar el silencio del final», la canción acaba donde deja de sonar.
+        val dur = finEfectivo(durReal)
         val pos = player.currentPosition
+        if (dur < durReal && pos >= dur) { saltarSilencioFinal(durReal); return 100 }
+        if (n <= 0 || dur <= 2 * n) {
+            if (fase == Fase.PREPARADA) descartarSaliente()
+            if (factorFundido != 1f) { factorFundido = 1f; aplicarVolumen() }
+            return if (dur < durReal && dur - pos < 1500) 20 else if (n <= 0) 300 else 100
+        }
         val inicio = dur - n
         if (puedeMezclar()) {
             if (fase == Fase.NADA && pos in (inicio - 4000) until inicio) prepararSaliente(inicio)
@@ -435,6 +448,40 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (f != factorFundido) { factorFundido = f; aplicarVolumen() }
         // Cerca del punto de mezcla se mira más a menudo para arrancarla en el momento justo.
         return if (pos >= inicio - 1000 && pos < inicio + 300) 10 else 100
+    }
+
+    /** Final efectivo de la canción que suena: el real o, si se quita el silencio final y se sabe dónde acaba el sonido, ese. */
+    private fun finEfectivo(dur: Long): Long {
+        if (!_audio.value.quitarSilencioFinal) return dur
+        val fin = finesSonido[player.currentMediaItem?.mediaId] ?: return dur
+        // Solo si sobra al menos un segundo, y nunca antes de la mitad: una pista oculta tras un silencio largo se respeta.
+        return if (fin > dur / 2 && dur - fin >= 1000) fin else dur
+    }
+
+    /** La canción ya no suena: se pasa a la siguiente como si hubiera acabado, respetando repetir y el temporizador. */
+    private fun saltarSilencioFinal(durReal: Long) {
+        when {
+            player.pauseAtEndOfMediaItems -> return   // «fin de la pista» del temporizador espera al final de verdad
+            player.repeatMode == Player.REPEAT_MODE_ONE -> player.seekTo(0)
+            player.hasNextMediaItem() -> player.seekToNextMediaItem()
+            else -> player.seekTo(durReal)   // última canción de la cola: se termina
+        }
+    }
+
+    /** Pide en segundo plano, una sola vez, dónde deja de sonar la canción actual y la siguiente. */
+    private fun pedirFinesDeSonido() {
+        if (!_audio.value.quitarSilencioFinal) return
+        val repo = analisis ?: return
+        val siguiente = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { player.getMediaItemAt(it).mediaId }
+        for (id in listOfNotNull(player.currentMediaItem?.mediaId, siguiente)) {
+            if (id in finesPedidos) continue
+            val cancion = cola.firstOrNull { it.id == id } ?: continue
+            finesPedidos += id
+            ambito.launch {
+                val fin = try { repo.analizar(cancion).finSonidoMs } catch (_: Exception) { null }
+                finesSonido[id] = fin ?: -1L
+            }
+        }
     }
 
     /** Se mezcla si hay siguiente canción y nada lo impide: repetir una, pausa al acabar la pista, bucle A-B o salida bit-perfect. */
@@ -618,6 +665,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         procesador.fijar(nuevo)
         procesadorSaliente.fijar(nuevo)
         if (nuevo.saltarSilencios != previo.saltarSilencios) player.skipSilenceEnabled = nuevo.saltarSilencios
+        if (nuevo.quitarSilencioFinal && !previo.quitarSilencioFinal) pedirFinesDeSonido()
         if (nuevo.normalizacion != previo.normalizacion) aplicarNormalizacion()
         if (nuevo.bitPerfectUsb != previo.bitPerfectUsb || nuevo.activo != previo.activo) aplicarBitPerfect()
         // Al arrastrar un deslizador llegan muchos cambios seguidos: se guarda solo el último.

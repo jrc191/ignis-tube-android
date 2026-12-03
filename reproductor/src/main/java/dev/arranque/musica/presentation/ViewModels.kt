@@ -60,10 +60,12 @@ class ContenedorMusica private constructor(contexto: Context) {
     val reproducir = ReproducirCanciones(reproductor)
     val gestionarListas = GestionarListas(listas)
     val estadisticas: EstadisticasRepositorio = repo
+    val analisis: dev.arranque.musica.domain.AnalisisRepositorio = repo
     private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
     init {
         (reproductor as MotorMusica).registro = repo
+        reproductor.analisis = repo
         // Lo que suena (cola, mini reproductor, notificación) refleja siempre las etiquetas actuales de la biblioteca.
         ambito.launch { biblioteca.canciones.collect { reproductor.actualizarCanciones(it) } }
     }

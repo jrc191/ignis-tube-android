@@ -45,6 +45,8 @@ data class AjustesAudio(
     val apagadoSuave: Boolean = true,
     /** Pistas de 20 min o más: se retoman por donde se dejaron. */
     val recordarPosicion: Boolean = true,
+    /** Pasa a la siguiente canción (o empieza la mezcla) donde deja de sonar, sin esperar al silencio del final. */
+    val quitarSilencioFinal: Boolean = false,
 ) {
     /** Preamplificación realmente aplicada (la elegida menos el margen que pide el ecualizador, si es automática). */
     val preampEfectivoDb: Float get() = preampDb - if (preampAuto) max(0.0, Dsp.picoDb(bandas)).toFloat() else 0f

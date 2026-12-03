@@ -367,6 +367,11 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
                         { v -> rep.cambiarAudio { it.copy(fundidoSeg = v.roundToInt().coerceIn(1, 12)) } }, { rep.cambiarAudio { it.copy(fundidoSeg = 4) } },
                     )
                 }
+                FilaInterruptor(
+                    Iconos.Siguiente, "Quitar el silencio del final",
+                    "Pasa a la siguiente (o empieza la mezcla) en cuanto la canción deja de sonar. Los silencios de en medio no se tocan. No funciona con APE, WavPack ni DSD",
+                    a.quitarSilencioFinal,
+                ) { v -> rep.cambiarAudio { it.copy(quitarSilencioFinal = v) } }
                 FilaInterruptor(Iconos.Reloj, "Apagado suave del temporizador", "El último medio minuto baja el volumen en vez de cortar de golpe", a.apagadoSuave) { v -> rep.cambiarAudio { it.copy(apagadoSuave = v) } }
             }
         }

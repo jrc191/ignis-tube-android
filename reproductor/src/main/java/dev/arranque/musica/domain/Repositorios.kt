@@ -70,6 +70,14 @@ interface EstadisticasRepositorio {
     suspend fun borrar()
 }
 
+/** Análisis del sonido de cada canción (final real, y más adelante tempo y tonalidad). Se calcula una vez y se guarda. */
+interface AnalisisRepositorio {
+    /** Lo ya analizado, sin decodificar nada; null si aún no se ha hecho. */
+    suspend fun guardado(cancionId: String): AnalisisCancion?
+    /** Lo guardado o, si no hay, analiza el archivo (puede tardar uno o dos segundos) y lo guarda. */
+    suspend fun analizar(cancion: Cancion): AnalisisCancion
+}
+
 /** Búsqueda de letras en un servicio en línea. Solo se usa cuando el usuario lo pide. */
 interface LetrasEnLinea {
     /** Texto de la letra (LRC si está sincronizada), o null si no se encuentra. Lanza excepción si no hay red. */
