@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Base local de la biblioteca y las listas (no sale del móvil; se sincroniza aparte). */
-class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 13) {
+class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 14) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
@@ -19,6 +19,7 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
         crearLetrasBuscadas(db)
         crearNovedades(db)
         crearAnalisis(db)
+        crearTransiciones(db)
         db.execSQL(
             """CREATE TABLE canciones(
                 id TEXT PRIMARY KEY, uri TEXT NOT NULL, titulo TEXT NOT NULL, artista TEXT NOT NULL, album TEXT NOT NULL,
@@ -67,6 +68,12 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
         // El año de ID3v2.4 (MP3) no se leía: se releen solo las canciones que se quedaron sin año.
         if (antigua < 12) db.execSQL("UPDATE canciones SET modificado=-1 WHERE anio=0")
         if (antigua < 13) crearAnalisis(db)
+        if (antigua < 14) crearTransiciones(db)
+    }
+
+    /** Transiciones elegidas entre dos canciones concretas (estilo y segundos). Sin clave foránea: sobreviven a un reescaneo. */
+    private fun crearTransiciones(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS transiciones(de_id TEXT NOT NULL, a_id TEXT NOT NULL, estilo TEXT NOT NULL, segundos INTEGER NOT NULL, PRIMARY KEY(de_id, a_id))")
     }
 
     /**

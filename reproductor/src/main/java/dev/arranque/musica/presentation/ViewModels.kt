@@ -61,12 +61,14 @@ class ContenedorMusica private constructor(contexto: Context) {
     val gestionarListas = GestionarListas(listas)
     val estadisticas: EstadisticasRepositorio = repo
     val analisis: dev.arranque.musica.domain.AnalisisRepositorio = repo
+    val transiciones: dev.arranque.musica.domain.TransicionesRepositorio = repo
     val ordenarParaMezclar = dev.arranque.musica.domain.OrdenarParaMezclar(reproductor, analisis)
     private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
     init {
         (reproductor as MotorMusica).registro = repo
         reproductor.analisis = repo
+        reproductor.transiciones = repo
         // Lo que suena (cola, mini reproductor, notificación) refleja siempre las etiquetas actuales de la biblioteca.
         ambito.launch { biblioteca.canciones.collect { reproductor.actualizarCanciones(it) } }
     }
@@ -399,6 +401,19 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
                 ordenando.value = null
             }
         }
+    }
+
+    /** Transición guardada para la pareja que se está editando (null = la de Ajustes). */
+    val transicionEditada = MutableStateFlow<dev.arranque.musica.domain.Transicion?>(null)
+    fun cargarTransicion(deId: String, aId: String) = viewModelScope.launch {
+        transicionEditada.value = null
+        transicionEditada.value = c.transiciones.entre(deId, aId)
+    }
+    /** Guarda la transición de una canción a otra (null vuelve a la automática); el motor la usa en la próxima mezcla. */
+    fun guardarTransicion(deId: String, aId: String, t: dev.arranque.musica.domain.Transicion?) = viewModelScope.launch {
+        c.transiciones.guardar(deId, aId, t)
+        transicionEditada.value = t
+        c.reproductor.recargarTransiciones()
     }
 
     /** Lee lo ya analizado de la cola (sin analizar nada nuevo), para enseñar tempo y tonalidad. */

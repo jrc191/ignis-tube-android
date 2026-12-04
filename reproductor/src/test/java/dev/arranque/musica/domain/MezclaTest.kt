@@ -22,6 +22,26 @@ class MezclaTest {
         assertEquals(1f, CurvaFundido.entrada(3f), 1e-6f)   // fuera de rango, se recorta
     }
 
+    @Test fun cambioDeGraves() {
+        // Al principio solo suena la que se va; a mitad, las dos enteras; al final, solo la que entra.
+        assertEquals(0f, CurvaFundido.volumenes(EstiloTransicion.GRAVES, 0f).first, 1e-6f)
+        assertEquals(1f, CurvaFundido.volumenes(EstiloTransicion.GRAVES, 0f).second, 1e-6f)
+        assertEquals(1f, CurvaFundido.volumenes(EstiloTransicion.GRAVES, 0.5f).first, 1e-6f)
+        assertEquals(1f, CurvaFundido.volumenes(EstiloTransicion.GRAVES, 0.5f).second, 1e-6f)
+        assertEquals(0f, CurvaFundido.volumenes(EstiloTransicion.GRAVES, 1f).second, 1e-6f)
+        assertEquals(false, CurvaFundido.gravesEnLaQueEntra(0.49f))
+        assertEquals(true, CurvaFundido.gravesEnLaQueEntra(0.5f))
+        // El fundido normal usa las curvas de potencia constante.
+        assertEquals(CurvaFundido.entrada(0.3f), CurvaFundido.volumenes(EstiloTransicion.FUNDIDO, 0.3f).first, 1e-6f)
+    }
+
+    @Test fun solapeDeLasTransiciones() {
+        assertEquals(0L, Transicion(EstiloTransicion.CORTE, 10).solapeMs)
+        assertEquals(8000L, Transicion(EstiloTransicion.FUNDIDO, 8).solapeMs)
+        assertEquals(16_000L, Transicion(EstiloTransicion.GRAVES, 60).solapeMs)   // se limita a 16 s
+        assertEquals(2000L, Transicion(EstiloTransicion.FUNDIDO, 0).solapeMs)
+    }
+
     @Test fun camelotDeCadaTonalidad() {
         assertEquals("8B", Camelot.de(0, false).toString())    // Do mayor
         assertEquals("8A", Camelot.de(9, true).toString())     // La menor

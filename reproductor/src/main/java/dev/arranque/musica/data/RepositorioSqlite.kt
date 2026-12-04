@@ -20,6 +20,9 @@ import dev.arranque.musica.domain.ListaReproduccion
 import dev.arranque.musica.domain.ResumenEscucha
 import dev.arranque.musica.domain.ListasRepositorio
 import dev.arranque.musica.domain.ResultadoEscaneo
+import dev.arranque.musica.domain.EstiloTransicion
+import dev.arranque.musica.domain.Transicion
+import dev.arranque.musica.domain.TransicionesRepositorio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -42,7 +45,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /** Biblioteca y listas sobre SQLite. Todo el acceso a disco va en `Dispatchers.IO`. */
-class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio {
+class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio, TransicionesRepositorio {
     private val cambios = MutableStateFlow(0)
     private val exclusion = Mutex()
     private val _escaneando = MutableStateFlow(false)
@@ -560,6 +563,25 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
             db.endTransaction()
         }
         avisar()
+    }
+
+    // ---------- Transiciones entre canciones ----------
+
+    override suspend fun entre(deId: String, aId: String): Transicion? = withContext(Dispatchers.IO) {
+        base.readableDatabase.rawQuery("SELECT estilo, segundos FROM transiciones WHERE de_id=? AND a_id=?", arrayOf(deId, aId)).use { c ->
+            if (!c.moveToFirst()) null
+            else EstiloTransicion.entries.firstOrNull { it.name == c.getString(0) }?.let { Transicion(it, c.getInt(1)) }
+        }
+    }
+
+    override suspend fun guardar(deId: String, aId: String, transicion: Transicion?) = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        if (transicion == null) db.delete("transiciones", "de_id=? AND a_id=?", arrayOf(deId, aId))
+        else db.insertWithOnConflict("transiciones", null, ContentValues().apply {
+            put("de_id", deId); put("a_id", aId); put("estilo", transicion.estilo.name)
+            put("segundos", transicion.segundos.coerceIn(Transicion.MIN_SEG, Transicion.MAX_SEG))
+        }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
+        Unit
     }
 
     // ---------- Análisis del sonido ----------

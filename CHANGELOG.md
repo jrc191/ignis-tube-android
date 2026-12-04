@@ -28,6 +28,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   la tonalidad de cada canción se ven en la cola.
 - Ajustes → Librería local → «Análisis para mezclar»: analiza toda la biblioteca solo mientras el móvil carga (unos
   minutos cada vez), con el recuento de canciones analizadas y un botón para empezar ya.
+- Editor de transiciones (menú del reproductor → «Transición con la siguiente»): para cada pareja de canciones,
+  automática, fundido, cambio de graves (la siguiente entra sin graves y a mitad se intercambian) o corte, con su
+  duración (2–16 s). Muestra si las dos encajan en tonalidad y tempo.
 
 - Pruebas automáticas del dominio (curvas del fundido, rueda Camelot, orden para mezclar y análisis con audio
   sintético) que se ejecutan en GitHub Actions junto al APK de prueba de cada rama.

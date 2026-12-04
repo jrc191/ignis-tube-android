@@ -5,7 +5,9 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import dev.arranque.musica.domain.AjustesAudio
+import dev.arranque.musica.domain.BandaParam
 import dev.arranque.musica.domain.Dsp
+import dev.arranque.musica.domain.TipoBanda
 import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.pow
@@ -44,6 +46,17 @@ class ProcesadorAudio : BaseAudioProcessor() {
     /** Ganancia de ReplayGain de la canción que suena (dB). Se aplica igual con el ecualizador apagado. */
     fun fijarNormalizacion(db: Float) { normalizacionLineal = 10.0.pow(db / 20.0) }
 
+    /**
+     * Estante de graves para el «cambio de graves» de las transiciones (dB; 0 = sin efecto). null quita la banda: mientras
+     * dura una mezcla se deja puesta aunque esté a 0, para que cambiar la ganancia no reinicie los filtros (ni chasque).
+     */
+    @Volatile private var gravesMezclaDb: Float? = null
+    fun fijarGravesMezcla(db: Float?) {
+        if (db == gravesMezclaDb) return
+        gravesMezclaDb = db
+        version++
+    }
+
     fun fijar(nuevos: AjustesAudio) {
         preampLineal = 10.0.pow(nuevos.preampEfectivoDb / 20.0)
         ajustes = nuevos
@@ -66,7 +79,7 @@ class ProcesadorAudio : BaseAudioProcessor() {
         if (total == 0) return
         val salida = replaceOutputBuffer(total)
         val a = ajustes
-        val neutro = !(a.activo && a.bandas.any { abs(it.db) >= 0.01f } || (a.activo && abs(a.preampEfectivoDb) >= 0.05f) || a.balance != 0f || a.mono || normalizacionLineal != 1.0)
+        val neutro = !(a.activo && a.bandas.any { abs(it.db) >= 0.01f } || (a.activo && abs(a.preampEfectivoDb) >= 0.05f) || a.balance != 0f || a.mono || normalizacionLineal != 1.0 || gravesMezclaDb != null)
         if (neutro) {
             salida.put(inputBuffer)
             salida.flip()
@@ -82,7 +95,7 @@ class ProcesadorAudio : BaseAudioProcessor() {
         for (t in 0 until tramas) {
             for (ch in 0 until canales) {
                 var x = leer(inputBuffer) * preamp
-                if (usaEq) {
+                if (nBandas > 0) {
                     val base = ch * nBandas
                     for (k in 0 until nBandas) {
                         // Forma directa II transpuesta.
@@ -119,13 +132,22 @@ class ProcesadorAudio : BaseAudioProcessor() {
 
     private fun reconstruir(a: AjustesAudio) {
         val activas = if (a.activo) a.bandas.filter { abs(it.db) >= 0.01f } else emptyList()
-        val coefs = activas.map { Dsp.coeficientes(it, fs.toDouble()) }
+        // La banda de la mezcla va siempre la última: así añadirla o quitarla no mueve el estado de las del ecualizador.
+        val mezcla = gravesMezclaDb?.let { Dsp.coeficientes(BandaParam(GRAVES_HZ, it, 0.7f, TipoBanda.ESTANTE_GRAVE), fs.toDouble()) }
+        val coefs = activas.map { Dsp.coeficientes(it, fs.toDouble()) } + listOfNotNull(mezcla)
         val n = coefs.size
-        if (n != nBandas || z1.size != n * canales) { z1 = DoubleArray(n * canales); z2 = DoubleArray(n * canales) }
+        if (n != nBandas || z1.size != n * canales) {
+            // Se conserva el estado de las bandas que siguen (mismo canal, misma posición).
+            val nz1 = DoubleArray(n * canales); val nz2 = DoubleArray(n * canales)
+            if (z1.size == nBandas * canales) for (ch in 0 until canales) for (k in 0 until minOf(n, nBandas)) {
+                nz1[ch * n + k] = z1[ch * nBandas + k]; nz2[ch * n + k] = z2[ch * nBandas + k]
+            }
+            z1 = nz1; z2 = nz2
+        }
         nBandas = n
         b0 = DoubleArray(n) { coefs[it].b0 }; b1 = DoubleArray(n) { coefs[it].b1 }; b2 = DoubleArray(n) { coefs[it].b2 }
         a1 = DoubleArray(n) { coefs[it].a1 }; a2 = DoubleArray(n) { coefs[it].a2 }
-        usaEq = a.activo && (n > 0 || abs(a.preampEfectivoDb) >= 0.05f)
+        usaEq = a.activo && (activas.isNotEmpty() || abs(a.preampEfectivoDb) >= 0.05f)
         mono = a.mono
         limitador = a.limitador
         gananciaIzq = if (a.balance > 0f) 1.0 - a.balance else 1.0
@@ -171,6 +193,7 @@ class ProcesadorAudio : BaseAudioProcessor() {
 
     private companion object {
         const val UMBRAL = 0.89   // ≈ -1 dBFS
+        const val GRAVES_HZ = 180
         val soportados = setOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_24BIT, C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT)
     }
 }

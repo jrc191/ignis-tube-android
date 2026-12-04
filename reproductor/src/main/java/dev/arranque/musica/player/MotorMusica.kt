@@ -23,6 +23,8 @@ import dev.arranque.musica.domain.AjustesAudio
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.CurvaFundido
 import dev.arranque.musica.domain.EstadoReproductor
+import dev.arranque.musica.domain.EstiloTransicion
+import dev.arranque.musica.domain.Transicion
 import dev.arranque.musica.domain.Normalizacion
 import dev.arranque.musica.domain.Repetir
 import dev.arranque.musica.domain.ReproductorControl
@@ -73,6 +75,16 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     /** Fin real del sonido por id de canción (-1 = no se pudo saber), y las que ya se han pedido. */
     private val finesSonido = HashMap<String, Long>()
     private val finesPedidos = HashSet<String>()
+    /** Transición elegida para la pareja actual → siguiente («de|a»); `parPedido` es la que se está leyendo. */
+    private var parTransicion: String? = null
+    private var transicionPar: Transicion? = null
+    private var parPedido: String? = null
+    private var idSiguientePar: String? = null
+    /** Estilo de la mezcla en curso y si ya se cambiaron los graves (en el «cambio de graves»). */
+    private var estiloMezcla = EstiloTransicion.FUNDIDO
+    private var gravesCambiados = false
+    /** Canción que entró con un corte elegido: no se le aplica el fundido de entrada. */
+    private var sinEntradaPara: String? = null
 
     /** Igual que la fábrica de Next, pero con nuestro procesador de audio delante del sink. */
     private class FabricaConProcesador(contexto: Context, private val proc: ProcesadorAudio) : NextRenderersFactory(contexto) {
@@ -237,6 +249,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     var registro: dev.arranque.musica.domain.EstadisticasRepositorio? = null
     /** Se rellena desde el contenedor; dice dónde deja de sonar cada canción (para quitar el silencio final). */
     var analisis: dev.arranque.musica.domain.AnalisisRepositorio? = null
+    /** Se rellena desde el contenedor; las transiciones elegidas entre dos canciones concretas. */
+    var transiciones: dev.arranque.musica.domain.TransicionesRepositorio? = null
     private var idRegistrado: String? = null
     private var msPendientes = 0L
     private var contada = false
@@ -416,7 +430,10 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private fun pasoFundido(): Long {
         if (fase == Fase.RELEVO) return 10
         if (fase == Fase.MEZCLA) return avanzarMezcla()
-        val n = _audio.value.fundidoSeg * 1000L
+        // La transición elegida para esta pareja manda; si no hay, la de Ajustes.
+        val tr = transicionConSiguiente()
+        val n = tr?.solapeMs ?: (_audio.value.fundidoSeg * 1000L)
+        if (tr?.estilo == EstiloTransicion.CORTE) sinEntradaPara = idSiguientePar
         val durReal = player.duration
         if (!player.isPlaying || durReal == C.TIME_UNSET) {
             if (factorFundido != 1f) { factorFundido = 1f; aplicarVolumen() }
@@ -435,7 +452,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (puedeMezclar()) {
             if (fase == Fase.NADA && pos in (inicio - 4000) until inicio) prepararSaliente(inicio)
             if (fase == Fase.PREPARADA && saliente?.playbackState == Player.STATE_READY && pos >= inicio - adelantoMs) {
-                if (pos < inicio + 300) { relevar(n); return 10 }
+                if (pos < inicio + 300) { relevar(n, tr?.estilo ?: EstiloTransicion.FUNDIDO); return 10 }
                 // El saliente llegó tarde: en esta canción se usa el fundido simple antes que empezar la mezcla a medias.
                 sinMezclaPara = player.currentMediaItem?.mediaId
                 descartarSaliente()
@@ -443,12 +460,34 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         } else if (fase == Fase.PREPARADA) descartarSaliente()
         // Fundido simple: entrada al empezar (salvo si la canción ya entró mezclada) y salida al acabar si no hubo mezcla.
         var f = 1f
-        if (pos < n && player.currentMediaItem?.mediaId != llegoPorMezcla) f = CurvaFundido.entrada(pos / n.toFloat())
+        val actualId = player.currentMediaItem?.mediaId
+        if (pos < n && actualId != llegoPorMezcla && actualId != sinEntradaPara) f = CurvaFundido.entrada(pos / n.toFloat())
         if (dur - pos < n && (player.hasNextMediaItem() || player.repeatMode == Player.REPEAT_MODE_ALL)) f = minOf(f, CurvaFundido.salida(1f - (dur - pos) / n.toFloat()))
         if (f != factorFundido) { factorFundido = f; aplicarVolumen() }
         // Cerca del punto de mezcla se mira más a menudo para arrancarla en el momento justo.
         return if (pos >= inicio - 1000 && pos < inicio + 300) 10 else 100
     }
+
+    /** Transición elegida de la canción actual a la siguiente (null = la de Ajustes). Si aún no se ha leído, se pide. */
+    private fun transicionConSiguiente(): Transicion? {
+        val repo = transiciones ?: return null
+        val de = player.currentMediaItem?.mediaId ?: return null
+        val i = player.nextMediaItemIndex
+        if (i == C.INDEX_UNSET) return null
+        val a = player.getMediaItemAt(i).mediaId
+        val clave = "$de|$a"
+        if (clave == parTransicion) return transicionPar
+        if (clave != parPedido) {
+            parPedido = clave
+            ambito.launch {
+                val t = try { repo.entre(de, a) } catch (_: Exception) { null }
+                if (parPedido == clave) { parTransicion = clave; transicionPar = t; idSiguientePar = a }
+            }
+        }
+        return null
+    }
+
+    override fun recargarTransiciones() { parTransicion = null; parPedido = null }
 
     /** Final efectivo de la canción que suena: el real o, si se quita el silencio final y se sabe dónde acaba el sonido, ese. */
     private fun finEfectivo(dur: Long): Long {
@@ -518,9 +557,13 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     }
 
     /** Empieza la mezcla: el saliente toma el relevo de la canción que se va y `player` salta a la siguiente. */
-    private fun relevar(n: Long) {
+    private fun relevar(n: Long, estilo: EstiloTransicion) {
         val s = saliente ?: return
         fase = Fase.RELEVO
+        estiloMezcla = estilo
+        gravesCambiados = false
+        // Cambio de graves: la banda va puesta (a 0 dB) en la que se va desde el principio, para que bajarla luego no chasque.
+        if (estilo == EstiloTransicion.GRAVES) procesadorSaliente.fijarGravesMezcla(0f)
         s.volume = 0f
         s.play()
         ambito.launch {
@@ -548,6 +591,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             fase = Fase.MEZCLA
             factorFundido = 0f
             aplicarVolumen()
+            if (estiloMezcla == EstiloTransicion.GRAVES) procesador.fijarGravesMezcla(CORTE_GRAVES_DB)   // la que entra, sin graves
             player.seekToNextMediaItem()
         }
     }
@@ -558,14 +602,21 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (!player.playWhenReady) return 100   // en pausa, todo se queda donde está
         val t = (s.currentPosition - inicioMezclaMs).toFloat() / duracionMezclaMs
         if (t >= 1f || s.playbackState == Player.STATE_ENDED || s.playbackState == Player.STATE_IDLE) { terminarMezcla(); return 100 }
-        s.volume = CurvaFundido.salida(t) * factorTemporizador
-        factorFundido = CurvaFundido.entrada(t)
+        val (entra, sale) = CurvaFundido.volumenes(estiloMezcla, t)
+        s.volume = sale * factorTemporizador
+        factorFundido = entra
         aplicarVolumen()
+        if (estiloMezcla == EstiloTransicion.GRAVES && !gravesCambiados && CurvaFundido.gravesEnLaQueEntra(t)) {
+            gravesCambiados = true
+            procesador.fijarGravesMezcla(0f)
+            procesadorSaliente.fijarGravesMezcla(CORTE_GRAVES_DB)
+        }
         return 30
     }
 
     private fun terminarMezcla() {
         llegoPorMezcla = idEntrante
+        procesador.fijarGravesMezcla(null)
         descartarSaliente()
         factorFundido = 1f
         aplicarVolumen()
@@ -576,6 +627,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (fase == Fase.NADA) return
         val s = saliente
         val sonando = (fase == Fase.RELEVO || fase == Fase.MEZCLA) && s != null && s.isPlaying
+        procesador.fijarGravesMezcla(null)
         fase = Fase.NADA
         idEntrante = null
         if (!sonando || s == null) { descartarSaliente(); return }
@@ -589,6 +641,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     /** Para el saliente y suelta sus decodificadores; el reproductor se reutiliza en la próxima mezcla. */
     private fun descartarSaliente() {
         saliente?.run { stop(); clearMediaItems() }
+        procesadorSaliente.fijarGravesMezcla(null)
         fase = Fase.NADA
         idEntrante = null
     }
@@ -677,6 +730,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     }
 
     companion object {
+        /** Cuánto se bajan los graves en el «cambio de graves» (estante en 180 Hz). */
+        private const val CORTE_GRAVES_DB = -30f
         @Volatile private var instancia: MotorMusica? = null
         /** El motor si ya está creado (los widgets no deben crearlo solo para pintarse). */
         fun existente(): MotorMusica? = instancia

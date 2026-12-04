@@ -87,6 +87,7 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
     var dialogoTemporizador by remember { mutableStateOf(false) }
     var dialogoBuscarLetra by remember { mutableStateOf(false) }
     var dialogoEscribirLetra by remember { mutableStateOf(false) }
+    var dialogoTransicion by remember { mutableStateOf(false) }
     val tinte by androidx.compose.animation.animateColorAsState(colorDePortada(c.uri), Animacion.CAMBIO_CANCION.spec(tween(ms(450))), label = "tinte")
     val fondo = Brush.verticalGradient(listOf(Color(tinte.red * 0.4f + 0.05f, tinte.green * 0.4f + 0.06f, tinte.blue * 0.4f + 0.07f), Paleta.Lienzo), endY = 1600f)
     val snack = remember { SnackbarHostState() }
@@ -238,6 +239,7 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                                     },
                                     Iconos.Repetir,
                                 ) { rep.marcarBucle() } else null,
+                                if (e.indice in 0 until e.cola.lastIndex) Accion("Transición con la siguiente", Iconos.Orden) { dialogoTransicion = true } else null,
                                 Accion("Ecualizador", Iconos.Ecualizador) { sub = SubVista.EQ },
                                 Accion("Buscar o escribir letra", Iconos.Letra) { dialogoBuscarLetra = true },
                             ),
@@ -265,6 +267,10 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
     if (dialogoSalida) HojaSalida(e.salidaId, rep::fijarSalida) { dialogoSalida = false }
     if (dialogoTemporizador) DialogoTemporizador(e.temporizadorRestanteMs, e.temporizadorFinPista, { rep.temporizador(it); dialogoTemporizador = false }) { dialogoTemporizador = false }
     if (dialogoBuscarLetra) DialogoBuscarLetra(c, rep, alEscribir = { dialogoBuscarLetra = false; dialogoEscribirLetra = true }) { dialogoBuscarLetra = false }
+    if (dialogoTransicion) {
+        val siguiente = e.cola.getOrNull(e.indice + 1)
+        if (siguiente != null) HojaTransicion(c, siguiente, rep) { dialogoTransicion = false }
+    }
     if (dialogoEscribirLetra) DialogoEscribirLetra({ dialogoEscribirLetra = false }) { rep.guardarLetra(it); letraVisible = true; dialogoEscribirLetra = false }
 }
 
@@ -665,6 +671,78 @@ private fun HojaSalida(seleccion: Int?, alElegir: (Int?) -> Unit, alCerrar: () -
             alCerrar()
             try { ctx.startActivity(Intent("android.settings.panel.action.VOLUME").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             catch (_: Exception) { try { ctx.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * Editor de la transición entre la canción que suena y la siguiente: automática (la de Ajustes), fundido, cambio de
+ * graves o corte, con su duración. Se guarda para esa pareja de canciones y vale cada vez que suenen seguidas.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HojaTransicion(de: Cancion, a: Cancion, rep: ReproductorViewModel, alCerrar: () -> Unit) {
+    val guardada by rep.transicionEditada.collectAsState()
+    val analisis by rep.analisisCola.collectAsState()
+    val audio by rep.audio.collectAsState()
+    LaunchedEffect(de.id, a.id) { rep.cargarTransicion(de.id, a.id); rep.cargarAnalisisCola() }
+    // null = automática (la de Ajustes).
+    var estilo by remember(guardada) { mutableStateOf(guardada?.estilo) }
+    var segundos by remember(guardada) {
+        mutableFloatStateOf((guardada?.segundos ?: audio.fundidoSeg.takeIf { it > 0 } ?: 8).coerceIn(dev.arranque.musica.domain.Transicion.MIN_SEG, dev.arranque.musica.domain.Transicion.MAX_SEG).toFloat())
+    }
+    ModalBottomSheet(onDismissRequest = alCerrar, containerColor = Paleta.Superficie) {
+        Column(Modifier.padding(horizontal = 24.dp)) {
+            Text("Transición con la siguiente", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text("${de.titulo}  →  ${a.titulo}", fontSize = 13.sp, color = Paleta.TextoSec, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Si ya se analizaron, se dice si encajan: tonalidad en la rueda Camelot y diferencia de tempo.
+            val ad = analisis[de.id]; val aa = analisis[a.id]
+            val partes = buildList {
+                val cd = ad?.camelot; val ca = aa?.camelot
+                if (cd != null && ca != null) add("$cd → $ca: " + when (cd.distancia(ca)) {
+                    0 -> "misma tonalidad"; 1 -> "tonalidades compatibles"; 2 -> "algo de choque"; else -> "tonalidades que chocan"
+                })
+                val bd = ad?.bpm; val ba = aa?.bpm
+                if (bd != null && ba != null) add("${bd.roundToInt()} → ${ba.roundToInt()} BPM (${dev.arranque.musica.domain.OrdenMezcla.diferenciaTempo(bd, ba).roundToInt()} % de diferencia)")
+            }
+            Text(
+                partes.joinToString("\n").ifEmpty { "Aún sin analizar: con «Mezclar» en la cola verás si encajan" },
+                Modifier.padding(top = 8.dp, bottom = 8.dp), fontSize = 12.sp, color = Paleta.Secundario,
+            )
+        }
+        @Composable
+        fun fila(titulo: String, detalle: String, marcada: Boolean, alPulsar: () -> Unit) {
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 3.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (marcada) Paleta.ContenedorPrimario else Paleta.Elevada)
+                    .clickable(onClick = alPulsar).padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(titulo, fontSize = 16.sp)
+                    Text(detalle, fontSize = 12.sp, color = Paleta.TextoSec)
+                }
+                if (marcada) Icon(Iconos.Check, "Elegida", tint = Paleta.Primario)
+            }
+        }
+        fila("Automática", if (audio.fundidoSeg > 0) "La de Ajustes: fundido de ${audio.fundidoSeg} s" else "La de Ajustes: sin fundido", estilo == null) { estilo = null }
+        dev.arranque.musica.domain.EstiloTransicion.entries.forEach { st -> fila(st.etiqueta, st.descripcion, estilo == st) { estilo = st } }
+        if (estilo != null && estilo != dev.arranque.musica.domain.EstiloTransicion.CORTE) {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                Text("Duración: ${segundos.roundToInt()} s", fontSize = 14.sp)
+                Slider(
+                    segundos, { segundos = it },
+                    valueRange = dev.arranque.musica.domain.Transicion.MIN_SEG.toFloat()..dev.arranque.musica.domain.Transicion.MAX_SEG.toFloat(),
+                    steps = dev.arranque.musica.domain.Transicion.MAX_SEG - dev.arranque.musica.domain.Transicion.MIN_SEG - 1,
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = alCerrar) { Text("Cancelar") }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = {
+                rep.guardarTransicion(de.id, a.id, estilo?.let { dev.arranque.musica.domain.Transicion(it, segundos.roundToInt()) })
+                alCerrar()
+            }) { Text("Guardar") }
         }
         Spacer(Modifier.height(24.dp))
     }

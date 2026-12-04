@@ -80,6 +80,13 @@ interface AnalisisRepositorio {
     suspend fun cuantasAnalizadas(): Int
 }
 
+/** Transiciones elegidas por el usuario entre dos canciones concretas (sin ninguna, se usa el fundido de Ajustes). */
+interface TransicionesRepositorio {
+    suspend fun entre(deId: String, aId: String): Transicion?
+    /** Guarda la transición de `deId` a `aId`; null la quita y vuelve a la automática. */
+    suspend fun guardar(deId: String, aId: String, transicion: Transicion?)
+}
+
 /** Búsqueda de letras en un servicio en línea. Solo se usa cuando el usuario lo pide. */
 interface LetrasEnLinea {
     /** Texto de la letra (LRC si está sincronizada), o null si no se encuentra. Lanza excepción si no hay red. */
@@ -134,4 +141,6 @@ interface ReproductorControl {
     fun quitarBucle()
     /** Actualiza la posición desde el motor (la interfaz la pide mientras suena). */
     fun refrescarPosicion()
+    /** Las transiciones guardadas cambiaron: el motor las vuelve a leer. */
+    fun recargarTransiciones()
 }
