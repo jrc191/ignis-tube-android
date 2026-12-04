@@ -7,6 +7,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ## [Sin publicar]
 
 ### Añadido
+- Ajustes → «Compartir con la tele»: el móvil sirve su biblioteca en la red de casa para la futura app de Google TV.
+  Se empareja con un código de 6 dígitos, se anuncia en la red (NSD), mantiene el Wi-Fi despierto mientras comparte y
+  se para solo tras 30 minutos sin usarse. El audio va tal cual, sin recodificar.
 
 - **Tu año en música** y resumen del mes pasado en formato historias (desde Estadísticas), con fragmentos de audio y
   una lista con tus canciones del periodo.

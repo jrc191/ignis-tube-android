@@ -62,6 +62,8 @@ no tener que fiarte de nadie para ello.
   Saltar silencios y velocidad 0,5×–2× sin cambiar el tono.
 - **Mezclar la cola como un DJ**: tempo y tonalidad (rueda Camelot) calculados en el móvil, y la cola ordenada para
   que cada canción encaje con la siguiente. Opción de quitar el silencio del final de las canciones.
+- **Compartir con la tele** (en preparación): el móvil sirve su biblioteca en la red de casa para una app de Google TV,
+  con emparejamiento por código. Nada sale a Internet.
 - **Mono, balance y preamplificación.**
 - **Temporizador** con apagado suave en el último medio minuto.
 - **Salida USB bit-perfect** hacia un DAC externo (Android 14+, experimental).
@@ -159,7 +161,10 @@ Tres módulos de Gradle, organizados por capas al estilo *Clean Architecture* y 
 - **`nucleo`**: el dominio, en Kotlin puro (sin Android). Define modelos, interfaces y casos de uso, y tiene sus pruebas.
 - **`motor`**: el reproductor y el procesado de audio, sin pantallas. La app le engancha lo suyo (widgets, mini
   controlador) con `MotorMusica.integraciones`.
-- **`reproductor`**: la app del móvil (datos, interfaz, servicio, widgets).
+- **`reproductor`**: la app del móvil (datos, interfaz, servicio, widgets y el servidor para la tele, paquete `compartir`).
+
+El contrato de red entre el móvil y la tele (rutas y JSON, versión 1) está en `nucleo`, paquete `red`: lo comparten
+las dos apps.
 
 Así, el dominio y el motor se pueden reutilizar en una app para Google TV.
 
