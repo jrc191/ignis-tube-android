@@ -55,7 +55,8 @@ fun ImagenArchivo(ruta: String, tamano: Dp, esquina: Dp, modifier: Modifier = Mo
 /** Cuadrado pequeño de una lista en los listados: su foto o, si no tiene, un icono. */
 @Composable
 fun MiniaturaLista(l: ListaReproduccion, tamano: Dp = 44.dp) {
-    if (l.portada != null) ImagenArchivo(l.portada, tamano, 10.dp)
+    val foto = l.portada   // copia local: el modelo vive en otro módulo y Kotlin no hace smart cast de sus propiedades
+    if (foto != null) ImagenArchivo(foto, tamano, 10.dp)
     else if (l.portadaUri != null) Portada(l.portadaUri, tamano, lado = 120, esquina = 10.dp)
     else Box(Modifier.size(tamano).clip(RoundedCornerShape(10.dp)).background(Paleta.Elevada), contentAlignment = Alignment.Center) { Icon(Iconos.ColaMusica, null, tint = Paleta.Secundario) }
 }
@@ -78,7 +79,8 @@ fun DetalleLista(
     contenido(
         {
             Box(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = pedirFoto)) {
-                if (lista.portada != null) ImagenArchivo(lista.portada, 200.dp, 14.dp) else Portada(lista.portadaUri ?: canciones.firstOrNull()?.uri, 200.dp, lado = 500, esquina = 14.dp)
+                val foto = lista.portada
+                if (foto != null) ImagenArchivo(foto, 200.dp, 14.dp) else Portada(lista.portadaUri ?: canciones.firstOrNull()?.uri, 200.dp, lado = 500, esquina = 14.dp)
             }
         },
         {
