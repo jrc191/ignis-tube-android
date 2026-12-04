@@ -240,6 +240,22 @@ fun PantallaAjustesLibreria(bib: BibliotecaViewModel, alCarpetas: () -> Unit, al
                 FilaInterruptor(Iconos.Reloj, "Ignorar audios menores de 30 s", "Omite notas de voz, ringtones y fragmentos breves", ignorar, bib::ignorarCortas)
             }
         }
+        item { Seccion("Análisis para mezclar") }
+        item {
+            val analizadas by bib.analizadas.collectAsState()
+            // Se recuenta al entrar y cada pocos segundos mientras la pantalla está abierta.
+            LaunchedEffect(Unit) { while (true) { bib.contarAnalizadas(); kotlinx.coroutines.delay(5000) } }
+            Tarjeta {
+                FilaInterruptor(
+                    Iconos.Orden, "Analizar mientras carga",
+                    "Calcula tempo, tonalidad y final del sonido de toda la biblioteca solo con el móvil cargando, para que «Mezclar» no espere. ${analizadas.coerceAtMost(todas.size)} de ${todas.size} analizadas",
+                    Ajustes.analisisAlCargar,
+                ) { v -> Ajustes.fijarAnalisisAlCargar(ctx, v) }
+                FilaAjuste(Iconos.Refrescar, "Analizar ahora", "Empieza ya, sin esperar a cargar (unos minutos cada vez; no se repite lo ya hecho)") {
+                    dev.arranque.musica.trabajo.AnalisisBiblioteca.analizarAhora(ctx)
+                }
+            }
+        }
         item { Seccion("Copia de seguridad") }
         item {
             Tarjeta {

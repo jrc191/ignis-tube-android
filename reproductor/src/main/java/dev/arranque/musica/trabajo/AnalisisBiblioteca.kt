@@ -1,0 +1,59 @@
+package dev.arranque.musica.trabajo
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import dev.arranque.musica.data.BaseMusica
+import dev.arranque.musica.data.RepositorioSqlite
+import dev.arranque.musica.presentation.ContenedorMusica
+import kotlinx.coroutines.flow.first
+import java.util.concurrent.TimeUnit
+
+/**
+ * Analiza poco a poco la biblioteca (tempo, tonalidad y final del sonido) para que «Mezclar» y «Quitar el silencio del
+ * final» no tengan que esperar. Solo con el móvil cargando y la batería no baja; cada vez trabaja unos minutos y sigue
+ * en la siguiente. Lo ya analizado no se repite.
+ */
+class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : CoroutineWorker(contexto, parametros) {
+    override suspend fun doWork(): Result {
+        // Con la app abierta se usa su repositorio (una sola conexión a la base); si no, uno propio sin arrancar el reproductor.
+        val repo = ContenedorMusica.existente()?.let { it.biblioteca to it.analisis }
+            ?: RepositorioSqlite(applicationContext, BaseMusica(applicationContext)).let { it to it }
+        val (biblioteca, analisis) = repo
+        val limite = System.currentTimeMillis() + MINUTOS_POR_VEZ * 60_000L   // WorkManager corta a los 10 min
+        for (cancion in biblioteca.canciones.first()) {
+            if (isStopped || System.currentTimeMillis() > limite) break
+            if (analisis.guardado(cancion.id) == null) analisis.analizar(cancion)
+        }
+        return Result.success()
+    }
+
+    companion object {
+        private const val PERIODICO = "analisis_biblioteca"
+        private const val AHORA = "analisis_biblioteca_ahora"
+        private const val MINUTOS_POR_VEZ = 8
+
+        private val alCargar = Constraints.Builder().setRequiresCharging(true).setRequiresBatteryNotLow(true).build()
+
+        /** Activa (o quita) el análisis periódico mientras carga. Se puede llamar siempre: si ya está programado, no cambia. */
+        fun programar(contexto: Context, activo: Boolean) {
+            val wm = WorkManager.getInstance(contexto)
+            if (!activo) { wm.cancelUniqueWork(PERIODICO); return }
+            val peticion = PeriodicWorkRequestBuilder<AnalisisBiblioteca>(6, TimeUnit.HOURS).setConstraints(alCargar).build()
+            wm.enqueueUniquePeriodicWork(PERIODICO, ExistingPeriodicWorkPolicy.KEEP, peticion)
+        }
+
+        /** Una tanda ahora mismo (aunque no esté cargando), si la batería no está baja. */
+        fun analizarAhora(contexto: Context) {
+            val peticion = OneTimeWorkRequestBuilder<AnalisisBiblioteca>()
+                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build()).build()
+            WorkManager.getInstance(contexto).enqueueUniqueWork(AHORA, ExistingWorkPolicy.KEEP, peticion)
+        }
+    }
+}

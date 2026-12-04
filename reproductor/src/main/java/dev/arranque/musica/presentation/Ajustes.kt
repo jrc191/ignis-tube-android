@@ -28,6 +28,7 @@ object Ajustes {
         seguirEscuchando = prefs.getBoolean("seguir_escuchando", true)
         mixesEnInicio = prefs.getBoolean("mixes_inicio", true)
         escaneoAutomatico = prefs.getBoolean("escaneo_auto", true)
+        analisisAlCargar = prefs.getBoolean("analisis_al_cargar", true)
         letraTamano = prefs.getFloat("letra_tamano", 1f)
         letraDesfaseMs = prefs.getLong("letra_desfase", 0L)
         pantallaEncendidaLetra = prefs.getBoolean("letra_pantalla", true)
@@ -55,6 +56,8 @@ object Ajustes {
     var seguirEscuchando by mutableStateOf(true); private set
     var mixesEnInicio by mutableStateOf(true); private set
     var escaneoAutomatico by mutableStateOf(true); private set
+    /** Analiza la biblioteca (tempo, tonalidad, final del sonido) mientras el móvil carga. */
+    var analisisAlCargar by mutableStateOf(true); private set
     var letraTamano by mutableStateOf(1f); private set
     var letraDesfaseMs by mutableStateOf(0L); private set
     var pantallaEncendidaLetra by mutableStateOf(true); private set
@@ -87,6 +90,11 @@ object Ajustes {
     fun fijarSeguirEscuchando(v: Boolean) { seguirEscuchando = v; prefs.edit().putBoolean("seguir_escuchando", v).apply() }
     fun fijarMixesEnInicio(v: Boolean) { mixesEnInicio = v; prefs.edit().putBoolean("mixes_inicio", v).apply() }
     fun fijarEscaneoAutomatico(v: Boolean) { escaneoAutomatico = v; prefs.edit().putBoolean("escaneo_auto", v).apply() }
+    fun fijarAnalisisAlCargar(contexto: Context, v: Boolean) {
+        analisisAlCargar = v
+        prefs.edit().putBoolean("analisis_al_cargar", v).apply()
+        dev.arranque.musica.trabajo.AnalisisBiblioteca.programar(contexto, v)
+    }
     fun fijarLetraTamano(v: Float) { letraTamano = v.coerceIn(0.8f, 1.8f); prefs.edit().putFloat("letra_tamano", letraTamano).apply() }
     fun fijarLetraDesfase(v: Long) { letraDesfaseMs = v.coerceIn(-5000L, 5000L); prefs.edit().putLong("letra_desfase", letraDesfaseMs).apply() }
     fun fijarPantallaEncendidaLetra(v: Boolean) { pantallaEncendidaLetra = v; prefs.edit().putBoolean("letra_pantalla", v).apply() }

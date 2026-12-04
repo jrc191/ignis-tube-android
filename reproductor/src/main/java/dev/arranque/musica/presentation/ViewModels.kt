@@ -73,6 +73,8 @@ class ContenedorMusica private constructor(contexto: Context) {
 
     companion object {
         @Volatile private var instancia: ContenedorMusica? = null
+        /** El contenedor si la app ya lo creó (las tareas en segundo plano no deben crearlo: arrancaría el reproductor). */
+        fun existente(): ContenedorMusica? = instancia
         fun obtener(contexto: Context): ContenedorMusica =
             instancia ?: synchronized(this) { instancia ?: ContenedorMusica(contexto.applicationContext).also { instancia = it } }
 
@@ -194,6 +196,9 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     fun anadirCarpeta(uri: String) = viewModelScope.launch { c.biblioteca.anadirCarpeta(uri); sincronizar() }
     fun quitarCarpeta(uri: String) = viewModelScope.launch { c.biblioteca.quitarCarpeta(uri) }
     fun ignorarCortas(activo: Boolean) = c.biblioteca.fijarIgnorarCortas(activo)
+    /** Canciones ya analizadas para mezclar (tempo, tonalidad y final del sonido). */
+    val analizadas = MutableStateFlow(0)
+    fun contarAnalizadas() = viewModelScope.launch { analizadas.value = c.analisis.cuantasAnalizadas() }
     fun crearLista(nombre: String, alCrear: (Long) -> Unit = {}) = viewModelScope.launch { c.gestionarListas.crear(nombre)?.let(alCrear) }
     fun renombrarLista(id: Long, nombre: String) = viewModelScope.launch { c.gestionarListas.renombrar(id, nombre) }
     fun editarLista(id: Long, nombre: String, descripcion: String) = viewModelScope.launch { c.gestionarListas.editar(id, nombre, descripcion) }

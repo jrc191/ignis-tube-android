@@ -16,6 +16,8 @@ class MusicaActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Ajustes.iniciar(this)
+        // Análisis de tempo, tonalidad y final del sonido mientras carga (si no está ya programado, se programa).
+        dev.arranque.musica.trabajo.AnalisisBiblioteca.programar(this, Ajustes.analisisAlCargar)
         // La notificación multimedia necesita este permiso en Android 13+; si se deniega, la música suena igual.
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)

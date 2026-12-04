@@ -76,6 +76,8 @@ interface AnalisisRepositorio {
     suspend fun guardado(cancionId: String): AnalisisCancion?
     /** Lo guardado o, si no hay, analiza el archivo (puede tardar uno o dos segundos) y lo guarda. */
     suspend fun analizar(cancion: Cancion): AnalisisCancion
+    /** Cuántas canciones de la biblioteca están ya analizadas con los cálculos actuales. */
+    suspend fun cuantasAnalizadas(): Int
 }
 
 /** Búsqueda de letras en un servicio en línea. Solo se usa cuando el usuario lo pide. */

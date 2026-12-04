@@ -578,6 +578,13 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         }
     }
 
+    override suspend fun cuantasAnalizadas(): Int = withContext(Dispatchers.IO) {
+        base.readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM analisis a JOIN canciones c ON c.id = a.cancion_id WHERE a.version=?",
+            arrayOf(AnalizadorArchivo.VERSION.toString()),
+        ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+    }
+
     override suspend fun analizar(cancion: Cancion): AnalisisCancion {
         guardado(cancion.id)?.let { return it }
         return withContext(Dispatchers.IO) {

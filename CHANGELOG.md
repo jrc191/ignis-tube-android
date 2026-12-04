@@ -26,6 +26,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - «Mezclar» en la cola: analiza el tempo (BPM) y la tonalidad (rueda Camelot) de cada canción y reordena lo que
   queda para que cada paso a la siguiente encaje, como en una sesión de DJ. Lo que suena no se interrumpe. El tempo y
   la tonalidad de cada canción se ven en la cola.
+- Ajustes → Librería local → «Análisis para mezclar»: analiza toda la biblioteca solo mientras el móvil carga (unos
+  minutos cada vez), con el recuento de canciones analizadas y un botón para empezar ya.
 
 - Pruebas automáticas del dominio (curvas del fundido, rueda Camelot, orden para mezclar y análisis con audio
   sintético) que se ejecutan en GitHub Actions junto al APK de prueba de cada rama.
