@@ -85,6 +85,8 @@ interface TransicionesRepositorio {
     suspend fun entre(deId: String, aId: String): Transicion?
     /** Guarda la transición de `deId` a `aId`; null la quita y vuelve a la automática. */
     suspend fun guardar(deId: String, aId: String, transicion: Transicion?)
+    /** Todas las guardadas, por pareja (de, a): la tele las pide para mezclar igual que el móvil. */
+    suspend fun todas(): Map<Pair<String, String>, Transicion>
 }
 
 /** Búsqueda de letras en un servicio en línea. Solo se usa cuando el usuario lo pide. */

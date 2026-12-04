@@ -584,6 +584,17 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         Unit
     }
 
+    override suspend fun todas(): Map<Pair<String, String>, Transicion> = withContext(Dispatchers.IO) {
+        base.readableDatabase.rawQuery("SELECT de_id, a_id, estilo, segundos FROM transiciones", null).use { c ->
+            buildMap {
+                while (c.moveToNext()) {
+                    val estilo = EstiloTransicion.entries.firstOrNull { it.name == c.getString(2) } ?: continue
+                    put(c.getString(0) to c.getString(1), Transicion(estilo, c.getInt(3)))
+                }
+            }
+        }
+    }
+
     // ---------- Análisis del sonido ----------
 
     override suspend fun guardado(cancionId: String): AnalisisCancion? = withContext(Dispatchers.IO) {

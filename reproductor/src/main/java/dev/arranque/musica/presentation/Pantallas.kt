@@ -91,6 +91,7 @@ private sealed interface Destino {
     data object AjustesSonido : Destino
     data object AjustesOverlay : Destino
     data object AjustesAnimaciones : Destino
+    data object AjustesTele : Destino
     data object Duplicados : Destino
     data class AnadirALista(val id: Long) : Destino
 }
@@ -112,6 +113,7 @@ private fun Destino.codigo(): String = when (this) {
     Destino.AjustesSonido -> "sonido"
     Destino.AjustesOverlay -> "overlay"
     Destino.AjustesAnimaciones -> "animaciones"
+    Destino.AjustesTele -> "tele"
     Destino.Duplicados -> "duplicados"
     is Destino.AnadirALista -> "anadir$SEP$id"
 }
@@ -133,6 +135,7 @@ private fun decodificarDestino(t: String): Destino? {
         "sonido" -> Destino.AjustesSonido
         "overlay" -> Destino.AjustesOverlay
         "animaciones" -> Destino.AjustesAnimaciones
+        "tele" -> Destino.AjustesTele
         "duplicados" -> Destino.Duplicados
         "anadir" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.AnadirALista(it) }
         else -> null
@@ -352,7 +355,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 is Destino.Mix -> mixes.firstOrNull { it.clave == d.clave }?.titulo ?: "Mix"
                                 Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
-                                Destino.AjustesLibreria -> "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.Duplicados -> "Duplicados"
+                                Destino.AjustesLibreria -> "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.AjustesTele -> "Compartir con la tele"; Destino.Duplicados -> "Duplicados"
                                 else -> "Carpetas de música"
                             },
                             alAtras = { volverDestino() },
@@ -494,13 +497,14 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             Destino.Carpetas -> PantallaCarpetas(bib)
                             Destino.Ecualizador -> Box(Modifier.padding(horizontal = 16.dp)) { VistaEcualizador(rep) }
                             Destino.Estadisticas -> EstadisticasVivas(bib) { abrir(Destino.Artista(it)) }
-                            Destino.Ajustes -> PantallaAjustes({ abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) }, { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, alOverlay)
+                            Destino.Ajustes -> PantallaAjustes({ abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) }, { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, { abrir(Destino.AjustesTele) }, alOverlay)
                             Destino.AjustesApariencia -> PantallaApariencia { abrir(Destino.AjustesAnimaciones) }
                             Destino.AjustesLibreria -> PantallaAjustesLibreria(bib, { abrir(Destino.Carpetas) }, { abrir(Destino.Duplicados) })
                             Destino.Duplicados -> PantallaDuplicados(bib, rep)
                             Destino.AjustesLetra -> PantallaAjustesLetra()
                             Destino.AjustesSonido -> PantallaAjustesSonido(rep)
                             Destino.AjustesOverlay -> PantallaAjustesOverlay()
+                            Destino.AjustesTele -> PantallaAjustesTele()
                             Destino.AjustesAnimaciones -> PantallaAjustesAnimaciones()
                             is Destino.Mix -> {
                                 val mix = mixes.firstOrNull { it.clave == d.clave }
@@ -605,7 +609,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 )
                                 else -> PantallaAjustes(
                                     { abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) },
-                                    { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, alOverlay,
+                                    { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, { abrir(Destino.AjustesTele) }, alOverlay,
                                 )
                             } }
                         }
