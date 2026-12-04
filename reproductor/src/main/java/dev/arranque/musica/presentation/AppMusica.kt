@@ -1,11 +1,18 @@
 package dev.arranque.musica.presentation
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.overlay.OverlayNavegacion
 import dev.arranque.musica.player.IntegracionesMotor
 import dev.arranque.musica.player.MotorMusica
+import dev.arranque.musica.player.ServicioMusica
 import dev.arranque.musica.widget.ActualizadorWidgets
 import kotlinx.coroutines.CoroutineScope
 
@@ -17,8 +24,19 @@ class AppMusica : Application() {
     }
 }
 
-/** Widgets y mini controlador flotante sobre apps de navegación. */
+/** Servicio de medios, widgets y mini controlador flotante sobre apps de navegación. */
 private object IntegracionesMovil : IntegracionesMotor {
+    private var controlador: ListenableFuture<MediaController>? = null
+
+    override fun alNecesitarServicio(contexto: Context) {
+        try { ContextCompat.startForegroundService(contexto, Intent(contexto, ServicioMusica::class.java)) } catch (_: Exception) {}
+        // Un controlador enlazado mantiene el servicio y su notificación mientras la app esté viva (recomendado por Media3).
+        if (controlador == null) {
+            val token = SessionToken(contexto, ComponentName(contexto, ServicioMusica::class.java))
+            controlador = MediaController.Builder(contexto, token).buildAsync()
+        }
+    }
+
     override fun alCrear(contexto: Context, motor: MotorMusica, ambito: CoroutineScope) {
         // Mini controlador flotante (apagado salvo que el usuario lo active y dé permiso).
         OverlayNavegacion.iniciar(contexto, motor, ambito)

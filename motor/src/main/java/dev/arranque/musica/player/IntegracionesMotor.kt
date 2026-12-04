@@ -9,6 +9,8 @@ import kotlinx.coroutines.CoroutineScope
  * flotante; la tele no engancha nada. Se fija una vez al arrancar el proceso, antes de crear el motor.
  */
 interface IntegracionesMotor {
+    /** Va a empezar a sonar: hay que arrancar el servicio de medios de la app (notificación, audio con la pantalla apagada). */
+    fun alNecesitarServicio(contexto: Context) {}
     /** Al crearse el motor. */
     fun alCrear(contexto: Context, motor: MotorMusica, ambito: CoroutineScope) {}
     /** Cada 5 s mientras suena (barras de progreso). */

@@ -1,10 +1,8 @@
 package dev.arranque.musica.player
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
-import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -253,7 +251,6 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private var idRegistrado: String? = null
     private var msPendientes = 0L
     private var contada = false
-    private var controlador: com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.MediaController>? = null
 
     /** «FLAC · 44,1 kHz · 1011 kbps» a partir del formato que decodifica el motor. */
     private fun infoAudioActual(): String? {
@@ -284,15 +281,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         .setMediaMetadata(MediaMetadata.Builder().setTitle(c.titulo).setArtist(c.artista).setAlbumTitle(c.album).build())
         .build()
 
-    private fun asegurarServicio() {
-        // El servicio de medios mantiene el audio vivo con la pantalla apagada y muestra la notificación.
-        try { ContextCompat.startForegroundService(contexto, Intent(contexto, ServicioMusica::class.java)) } catch (_: Exception) {}
-        // Un controlador enlazado mantiene el servicio y su notificación mientras la app esté viva (recomendado por Media3).
-        if (controlador == null) {
-            val token = androidx.media3.session.SessionToken(contexto, android.content.ComponentName(contexto, ServicioMusica::class.java))
-            controlador = androidx.media3.session.MediaController.Builder(contexto, token).buildAsync()
-        }
-    }
+    /** El servicio de medios (de cada app) mantiene el audio vivo con la pantalla apagada y muestra la notificación. */
+    private fun asegurarServicio() = integraciones?.alNecesitarServicio(contexto)
 
     // ---------- Reproductor ----------
 
