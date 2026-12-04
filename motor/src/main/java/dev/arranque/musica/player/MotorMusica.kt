@@ -177,13 +177,13 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         player.skipSilenceEnabled = _audio.value.saltarSilencios
         player.playbackParameters = PlaybackParameters(prefs.getFloat("velocidad", 1f).coerceIn(0.5f, 2f), 1f)
         publicar()
-        // Mini controlador flotante sobre apps de navegación (apagado salvo que el usuario lo active y dé permiso).
-        dev.arranque.musica.overlay.OverlayNavegacion.iniciar(contexto, this, ambito)
-        // Los widgets con barra de progreso: mientras suena se repinta solo la barra, cada 5 s (el tiempo en cifras avanza por su cuenta).
+        // Lo que la app engancha (en el móvil: mini controlador flotante y widgets).
+        integraciones?.alCrear(contexto, this, ambito)
+        // Barras de progreso (widgets): mientras suena, cada 5 s (el tiempo en cifras avanza por su cuenta).
         ambito.launch {
             while (true) {
                 delay(5000)
-                if (player.isPlaying) dev.arranque.musica.widget.ActualizadorWidgets.progreso(contexto)
+                if (player.isPlaying) integraciones?.alAvanzar(contexto)
             }
         }
         // Fundido entre canciones (solo si está activado): mezcla las dos canciones o, si no se puede, baja y sube el volumen.
@@ -211,14 +211,13 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
 
     private var firmaWidget = ""
 
-    /** Los widgets solo se repintan si cambia algo que se ve en ellos (canción, play/pausa), no con cada avance de posición. */
+    /** Lo enganchado solo se avisa si cambia algo que se ve (canción, play/pausa), no con cada avance de posición. */
     private fun avisarWidgets() {
         val a = cola.getOrNull(player.currentMediaItemIndex)
         val firma = "${a?.id}|${a?.titulo}|${a?.artista}|${a?.album}|${player.isPlaying}|${cola.isEmpty()}|${player.shuffleModeEnabled}|${player.repeatMode}"
         if (firma == firmaWidget) return
         firmaWidget = firma
-        if (a != null) dev.arranque.musica.widget.ActualizadorWidgets.recordar(contexto, a.titulo, a.artista, a.album, a.uri)
-        dev.arranque.musica.widget.ActualizadorWidgets.actualizar(contexto)
+        integraciones?.alCambiarVisible(contexto, a)
     }
 
     private fun publicar() {
@@ -733,6 +732,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         /** Cuánto se bajan los graves en el «cambio de graves» (estante en 180 Hz). */
         private const val CORTE_GRAVES_DB = -30f
         @Volatile private var instancia: MotorMusica? = null
+        /** Lo que la app engancha al motor; se fija al arrancar el proceso (en el móvil, `AppMusica`). */
+        @Volatile var integraciones: IntegracionesMotor? = null
         /** El motor si ya está creado (los widgets no deben crearlo solo para pintarse). */
         fun existente(): MotorMusica? = instancia
         fun obtener(contexto: Context): MotorMusica =

@@ -36,6 +36,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   sintético) que se ejecutan en GitHub Actions junto al APK de prueba de cada rama.
 
 ### Cambiado
+- El proyecto se divide en tres módulos: `nucleo` (dominio en Kotlin puro, con sus pruebas), `motor` (reproductor y
+  procesado de audio) y `reproductor` (la app). Preparación para la app de Google TV; la app funciona igual.
 
 - Al volver atrás, la pantalla que se va queda opaca por encima y encoge, en lugar de fundirse con la de debajo.
 - El fundido entre canciones ahora las mezcla: la siguiente empieza mientras la anterior se apaga, con curvas de

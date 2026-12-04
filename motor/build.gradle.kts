@@ -1,0 +1,28 @@
+// Motor de reproducción de Ignis Música: ExoPlayer con fundido cruzado, ecualizador, ReplayGain y FFmpeg.
+// No sabe nada de pantallas ni widgets: la app le engancha lo suyo con MotorMusica.integraciones.
+plugins {
+    id("com.android.library")
+}
+
+android {
+    namespace = "dev.arranque.musica.motor"
+    compileSdk = 37
+
+    defaultConfig {
+        minSdk = 26
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    api(project(":nucleo"))
+    // La app usa el ExoPlayer del motor para su sesión multimedia y sus widgets.
+    api("androidx.media3:media3-exoplayer:1.8.0")
+    implementation("androidx.core:core-ktx:1.17.0")
+    // Decodificadores FFmpeg para formatos que Android no abre (APE, WavPack, DSD, WMA...).
+    implementation("io.github.anilbeesetti:nextlib-media3ext:1.8.0-0.9.0")
+}

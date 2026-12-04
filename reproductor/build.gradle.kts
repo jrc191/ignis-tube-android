@@ -74,12 +74,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.documentfile:documentfile:1.1.0")
-    implementation("androidx.media3:media3-exoplayer:1.8.0")
+    // Dominio y motor compartidos con la app de la tele.
+    implementation(project(":motor"))
     implementation("androidx.media3:media3-session:1.8.0")
-    // Decodificadores FFmpeg para formatos que Android no abre (APE, WavPack, DSD, WMA...).
-    implementation("io.github.anilbeesetti:nextlib-media3ext:1.8.0-0.9.0")
     // Análisis de la biblioteca en segundo plano, solo mientras el móvil carga.
     implementation("androidx.work:work-runtime-ktx:2.10.1")
-    // Pruebas del dominio (Kotlin puro, en la JVM): se ejecutan en GitHub Actions con cada push.
-    testImplementation("junit:junit:4.13.2")
 }

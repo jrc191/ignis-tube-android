@@ -154,8 +154,14 @@ La interfaz se adapta: barra de navegación lateral y el reproductor a dos colum
 
 ## Arquitectura
 
-Una sola app, un solo módulo (`reproductor`), organizada por capas al estilo *Clean Architecture* y **MVVM**.
-El dominio no conoce Android: solo define modelos, interfaces y casos de uso.
+Tres módulos de Gradle, organizados por capas al estilo *Clean Architecture* y **MVVM**:
+
+- **`nucleo`**: el dominio, en Kotlin puro (sin Android). Define modelos, interfaces y casos de uso, y tiene sus pruebas.
+- **`motor`**: el reproductor y el procesado de audio, sin pantallas. La app le engancha lo suyo (widgets, mini
+  controlador) con `MotorMusica.integraciones`.
+- **`reproductor`**: la app del móvil (datos, interfaz, servicio, widgets).
+
+Así, el dominio y el motor se pueden reutilizar en una app para Google TV.
 
 ```mermaid
 flowchart LR
@@ -163,7 +169,7 @@ flowchart LR
         A[MusicaActivity] --> VM[BibliotecaViewModel<br/>ReproductorViewModel]
         VM --> P[Pantallas · Ajustes · Ecualizador]
     end
-    subgraph D["domain · Kotlin puro"]
+    subgraph D["domain · Kotlin puro (módulo nucleo)"]
         UC[Casos de uso] --> R[(Interfaces<br/>Repositorios)]
         M[Modelos · Mixes · Duplicados · LRC]
     end
@@ -173,24 +179,24 @@ flowchart LR
         NET[LrcLib · lyrics.ovh · fotos]
         BK[CopiaSeguridad]
     end
-    subgraph PL["player · Media3"]
+    subgraph PL["player · Media3 (módulo motor)"]
         MM[MotorMusica] --> EXO[ExoPlayer + FFmpeg]
         EXO --> PA[ProcesadorAudio<br/>EQ · ReplayGain · limitador]
-        SV[ServicioMusica<br/>MediaSession]
     end
+    SV[ServicioMusica<br/>MediaSession]
     VM --> UC
     VM --> MM
     SQL -.implementa.-> R
     SV --> MM
-    W[widget] --> MM
-    O[overlay] --> MM
+    W[widget] -.integraciones.-> MM
+    O[overlay] -.integraciones.-> MM
 ```
 
 | Paquete | Qué contiene |
 |---|---|
-| [`domain`](reproductor/src/main/java/dev/arranque/musica/domain) | Modelos (`Cancion`, `Lista`…), casos de uso, generador de mixes, detector de duplicados, lector LRC, ajustes de audio. |
+| [`domain`](nucleo/src/main/java/dev/arranque/musica/domain) (módulo `nucleo`) | Modelos (`Cancion`, `Lista`…), casos de uso, generador de mixes, detector de duplicados, lector LRC, ajustes de audio, análisis de tempo y tonalidad, orden para mezclar y transiciones. |
 | [`data`](reproductor/src/main/java/dev/arranque/musica/data) | SQLite, escáner SAF, lectura de etiquetas, letras en línea, fotos de artistas, copia de seguridad. |
-| [`player`](reproductor/src/main/java/dev/arranque/musica/player) | Motor sobre ExoPlayer, procesador de audio propio en la cadena (EQ biquad, ReplayGain, limitador) y servicio `MediaSession`. |
+| [`player`](motor/src/main/java/dev/arranque/musica/player) (módulo `motor`) | Motor sobre ExoPlayer con fundido cruzado, procesador de audio propio en la cadena (EQ biquad, ReplayGain, limitador). El servicio `MediaSession` queda en la app. |
 | [`presentation`](reproductor/src/main/java/dev/arranque/musica/presentation) | Interfaz Compose, ViewModels, tema y paletas, animaciones y gestos, Recap, generación de imágenes para compartir. |
 | [`widget`](reproductor/src/main/java/dev/arranque/musica/widget) / [`overlay`](reproductor/src/main/java/dev/arranque/musica/overlay) | Widgets de inicio y mini controlador flotante. |
 
