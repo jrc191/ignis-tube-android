@@ -79,6 +79,16 @@ class ReceptorControlWidget : BroadcastReceiver() {
     }
 }
 
+/**
+ * Aspecto de los widgets. Un widget no puede desenfocar lo que tiene detrás (Android no lo permite ni deja leer el fondo
+ * de pantalla), así que el cristal esmerilado se hace con la portada de lo que suena.
+ */
+enum class EstiloWidget(val etiqueta: String, val descripcion: String) {
+    SOLIDO("Sólido", "Fondo oscuro, como siempre"),
+    CRISTAL("Cristal", "Transparente, con borde claro: se ve el fondo de pantalla a través"),
+    CRISTAL_PORTADA("Cristal con portada", "Esmerilado con la portada desenfocada de lo que suena (Android 12+)"),
+}
+
 private fun abrirApp(contexto: Context) = Intent(contexto, MusicaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
 /** Pinta los widgets con lo que suena (o con lo último que sonó si la app está cerrada). */
@@ -91,6 +101,15 @@ object ActualizadorWidgets {
         R.id.w_s0, R.id.w_s1, R.id.w_s2, R.id.w_s3, R.id.w_s4, R.id.w_s5, R.id.w_s6, R.id.w_s7, R.id.w_s8, R.id.w_s9,
         R.id.w_s10, R.id.w_s11, R.id.w_s12, R.id.w_s13, R.id.w_s14, R.id.w_s15, R.id.w_s16, R.id.w_s17, R.id.w_s18, R.id.w_s19,
     )
+
+    fun estilo(contexto: Context): EstiloWidget =
+        EstiloWidget.entries.firstOrNull { it.name == contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("estilo", null) } ?: EstiloWidget.SOLIDO
+
+    /** Cambia el aspecto de los widgets y los repinta. */
+    fun fijarEstilo(contexto: Context, estilo: EstiloWidget) {
+        contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("estilo", estilo.name).apply()
+        actualizar(contexto)
+    }
 
     /** Guarda lo último que sonó para que los widgets lo sigan mostrando aunque la app se cierre. */
     fun recordar(contexto: Context, titulo: String?, artista: String?, album: String?, uri: String?) {
@@ -131,9 +150,13 @@ object ActualizadorWidgets {
         val destinos = ids(app)
         if (destinos.isEmpty()) return
         val f = tomar(app)
+        // Antes de Android 12 el widget no recorta la portada con sus esquinas: allí se usa el cristal transparente.
+        val estilo = estilo(app).let { if (it == EstiloWidget.CRISTAL_PORTADA && android.os.Build.VERSION.SDK_INT < 31) EstiloWidget.CRISTAL else it }
         ambito.launch {
             try {
-                val portada = f.uri?.let { try { EtiquetasAudio.portada(app, Uri.parse(it), 240)?.let(::redondear) } catch (_: Exception) { null } }
+                val cruda = f.uri?.let { try { EtiquetasAudio.portada(app, Uri.parse(it), 240) } catch (_: Exception) { null } }
+                val portada = cruda?.let(::redondear)
+                val esmerilada = if (estilo == EstiloWidget.CRISTAL_PORTADA) cruda?.let(::desenfocar) else null
                 val gestor = AppWidgetManager.getInstance(app)
                 for ((layout, lista) in destinos) {
                     val v = RemoteViews(app.packageName, layout)
@@ -141,6 +164,7 @@ object ActualizadorWidgets {
                     if (portada != null) v.setImageViewBitmap(R.id.w_portada, portada) else v.setImageViewResource(R.id.w_portada, R.mipmap.ic_launcher)
                     v.setImageViewResource(R.id.w_play, if (f.suena) R.drawable.w_pause else R.drawable.w_play)
                     v.setOnClickPendingIntent(R.id.w_raiz, PendingIntent.getActivity(app, 0, abrirApp(app), FLAGS))
+                    pintarFondo(v, estilo, esmerilada)
                     v.setOnClickPendingIntent(R.id.w_anterior, orden(app, ReceptorControlWidget.ACCION_ANTERIOR, 1, f.hayCola))
                     v.setOnClickPendingIntent(R.id.w_play, orden(app, ReceptorControlWidget.ACCION_ALTERNAR, 2, f.hayCola))
                     v.setOnClickPendingIntent(R.id.w_siguiente, orden(app, ReceptorControlWidget.ACCION_SIGUIENTE, 3, f.hayCola))
@@ -198,6 +222,63 @@ object ActualizadorWidgets {
     private fun orden(contexto: Context, accion: String, codigo: Int, hayCola: Boolean): PendingIntent =
         if (hayCola) PendingIntent.getBroadcast(contexto, codigo, Intent(contexto, ReceptorControlWidget::class.java).setAction(accion), FLAGS)
         else PendingIntent.getActivity(contexto, 0, abrirApp(contexto), FLAGS)
+
+    /**
+     * Fondo según el estilo. El cristal con portada pone la portada desenfocada y encima el velo (oscurece para que el
+     * texto se lea y añade el borde y el brillo); sin portada, solo el velo sobre el cristal.
+     */
+    private fun pintarFondo(v: RemoteViews, estilo: EstiloWidget, esmerilada: Bitmap?) {
+        v.setInt(R.id.w_raiz, "setBackgroundResource", if (estilo == EstiloWidget.SOLIDO) R.drawable.w_fondo else R.drawable.w_fondo_cristal)
+        val conPortada = estilo == EstiloWidget.CRISTAL_PORTADA && esmerilada != null
+        if (conPortada) v.setImageViewBitmap(R.id.w_fondo_portada, esmerilada)
+        v.setViewVisibility(R.id.w_fondo_portada, if (conPortada) android.view.View.VISIBLE else android.view.View.GONE)
+        v.setViewVisibility(R.id.w_velo, if (estilo == EstiloWidget.CRISTAL_PORTADA) android.view.View.VISIBLE else android.view.View.GONE)
+    }
+
+    /**
+     * Portada esmerilada: se reduce a 24 px, se difumina (tres pasadas de caja, que se parecen a un desenfoque gaussiano)
+     * y se vuelve a ampliar con suavizado. Un poco más saturada, como el cristal de iOS.
+     */
+    private fun desenfocar(b: Bitmap): Bitmap {
+        val lado = 24
+        val peq = Bitmap.createScaledBitmap(b, lado, lado, true).copy(Bitmap.Config.ARGB_8888, true)
+        val px = IntArray(lado * lado)
+        peq.getPixels(px, 0, lado, 0, 0, lado, lado)
+        repeat(3) { cajaHorizontal(px, lado); cajaVertical(px, lado) }
+        for (i in px.indices) px[i] = saturar(px[i], 1.25f)
+        peq.setPixels(px, 0, lado, 0, 0, lado, lado)
+        return Bitmap.createScaledBitmap(peq, 256, 256, true)
+    }
+
+    /** Media de cada píxel con sus vecinos a 2 de distancia (los bordes se repiten). */
+    private fun cajaHorizontal(px: IntArray, lado: Int) {
+        val fila = IntArray(lado)
+        for (y in 0 until lado) {
+            for (x in 0 until lado) fila[x] = px[y * lado + x]
+            for (x in 0 until lado) px[y * lado + x] = media(IntArray(5) { k -> fila[(x + k - 2).coerceIn(0, lado - 1)] })
+        }
+    }
+
+    private fun cajaVertical(px: IntArray, lado: Int) {
+        val col = IntArray(lado)
+        for (x in 0 until lado) {
+            for (y in 0 until lado) col[y] = px[y * lado + x]
+            for (y in 0 until lado) px[y * lado + x] = media(IntArray(5) { k -> col[(y + k - 2).coerceIn(0, lado - 1)] })
+        }
+    }
+
+    private fun media(c: IntArray): Int {
+        var r = 0; var g = 0; var b = 0
+        for (p in c) { r += (p shr 16) and 0xFF; g += (p shr 8) and 0xFF; b += p and 0xFF }
+        return (0xFF shl 24) or ((r / c.size) shl 16) or ((g / c.size) shl 8) or (b / c.size)
+    }
+
+    private fun saturar(p: Int, factor: Float): Int {
+        val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+        val gris = 0.299f * r + 0.587f * g + 0.114f * b
+        fun c(v: Int) = (gris + (v - gris) * factor).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (c(r) shl 16) or (c(g) shl 8) or c(b)
+    }
 
     private fun redondear(b: Bitmap): Bitmap {
         val salida = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888)

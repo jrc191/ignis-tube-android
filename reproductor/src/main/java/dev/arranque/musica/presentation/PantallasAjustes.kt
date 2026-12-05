@@ -3,6 +3,7 @@ package dev.arranque.musica.presentation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -117,6 +118,19 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                 FilaInterruptor(Iconos.Texto, "Usar la fuente del sistema", "En vez de Manrope e Inter", Ajustes.fuenteSistema, Ajustes::fijarFuenteSistema)
                 FilaInterruptor(Iconos.Desenfoque, "Fondo desenfocado en el reproductor", "Difumina la portada detrás de los controles (Android 12+)", Ajustes.desenfoque, Ajustes::fijarDesenfoque)
                 FilaDeslizador("Tamaño de la interfaz", "${(Ajustes.tamanoUi * 100).roundToInt()} %", Ajustes.tamanoUi, 0.8f..1.3f, 9, { Ajustes.fijarTamanoUi((it * 20).roundToInt() / 20f) }, { Ajustes.fijarTamanoUi(1f) })
+            }
+        }
+        item { Seccion("Widgets") }
+        item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+            var estilo by remember { mutableStateOf(dev.arranque.musica.widget.ActualizadorWidgets.estilo(ctx)) }
+            Tarjeta {
+                Row(Modifier.padding(12.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    dev.arranque.musica.widget.EstiloWidget.entries.forEach { e ->
+                        ChipFiltro(e.etiqueta, estilo == e) { estilo = e; dev.arranque.musica.widget.ActualizadorWidgets.fijarEstilo(ctx, e) }
+                    }
+                }
+                Text(estilo.descripcion, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), fontSize = 13.sp, color = Paleta.TextoSec)
             }
         }
         item { Seccion("Movimiento") }

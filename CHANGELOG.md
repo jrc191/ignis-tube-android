@@ -7,6 +7,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ## [Sin publicar]
 
 ### Añadido
+- Aspecto de los widgets (Ajustes → Apariencia → Widgets): sólido, cristal (transparente, con borde claro y brillo, se
+  ve el fondo de pantalla a través) o cristal con portada (esmerilado con la portada desenfocada de lo que suena, en
+  Android 12 o más). Los textos llevan una sombra suave para leerse sobre cualquier fondo.
 - **Mezcla de las listas**: «Reproducir mezclada» en cada lista, también en los mixes automáticos («Tus favoritas»,
   «Mix de…»), toca sus canciones en el orden de una mezcla guardada (aparte del orden de la lista). La primera vez se
   analiza y se ordena por tonalidad y tempo; después suena al momento, y las canciones nuevas entran donde mejor
