@@ -12,8 +12,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   analiza y se ordena por tonalidad y tempo; después suena al momento, y las canciones nuevas entran donde mejor
   encajan sin mover las colocadas a mano (si cambia más de la mitad, como en los mixes del día, se ordena de nuevo).
 - **Editor de mezcla**, como el de Spotify: el orden de la mezcla se cambia arrastrando y, entre cada pareja, se ve si
-  encajan y se ajusta la transición: estilo, duración y, sobre la forma de onda, dónde empieza a irse una canción y
-  desde dónde entra la siguiente. «Escuchar la transición» toca solo ese paso antes de guardarlo.
+  encajan y un chip abre su transición.
+- **Editor de transición** a pantalla completa, como el de Spotify: las dos canciones una encima de otra con sus ondas
+  por bandas (graves, medios, agudos), que se arrastran para elegir dónde se mezclan; duración en compases según el
+  tempo; estilos (fundido, cambio de graves, subida, corte) y tres carriles con sus presets y curvas editables con
+  puntos: volumen, EQ de graves y filtro (paso bajo o paso alto, nuevo en el motor de audio). «Escuchar» toca solo
+  ese paso, con cabezal, antes de guardarlo.
 - Las canciones nuevas se analizan (tempo, tonalidad y final del sonido) nada más añadirlas, sin esperar a que el
   móvil esté cargando.
 - Ajustes → «Compartir con la tele»: el móvil sirve su biblioteca en la red de casa para la futura app de Google TV.

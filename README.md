@@ -64,8 +64,9 @@ no tener que fiarte de nadie para ello.
   que cada canción encaje con la siguiente. Opción de quitar el silencio del final de las canciones. Las canciones
   nuevas se analizan al añadirlas y el resto con el móvil cargando; lo analizado se guarda y no se repite.
 - **Mezcla de las listas y editor de mezcla**: «Reproducir mezclada» recuerda el orden de mezcla de cada lista (aparte
-  del suyo). En el editor se cambia ese orden arrastrando y, en cada transición, el estilo, la duración y, sobre la
-  forma de onda, dónde sale una canción y desde dónde entra la siguiente, con preescucha.
+  del suyo), también en los mixes automáticos. En el editor se cambia ese orden arrastrando, y cada transición se
+  ajusta en un editor como el de Spotify: ondas por bandas que se arrastran, duración en compases, estilos y curvas de
+  volumen, EQ de graves y filtro (paso bajo o alto) editables con puntos, con preescucha.
 - **Compartir con la tele** (en preparación): el móvil sirve su biblioteca en la red de casa para una app de Google TV,
   con emparejamiento por código. Nada sale a Internet.
 - **Mono, balance y preamplificación.**
