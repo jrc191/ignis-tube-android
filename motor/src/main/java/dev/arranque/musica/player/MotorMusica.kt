@@ -107,6 +107,9 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     override val estado: StateFlow<EstadoReproductor> = _estado.asStateFlow()
     private val _audio = MutableStateFlow(AudioJson.leer(prefs.getString("audio", null)))
     override val audio: StateFlow<AjustesAudio> = _audio.asStateFlow()
+    // Aquí y no junto a la preescucha: el oyente del reproductor la lee y se crea antes que el resto de la clase.
+    private val _preescucha = MutableStateFlow<Float?>(null)
+    override val preescucha: StateFlow<Float?> = _preescucha.asStateFlow()
     private var tareaGuardado: Job? = null
     private var finTemporizadorMs = 0L
     private var tareaTemporizador: Job? = null
@@ -151,6 +154,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             if (estado == Player.STATE_IDLE || estado == Player.STATE_ENDED) cortarMezcla()
         }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            // Si vuelve a sonar la música (notificación, auriculares...), la preescucha se calla.
+            if (playWhenReady && _preescucha.value != null) { seguirTrasPreescucha = false; detenerPreescucha() }
             // Pausa y reanudación (también desde la notificación o los auriculares) arrastran a la canción que se va.
             if (fase == Fase.RELEVO || fase == Fase.MEZCLA) saliente?.playWhenReady = playWhenReady
             // El temporizador «fin de la pista» ya se cumplió: se desactiva solo.
@@ -421,7 +426,12 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (fase == Fase.MEZCLA) return avanzarMezcla()
         // La transición elegida para esta pareja manda; si no hay, la de Ajustes.
         val tr = transicionConSiguiente()
-        val n = tr?.solapeMs ?: (_audio.value.fundidoSeg * 1000L)
+        // Un corte con puntos elegidos se hace como una mezcla cortísima: así salta justo en el punto y entra donde toca.
+        val n = when {
+            tr == null -> _audio.value.fundidoSeg * 1000L
+            tr.estilo == EstiloTransicion.CORTE && tr.conPuntos -> CORTE_CON_PUNTOS_MS
+            else -> tr.solapeMs
+        }
         if (tr?.estilo == EstiloTransicion.CORTE) sinEntradaPara = idSiguientePar
         val durReal = player.duration
         if (!player.isPlaying || durReal == C.TIME_UNSET) {
@@ -437,11 +447,16 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             if (factorFundido != 1f) { factorFundido = 1f; aplicarVolumen() }
             return if (dur < durReal && dur - pos < 1500) 20 else if (n <= 0) 300 else 100
         }
-        val inicio = dur - n
+        // Con un punto de salida elegido en el editor de mezcla, la mezcla empieza ahí (nunca tan tarde que quede a medias).
+        val inicio = if (tr?.conPuntos == true) minOf(tr.inicioEn(dur), dur - n) else dur - n
         if (puedeMezclar()) {
             if (fase == Fase.NADA && pos in (inicio - 4000) until inicio) prepararSaliente(inicio)
             if (fase == Fase.PREPARADA && saliente?.playbackState == Player.STATE_READY && pos >= inicio - adelantoMs) {
-                if (pos < inicio + 300) { relevar(n, tr?.estilo ?: EstiloTransicion.FUNDIDO); return 10 }
+                if (pos < inicio + 300) {
+                    val siguiente = cola.getOrNull(player.nextMediaItemIndex)
+                    relevar(n, tr?.estilo ?: EstiloTransicion.FUNDIDO, tr?.entradaEn(siguiente?.duracionMs ?: 0L) ?: 0L)
+                    return 10
+                }
                 // El saliente llegó tarde: en esta canción se usa el fundido simple antes que empezar la mezcla a medias.
                 sinMezclaPara = player.currentMediaItem?.mediaId
                 descartarSaliente()
@@ -545,8 +560,11 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         fase = Fase.PREPARADA
     }
 
-    /** Empieza la mezcla: el saliente toma el relevo de la canción que se va y `player` salta a la siguiente. */
-    private fun relevar(n: Long, estilo: EstiloTransicion) {
+    /**
+     * Empieza la mezcla: el saliente toma el relevo de la canción que se va y `player` salta a la siguiente, desde
+     * `entradaMs` (el punto de entrada elegido en el editor de mezcla; 0 = desde el principio).
+     */
+    private fun relevar(n: Long, estilo: EstiloTransicion, entradaMs: Long) {
         val s = saliente ?: return
         fase = Fase.RELEVO
         estiloMezcla = estilo
@@ -581,7 +599,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             factorFundido = 0f
             aplicarVolumen()
             if (estiloMezcla == EstiloTransicion.GRAVES) procesador.fijarGravesMezcla(CORTE_GRAVES_DB)   // la que entra, sin graves
-            player.seekToNextMediaItem()
+            if (entradaMs > 0) player.seekTo(siguiente, entradaMs) else player.seekToNextMediaItem()
         }
     }
 
@@ -633,6 +651,90 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         procesadorSaliente.fijarGravesMezcla(null)
         fase = Fase.NADA
         idEntrante = null
+    }
+
+    // ---------- Preescucha de una transición (editor de mezcla) ----------
+
+    /*
+     * Dos reproductores aparte, con su propio procesador (para el cambio de graves), tocan el final de una canción y la
+     * entrada de la otra con las mismas curvas que la mezcla de verdad. `player`, la cola y la sesión no se tocan.
+     */
+    private val procesadorPreA = ProcesadorAudio()
+    private val procesadorPreB = ProcesadorAudio()
+    private var preA: ExoPlayer? = null
+    private var preB: ExoPlayer? = null
+    private var tareaPreescucha: Job? = null
+    private var seguirTrasPreescucha = false
+    private fun crearPreescucha(proc: ProcesadorAudio): ExoPlayer =
+        ExoPlayer.Builder(contexto, FabricaConProcesador(contexto, proc).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
+            .setAudioAttributes(atributos, false)   // sin pedir el foco: `player` ya está en pausa
+            .build()
+            .also { it.setPreferredAudioDevice(dispositivoFijado) }
+
+    override fun preescuchar(de: Cancion, a: Cancion, t: Transicion) {
+        detenerPreescucha(reanudar = false)
+        seguirTrasPreescucha = seguirTrasPreescucha || player.isPlaying
+        if (player.isPlaying) player.pause()
+        val n = if (t.estilo == EstiloTransicion.CORTE) CORTE_CON_PUNTOS_MS else t.solapeMs
+        val durA = de.duracionMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+        val inicio = minOf(t.inicioEn(durA), durA - n).coerceAtLeast(0L)
+        val antes = minOf(PREESCUCHA_ANTES_MS, inicio)
+        val total = (antes + n + PREESCUCHA_DESPUES_MS).toFloat()
+        val sa = crearPreescucha(procesadorPreA).also { preA = it }
+        val sb = crearPreescucha(procesadorPreB).also { preB = it }
+        for (p in listOf(procesadorPreA, procesadorPreB)) { p.fijar(_audio.value); p.fijarNormalizacion(0f); p.fijarGravesMezcla(null) }
+        if (t.estilo == EstiloTransicion.GRAVES) { procesadorPreA.fijarGravesMezcla(0f); procesadorPreB.fijarGravesMezcla(CORTE_GRAVES_DB) }
+        sa.setMediaItem(item(de), inicio - antes)
+        sb.setMediaItem(item(a), t.entradaEn(a.duracionMs))
+        sb.volume = 0f
+        sa.prepare(); sb.prepare()
+        _preescucha.value = 0f
+        tareaPreescucha = ambito.launch {
+            var espera = 0
+            while ((sa.playbackState != Player.STATE_READY || sb.playbackState != Player.STATE_READY) && espera < 4000) { delay(20); espera += 20 }
+            if (sa.playbackState != Player.STATE_READY || sb.playbackState != Player.STATE_READY) { detenerPreescucha(); return@launch }
+            sa.play()
+            val desde = SystemClock.elapsedRealtime()
+            fun progreso() { _preescucha.value = ((SystemClock.elapsedRealtime() - desde) / total).coerceIn(0f, 1f) }
+            // Hasta el punto de salida solo suena la que se va.
+            while (sa.currentPosition < inicio - adelantoMs && sa.isPlaying) { progreso(); delay(20) }
+            sb.play()
+            var gravesCambiadosPre = false
+            while (true) {
+                val tt = if (n <= 0) 1f else (sa.currentPosition - inicio).toFloat() / n
+                if (tt >= 1f || !sa.isPlaying) break
+                val (entra, sale) = CurvaFundido.volumenes(t.estilo, tt.coerceAtLeast(0f))
+                sa.volume = sale; sb.volume = entra
+                if (t.estilo == EstiloTransicion.GRAVES && !gravesCambiadosPre && CurvaFundido.gravesEnLaQueEntra(tt)) {
+                    gravesCambiadosPre = true
+                    procesadorPreB.fijarGravesMezcla(0f); procesadorPreA.fijarGravesMezcla(CORTE_GRAVES_DB)
+                }
+                progreso(); delay(20)
+            }
+            sa.stop()
+            sb.volume = 1f
+            procesadorPreB.fijarGravesMezcla(null)
+            // Unos segundos de la que entra, y se apaga suave.
+            val finB = SystemClock.elapsedRealtime() + PREESCUCHA_DESPUES_MS
+            while (SystemClock.elapsedRealtime() < finB && sb.isPlaying) {
+                val r = finB - SystemClock.elapsedRealtime()
+                if (r < 600) sb.volume = r / 600f
+                progreso(); delay(20)
+            }
+            detenerPreescucha()
+        }
+    }
+
+    override fun detenerPreescucha() = detenerPreescucha(reanudar = true)
+
+    private fun detenerPreescucha(reanudar: Boolean) {
+        tareaPreescucha?.cancel()
+        tareaPreescucha = null
+        preA?.release(); preB?.release()
+        preA = null; preB = null
+        if (_preescucha.value != null) _preescucha.value = null
+        if (reanudar && seguirTrasPreescucha) { seguirTrasPreescucha = false; player.play() }
+        else if (reanudar) seguirTrasPreescucha = false
     }
 
     // ---------- Sonido avanzado ----------
@@ -721,6 +823,11 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     companion object {
         /** Cuánto se bajan los graves en el «cambio de graves» (estante en 180 Hz). */
         private const val CORTE_GRAVES_DB = -30f
+        /** Un corte en un punto elegido: un fundido tan corto que suena a corte, pero sin chasquido. */
+        private const val CORTE_CON_PUNTOS_MS = 120L
+        /** Lo que suena de la preescucha antes y después de la mezcla. */
+        private const val PREESCUCHA_ANTES_MS = 5000L
+        private const val PREESCUCHA_DESPUES_MS = 5000L
         @Volatile private var instancia: MotorMusica? = null
         /** Lo que la app engancha al motor; se fija al arrancar el proceso (en el móvil, `AppMusica`). */
         @Volatile var integraciones: IntegracionesMotor? = null

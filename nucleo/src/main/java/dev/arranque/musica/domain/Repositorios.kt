@@ -156,4 +156,12 @@ interface ReproductorControl {
     fun refrescarPosicion()
     /** Las transiciones guardadas cambiaron: el motor las vuelve a leer. */
     fun recargarTransiciones()
+    /** Preescucha de una transición (editor de mezcla): por dónde va, de 0 a 1; null si no suena ninguna. */
+    val preescucha: StateFlow<Float?>
+    /**
+     * Suena solo el paso de `de` a `a` con la transición `t`: unos segundos antes, la mezcla y unos segundos después.
+     * Lo que sonaba se pausa y sigue al acabar; la cola no se toca.
+     */
+    fun preescuchar(de: Cancion, a: Cancion, t: Transicion)
+    fun detenerPreescucha()
 }
