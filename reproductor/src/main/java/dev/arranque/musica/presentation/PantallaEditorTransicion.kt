@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.FlowPreview::class)
+
 package dev.arranque.musica.presentation
 
 import androidx.compose.foundation.Canvas
@@ -40,6 +42,8 @@ import dev.arranque.musica.domain.PresetCarril
 import dev.arranque.musica.domain.PuntoCurva
 import dev.arranque.musica.domain.Transicion
 import dev.arranque.musica.domain.formatearTiempo
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -136,7 +140,31 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
         estilo = EstiloTransicion.entries.firstOrNull { it.esPreset && it != EstiloTransicion.CORTE && it.curvas() == nuevas } ?: EstiloTransicion.PERSONALIZADA
     }
 
-    DisposableEffect(Unit) { onDispose { rep.detenerPreescucha() } }
+    // Se guarda solo, como en Spotify: un momento después de cada cambio y, si queda algo pendiente, al salir (también
+    // con la flecha o el gesto de atrás).
+    var ultimaGuardada by remember { mutableStateOf(guardada) }
+    val propuestaActual by rememberUpdatedState(propuesta)
+    LaunchedEffect(Unit) {
+        snapshotFlow { propuestaActual }.drop(1).debounce(400).collect { p ->
+            if (p != ultimaGuardada) { rep.guardarTransicionMezcla(de.id, a.id, p); ultimaGuardada = p }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            rep.detenerPreescucha()
+            if (propuestaActual != ultimaGuardada) rep.guardarTransicionMezcla(de.id, a.id, propuestaActual)
+        }
+    }
+    /** Vuelve a como estaba al abrir el editor (y lo guarda así). */
+    fun deshacer() {
+        auto = guardada == null
+        estilo = guardada?.estilo ?: EstiloTransicion.FUNDIDO
+        duracionMs = guardada?.solapeMs?.takeIf { it > 0 } ?: guardada?.duracionMs ?: porDefectoMs
+        salida = guardada?.salidaMs
+        entrada = guardada?.entradaMs
+        curvas = guardada?.curvasEfectivas() ?: EstiloTransicion.FUNDIDO.curvas()
+        editando = null
+    }
     // Lo que suena en la preescucha deja de valer si se cambia algo.
     LaunchedEffect(propuesta) { rep.detenerPreescucha() }
 
@@ -305,10 +333,11 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = alTerminar) { Text("Cancelar") }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Los cambios se guardan solos.", Modifier.weight(1f), fontSize = 12.sp, color = Paleta.TextoSec)
+            TextButton(onClick = ::deshacer, enabled = propuesta != guardada) { Text("Deshacer cambios") }
             Spacer(Modifier.width(8.dp))
-            Button(onClick = { rep.guardarTransicionMezcla(de.id, a.id, propuesta); alTerminar() }) { Text("Guardar") }
+            Button(onClick = alTerminar) { Text("Listo") }
         }
     }
 

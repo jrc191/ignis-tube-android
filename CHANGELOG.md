@@ -17,7 +17,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   por bandas (graves, medios, agudos), que se arrastran para elegir dónde se mezclan; duración en compases según el
   tempo; estilos (fundido, cambio de graves, subida, corte) y tres carriles con sus presets y curvas editables con
   puntos: volumen, EQ de graves y filtro (paso bajo o paso alto, nuevo en el motor de audio). «Escuchar» toca solo
-  ese paso, con cabezal, antes de guardarlo.
+  ese paso, con cabezal. Los cambios se guardan solos (también al salir con atrás), con «Deshacer cambios».
 - **Transición automática inteligente** en las mezclas («Reproducir mezclada» y «Mezclar» en la cola): donde no se
   eligió otra, según encajen tonalidad y tempo hace un cambio de graves largo (8 compases), un fundido medio o corto, o
   un corte limpio si chocan; y si la canción acaba en silencio, la mezcla termina donde deja de sonar. Fuera de las
