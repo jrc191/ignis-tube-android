@@ -260,7 +260,7 @@ fun PantallaAjustesLibreria(bib: BibliotecaViewModel, alCarpetas: () -> Unit, al
         item { Seccion("Copia de seguridad") }
         item {
             Tarjeta {
-                FilaAjuste(Iconos.Check, "Crear copia de seguridad", "Listas, favoritas, etiquetas, estadísticas y letras en un archivo que guardas tú") {
+                FilaAjuste(Iconos.Check, "Crear copia de seguridad", "Listas y sus mezclas, transiciones, favoritas, etiquetas, estadísticas y letras en un archivo que guardas tú") {
                     crearCopia.launch("ignis-musica-${java.time.LocalDate.now()}.json")
                 }
                 FilaAjuste(Iconos.Refrescar, "Restaurar copia", "Se fusiona con lo que ya tienes: no borra ni duplica") { restaurarCopia.launch(arrayOf("*/*")) }

@@ -14,8 +14,8 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 /**
- * Copia de seguridad en un solo archivo JSON (listas, favoritas, etiquetas corregidas, canciones ocultas, estadísticas y letras)
- * y listas `.m3u`. El archivo lo guardas tú donde quieras; la app no lo sube a ningún sitio. Al restaurar se FUSIONA con lo
+ * Copia de seguridad en un solo archivo JSON (listas con su mezcla guardada, mezclas de los mixes, transiciones elegidas,
+ * favoritas, etiquetas corregidas, canciones ocultas, estadísticas y letras) y listas `.m3u`. El archivo lo guardas tú donde quieras; la app no lo sube a ningún sitio. Al restaurar se FUSIONA con lo
  * que ya hay (nunca borra ni duplica), y las canciones se reencuentran aunque el móvil sea otro: por id o, si no, por título,
  * artista y duración.
  */
@@ -43,7 +43,29 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
             consulta("SELECT id,nombre,descripcion,portada_cancion FROM listas ORDER BY nombre") { c ->
                 val ids = JSONArray()
                 consulta("SELECT cancion_id FROM lista_canciones WHERE lista_id=? ORDER BY orden", c.getLong(0).toString()) { ids.put(it.getString(0)); ref(it.getString(0)) }
-                listas.put(JSONObject().put("nombre", c.getString(1)).put("descripcion", c.getString(2)).put("portada_cancion", c.getString(3) ?: JSONObject.NULL).put("canciones", ids))
+                // La mezcla guardada de la lista (el orden de «Reproducir mezclada», también el puesto a mano).
+                val mezcla = JSONArray()
+                consulta("SELECT cancion_id FROM mezclas WHERE lista_id=? ORDER BY posicion", c.getLong(0).toString()) { mezcla.put(it.getString(0)); ref(it.getString(0)) }
+                listas.put(
+                    JSONObject().put("nombre", c.getString(1)).put("descripcion", c.getString(2)).put("portada_cancion", c.getString(3) ?: JSONObject.NULL)
+                        .put("canciones", ids).put("mezcla", mezcla)
+                )
+            }
+            // Mezclas guardadas de los mixes automáticos, por su clave («auto:favoritas», «artista:…»).
+            val mezclasMix = JSONObject()
+            consulta("SELECT clave,cancion_id FROM mezclas_mix ORDER BY clave,posicion") {
+                ref(it.getString(1))
+                (mezclasMix.optJSONArray(it.getString(0)) ?: JSONArray().also { a -> mezclasMix.put(it.getString(0), a) }).put(it.getString(1))
+            }
+            // Transiciones elegidas entre dos canciones: estilo, duración, puntos de salida y entrada y curvas.
+            val transiciones = JSONArray()
+            consulta("SELECT de_id,a_id,estilo,segundos,salida_ms,entrada_ms,duracion_ms,curvas FROM transiciones") {
+                ref(it.getString(0)); ref(it.getString(1))
+                fun largo(i: Int): Any = if (it.isNull(i)) JSONObject.NULL else it.getLong(i)
+                transiciones.put(
+                    JSONObject().put("de", it.getString(0)).put("a", it.getString(1)).put("estilo", it.getString(2)).put("segundos", it.getInt(3))
+                        .put("salida", largo(4)).put("entrada", largo(5)).put("duracion", largo(6)).put("curvas", it.getString(7) ?: JSONObject.NULL)
+                )
             }
             val favoritos = JSONArray(); consulta("SELECT cancion_id FROM favoritos") { favoritos.put(it.getString(0)); ref(it.getString(0)) }
             val ocultas = JSONArray(); consulta("SELECT cancion_id FROM ocultas") { ocultas.put(it.getString(0)); ref(it.getString(0)) }
@@ -63,9 +85,10 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
             val letras = JSONArray()
             consulta("SELECT cancion_id,texto FROM letras") { ref(it.getString(0)); letras.put(JSONObject().put("id", it.getString(0)).put("texto", it.getString(1))) }
 
-            val raiz = JSONObject().put("app", "IgnisMusica").put("version", 1).put("fecha", System.currentTimeMillis())
+            val raiz = JSONObject().put("app", "IgnisMusica").put("version", 2).put("fecha", System.currentTimeMillis())
                 .put("canciones", refs).put("listas", listas).put("favoritos", favoritos).put("ocultas", ocultas)
                 .put("etiquetas", etiquetas).put("escuchas", escuchas).put("escuchas_dia", dias).put("letras", letras)
+                .put("mezclas_mix", mezclasMix).put("transiciones", transiciones)
             contexto.contentResolver.openOutputStream(destino, "wt")?.use { it.write(raiz.toString().toByteArray(Charsets.UTF_8)) } ?: return@withContext false
             true
         } catch (_: Exception) {
@@ -101,7 +124,22 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
             porClave[k]?.firstOrNull { abs(it.second - r.optLong("d")) <= 3000 }?.first
         }.also { if (it == null) perdidas++ }
 
-        var nListas = 0; var nFav = 0; var nStats = 0
+        var nListas = 0; var nFav = 0; var nStats = 0; var nMezclas = 0; var nTransiciones = 0
+        /** Guarda una mezcla si ese sitio aún no tiene ninguna (nunca pisa la de este móvil). */
+        fun restaurarMezcla(tabla: String, columna: String, valor: Any, ids: JSONArray?) {
+            if (ids == null || ids.length() < 2) return
+            val hay = db.rawQuery("SELECT COUNT(*) FROM $tabla WHERE $columna=?", arrayOf(valor.toString())).use { it.moveToFirst(); it.getInt(0) > 0 }
+            if (hay) return
+            val mapeadas = (0 until ids.length()).mapNotNull { mapear(ids.getString(it)) }.distinct()
+            if (mapeadas.size < 2) return
+            mapeadas.forEachIndexed { i, id ->
+                db.insert(tabla, null, ContentValues().apply {
+                    if (valor is Long) put(columna, valor) else put(columna, valor.toString())
+                    put("posicion", i); put("cancion_id", id)
+                })
+            }
+            nMezclas++
+        }
         db.beginTransaction()
         try {
             val listas = raiz.optJSONArray("listas") ?: JSONArray()
@@ -123,7 +161,22 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
                 l.optString("portada_cancion").takeIf { it.isNotEmpty() && it != "null" }?.let { p -> mapear(p)?.let { m ->
                     db.execSQL("UPDATE listas SET portada_cancion=? WHERE id=? AND portada IS NULL AND portada_cancion IS NULL", arrayOf<Any>(m, lid))
                 } }
+                restaurarMezcla("mezclas", "lista_id", lid, l.optJSONArray("mezcla"))
             }
+            raiz.optJSONObject("mezclas_mix")?.let { m -> for (clave in m.keys()) restaurarMezcla("mezclas_mix", "clave", clave, m.optJSONArray(clave)) }
+            raiz.optJSONArray("transiciones")?.let { a -> for (i in 0 until a.length()) {
+                val t = a.getJSONObject(i)
+                val de = mapear(t.getString("de")) ?: continue
+                val hacia = mapear(t.getString("a")) ?: continue
+                fun largo(clave: String): Long? = if (t.isNull(clave)) null else t.optLong(clave)
+                val v = ContentValues().apply {
+                    put("de_id", de); put("a_id", hacia); put("estilo", t.getString("estilo")); put("segundos", t.optInt("segundos", 8))
+                    put("salida_ms", largo("salida")); put("entrada_ms", largo("entrada")); put("duracion_ms", largo("duracion"))
+                    put("curvas", if (t.isNull("curvas")) null else t.optString("curvas"))
+                }
+                // Si este móvil ya tiene una elegida para esa pareja, se queda la suya.
+                if (db.insertWithOnConflict("transiciones", null, v, SQLiteIgnore) != -1L) nTransiciones++
+            } }
             raiz.optJSONArray("favoritos")?.let { a -> for (i in 0 until a.length()) mapear(a.getString(i))?.let { m ->
                 if (db.insertWithOnConflict("favoritos", null, ContentValues().apply { put("cancion_id", m); put("fecha", System.currentTimeMillis()) }, SQLiteIgnore) != -1L) nFav++
             } }
@@ -178,6 +231,7 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
         buildString {
             append("Copia restaurada")
             append(": $nListas listas nuevas, $nFav favoritas nuevas, $nStats canciones con estadísticas")
+            if (nMezclas > 0 || nTransiciones > 0) append(", $nMezclas mezclas y $nTransiciones transiciones")
             if (perdidas > 0) append(". $perdidas referencias a canciones que no están en este móvil se han omitido")
         }
     }

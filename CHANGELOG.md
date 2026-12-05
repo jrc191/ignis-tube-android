@@ -26,6 +26,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   compás.
 - El análisis encuentra también el intro, el outro y dónde cae el «1» de cada compás. Tras actualizar, la biblioteca
   se vuelve a analizar poco a poco en segundo plano; mientras tanto se usa lo de antes.
+- La copia de seguridad incluye la mezcla guardada de cada lista y de cada mix y las transiciones elegidas (estilo,
+  duración, puntos y curvas). Al restaurar no pisa las de este móvil. Las copias antiguas se siguen pudiendo restaurar.
 - Las canciones nuevas se analizan (tempo, tonalidad y final del sonido) nada más añadirlas, sin esperar a que el
   móvil esté cargando.
 - Ajustes → «Compartir con la tele»: el móvil sirve su biblioteca en la red de casa para la futura app de Google TV.
