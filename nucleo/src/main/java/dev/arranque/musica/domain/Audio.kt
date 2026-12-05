@@ -141,6 +141,31 @@ object Dsp {
         return CoefBiquad(b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0)
     }
 
+    /**
+     * Filtro del carril «Filtro» de la mezcla para un valor de 0 a 1: 0,5 = ninguno; hacia 0, paso bajo que baja hasta
+     * 150 Hz; hacia 1, paso alto que sube hasta 3 kHz. Algo resonante (Q 0,9), como los filtros de los mezcladores.
+     */
+    fun filtroMezcla(v: Float, fs: Double): CoefBiquad {
+        val d = (v.coerceIn(0f, 1f) - 0.5f) / 0.5f
+        if (abs(d) < 0.02f) return IDENTIDAD
+        return if (d < 0f) pasoBajo(20_000.0 * (150.0 / 20_000.0).pow(-d.toDouble()), fs)
+        else pasoAlto(20.0 * (3000.0 / 20.0).pow(d.toDouble()), fs)
+    }
+
+    fun pasoBajo(hz: Double, fs: Double, q: Double = 0.9): CoefBiquad {
+        val w0 = 2 * PI * hz.coerceIn(10.0, fs * 0.45) / fs
+        val cs = cos(w0); val alfa = sin(w0) / (2 * q)
+        val a0 = 1 + alfa
+        return CoefBiquad((1 - cs) / 2 / a0, (1 - cs) / a0, (1 - cs) / 2 / a0, -2 * cs / a0, (1 - alfa) / a0)
+    }
+
+    fun pasoAlto(hz: Double, fs: Double, q: Double = 0.9): CoefBiquad {
+        val w0 = 2 * PI * hz.coerceIn(10.0, fs * 0.45) / fs
+        val cs = cos(w0); val alfa = sin(w0) / (2 * q)
+        val a0 = 1 + alfa
+        return CoefBiquad((1 + cs) / 2 / a0, -(1 + cs) / a0, (1 + cs) / 2 / a0, -2 * cs / a0, (1 - alfa) / a0)
+    }
+
     /** Respuesta total (suma en dB de todas las bandas) a `hz`. */
     fun respuestaDb(bandas: List<BandaParam>, hz: Double, fs: Double = 48000.0): Double =
         bandas.sumOf { coeficientes(it, fs).magnitudDb(hz, fs) }

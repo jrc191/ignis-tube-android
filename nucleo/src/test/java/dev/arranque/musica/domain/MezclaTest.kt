@@ -38,7 +38,7 @@ class MezclaTest {
     @Test fun solapeDeLasTransiciones() {
         assertEquals(0L, Transicion(EstiloTransicion.CORTE, 10).solapeMs)
         assertEquals(8000L, Transicion(EstiloTransicion.FUNDIDO, 8).solapeMs)
-        assertEquals(16_000L, Transicion(EstiloTransicion.GRAVES, 60).solapeMs)   // se limita a 16 s
+        assertEquals(32_000L, Transicion(EstiloTransicion.GRAVES, 60).solapeMs)   // se limita a 32 s
         assertEquals(2000L, Transicion(EstiloTransicion.FUNDIDO, 0).solapeMs)
     }
 

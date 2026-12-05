@@ -3,6 +3,12 @@ package dev.arranque.musica.red
 import dev.arranque.musica.domain.AnalisisCancion
 import dev.arranque.musica.domain.Camelot
 import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.Carril
+import dev.arranque.musica.domain.CarrilMezcla
+import dev.arranque.musica.domain.Curva
+import dev.arranque.musica.domain.CurvasMezcla
+import dev.arranque.musica.domain.PresetCarril
+import dev.arranque.musica.domain.PuntoCurva
 import dev.arranque.musica.domain.EstiloTransicion
 import dev.arranque.musica.domain.Letra
 import dev.arranque.musica.domain.LineaLetra
@@ -128,11 +134,48 @@ data class TransicionRed(
     val de: String, val a: String, val estilo: String, val segundos: Int,
     /** Puntos elegidos en el editor de mezcla (null = automáticos). Una tele que no los conozca los ignora. */
     val salidaMs: Long? = null, val entradaMs: Long? = null,
+    /** Duración exacta (cuadrada en compases) y curvas de cada carril; null = las del estilo. */
+    val duracionMs: Long? = null, val curvas: CurvasRed? = null,
 ) {
     /** null si el estilo no se conoce (una versión más nueva del móvil): la tele usa entonces la automática. */
-    fun aDominio(): Transicion? = EstiloTransicion.entries.firstOrNull { it.name == estilo }?.let { Transicion(it, segundos, salidaMs, entradaMs) }
+    fun aDominio(): Transicion? = EstiloTransicion.entries.firstOrNull { it.name == estilo }
+        ?.let { Transicion(it, segundos, salidaMs, entradaMs, duracionMs, curvas?.aDominio()) }
 
     companion object {
-        fun de(deId: String, aId: String, t: Transicion) = TransicionRed(deId, aId, t.estilo.name, t.segundos, t.salidaMs, t.entradaMs)
+        fun de(deId: String, aId: String, t: Transicion) =
+            TransicionRed(deId, aId, t.estilo.name, t.segundos, t.salidaMs, t.entradaMs, t.duracionMs, t.curvas?.let(CurvasRed::de))
+    }
+}
+
+/** Un punto de una curva de la mezcla. */
+@Serializable
+data class PuntoRed(val t: Float, val v: Float)
+
+/** Un carril de la mezcla: `preset` es el nombre de [PresetCarril] (null = personalizado). */
+@Serializable
+data class CarrilRed(val preset: String? = null, val sale: List<PuntoRed>, val entra: List<PuntoRed>) {
+    fun aDominio(carril: Carril): CarrilMezcla {
+        val p = PresetCarril.entries.firstOrNull { it.name == preset && it.carril == carril }
+        return CarrilMezcla(carril, p, Curva.ordenar(sale.map { PuntoCurva(it.t, it.v) }), Curva.ordenar(entra.map { PuntoCurva(it.t, it.v) }))
+    }
+
+    companion object {
+        fun de(c: CarrilMezcla) = CarrilRed(c.preset?.name, c.sale.map { PuntoRed(it.t, it.v) }, c.entra.map { PuntoRed(it.t, it.v) })
+    }
+}
+
+/** Las curvas de una mezcla. También es como se guardan en la base de datos del móvil. */
+@Serializable
+data class CurvasRed(val volumen: CarrilRed, val graves: CarrilRed, val filtro: CarrilRed) {
+    fun aDominio() = CurvasMezcla(volumen.aDominio(Carril.VOLUMEN), graves.aDominio(Carril.GRAVES), filtro.aDominio(Carril.FILTRO))
+
+    companion object {
+        fun de(c: CurvasMezcla) = CurvasRed(CarrilRed.de(c.volumen), CarrilRed.de(c.graves), CarrilRed.de(c.filtro))
+        fun leer(json: String?): CurvasMezcla? = try {
+            json?.let { ContratoRed.json.decodeFromString(serializer(), it).aDominio() }
+        } catch (_: Exception) {
+            null
+        }
+        fun escribir(c: CurvasMezcla?): String? = c?.let { ContratoRed.json.encodeToString(serializer(), de(it)) }
     }
 }
