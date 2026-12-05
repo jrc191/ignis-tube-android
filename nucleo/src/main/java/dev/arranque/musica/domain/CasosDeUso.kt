@@ -94,6 +94,7 @@ class OrdenarParaMezclar(private val reproductor: ReproductorControl, private va
             datos[c.id] = analisis.analizar(c)
         }
         reproductor.aleatorio(false)
+        reproductor.fijarMezclaAutomatica(true)
         // Mientras se analizaba pudo pasar de canción o cambiar la cola: se ordena lo que hay ahora.
         val ahora = reproductor.estado.value
         if (ahora.indice < 0) return Resultado(0, 0, datos)

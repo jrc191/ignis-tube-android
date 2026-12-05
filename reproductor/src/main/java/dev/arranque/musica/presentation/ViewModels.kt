@@ -473,6 +473,7 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
                 val orden = c.mezclaDeLista(clave, canciones) { h, t -> preparandoMezcla.value = h to t }
                 c.reproductor.aleatorio(false)
                 c.reproductor.reproducir(orden, 0)
+                c.reproductor.fijarMezclaAutomatica(true)
             } catch (_: Exception) {
                 mensajeMezcla.value = "No se pudo preparar la mezcla"
             } finally {

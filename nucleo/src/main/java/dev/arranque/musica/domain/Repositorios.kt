@@ -169,6 +169,11 @@ interface ReproductorControl {
     fun refrescarPosicion()
     /** Las transiciones guardadas cambiaron: el motor las vuelve a leer. */
     fun recargarTransiciones()
+    /**
+     * La cola que suena es una mezcla («Reproducir mezclada» o «Mezclar»): donde no hay transición elegida se usa la
+     * automática de [TransicionAutomatica] en vez del fundido de Ajustes. Reproducir otra cosa lo desactiva.
+     */
+    fun fijarMezclaAutomatica(activa: Boolean)
     /** Preescucha de una transición (editor de mezcla): por dónde va, de 0 a 1; null si no suena ninguna. */
     val preescucha: StateFlow<Float?>
     /**

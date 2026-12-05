@@ -18,6 +18,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   tempo; estilos (fundido, cambio de graves, subida, corte) y tres carriles con sus presets y curvas editables con
   puntos: volumen, EQ de graves y filtro (paso bajo o paso alto, nuevo en el motor de audio). «Escuchar» toca solo
   ese paso, con cabezal, antes de guardarlo.
+- **Transición automática inteligente** en las mezclas («Reproducir mezclada» y «Mezclar» en la cola): donde no se
+  eligió otra, según encajen tonalidad y tempo hace un cambio de graves largo (8 compases), un fundido medio o corto, o
+  un corte limpio si chocan; y si la canción acaba en silencio, la mezcla termina donde deja de sonar. Fuera de las
+  mezclas sigue el fundido de Ajustes. En el editor, «Automática» enseña lo que elige y por qué.
 - Las canciones nuevas se analizan (tempo, tonalidad y final del sonido) nada más añadirlas, sin esperar a que el
   móvil esté cargando.
 - Ajustes → «Compartir con la tele»: el móvil sirve su biblioteca en la red de casa para la futura app de Google TV.

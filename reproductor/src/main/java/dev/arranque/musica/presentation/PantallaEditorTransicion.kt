@@ -87,6 +87,9 @@ private class EstadoLinea {
     var entradaEntra = 0L
     var rangoSalida = 0L..0L
     var rangoEntrada = 0L..0L
+    /** Las funciones de la última composición (las de la primera verían una automática vieja). */
+    var tocar: () -> Unit = {}
+    var conCurvas: (CurvasMezcla) -> Unit = {}
 }
 
 @Composable
@@ -111,11 +114,21 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
         estilo, (duracionMs / 1000).toInt().coerceIn(Transicion.MIN_SEG, Transicion.MAX_SEG), salida, entrada, duracionMs,
         curvas.takeIf { estilo == EstiloTransicion.PERSONALIZADA },
     )
-    val vista = propuesta ?: Transicion(EstiloTransicion.FUNDIDO, porDefectoMs.toInt() / 1000, duracionMs = porDefectoMs)
+    // La automática de las mezclas (por tempo y tonalidad); sin análisis, el fundido de Ajustes.
+    val automatica = remember(datosDe, datosA) { dev.arranque.musica.domain.TransicionAutomatica.elegir(datosDe, datosA, de.duracionMs) }
+    val vista = propuesta ?: automatica?.transicion ?: Transicion(EstiloTransicion.FUNDIDO, porDefectoMs.toInt() / 1000, duracionMs = porDefectoMs)
     val curvasVista = vista.curvasEfectivas()
 
-    /** Cualquier cambio deja de ser la automática. */
-    fun tocar() { auto = false }
+    /** Cualquier cambio deja de ser la automática, partiendo de lo que hacía (estilo, duración, punto de salida y curvas). */
+    fun tocar() {
+        if (!auto) return
+        auto = false
+        estilo = vista.estilo
+        duracionMs = vista.duracionMs ?: porDefectoMs
+        if (salida == null) salida = vista.salidaMs
+        if (entrada == null) entrada = vista.entradaMs
+        curvas = curvasVista
+    }
     /** Curvas nuevas: si coinciden con un estilo, ese estilo; si no, personalizada. */
     fun conCurvas(nuevas: CurvasMezcla) {
         tocar()
@@ -141,6 +154,7 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
     val ref = remember { EstadoLinea() }.apply {
         this.n = n; desdeMs = -margen; anchoMs = n + 2 * margen; this.curvas = curvasVista; this.editando = editando
         this.inicioSale = inicioSale; this.entradaEntra = entradaEntra; this.rangoSalida = rangoSalida; this.rangoEntrada = rangoEntrada
+        this.tocar = { tocar() }; this.conCurvas = { conCurvas(it) }
     }
     // Cabezal de la preescucha: suena desde unos segundos antes del punto de salida hasta unos segundos después.
     val antes = minOf(5000L, inicioSale)
@@ -162,7 +176,7 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
                             val ms = (dx / size.width * ref.anchoMs).toLong()
                             if (deArriba) salida = (ref.inicioSale - ms).coerceIn(ref.rangoSalida.first, ref.rangoSalida.last).also { ref.inicioSale = it }
                             else entrada = (ref.entradaEntra - ms).coerceIn(ref.rangoEntrada.first, ref.rangoEntrada.last).also { ref.entradaEntra = it }
-                            tocar()
+                            ref.tocar()
                         }
                         return@pointerInput
                     }
@@ -186,7 +200,7 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
                         lista[i] = PuntoCurva(t, g.v(cambio.position.y, sale).coerceIn(0f, 1f))
                         val nuevas = ref.curvas.con(actual.conCurva(sale, lista))
                         ref.curvas = nuevas
-                        conCurvas(nuevas)
+                        ref.conCurvas(nuevas)
                     }
                 }
                 // Editando: tocar la línea añade un punto; mantener pulsado un punto lo quita.
@@ -205,7 +219,7 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
                             val lista = (if (sale) actual.sale else actual.entra) + PuntoCurva(t, v)
                             val nuevas = ref.curvas.con(actual.conCurva(sale, lista))
                             ref.curvas = nuevas
-                            conCurvas(nuevas)
+                            ref.conCurvas(nuevas)
                         },
                         onLongPress = { o ->
                             val carril = ref.editando ?: return@detectTapGestures
@@ -216,7 +230,7 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
                             lista.removeAt(i)
                             val nuevas = ref.curvas.con(actual.conCurva(sale, lista))
                             ref.curvas = nuevas
-                            conCurvas(nuevas)
+                            ref.conCurvas(nuevas)
                         },
                     )
                 },
@@ -241,7 +255,7 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
             cabezalMs?.let { t -> if (t in g.desdeMs..(g.desdeMs + g.anchoMs)) drawLine(ColorCabezal, Offset(g.x(t), 0f), Offset(g.x(t), size.height), strokeWidth = 3.dp.toPx()) }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            SelectorDuracion(duracionMs, datosDe?.bpm ?: datosA?.bpm, vista.estilo != EstiloTransicion.CORTE) { duracionMs = it; tocar() }
+            SelectorDuracion(vista.solapeMs, datosDe?.bpm ?: datosA?.bpm, vista.estilo != EstiloTransicion.CORTE) { tocar(); duracionMs = it }
             Spacer(Modifier.weight(1f))
             val sonando = preescucha != null
             FilledTonalIconButton(onClick = { if (sonando) rep.detenerPreescucha() else rep.preescuchar(de, a, vista) }, Modifier.size(52.dp)) {
@@ -268,8 +282,9 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
         }
         Text(
             when {
-                auto -> if (audio.fundidoSeg > 0) "La de Ajustes: fundido de ${audio.fundidoSeg} s al final de la canción. Elige un estilo o arrastra las ondas para ajustarla."
-                else "La de Ajustes: sin fundido (una canción detrás de otra). Elige un estilo o arrastra las ondas para ajustarla."
+                auto && automatica != null -> "${automatica.motivo}. Es la que suena en las mezclas mientras no elijas otra; toca algo para ajustarla."
+                auto -> (if (audio.fundidoSeg > 0) "La de Ajustes: fundido de ${audio.fundidoSeg} s al final de la canción" else "La de Ajustes: sin fundido (una canción detrás de otra)") +
+                    ", porque aún no se han analizado. Elige un estilo o arrastra las ondas para ajustarla."
                 else -> estilo.descripcion
             },
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 12.sp, color = Paleta.TextoSec,

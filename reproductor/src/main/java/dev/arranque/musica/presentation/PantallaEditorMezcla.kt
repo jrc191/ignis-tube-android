@@ -192,7 +192,8 @@ private fun FilaTransicion(t: Transicion?, de: AnalisisCancion?, a: AnalisisCanc
         ) {
             Icon(if (t == null) Iconos.Aleatorio else Iconos.Orden, null, Modifier.size(16.dp), tint = if (t == null) Paleta.Primario else Paleta.Texto)
             Spacer(Modifier.width(8.dp))
-            Text(descripcionTransicion(t, audio), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val auto = remember(de, a) { dev.arranque.musica.domain.TransicionAutomatica.elegir(de, a, 0L)?.transicion?.estilo }
+            Text(descripcionTransicion(t, audio, auto), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("  ›", fontSize = 14.sp, color = Paleta.TextoSec)
         }
         Spacer(Modifier.width(10.dp))
@@ -202,8 +203,9 @@ private fun FilaTransicion(t: Transicion?, de: AnalisisCancion?, a: AnalisisCanc
     }
 }
 
-private fun descripcionTransicion(t: Transicion?, audio: AjustesAudio): String = when {
-    t == null -> "Automática"
+/** `auto`: el estilo que elige la automática para esta pareja (null sin análisis: la de Ajustes). */
+private fun descripcionTransicion(t: Transicion?, audio: AjustesAudio, auto: EstiloTransicion?): String = when {
+    t == null -> if (auto != null) "Auto · ${auto.etiqueta}" else "Automática"
     else -> buildString {
         append(t.estilo.etiqueta)
         if (t.estilo != EstiloTransicion.CORTE) append(" · ${"%.1f".format(t.solapeMs / 1000.0).removeSuffix(",0").removeSuffix(".0")} s")

@@ -294,6 +294,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
 
     override fun reproducir(canciones: List<Cancion>, indice: Int) {
         cortarMezcla()
+        fijarMezclaAutomatica(false)
         cola = canciones.take(5000)
         player.setMediaItems(cola.map(::item), indice.coerceIn(0, cola.lastIndex.coerceAtLeast(0)), 0)
         player.prepare()
@@ -485,7 +486,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (clave != parPedido) {
             parPedido = clave
             ambito.launch {
-                val t = try { repo.entre(de, a) } catch (_: Exception) { null }
+                val t = try { repo.entre(de, a) ?: automatica(de, a) } catch (_: Exception) { null }
                 if (parPedido == clave) { parTransicion = clave; transicionPar = t; idSiguientePar = a }
             }
         }
@@ -493,6 +494,23 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     }
 
     override fun recargarTransiciones() { parTransicion = null; parPedido = null }
+
+    /** En una cola mezclada, la transición automática por tempo y tonalidad donde no se eligió otra. */
+    private var mezclaAutomatica = false
+
+    override fun fijarMezclaAutomatica(activa: Boolean) {
+        if (activa == mezclaAutomatica) return
+        mezclaAutomatica = activa
+        recargarTransiciones()
+    }
+
+    /** La automática para la pareja, con lo ya analizado (no se decodifica nada aquí); null fuera de una mezcla. */
+    private suspend fun automatica(deId: String, aId: String): Transicion? {
+        if (!mezclaAutomatica) return null
+        val repo = analisis ?: return null
+        val duracion = cola.firstOrNull { it.id == deId }?.duracionMs ?: 0L
+        return dev.arranque.musica.domain.TransicionAutomatica.elegir(repo.guardado(deId), repo.guardado(aId), duracion)?.transicion
+    }
 
     /** Final efectivo de la canción que suena: el real o, si se quita el silencio final y se sabe dónde acaba el sonido, ese. */
     private fun finEfectivo(dur: Long): Long {
