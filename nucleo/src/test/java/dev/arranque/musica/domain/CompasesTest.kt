@@ -67,6 +67,8 @@ class CompasesTest {
         assertNull(AnalisisMusical.finDelIntro(tramos(20 to 0.05), fs, fuerte))         // nunca suena fuerte
         assertEquals(20_000L, AnalisisMusical.inicioDelOutro(tramos(20 to 0.5, 6 to 0.05), fs, fuerte))
         assertNull(AnalisisMusical.inicioDelOutro(tramos(20 to 0.5, 1 to 0.05), fs, fuerte))  // casi hasta el final
-        assertEquals(1_000L, AnalisisMusical.inicioDelSonido(tramos(1 to 0.0, 3 to 0.5), fs))
+        // Por bloques de 50 ms: el bloque donde empieza a sonar.
+        val suena = AnalisisMusical.inicioDelSonido(tramos(1 to 0.0, 3 to 0.5), fs)
+        assertTrue("$suena", suena in 950L..1000L)
     }
 }
