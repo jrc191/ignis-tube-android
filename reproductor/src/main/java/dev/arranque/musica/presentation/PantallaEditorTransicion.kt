@@ -191,7 +191,8 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
     val nSonido = if (vista.estilo == EstiloTransicion.CORTE) 120L else n
     val cabezalMs = preescucha?.let { p -> (p * (antes + nSonido + 5000L)).toLong() - antes }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    // Abajo, el hueco del mini reproductor y la barra de pestañas (como en las demás pantallas), para que nada quede tapado.
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(conInferior(PaddingValues(bottom = 16.dp)))) {
         CabeceraCancion(de, datosDe)
         Canvas(
             Modifier.fillMaxWidth().height(300.dp).padding(horizontal = 8.dp)
