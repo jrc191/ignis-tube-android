@@ -20,6 +20,7 @@ import dev.arranque.musica.data.AudioJson
 import dev.arranque.musica.domain.AjustesAudio
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.CurvaFundido
+import dev.arranque.musica.domain.CurvasMezcla
 import dev.arranque.musica.domain.EstadoReproductor
 import dev.arranque.musica.domain.EstiloTransicion
 import dev.arranque.musica.domain.Transicion
@@ -79,8 +80,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private var parPedido: String? = null
     private var idSiguientePar: String? = null
     /** Estilo de la mezcla en curso y si ya se cambiaron los graves (en el «cambio de graves»). */
-    private var estiloMezcla = EstiloTransicion.FUNDIDO
-    private var gravesCambiados = false
+    /** Curvas (volumen, graves y filtro de cada canción) de la mezcla en curso. */
+    private var curvasMezcla: CurvasMezcla = EstiloTransicion.FUNDIDO.curvas()
     /** Canción que entró con un corte elegido: no se le aplica el fundido de entrada. */
     private var sinEntradaPara: String? = null
 
@@ -454,7 +455,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             if (fase == Fase.PREPARADA && saliente?.playbackState == Player.STATE_READY && pos >= inicio - adelantoMs) {
                 if (pos < inicio + 300) {
                     val siguiente = cola.getOrNull(player.nextMediaItemIndex)
-                    relevar(n, tr?.estilo ?: EstiloTransicion.FUNDIDO, tr?.entradaEn(siguiente?.duracionMs ?: 0L) ?: 0L)
+                    relevar(n, tr?.curvasEfectivas() ?: EstiloTransicion.FUNDIDO.curvas(), tr?.entradaEn(siguiente?.duracionMs ?: 0L) ?: 0L)
                     return 10
                 }
                 // El saliente llegó tarde: en esta canción se usa el fundido simple antes que empezar la mezcla a medias.
@@ -564,13 +565,13 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
      * Empieza la mezcla: el saliente toma el relevo de la canción que se va y `player` salta a la siguiente, desde
      * `entradaMs` (el punto de entrada elegido en el editor de mezcla; 0 = desde el principio).
      */
-    private fun relevar(n: Long, estilo: EstiloTransicion, entradaMs: Long) {
+    private fun relevar(n: Long, curvas: CurvasMezcla, entradaMs: Long) {
         val s = saliente ?: return
         fase = Fase.RELEVO
-        estiloMezcla = estilo
-        gravesCambiados = false
-        // Cambio de graves: la banda va puesta (a 0 dB) en la que se va desde el principio, para que bajarla luego no chasque.
-        if (estilo == EstiloTransicion.GRAVES) procesadorSaliente.fijarGravesMezcla(0f)
+        curvasMezcla = curvas
+        // Las bandas de graves y filtro van puestas en la que se va desde el principio (en su valor de arranque), para
+        // que moverlas luego no chasque.
+        aplicarCarriles(procesadorSaliente, curvas, 0f, laQueSale = true)
         s.volume = 0f
         s.play()
         ambito.launch {
@@ -584,7 +585,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             for (i in 1..6) {
                 if (fase != Fase.RELEVO) return@launch
                 val t = i / 6f
-                s.volume = t * factorTemporizador
+                s.volume = t * curvas.volumen.saleEn(0f) * factorTemporizador
                 factorFundido = 1f - t
                 aplicarVolumen()
                 delay(10)
@@ -596,9 +597,9 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             duracionMezclaMs = n
             relevoMs = SystemClock.elapsedRealtime()
             fase = Fase.MEZCLA
-            factorFundido = 0f
+            factorFundido = curvas.volumen.entraEn(0f)
             aplicarVolumen()
-            if (estiloMezcla == EstiloTransicion.GRAVES) procesador.fijarGravesMezcla(CORTE_GRAVES_DB)   // la que entra, sin graves
+            aplicarCarriles(procesador, curvas, 0f, laQueSale = false)   // p. ej., la que entra sin graves o con paso bajo
             if (entradaMs > 0) player.seekTo(siguiente, entradaMs) else player.seekToNextMediaItem()
         }
     }
@@ -609,21 +610,30 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (!player.playWhenReady) return 100   // en pausa, todo se queda donde está
         val t = (s.currentPosition - inicioMezclaMs).toFloat() / duracionMezclaMs
         if (t >= 1f || s.playbackState == Player.STATE_ENDED || s.playbackState == Player.STATE_IDLE) { terminarMezcla(); return 100 }
-        val (entra, sale) = CurvaFundido.volumenes(estiloMezcla, t)
-        s.volume = sale * factorTemporizador
-        factorFundido = entra
+        val c = curvasMezcla
+        val tt = t.coerceAtLeast(0f)
+        s.volume = c.volumen.saleEn(tt) * factorTemporizador
+        factorFundido = c.volumen.entraEn(tt)
         aplicarVolumen()
-        if (estiloMezcla == EstiloTransicion.GRAVES && !gravesCambiados && CurvaFundido.gravesEnLaQueEntra(t)) {
-            gravesCambiados = true
-            procesador.fijarGravesMezcla(0f)
-            procesadorSaliente.fijarGravesMezcla(CORTE_GRAVES_DB)
-        }
+        aplicarCarriles(procesadorSaliente, c, tt, laQueSale = true)
+        aplicarCarriles(procesador, c, tt, laQueSale = false)
         return 30
+    }
+
+    /** Graves y filtro de una canción en el punto `t` de la mezcla; los carriles que no hacen nada no se ponen. */
+    private fun aplicarCarriles(proc: ProcesadorAudio, c: CurvasMezcla, t: Float, laQueSale: Boolean) {
+        if (c.graves.usado) proc.fijarGravesMezcla(CurvasMezcla.gravesDb(if (laQueSale) c.graves.saleEn(t) else c.graves.entraEn(t)))
+        if (c.filtro.usado) proc.fijarFiltroMezcla(if (laQueSale) c.filtro.saleEn(t) else c.filtro.entraEn(t))
+    }
+
+    private fun quitarCarriles(proc: ProcesadorAudio) {
+        proc.fijarGravesMezcla(null)
+        proc.fijarFiltroMezcla(null)
     }
 
     private fun terminarMezcla() {
         llegoPorMezcla = idEntrante
-        procesador.fijarGravesMezcla(null)
+        quitarCarriles(procesador)
         descartarSaliente()
         factorFundido = 1f
         aplicarVolumen()
@@ -634,7 +644,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (fase == Fase.NADA) return
         val s = saliente
         val sonando = (fase == Fase.RELEVO || fase == Fase.MEZCLA) && s != null && s.isPlaying
-        procesador.fijarGravesMezcla(null)
+        quitarCarriles(procesador)
         fase = Fase.NADA
         idEntrante = null
         if (!sonando || s == null) { descartarSaliente(); return }
@@ -648,7 +658,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     /** Para el saliente y suelta sus decodificadores; el reproductor se reutiliza en la próxima mezcla. */
     private fun descartarSaliente() {
         saliente?.run { stop(); clearMediaItems() }
-        procesadorSaliente.fijarGravesMezcla(null)
+        quitarCarriles(procesadorSaliente)
         fase = Fase.NADA
         idEntrante = null
     }
@@ -682,11 +692,14 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val total = (antes + n + PREESCUCHA_DESPUES_MS).toFloat()
         val sa = crearPreescucha(procesadorPreA).also { preA = it }
         val sb = crearPreescucha(procesadorPreB).also { preB = it }
-        for (p in listOf(procesadorPreA, procesadorPreB)) { p.fijar(_audio.value); p.fijarNormalizacion(0f); p.fijarGravesMezcla(null) }
-        if (t.estilo == EstiloTransicion.GRAVES) { procesadorPreA.fijarGravesMezcla(0f); procesadorPreB.fijarGravesMezcla(CORTE_GRAVES_DB) }
+        val curvas = t.curvasEfectivas()
+        for (p in listOf(procesadorPreA, procesadorPreB)) { p.fijar(_audio.value); p.fijarNormalizacion(0f); quitarCarriles(p) }
+        aplicarCarriles(procesadorPreA, curvas, 0f, laQueSale = true)
+        aplicarCarriles(procesadorPreB, curvas, 0f, laQueSale = false)
         sa.setMediaItem(item(de), inicio - antes)
         sb.setMediaItem(item(a), t.entradaEn(a.duracionMs))
-        sb.volume = 0f
+        sb.volume = curvas.volumen.entraEn(0f)
+        sa.volume = curvas.volumen.saleEn(0f)
         sa.prepare(); sb.prepare()
         _preescucha.value = 0f
         tareaPreescucha = ambito.launch {
@@ -699,21 +712,18 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             // Hasta el punto de salida solo suena la que se va.
             while (sa.currentPosition < inicio - adelantoMs && sa.isPlaying) { progreso(); delay(20) }
             sb.play()
-            var gravesCambiadosPre = false
             while (true) {
                 val tt = if (n <= 0) 1f else (sa.currentPosition - inicio).toFloat() / n
                 if (tt >= 1f || !sa.isPlaying) break
-                val (entra, sale) = CurvaFundido.volumenes(t.estilo, tt.coerceAtLeast(0f))
-                sa.volume = sale; sb.volume = entra
-                if (t.estilo == EstiloTransicion.GRAVES && !gravesCambiadosPre && CurvaFundido.gravesEnLaQueEntra(tt)) {
-                    gravesCambiadosPre = true
-                    procesadorPreB.fijarGravesMezcla(0f); procesadorPreA.fijarGravesMezcla(CORTE_GRAVES_DB)
-                }
+                val p = tt.coerceAtLeast(0f)
+                sa.volume = curvas.volumen.saleEn(p); sb.volume = curvas.volumen.entraEn(p)
+                aplicarCarriles(procesadorPreA, curvas, p, laQueSale = true)
+                aplicarCarriles(procesadorPreB, curvas, p, laQueSale = false)
                 progreso(); delay(20)
             }
             sa.stop()
             sb.volume = 1f
-            procesadorPreB.fijarGravesMezcla(null)
+            quitarCarriles(procesadorPreB)
             // Unos segundos de la que entra, y se apaga suave.
             val finB = SystemClock.elapsedRealtime() + PREESCUCHA_DESPUES_MS
             while (SystemClock.elapsedRealtime() < finB && sb.isPlaying) {
@@ -821,8 +831,6 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     }
 
     companion object {
-        /** Cuánto se bajan los graves en el «cambio de graves» (estante en 180 Hz). */
-        private const val CORTE_GRAVES_DB = -30f
         /** Un corte en un punto elegido: un fundido tan corto que suena a corte, pero sin chasquido. */
         private const val CORTE_CON_PUNTOS_MS = 120L
         /** Lo que suena de la preescucha antes y después de la mezcla. */

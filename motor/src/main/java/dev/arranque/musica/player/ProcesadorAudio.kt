@@ -57,6 +57,17 @@ class ProcesadorAudio : BaseAudioProcessor() {
         version++
     }
 
+    /**
+     * Filtro del carril «Filtro» de las transiciones (0,5 = sin filtro; hacia 0 paso bajo, hacia 1 paso alto; ver
+     * [Dsp.filtroMezcla]). null quita la banda; como la de graves, se deja puesta mientras dura la mezcla.
+     */
+    @Volatile private var filtroMezcla: Float? = null
+    fun fijarFiltroMezcla(v: Float?) {
+        if (v == filtroMezcla) return
+        filtroMezcla = v
+        version++
+    }
+
     fun fijar(nuevos: AjustesAudio) {
         preampLineal = 10.0.pow(nuevos.preampEfectivoDb / 20.0)
         ajustes = nuevos
@@ -79,7 +90,7 @@ class ProcesadorAudio : BaseAudioProcessor() {
         if (total == 0) return
         val salida = replaceOutputBuffer(total)
         val a = ajustes
-        val neutro = !(a.activo && a.bandas.any { abs(it.db) >= 0.01f } || (a.activo && abs(a.preampEfectivoDb) >= 0.05f) || a.balance != 0f || a.mono || normalizacionLineal != 1.0 || gravesMezclaDb != null)
+        val neutro = !(a.activo && a.bandas.any { abs(it.db) >= 0.01f } || (a.activo && abs(a.preampEfectivoDb) >= 0.05f) || a.balance != 0f || a.mono || normalizacionLineal != 1.0 || gravesMezclaDb != null || filtroMezcla != null)
         if (neutro) {
             salida.put(inputBuffer)
             salida.flip()
@@ -132,9 +143,11 @@ class ProcesadorAudio : BaseAudioProcessor() {
 
     private fun reconstruir(a: AjustesAudio) {
         val activas = if (a.activo) a.bandas.filter { abs(it.db) >= 0.01f } else emptyList()
-        // La banda de la mezcla va siempre la última: así añadirla o quitarla no mueve el estado de las del ecualizador.
+        // Las bandas de la mezcla (graves y filtro) van siempre las últimas: así ponerlas o quitarlas no mueve el estado de
+        // las del ecualizador.
         val mezcla = gravesMezclaDb?.let { Dsp.coeficientes(BandaParam(GRAVES_HZ, it, 0.7f, TipoBanda.ESTANTE_GRAVE), fs.toDouble()) }
-        val coefs = activas.map { Dsp.coeficientes(it, fs.toDouble()) } + listOfNotNull(mezcla)
+        val filtro = filtroMezcla?.let { Dsp.filtroMezcla(it, fs.toDouble()) }
+        val coefs = activas.map { Dsp.coeficientes(it, fs.toDouble()) } + listOfNotNull(mezcla, filtro)
         val n = coefs.size
         if (n != nBandas || z1.size != n * canales) {
             // Se conserva el estado de las bandas que siguen (mismo canal, misma posición).
