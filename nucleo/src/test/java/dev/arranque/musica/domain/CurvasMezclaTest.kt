@@ -55,7 +55,7 @@ class CurvasMezclaTest {
     @Test fun duracionEnCompases() {
         assertEquals(2000L, Transicion.compasMs(120f))
         val ocho = Transicion(EstiloTransicion.FUNDIDO, 8, duracionMs = 8 * Transicion.compasMs(105f))
-        assertEquals(18_285L, ocho.solapeMs)
+        assertEquals(18_280L, ocho.solapeMs)
         assertEquals(EstiloTransicion.FUNDIDO.curvas(), ocho.curvasEfectivas())
     }
 

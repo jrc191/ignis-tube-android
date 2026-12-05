@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Base local de la biblioteca y las listas (no sale del móvil; se sincroniza aparte). */
-class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 16) {
+class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 17) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
@@ -71,9 +71,15 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
         if (antigua < 12) db.execSQL("UPDATE canciones SET modificado=-1 WHERE anio=0")
         if (antigua < 13) crearAnalisis(db)
         if (antigua < 14) crearTransiciones(db)
-        else if (antigua < 15) {
-            db.execSQL("ALTER TABLE transiciones ADD COLUMN salida_ms INTEGER")
-            db.execSQL("ALTER TABLE transiciones ADD COLUMN entrada_ms INTEGER")
+        else {
+            if (antigua < 15) {
+                db.execSQL("ALTER TABLE transiciones ADD COLUMN salida_ms INTEGER")
+                db.execSQL("ALTER TABLE transiciones ADD COLUMN entrada_ms INTEGER")
+            }
+            if (antigua < 17) {
+                db.execSQL("ALTER TABLE transiciones ADD COLUMN duracion_ms INTEGER")
+                db.execSQL("ALTER TABLE transiciones ADD COLUMN curvas TEXT")
+            }
         }
         if (antigua < 15) crearMezclas(db)
         if (antigua < 16) crearMezclasMix(db)
@@ -81,12 +87,13 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
 
     /**
      * Transiciones elegidas entre dos canciones concretas: estilo, segundos y, si se eligieron en el editor de mezcla,
-     * dónde sale una y entra la otra (null = automático). Sin clave foránea: sobreviven a un reescaneo.
+     * dónde sale una y entra la otra, la duración exacta y las curvas de cada carril en JSON (null = automático).
+     * Sin clave foránea: sobreviven a un reescaneo.
      */
     private fun crearTransiciones(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS transiciones(de_id TEXT NOT NULL, a_id TEXT NOT NULL, estilo TEXT NOT NULL, segundos INTEGER NOT NULL, " +
-                "salida_ms INTEGER, entrada_ms INTEGER, PRIMARY KEY(de_id, a_id))"
+                "salida_ms INTEGER, entrada_ms INTEGER, duracion_ms INTEGER, curvas TEXT, PRIMARY KEY(de_id, a_id))"
         )
     }
 

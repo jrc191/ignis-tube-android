@@ -570,18 +570,23 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     // ---------- Transiciones entre canciones ----------
 
     override suspend fun entre(deId: String, aId: String): Transicion? = withContext(Dispatchers.IO) {
-        base.readableDatabase.rawQuery("SELECT estilo, segundos, salida_ms, entrada_ms FROM transiciones WHERE de_id=? AND a_id=?", arrayOf(deId, aId)).use { c ->
+        base.readableDatabase.rawQuery("SELECT estilo, segundos, salida_ms, entrada_ms, duracion_ms, curvas FROM transiciones WHERE de_id=? AND a_id=?", arrayOf(deId, aId)).use { c ->
             if (!c.moveToFirst()) null else transicionDe(c, 0)
         }
     }
 
-    /** La transición en las columnas estilo, segundos, salida_ms y entrada_ms a partir de `desde`; null si el estilo no existe. */
+    /**
+     * La transición en las columnas estilo, segundos, salida_ms, entrada_ms, duracion_ms y curvas a partir de `desde`;
+     * null si el estilo no existe.
+     */
     private fun transicionDe(c: android.database.Cursor, desde: Int): Transicion? =
         EstiloTransicion.entries.firstOrNull { it.name == c.getString(desde) }?.let {
             Transicion(
                 it, c.getInt(desde + 1),
                 salidaMs = if (c.isNull(desde + 2)) null else c.getLong(desde + 2),
                 entradaMs = if (c.isNull(desde + 3)) null else c.getLong(desde + 3),
+                duracionMs = if (c.isNull(desde + 4)) null else c.getLong(desde + 4),
+                curvas = dev.arranque.musica.red.CurvasRed.leer(c.getString(desde + 5)),
             )
         }
 
@@ -592,12 +597,13 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
             put("de_id", deId); put("a_id", aId); put("estilo", transicion.estilo.name)
             put("segundos", transicion.segundos.coerceIn(Transicion.MIN_SEG, Transicion.MAX_SEG))
             put("salida_ms", transicion.salidaMs); put("entrada_ms", transicion.entradaMs)
+            put("duracion_ms", transicion.duracionMs); put("curvas", dev.arranque.musica.red.CurvasRed.escribir(transicion.curvas))
         }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
         Unit
     }
 
     override suspend fun todas(): Map<Pair<String, String>, Transicion> = withContext(Dispatchers.IO) {
-        base.readableDatabase.rawQuery("SELECT de_id, a_id, estilo, segundos, salida_ms, entrada_ms FROM transiciones", null).use { c ->
+        base.readableDatabase.rawQuery("SELECT de_id, a_id, estilo, segundos, salida_ms, entrada_ms, duracion_ms, curvas FROM transiciones", null).use { c ->
             buildMap {
                 while (c.moveToNext()) {
                     val t = transicionDe(c, 2) ?: continue
