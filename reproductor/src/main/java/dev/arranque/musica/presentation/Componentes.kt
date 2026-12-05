@@ -291,7 +291,7 @@ fun letraIndice(titulo: String): Char {
  * `abierto` = el reproductor completo está a la vista (la portada «viaja» hasta él).
  */
 @Composable
-fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Boolean = false) {
+fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Boolean = false, posicion: () -> Long) {
     val c = e.actual ?: return
     val ambito = rememberCoroutineScope()
     val densidad = androidx.compose.ui.platform.LocalDensity.current
@@ -381,7 +381,7 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
             },
     ) {
         LinearProgressIndicator(
-            progress = { if (e.duracionMs > 0) (e.posicionMs.toFloat() / e.duracionMs).coerceIn(0f, 1f) else 0f },
+            progress = { if (e.duracionMs > 0) (posicion().toFloat() / e.duracionMs).coerceIn(0f, 1f) else 0f },
             Modifier.fillMaxWidth().height(3.dp), color = Paleta.Primario, trackColor = Paleta.Borde,
         )
         Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {

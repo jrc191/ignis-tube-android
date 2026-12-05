@@ -52,8 +52,12 @@ android {
             signingConfigs.findByName("prueba")?.let { signingConfig = it }
         }
         release {
-            isMinifyEnabled = false
-            signingConfigs.findByName("publicacion")?.let { signingConfig = it }
+            // R8 reduce y optimiza el código (con él Compose va bastante más fluido) y quita los recursos sin usar.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Con -Pprueba (GitHub Actions) se firma con la clave de prueba: así también hay APK de prueba optimizado.
+            (signingConfigs.findByName("publicacion") ?: signingConfigs.findByName("prueba"))?.let { signingConfig = it }
         }
     }
 

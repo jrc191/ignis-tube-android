@@ -22,8 +22,14 @@ jobs:
         run: bash ./gradlew :nucleo:test --stacktrace
       - name: Compilar
         run: bash ./gradlew :reproductor:assembleDebug -Pprueba --stacktrace
+      # La de depuración siempre va más lenta: para juzgar la fluidez, la optimizada (R8, como la publicada).
+      # Las dos usan la misma clave de prueba, así que una se instala encima de la otra.
+      - name: Compilar la optimizada
+        run: bash ./gradlew :reproductor:assembleRelease -Pprueba --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: IgnisMusica-prueba-${{ github.ref_name }}
-          path: reproductor/build/outputs/apk/debug/*.apk
+          path: |
+            reproductor/build/outputs/apk/debug/*.apk
+            reproductor/build/outputs/apk/release/*.apk
           retention-days: 14

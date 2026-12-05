@@ -66,6 +66,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   sintético) que se ejecutan en GitHub Actions junto al APK de prueba de cada rama.
 
 ### Cambiado
+- Más fluidez: la versión publicada va optimizada con R8 (y pesa menos); el reproductor y el mini reproductor ya no se
+  redibujan enteros cuatro veces por segundo, solo la barra de progreso y el verso de la letra; y la búsqueda filtra
+  fuera del hilo principal, un momento después de dejar de escribir, sin reagrupar la biblioteca con cada letra.
+- El APK de prueba de cada rama incluye también la versión optimizada, que es la que sirve para juzgar la fluidez.
 - El proyecto se divide en tres módulos: `nucleo` (dominio en Kotlin puro, con sus pruebas), `motor` (reproductor y
   procesado de audio) y `reproductor` (la app). Preparación para la app de Google TV; la app funciona igual.
 

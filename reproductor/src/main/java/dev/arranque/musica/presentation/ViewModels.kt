@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -182,18 +183,29 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     /** Carpetas que la última sincronización no pudo leer (se conserva lo guardado). */
     val noDisponibles = MutableStateFlow<Set<String>>(emptySet())
 
-    /** Canciones tras aplicar búsqueda, filtro de formato y orden. */
-    val filtradas: StateFlow<List<Cancion>> = combine(canciones, busqueda, orden, filtro) { lista, q, o, f ->
+    /**
+     * La búsqueda que se aplica: espera a que se deje de escribir un momento (150 ms) para no filtrar la biblioteca
+     * entera con cada letra. Al borrarla se aplica al instante. El campo de texto sigue usando `busqueda`.
+     */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    val busquedaAplicada: StateFlow<String> = busqueda.debounce { if (it.isBlank()) 0L else 150L }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    /**
+     * Canciones tras aplicar búsqueda, filtro de formato y orden. Se calcula fuera del hilo principal, y los órdenes
+     * por texto comparan sin mayúsculas sin crear una cadena nueva en cada comparación.
+     */
+    val filtradas: StateFlow<List<Cancion>> = combine(canciones, busquedaAplicada, orden, filtro) { lista, q, o, f ->
         val t = q.trim()
         val base = lista.filter { f.admite(it) && (t.isEmpty() || it.titulo.contains(t, true) || it.artista.contains(t, true) || it.album.contains(t, true)) }
         when (o) {
             Orden.NOMBRE -> base
             Orden.RECIENTES -> base.sortedByDescending { it.anadida }
-            Orden.ARTISTA -> base.sortedWith(compareBy({ it.artista.lowercase() }, { it.album.lowercase() }, { it.pista }))
-            Orden.ALBUM -> base.sortedWith(compareBy({ it.album.lowercase() }, { it.pista }))
+            Orden.ARTISTA -> base.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { c: Cancion -> c.artista }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.album }.thenBy { it.pista })
+            Orden.ALBUM -> base.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { c: Cancion -> c.album }.thenBy { it.pista })
             Orden.DURACION -> base.sortedByDescending { it.duracionMs }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun cancionesDeLista(id: Long): Flow<List<Cancion>> = c.listas.cancionesDe(id)
     fun listasDeCancion(id: String): Flow<Set<Long>> = c.listas.listasDe(id)
@@ -300,6 +312,9 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     /** El estado sin la posición, que cambia cuatro veces por segundo: para pantallas que no la pintan. */
     val estadoSinPosicion: StateFlow<EstadoReproductor> = estado.map { it.copy(posicionMs = 0) }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), estado.value.copy(posicionMs = 0))
+    /** Solo la posición: la leen la barra de progreso, la letra y el mini reproductor, sin redibujar el resto de la pantalla. */
+    val posicion: StateFlow<Long> = estado.map { it.posicionMs }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), estado.value.posicionMs)
     /** Dirección de la canción que suena (para sacar el color de su portada). */
     val uriActual: StateFlow<String?> = estado.map { it.actual?.uri }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), estado.value.actual?.uri)

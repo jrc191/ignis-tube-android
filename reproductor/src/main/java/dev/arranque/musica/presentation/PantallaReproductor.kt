@@ -531,16 +531,18 @@ private fun ControlVolumen(modifier: Modifier = Modifier.fillMaxWidth()) {
 @Composable
 private fun Barra(e: EstadoReproductor, rep: ReproductorViewModel, centro: String?) {
     var arrastre by remember { mutableStateOf<Float?>(null) }
+    // La posición se recoge aquí y no arriba: así solo se redibuja esta barra cuatro veces por segundo.
+    val posicionMs by rep.posicion.collectAsState()
     val dur = e.duracionMs.coerceAtLeast(1)
     Column(Modifier.padding(top = 8.dp)) {
         Slider(
-            value = arrastre ?: (e.posicionMs.toFloat() / dur).coerceIn(0f, 1f),
+            value = arrastre ?: (posicionMs.toFloat() / dur).coerceIn(0f, 1f),
             onValueChange = { arrastre = it },
             onValueChangeFinished = { arrastre?.let { rep.buscar((it * dur).toLong()) }; arrastre = null },
             modifier = Modifier.semantics { contentDescription = "Posición de la canción" },
             colors = SliderDefaults.colors(thumbColor = Paleta.Secundario, activeTrackColor = Paleta.Secundario, inactiveTrackColor = Paleta.Borde),
         )
-        val pos = arrastre?.let { (it * dur).toLong() } ?: e.posicionMs
+        val pos = arrastre?.let { (it * dur).toLong() } ?: posicionMs
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(formatearTiempo(pos), fontSize = 13.sp, color = Paleta.TextoSec)
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -603,7 +605,9 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
         }
         return
     }
-    val actual = l.indiceEn(e.posicionMs + desfase)
+    // El verso que suena se deriva de la posición: la letra solo se recompone al cambiar de verso, no cuatro veces por segundo.
+    val posicion = rep.posicion.collectAsState()
+    val actual by remember(l, desfase) { derivedStateOf { l.indiceEn(posicion.value + desfase) } }
     val estadoLista = rememberLazyListState()
     LaunchedEffect(actual) { if (l.sincronizada && actual >= 0) estadoLista.animateScrollToItem((actual - 1).coerceAtLeast(0)) }
     Column(Modifier.fillMaxSize()) {

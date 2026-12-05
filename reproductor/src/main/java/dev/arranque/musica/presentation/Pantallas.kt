@@ -205,6 +205,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     val mostrar by rep.mostrarReproductor.collectAsState()
     val aviso by bib.aviso.collectAsState()
     val busqueda by bib.busqueda.collectAsState()
+    // La que filtra (llega un momento después de dejar de escribir): así los resultados y sus recuentos van a la par.
+    val busquedaAplicada by bib.busquedaAplicada.collectAsState()
     val mixes by bib.mixes.collectAsState()
     val automaticas by bib.automaticas.collectAsState()
     val resumen by bib.resumen.collectAsState()
@@ -319,7 +321,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     val enSeleccion = seleccion.isNotEmpty()
     // Al deslizar entre pestañas, la barra y el título muestran la que ocupa más de media pantalla.
     val pestanaVista = if (destino == null && !buscando && !yendoAPestana) paginas.currentPage else pestana
-    val buscandoAhora = buscando && busqueda.isNotBlank()
+    val buscandoAhora = buscando && busquedaAplicada.isNotBlank()
     // En horizontal la barra de pestañas pasa a un lateral: la altura es lo que falta.
     val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
@@ -575,7 +577,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 }
                             }
                             null -> if (v.buscar) PantallaBusqueda(
-                                busqueda, canciones, todas, rep, seleccion, { seleccion = it }, { abrirOpciones(it) },
+                                busquedaAplicada, canciones, todas, rep, seleccion, { seleccion = it }, { abrirOpciones(it) },
                                 { abrir(Destino.Album(it)) }, { abrir(Destino.Artista(it)) }, { bib.busqueda.value = "" },
                             ) else HorizontalPager(paginas, Modifier.fillMaxSize(), userScrollEnabled = !enSeleccion, key = { it }) { pag -> when {
                                 pag == 0 -> PantallaInicio(
@@ -1277,8 +1279,11 @@ private fun PantallaBusqueda(
 ) {
     var tipo by rememberSaveable { mutableIntStateOf(0) }
     val q = consulta.trim()
-    val artistas = remember(todas, q) { agruparPorArtista(todas).filter { it.nombre.contains(q, true) } }
-    val albumes = remember(todas, q) { todas.groupBy { it.album }.filter { it.key.contains(q, true) }.entries.sortedBy { it.key.lowercase() } }
+    // Agrupar toda la biblioteca solo cuando cambia; con cada búsqueda solo se filtran los grupos.
+    val todosArtistas = remember(todas) { agruparPorArtista(todas) }
+    val todosAlbumes = remember(todas) { todas.groupBy { it.album }.entries.sortedWith { x, y -> String.CASE_INSENSITIVE_ORDER.compare(x.key, y.key) } }
+    val artistas = remember(todosArtistas, q) { todosArtistas.filter { it.nombre.contains(q, true) } }
+    val albumes = remember(todosAlbumes, q) { todosAlbumes.filter { it.key.contains(q, true) } }
     val vacio = canciones.isEmpty() && artistas.isEmpty() && albumes.isEmpty()
     val anim = Animacion.BUSQUEDA
     // Fundido entre «sin resultados» y la lista; dentro, las filas se recolocan al filtrar.
@@ -1356,14 +1361,17 @@ private fun PantallaBusqueda(
 /** El mini reproductor sí pinta la posición: solo él se redibuja con ella. */
 @Composable
 private fun MiniReproductorVivo(rep: ReproductorViewModel) {
-    val e by rep.estado.collectAsState()
+    // La posición se lee solo al dibujar la barrita de progreso: el mini reproductor no se recompone cuatro veces por segundo.
+    val e by rep.estadoSinPosicion.collectAsState()
+    val posicion = rep.posicion.collectAsState()
     val abierto by rep.mostrarReproductor.collectAsState()
-    MiniReproductor(e, rep, abierto)
+    MiniReproductor(e, rep, abierto) { posicion.value }
 }
 
 @Composable
 private fun PantallaReproductorVivo(rep: ReproductorViewModel, onAnadir: (Cancion) -> Unit, onOpciones: (Cancion, List<Accion>) -> Unit) {
-    val e by rep.estado.collectAsState()
+    // Sin la posición: solo la barra de progreso y la letra la leen (ver `rep.posicion`), no toda la pantalla y la cola.
+    val e by rep.estadoSinPosicion.collectAsState()
     PantallaReproductor(e, rep, onAnadir, onOpciones)
 }
 
