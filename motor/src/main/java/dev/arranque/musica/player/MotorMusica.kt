@@ -448,7 +448,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             return if (dur < durReal && dur - pos < 1500) 20 else if (n <= 0) 300 else 100
         }
         // Con un punto de salida elegido en el editor de mezcla, la mezcla empieza ahí (nunca tan tarde que quede a medias).
-        val inicio = if (tr?.conPuntos == true) minOf(tr.inicioEn(dur), dur - n) else dur - n
+        val inicio = if (tr != null && tr.conPuntos) minOf(tr.inicioEn(dur), dur - n) else dur - n
         if (puedeMezclar()) {
             if (fase == Fase.NADA && pos in (inicio - 4000) until inicio) prepararSaliente(inicio)
             if (fase == Fase.PREPARADA && saliente?.playbackState == Player.STATE_READY && pos >= inicio - adelantoMs) {
