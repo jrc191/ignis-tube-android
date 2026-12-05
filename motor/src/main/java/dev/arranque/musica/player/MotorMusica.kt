@@ -82,6 +82,11 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     /** Estilo de la mezcla en curso y si ya se cambiaron los graves (en el «cambio de graves»). */
     /** Curvas (volumen, graves y filtro de cada canción) de la mezcla en curso. */
     private var curvasMezcla: CurvasMezcla = EstiloTransicion.FUNDIDO.curvas()
+    /** Igualar el tempo: factor de la pareja actual → siguiente (null = no se iguala) y el de la mezcla en curso. */
+    private var factorTempoPar: Double? = null
+    private var factorMezcla: Double? = null
+    private var velocidadSaleAplicada = 1f
+    private var velocidadEntraAplicada = 1f
     /** Canción que entró con un corte elegido: no se le aplica el fundido de entrada. */
     private var sinEntradaPara: String? = null
 
@@ -456,7 +461,10 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             if (fase == Fase.PREPARADA && saliente?.playbackState == Player.STATE_READY && pos >= inicio - adelantoMs) {
                 if (pos < inicio + 300) {
                     val siguiente = cola.getOrNull(player.nextMediaItemIndex)
-                    relevar(n, tr?.curvasEfectivas() ?: EstiloTransicion.FUNDIDO.curvas(), tr?.entradaEn(siguiente?.duracionMs ?: 0L) ?: 0L)
+                    // El tempo se iguala en las transiciones elegidas o automáticas (que empiezan en un compás), no en el
+                    // fundido simple de Ajustes, donde los golpes no están cuadrados y no serviría de nada.
+                    val factor = if (tr != null && tr.estilo != EstiloTransicion.CORTE && n >= 2000) factorTempoPar else null
+                    relevar(n, tr?.curvasEfectivas() ?: EstiloTransicion.FUNDIDO.curvas(), tr?.entradaEn(siguiente?.duracionMs ?: 0L) ?: 0L, factor)
                     return 10
                 }
                 // El saliente llegó tarde: en esta canción se usa el fundido simple antes que empezar la mezcla a medias.
@@ -487,7 +495,10 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             parPedido = clave
             ambito.launch {
                 val t = try { repo.entre(de, a) ?: automatica(de, a) } catch (_: Exception) { null }
-                if (parPedido == clave) { parTransicion = clave; transicionPar = t; idSiguientePar = a }
+                val f = if (_audio.value.igualarTempo) try {
+                    dev.arranque.musica.domain.IgualarTempo.factor(analisis?.guardado(de)?.bpm, analisis?.guardado(a)?.bpm)
+                } catch (_: Exception) { null } else null
+                if (parPedido == clave) { parTransicion = clave; transicionPar = t; idSiguientePar = a; factorTempoPar = f }
             }
         }
         return null
@@ -509,7 +520,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (!mezclaAutomatica) return null
         val repo = analisis ?: return null
         val duracion = cola.firstOrNull { it.id == deId }?.duracionMs ?: 0L
-        return dev.arranque.musica.domain.TransicionAutomatica.elegir(repo.guardado(deId), repo.guardado(aId), duracion)?.transicion
+        return dev.arranque.musica.domain.TransicionAutomatica.elegir(repo.guardado(deId), repo.guardado(aId), duracion, _audio.value.igualarTempo)?.transicion
     }
 
     /** Final efectivo de la canción que suena: el real o, si se quita el silencio final y se sabe dónde acaba el sonido, ese. */
@@ -583,10 +594,11 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
      * Empieza la mezcla: el saliente toma el relevo de la canción que se va y `player` salta a la siguiente, desde
      * `entradaMs` (el punto de entrada elegido en el editor de mezcla; 0 = desde el principio).
      */
-    private fun relevar(n: Long, curvas: CurvasMezcla, entradaMs: Long) {
+    private fun relevar(n: Long, curvas: CurvasMezcla, entradaMs: Long, factorTempo: Double?) {
         val s = saliente ?: return
         fase = Fase.RELEVO
         curvasMezcla = curvas
+        factorMezcla = factorTempo
         // Las bandas de graves y filtro van puestas en la que se va desde el principio (en su valor de arranque), para
         // que moverlas luego no chasque.
         aplicarCarriles(procesadorSaliente, curvas, 0f, laQueSale = true)
@@ -618,6 +630,9 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             factorFundido = curvas.volumen.entraEn(0f)
             aplicarVolumen()
             aplicarCarriles(procesador, curvas, 0f, laQueSale = false)   // p. ej., la que entra sin graves o con paso bajo
+            // Con el tempo igualado, la que entra arranca al tempo de la que se va.
+            velocidadSaleAplicada = 1f; velocidadEntraAplicada = 1f
+            factorTempo?.let { aplicarVelocidades(s, it, 0f) }
             if (entradaMs > 0) player.seekTo(siguiente, entradaMs) else player.seekToNextMediaItem()
         }
     }
@@ -635,7 +650,29 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         aplicarVolumen()
         aplicarCarriles(procesadorSaliente, c, tt, laQueSale = true)
         aplicarCarriles(procesador, c, tt, laQueSale = false)
+        factorMezcla?.let { aplicarVelocidades(s, it, tt) }
         return 30
+    }
+
+    private fun velocidadBase(): Float = prefs.getFloat("velocidad", 1f)
+
+    /**
+     * Velocidades de las dos canciones en el punto `t` de la mezcla, para que suenen al mismo tempo ([IgualarTempo]).
+     * Solo se cambian cuando varían más de un 0,2 %: cada cambio lo reajusta el reproductor y no hace falta a cada paso.
+     */
+    private fun aplicarVelocidades(s: ExoPlayer, factor: Double, t: Float) {
+        val (sale, entra) = dev.arranque.musica.domain.IgualarTempo.velocidades(factor, t)
+        val base = velocidadBase()
+        if (kotlin.math.abs(sale - velocidadSaleAplicada) > 0.002f) { velocidadSaleAplicada = sale; s.playbackParameters = PlaybackParameters(base * sale, 1f) }
+        if (kotlin.math.abs(entra - velocidadEntraAplicada) > 0.002f) { velocidadEntraAplicada = entra; player.playbackParameters = PlaybackParameters(base * entra, 1f) }
+    }
+
+    /** La que entra (y ya sigue sola) vuelve a su velocidad de siempre. */
+    private fun restaurarVelocidad() {
+        if (factorMezcla == null && velocidadEntraAplicada == 1f) return
+        factorMezcla = null
+        velocidadSaleAplicada = 1f; velocidadEntraAplicada = 1f
+        player.playbackParameters = PlaybackParameters(velocidadBase(), 1f)
     }
 
     /** Graves y filtro de una canción en el punto `t` de la mezcla; los carriles que no hacen nada no se ponen. */
@@ -652,6 +689,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private fun terminarMezcla() {
         llegoPorMezcla = idEntrante
         quitarCarriles(procesador)
+        restaurarVelocidad()
         descartarSaliente()
         factorFundido = 1f
         aplicarVolumen()
@@ -663,6 +701,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val s = saliente
         val sonando = (fase == Fase.RELEVO || fase == Fase.MEZCLA) && s != null && s.isPlaying
         quitarCarriles(procesador)
+        restaurarVelocidad()
         fase = Fase.NADA
         idEntrante = null
         if (!sonando || s == null) { descartarSaliente(); return }
@@ -675,7 +714,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
 
     /** Para el saliente y suelta sus decodificadores; el reproductor se reutiliza en la próxima mezcla. */
     private fun descartarSaliente() {
-        saliente?.run { stop(); clearMediaItems() }
+        saliente?.run { stop(); clearMediaItems(); playbackParameters = PlaybackParameters(velocidadBase(), 1f) }
         quitarCarriles(procesadorSaliente)
         fase = Fase.NADA
         idEntrante = null
@@ -721,6 +760,11 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         sa.prepare(); sb.prepare()
         _preescucha.value = 0f
         tareaPreescucha = ambito.launch {
+            // Con el tempo igualado (como en la mezcla de verdad), la que entra arranca al tempo de la que se va.
+            val factor = if (_audio.value.igualarTempo && t.estilo != EstiloTransicion.CORTE && n >= 2000) try {
+                dev.arranque.musica.domain.IgualarTempo.factor(analisis?.guardado(de.id)?.bpm, analisis?.guardado(a.id)?.bpm)
+            } catch (_: Exception) { null } else null
+            factor?.let { sb.playbackParameters = PlaybackParameters(it.toFloat(), 1f) }
             var espera = 0
             while ((sa.playbackState != Player.STATE_READY || sb.playbackState != Player.STATE_READY) && espera < 4000) { delay(20); espera += 20 }
             if (sa.playbackState != Player.STATE_READY || sb.playbackState != Player.STATE_READY) { detenerPreescucha(); return@launch }
@@ -735,12 +779,18 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
                 if (tt >= 1f || !sa.isPlaying) break
                 val p = tt.coerceAtLeast(0f)
                 sa.volume = curvas.volumen.saleEn(p); sb.volume = curvas.volumen.entraEn(p)
+                factor?.let { f ->
+                    val (vs, ve) = dev.arranque.musica.domain.IgualarTempo.velocidades(f, p)
+                    if (kotlin.math.abs(sa.playbackParameters.speed - vs) > 0.002f) sa.playbackParameters = PlaybackParameters(vs, 1f)
+                    if (kotlin.math.abs(sb.playbackParameters.speed - ve) > 0.002f) sb.playbackParameters = PlaybackParameters(ve, 1f)
+                }
                 aplicarCarriles(procesadorPreA, curvas, p, laQueSale = true)
                 aplicarCarriles(procesadorPreB, curvas, p, laQueSale = false)
                 progreso(); delay(20)
             }
             sa.stop()
             sb.volume = 1f
+            if (factor != null) sb.playbackParameters = PlaybackParameters(1f, 1f)
             quitarCarriles(procesadorPreB)
             // Unos segundos de la que entra, y se apaga suave.
             val finB = SystemClock.elapsedRealtime() + PREESCUCHA_DESPUES_MS

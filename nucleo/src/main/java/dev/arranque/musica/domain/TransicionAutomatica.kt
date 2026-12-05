@@ -12,9 +12,11 @@ object TransicionAutomatica {
 
     /**
      * null si de alguna de las dos no se sabe ni el tempo ni la tonalidad: entonces se usa el fundido de Ajustes.
-     * `duracionDeMs` es lo que dura la canción que se va (para el silencio del final; 0 si no se sabe).
+     * `duracionDeMs` es lo que dura la canción que se va (para el silencio del final; 0 si no se sabe). Con
+     * `igualarTempo` (y una diferencia de tempo que se pueda igualar, ver [IgualarTempo]), las mezclas largas aguantan
+     * más diferencia: los golpes no se separan.
      */
-    fun elegir(de: AnalisisCancion?, a: AnalisisCancion?, duracionDeMs: Long): Eleccion? {
+    fun elegir(de: AnalisisCancion?, a: AnalisisCancion?, duracionDeMs: Long, igualarTempo: Boolean = false): Eleccion? {
         val bd = de?.bpm; val ba = a?.bpm
         val cd = de?.camelot; val ca = a?.camelot
         val tempoConocido = bd != null && ba != null
@@ -27,10 +29,19 @@ object TransicionAutomatica {
         fun compases(k: Int, respaldoSeg: Int): Long =
             (compas?.let { it * k } ?: (respaldoSeg * 1000L)).coerceIn(Transicion.MIN_SEG * 1000L, Transicion.MAX_SEG * 1000L)
 
+        val igualado = igualarTempo && IgualarTempo.factor(bd, ba) != null
         val estilo: EstiloTransicion
         val duracion: Long
         val motivo: String
         when {
+            igualado && clave <= 1 && tempo <= 6.0 -> {
+                estilo = EstiloTransicion.GRAVES; duracion = compases(8, 12)
+                motivo = "Encajan en tonalidad: cambio de graves largo con el tempo igualado"
+            }
+            igualado && clave <= 2 && tempo <= IgualarTempo.MAX_DIFERENCIA -> {
+                estilo = EstiloTransicion.FUNDIDO; duracion = compases(8, 12)
+                motivo = "Encajan bastante: fundido largo con el tempo igualado"
+            }
             clave <= 1 && tempo <= 1.5 -> {
                 estilo = EstiloTransicion.GRAVES; duracion = compases(8, 12)
                 motivo = "Encajan en tonalidad y tempo: cambio de graves largo"

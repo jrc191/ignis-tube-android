@@ -15,7 +15,7 @@ object AudioJson {
 
     fun escribir(a: AjustesAudio): String = JSONObject()
         .put("activo", a.activo).put("preamp", a.preampDb.toDouble()).put("auto", a.preampAuto).put("balance", a.balance.toDouble())
-        .put("mono", a.mono).put("limitador", a.limitador).put("preset", a.preset).put("norm", a.normalizacion.name).put("fundido", a.fundidoSeg).put("silencios", a.saltarSilencios).put("bitperfect", a.bitPerfectUsb).put("suave", a.apagadoSuave).put("recordar", a.recordarPosicion).put("silencioFinal", a.quitarSilencioFinal).put("bandas", bandas(a.bandas))
+        .put("mono", a.mono).put("limitador", a.limitador).put("preset", a.preset).put("norm", a.normalizacion.name).put("fundido", a.fundidoSeg).put("silencios", a.saltarSilencios).put("bitperfect", a.bitPerfectUsb).put("suave", a.apagadoSuave).put("recordar", a.recordarPosicion).put("silencioFinal", a.quitarSilencioFinal).put("igualarTempo", a.igualarTempo).put("bandas", bandas(a.bandas))
         .put("usuario", JSONArray().also { u -> a.presetsUsuario.forEach { u.put(JSONObject().put("nombre", it.nombre).put("preamp", it.preampDb.toDouble()).put("bandas", bandas(it.bandas))) } })
         .toString()
 
@@ -50,6 +50,7 @@ object AudioJson {
                 fundidoSeg = o.optInt("fundido", 0).coerceIn(0, 12), saltarSilencios = o.optBoolean("silencios", false), bitPerfectUsb = o.optBoolean("bitperfect", false),
                 apagadoSuave = o.optBoolean("suave", true), recordarPosicion = o.optBoolean("recordar", true),
                 quitarSilencioFinal = o.optBoolean("silencioFinal", false),
+                igualarTempo = o.optBoolean("igualarTempo", true),
             )
         } catch (_: Exception) {
             AjustesAudio()

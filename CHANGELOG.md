@@ -24,6 +24,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   mezclas sigue el fundido de Ajustes. En el editor, «Automática» enseña lo que elige y por qué. Con el pulso
   analizado, la mezcla empieza en un compás, al empezar el outro de la que se va, y la siguiente entra en su primer
   compás.
+- **Tempo igualado en las mezclas** (Ajustes → Sonido, activado): mientras dos canciones suenan juntas van al mismo
+  tempo para que los golpes coincidan. La que entra arranca al tempo de la que se va y las dos se deslizan juntas hasta
+  el suyo, sin cambiar el tono; hasta un 8 % de diferencia (contando el doble o la mitad). Se aplica en las transiciones
+  elegidas y en las automáticas, también en la preescucha, y deja hacer mezclas largas con algo más de diferencia.
 - El análisis encuentra también el intro, el outro y dónde cae el «1» de cada compás. Tras actualizar, la biblioteca
   se vuelve a analizar poco a poco en segundo plano; mientras tanto se usa lo de antes.
 - La copia de seguridad incluye la mezcla guardada de cada lista y de cada mix y las transiciones elegidas (estilo,

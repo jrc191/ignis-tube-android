@@ -47,6 +47,8 @@ data class AjustesAudio(
     val recordarPosicion: Boolean = true,
     /** Pasa a la siguiente canción (o empieza la mezcla) donde deja de sonar, sin esperar al silencio del final. */
     val quitarSilencioFinal: Boolean = false,
+    /** En las mezclas, iguala el tempo de las dos canciones mientras suenan juntas (ver [IgualarTempo]). */
+    val igualarTempo: Boolean = true,
 ) {
     /** Preamplificación realmente aplicada (la elegida menos el margen que pide el ecualizador, si es automática). */
     val preampEfectivoDb: Float get() = preampDb - if (preampAuto) max(0.0, Dsp.picoDb(bandas)).toFloat() else 0f

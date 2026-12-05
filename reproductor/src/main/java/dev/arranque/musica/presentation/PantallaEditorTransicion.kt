@@ -119,7 +119,9 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
         curvas.takeIf { estilo == EstiloTransicion.PERSONALIZADA },
     )
     // La automática de las mezclas (por tempo y tonalidad); sin análisis, el fundido de Ajustes.
-    val automatica = remember(datosDe, datosA) { dev.arranque.musica.domain.TransicionAutomatica.elegir(datosDe, datosA, de.duracionMs) }
+    val automatica = remember(datosDe, datosA, audio.igualarTempo) {
+        dev.arranque.musica.domain.TransicionAutomatica.elegir(datosDe, datosA, de.duracionMs, audio.igualarTempo)
+    }
     val vista = propuesta ?: automatica?.transicion ?: Transicion(EstiloTransicion.FUNDIDO, porDefectoMs.toInt() / 1000, duracionMs = porDefectoMs)
     val curvasVista = vista.curvasEfectivas()
 
@@ -316,6 +318,15 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
                 else -> estilo.descripcion
             },
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 12.sp, color = Paleta.TextoSec,
+        )
+        // Igualar el tempo (nivel 3): como en el motor, en mezclas de al menos 2 s que no son un corte.
+        val factorTempo = if (audio.igualarTempo && vista.estilo != EstiloTransicion.CORTE && vista.solapeMs >= 2000) {
+            dev.arranque.musica.domain.IgualarTempo.factor(datosDe?.bpm, datosA?.bpm)
+        } else null
+        if (factorTempo != null) Text(
+            "Tempo igualado: durante la mezcla las dos van a ${datosDe?.bpm?.roundToInt()} BPM y se deslizan juntas hasta ${datosA?.bpm?.roundToInt()} " +
+                "(${"%.1f".format(kotlin.math.abs(factorTempo - 1) * 100)} %), sin cambiar el tono.",
+            Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), fontSize = 12.sp, color = Paleta.Secundario,
         )
         // Carriles.
         if (vista.estilo != EstiloTransicion.CORTE) {

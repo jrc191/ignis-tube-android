@@ -192,7 +192,7 @@ private fun FilaTransicion(t: Transicion?, de: AnalisisCancion?, a: AnalisisCanc
         ) {
             Icon(if (t == null) Iconos.Aleatorio else Iconos.Orden, null, Modifier.size(16.dp), tint = if (t == null) Paleta.Primario else Paleta.Texto)
             Spacer(Modifier.width(8.dp))
-            val auto = remember(de, a) { dev.arranque.musica.domain.TransicionAutomatica.elegir(de, a, 0L)?.transicion?.estilo }
+            val auto = remember(de, a, audio.igualarTempo) { dev.arranque.musica.domain.TransicionAutomatica.elegir(de, a, 0L, audio.igualarTempo)?.transicion?.estilo }
             Text(descripcionTransicion(t, audio, auto), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("  ›", fontSize = 14.sp, color = Paleta.TextoSec)
         }

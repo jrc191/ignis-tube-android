@@ -389,6 +389,11 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
                     "Pasa a la siguiente (o empieza la mezcla) en cuanto la canción deja de sonar. Los silencios de en medio no se tocan. No funciona con APE, WavPack ni DSD",
                     a.quitarSilencioFinal,
                 ) { v -> rep.cambiarAudio { it.copy(quitarSilencioFinal = v) } }
+                FilaInterruptor(
+                    Iconos.Orden, "Igualar el tempo en las mezclas",
+                    "Mientras dos canciones suenan juntas en una mezcla, van al mismo tempo para que los golpes coincidan (hasta un 8 % de diferencia, sin cambiar el tono)",
+                    a.igualarTempo,
+                ) { v -> rep.cambiarAudio { it.copy(igualarTempo = v) } }
                 FilaInterruptor(Iconos.Reloj, "Apagado suave del temporizador", "El último medio minuto baja el volumen en vez de cortar de golpe", a.apagadoSuave) { v -> rep.cambiarAudio { it.copy(apagadoSuave = v) } }
             }
         }
