@@ -94,6 +94,7 @@ private sealed interface Destino {
     data object AjustesTele : Destino
     data object Duplicados : Destino
     data class AnadirALista(val id: Long) : Destino
+    data class EditorMezcla(val id: Long) : Destino
 }
 
 private const val SEP = ""
@@ -116,6 +117,7 @@ private fun Destino.codigo(): String = when (this) {
     Destino.AjustesTele -> "tele"
     Destino.Duplicados -> "duplicados"
     is Destino.AnadirALista -> "anadir$SEP$id"
+    is Destino.EditorMezcla -> "mezcla$SEP$id"
 }
 
 private fun decodificarDestino(t: String): Destino? {
@@ -138,6 +140,7 @@ private fun decodificarDestino(t: String): Destino? {
         "tele" -> Destino.AjustesTele
         "duplicados" -> Destino.Duplicados
         "anadir" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.AnadirALista(it) }
+        "mezcla" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.EditorMezcla(it) }
         else -> null
     }
 }
@@ -352,6 +355,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         k.destino != null -> BarraSuperior(
                             when (val d = k.destino) {
                                 is Destino.Album -> d.nombre; is Destino.Artista -> d.nombre; is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.nombre ?: d.nombre; is Destino.AnadirALista -> "Añadir canciones"
+                                is Destino.EditorMezcla -> "Editor de mezcla"
                                 is Destino.Mix -> mixes.firstOrNull { it.clave == d.clave }?.titulo ?: "Mix"
                                 Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
@@ -526,8 +530,13 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 )
                             }
                             is Destino.AnadirALista -> PantallaAnadirCanciones(d.id, todas, bib) { volverDestino() }
+                            is Destino.EditorMezcla -> {
+                                // null mientras se leen las canciones: así no se prepara una mezcla vacía.
+                                val cs by remember(d.id) { bib.cancionesDeLista(d.id) }.collectAsState(initial = null as List<Cancion>?)
+                                cs?.let { PantallaEditorMezcla(d.id, it, rep) }
+                            }
                             is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.let { l ->
-                                DetalleLista(l, bib, rep, { abrir(Destino.AnadirALista(l.id)) }, { c, extra -> abrirOpciones(c, extra) }) { portada, extra, cs ->
+                                DetalleLista(l, bib, rep, { abrir(Destino.AnadirALista(l.id)) }, { abrir(Destino.EditorMezcla(l.id)) }, { c, extra -> abrirOpciones(c, extra) }) { portada, extra, mezcla, cs ->
                                     DetalleColeccion(
                                         titulo = l.nombre, subtitulo = "Lista", canciones = cs, rep = rep, numerar = false, alMenu = {}, enlace = null,
                                         extras = { c, i ->
@@ -537,7 +546,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                                 if (i < cs.lastIndex) add(Accion("Bajar", Iconos.Siguiente) { bib.moverEnLista(l.id, i, i + 1) })
                                             }
                                         },
-                                        alMenuExtra = { c, ex -> abrirOpciones(c, ex) }, portada = portada, extra = extra,
+                                        alMenuExtra = { c, ex -> abrirOpciones(c, ex) }, portada = portada, extra = extra, debajo = mezcla,
                                     )
                                 }
                             }
@@ -844,6 +853,8 @@ private fun DetalleColeccion(
     extras: (Cancion, Int) -> List<Accion> = { _, _ -> emptyList() }, alMenuExtra: ((Cancion, List<Accion>) -> Unit)? = null,
     esArtista: Boolean = false,
     portada: (@Composable () -> Unit)? = null, extra: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Debajo de «Reproducir» y «Aleatorio» (en las listas, la mezcla). */
+    debajo: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val actual by rep.actualId.collectAsState()
     // Las mismas formas de ver las canciones que en la pestaña Canciones (lista, compacta, cuadrícula, por álbum...).
@@ -885,6 +896,7 @@ private fun DetalleColeccion(
                         Icon(Iconos.Aleatorio, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Aleatorio")
                     }
                 }
+                debajo?.invoke(this)
             }
         }
         item {

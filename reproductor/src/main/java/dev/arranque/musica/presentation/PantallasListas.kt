@@ -65,8 +65,10 @@ fun MiniaturaLista(l: ListaReproduccion, tamano: Dp = 44.dp) {
 @Composable
 fun DetalleLista(
     lista: ListaReproduccion, bib: BibliotecaViewModel, rep: ReproductorViewModel,
-    alAnadir: () -> Unit, abrir: (Cancion, List<Accion>) -> Unit,
-    contenido: @Composable (portada: @Composable () -> Unit, extra: @Composable ColumnScope.() -> Unit, canciones: List<Cancion>) -> Unit,
+    alAnadir: () -> Unit, alEditarMezcla: () -> Unit, abrir: (Cancion, List<Accion>) -> Unit,
+    contenido: @Composable (
+        portada: @Composable () -> Unit, extra: @Composable ColumnScope.() -> Unit, mezcla: @Composable ColumnScope.() -> Unit, canciones: List<Cancion>,
+    ) -> Unit,
 ) {
     val id = lista.id
     val canciones by remember(id) { bib.cancionesDeLista(id) }.collectAsState(emptyList())
@@ -93,6 +95,7 @@ fun DetalleLista(
             if (canciones.isNotEmpty()) TextButton(onClick = { exportar.launch(lista.nombre.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".m3u") }) { Text("Exportar como .m3u", color = Paleta.Secundario, fontSize = 13.sp) }
             if (canciones.isEmpty()) Text("La lista está vacía. Pulsa «Añadir canciones» para elegir varias de golpe.", Modifier.padding(top = 10.dp), color = Paleta.TextoSec, fontSize = 13.sp, textAlign = TextAlign.Center)
         },
+        { MezclaDeLaLista(id, canciones, rep, alEditarMezcla) },
         canciones,
     )
     var elegirDeCancion by remember { mutableStateOf(false) }
@@ -101,6 +104,32 @@ fun DetalleLista(
         { elegirDeCancion = true }, { bib.fijarPortadaDeCancion(id, null) },
     ) { editar = false }
     if (elegirDeCancion) DialogoPortadaDeCancion(canciones, lista.portadaCancionId, { bib.fijarPortadaDeCancion(id, it); elegirDeCancion = false }) { elegirDeCancion = false }
+}
+
+/**
+ * «Reproducir mezclada»: la lista en el orden de su mezcla guardada, con las transiciones elegidas. La primera vez se
+ * analiza y se ordena por tonalidad y tempo; después suena al momento. «Editar mezcla» abre el editor.
+ */
+@Composable
+private fun ColumnScope.MezclaDeLaLista(listaId: Long, canciones: List<Cancion>, rep: ReproductorViewModel, alEditar: () -> Unit) {
+    if (canciones.size < 2) return
+    val preparando by rep.preparandoMezcla.collectAsState()
+    val mensaje by rep.mensajeMezcla.collectAsState()
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FilledTonalButton(onClick = { rep.reproducirMezclada(listaId, canciones) }, enabled = preparando == null) {
+            Icon(Iconos.Orden, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir mezclada")
+        }
+        OutlinedButton(onClick = alEditar) { Icon(Iconos.Editar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Editar mezcla") }
+    }
+    preparando?.let { (hechas, total) ->
+        Text(
+            if (total == 0) "Preparando la mezcla…" else "Analizando tempo y tonalidad: $hechas de $total (solo la primera vez)",
+            Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Paleta.Secundario,
+        )
+        LinearProgressIndicator(progress = { if (total == 0) 0f else hechas / total.toFloat() }, modifier = Modifier.fillMaxWidth(0.8f).padding(top = 4.dp))
+    }
+    if (preparando == null) mensaje?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Paleta.Secundario) }
 }
 
 @Composable

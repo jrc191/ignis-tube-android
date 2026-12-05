@@ -65,6 +65,24 @@ class ContenedorMusica private constructor(private val contexto: Context) {
     val ordenarParaMezclar = dev.arranque.musica.domain.OrdenarParaMezclar(reproductor, analisis)
     /** Una tanda de análisis ahora (si la batería no está baja), tras añadir canciones. */
     fun analizarNuevas() = dev.arranque.musica.trabajo.AnalisisBiblioteca.analizarNuevas(contexto)
+    val mezclas: dev.arranque.musica.domain.MezclasRepositorio = repo
+    val mezclaDeLista = dev.arranque.musica.domain.MezclaDeLista(mezclas, analisis)
+
+    /** Formas de onda ya calculadas para el editor de mezcla (por canción y tramo): decodificar cuesta un segundo o dos. */
+    private val formasDeOnda = android.util.LruCache<String, FloatArray>(24)
+
+    /**
+     * Forma de onda de un tramo de la canción, con `barras` alturas de 0 a 1; null si el formato no se puede decodificar
+     * fuera del reproductor (APE, WavPack, DSD).
+     */
+    suspend fun formaDeOnda(c: Cancion, desdeMs: Long, duracionMs: Long, barras: Int): FloatArray? {
+        val clave = "${c.id}|$desdeMs|$duracionMs|$barras"
+        formasDeOnda.get(clave)?.let { return it }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            dev.arranque.musica.data.DecodificadorAudio.decodificar(contexto, android.net.Uri.parse(c.uri), desdeMs, duracionMs)
+                ?.let { dev.arranque.musica.domain.FormaDeOnda.envolvente(it.muestras, barras) }
+        }?.also { formasDeOnda.put(clave, it) }
+    }
     private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
     init {
@@ -427,6 +445,80 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
             .mapNotNull { id -> c.analisis.guardado(id)?.let { id to it } }
         if (leidos.isNotEmpty()) analisisCola.update { it + leidos }
     }
+
+    // ---------- Mezcla de las listas y editor de mezcla ----------
+
+    /** Lo que ve el editor de mezcla: el orden, lo analizado de cada canción y las transiciones elegidas por pareja. */
+    data class EstadoEditorMezcla(
+        val listaId: Long,
+        val orden: List<Cancion>,
+        val analisis: Map<String, dev.arranque.musica.domain.AnalisisCancion>,
+        val transiciones: Map<Pair<String, String>, dev.arranque.musica.domain.Transicion>,
+    )
+
+    /** Preparando la mezcla de una lista: progreso (hechas, total) mientras analiza la primera vez; null si no. */
+    val preparandoMezcla = MutableStateFlow<Pair<Int, Int>?>(null)
+    val editorMezcla = MutableStateFlow<EstadoEditorMezcla?>(null)
+    val mensajeMezcla = MutableStateFlow<String?>(null)
+    val preescucha = c.reproductor.preescucha
+
+    /** «Reproducir mezclada»: la mezcla guardada de la lista (la primera vez se calcula y se guarda), sin aleatorio. */
+    fun reproducirMezclada(listaId: Long, canciones: List<Cancion>) {
+        if (preparandoMezcla.value != null || canciones.isEmpty()) return
+        preparandoMezcla.value = 0 to 0
+        viewModelScope.launch {
+            try {
+                val orden = c.mezclaDeLista(listaId, canciones) { h, t -> preparandoMezcla.value = h to t }
+                c.reproductor.aleatorio(false)
+                c.reproductor.reproducir(orden, 0)
+            } catch (_: Exception) {
+                mensajeMezcla.value = "No se pudo preparar la mezcla"
+            } finally {
+                preparandoMezcla.value = null
+            }
+        }
+    }
+
+    /** Carga el editor con la mezcla al día de la lista; `rehacer` la vuelve a ordenar entera por tonalidad y tempo. */
+    fun abrirEditorMezcla(listaId: Long, canciones: List<Cancion>, rehacer: Boolean = false) {
+        if (canciones.size < 2) { editorMezcla.value = EstadoEditorMezcla(listaId, canciones, emptyMap(), emptyMap()); return }
+        preparandoMezcla.value = 0 to 0
+        viewModelScope.launch {
+            try {
+                val orden = c.mezclaDeLista(listaId, canciones, rehacer) { h, t -> preparandoMezcla.value = h to t }
+                val analisis = orden.mapNotNull { s -> c.analisis.guardado(s.id)?.let { s.id to it } }.toMap()
+                editorMezcla.value = EstadoEditorMezcla(listaId, orden, analisis, c.transiciones.todas())
+                if (rehacer) mensajeMezcla.value = "Reordenada por tonalidad y tempo"
+            } catch (_: Exception) {
+                mensajeMezcla.value = "No se pudo preparar la mezcla"
+            } finally {
+                preparandoMezcla.value = null
+            }
+        }
+    }
+
+    /** Mueve una canción en la mezcla (arrastrando en el editor) y lo guarda. */
+    fun moverEnMezcla(desde: Int, hasta: Int) {
+        val e = editorMezcla.value ?: return
+        if (desde !in e.orden.indices || hasta !in e.orden.indices || desde == hasta) return
+        val orden = e.orden.toMutableList().apply { add(hasta, removeAt(desde)) }
+        editorMezcla.value = e.copy(orden = orden)
+        viewModelScope.launch { c.mezclas.guardarMezcla(e.listaId, orden.map { it.id }) }
+    }
+
+    /** Guarda la transición de una pareja desde el editor (null = automática); vale cada vez que suenen seguidas. */
+    fun guardarTransicionMezcla(deId: String, aId: String, t: dev.arranque.musica.domain.Transicion?) {
+        editorMezcla.update { e -> e?.copy(transiciones = if (t == null) e.transiciones - (deId to aId) else e.transiciones + ((deId to aId) to t)) }
+        viewModelScope.launch {
+            c.transiciones.guardar(deId, aId, t)
+            c.reproductor.recargarTransiciones()
+        }
+    }
+
+    suspend fun formaDeOnda(cancion: Cancion, desdeMs: Long, duracionMs: Long, barras: Int) = c.formaDeOnda(cancion, desdeMs, duracionMs, barras)
+    fun preescuchar(de: Cancion, a: Cancion, t: dev.arranque.musica.domain.Transicion) = c.reproductor.preescuchar(de, a, t)
+    fun detenerPreescucha() = c.reproductor.detenerPreescucha()
+
     fun saltarError() = c.reproductor.saltarError()
     fun saltarA(i: Int) = c.reproductor.saltarA(i)
     fun alternar() = c.reproductor.alternar()

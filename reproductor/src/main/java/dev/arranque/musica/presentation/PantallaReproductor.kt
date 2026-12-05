@@ -740,7 +740,8 @@ private fun HojaTransicion(de: Cancion, a: Cancion, rep: ReproductorViewModel, a
             TextButton(onClick = alCerrar) { Text("Cancelar") }
             Spacer(Modifier.width(8.dp))
             Button(onClick = {
-                rep.guardarTransicion(de.id, a.id, estilo?.let { dev.arranque.musica.domain.Transicion(it, segundos.roundToInt()) })
+                // Los puntos de salida y entrada (del editor de mezcla) se conservan: aquí solo se cambian estilo y duración.
+                rep.guardarTransicion(de.id, a.id, estilo?.let { dev.arranque.musica.domain.Transicion(it, segundos.roundToInt(), guardada?.salidaMs, guardada?.entradaMs) })
                 alCerrar()
             }) { Text("Guardar") }
         }
