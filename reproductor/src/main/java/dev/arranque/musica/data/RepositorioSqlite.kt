@@ -655,17 +655,26 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
 
     // ---------- Análisis del sonido ----------
 
+    /** Lo analizado, también con cálculos algo más antiguos (tempo y tonalidad valen): se reanaliza en segundo plano. */
     override suspend fun guardado(cancionId: String): AnalisisCancion? = withContext(Dispatchers.IO) {
         base.readableDatabase.rawQuery(
-            "SELECT fin_ms, bpm, camelot FROM analisis WHERE cancion_id=? AND version=?",
-            arrayOf(cancionId, AnalizadorArchivo.VERSION.toString()),
+            "SELECT fin_ms, bpm, camelot, intro_fin_ms, outro_inicio_ms, compas_inicio_ms, compas_fin_ms FROM analisis WHERE cancion_id=? AND version>=?",
+            arrayOf(cancionId, AnalizadorArchivo.VERSION_MINIMA.toString()),
         ).use { c ->
+            fun largo(i: Int) = if (c.isNull(i)) null else c.getLong(i)
             if (!c.moveToFirst()) null
             else AnalisisCancion(
-                finSonidoMs = if (c.isNull(0)) null else c.getLong(0),
+                finSonidoMs = largo(0),
                 bpm = if (c.isNull(1)) null else c.getFloat(1),
                 camelot = Camelot.leer(c.getString(2)),
+                introFinMs = largo(3), outroInicioMs = largo(4), compasInicioMs = largo(5), compasFinMs = largo(6),
             )
+        }
+    }
+
+    override suspend fun necesitaAnalisis(cancionId: String): Boolean = withContext(Dispatchers.IO) {
+        base.readableDatabase.rawQuery("SELECT version FROM analisis WHERE cancion_id=?", arrayOf(cancionId)).use { c ->
+            !c.moveToFirst() || c.getInt(0) < AnalizadorArchivo.VERSION
         }
     }
 
@@ -676,8 +685,8 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
     }
 
-    override suspend fun analizar(cancion: Cancion): AnalisisCancion {
-        guardado(cancion.id)?.let { return it }
+    override suspend fun analizar(cancion: Cancion, actualizar: Boolean): AnalisisCancion {
+        if (!actualizar || !necesitaAnalisis(cancion.id)) guardado(cancion.id)?.let { return it }
         return withContext(Dispatchers.IO) {
             val a = AnalizadorArchivo.analizar(contexto, cancion)
             base.writableDatabase.insertWithOnConflict("analisis", null, ContentValues().apply {
@@ -686,6 +695,8 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
                 put("fin_ms", a.finSonidoMs)
                 put("bpm", a.bpm)
                 put("camelot", a.camelot?.toString())
+                put("intro_fin_ms", a.introFinMs); put("outro_inicio_ms", a.outroInicioMs)
+                put("compas_inicio_ms", a.compasInicioMs); put("compas_fin_ms", a.compasFinMs)
             }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
             a
         }

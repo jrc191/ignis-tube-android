@@ -74,8 +74,13 @@ interface EstadisticasRepositorio {
 interface AnalisisRepositorio {
     /** Lo ya analizado, sin decodificar nada; null si aún no se ha hecho. */
     suspend fun guardado(cancionId: String): AnalisisCancion?
-    /** Lo guardado o, si no hay, analiza el archivo (puede tardar uno o dos segundos) y lo guarda. */
-    suspend fun analizar(cancion: Cancion): AnalisisCancion
+    /**
+     * Lo guardado o, si no hay, analiza el archivo (puede tardar unos segundos) y lo guarda. Con `actualizar`, también
+     * vuelve a analizar lo que se hizo con cálculos más antiguos (el análisis en segundo plano).
+     */
+    suspend fun analizar(cancion: Cancion, actualizar: Boolean = false): AnalisisCancion
+    /** Si no está analizada o se analizó con cálculos más antiguos. */
+    suspend fun necesitaAnalisis(cancionId: String): Boolean
     /** Cuántas canciones de la biblioteca están ya analizadas con los cálculos actuales. */
     suspend fun cuantasAnalizadas(): Int
 }

@@ -21,7 +21,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Transición automática inteligente** en las mezclas («Reproducir mezclada» y «Mezclar» en la cola): donde no se
   eligió otra, según encajen tonalidad y tempo hace un cambio de graves largo (8 compases), un fundido medio o corto, o
   un corte limpio si chocan; y si la canción acaba en silencio, la mezcla termina donde deja de sonar. Fuera de las
-  mezclas sigue el fundido de Ajustes. En el editor, «Automática» enseña lo que elige y por qué.
+  mezclas sigue el fundido de Ajustes. En el editor, «Automática» enseña lo que elige y por qué. Con el pulso
+  analizado, la mezcla empieza en un compás, al empezar el outro de la que se va, y la siguiente entra en su primer
+  compás.
+- El análisis encuentra también el intro, el outro y dónde cae el «1» de cada compás. Tras actualizar, la biblioteca
+  se vuelve a analizar poco a poco en segundo plano; mientras tanto se usa lo de antes.
 - Las canciones nuevas se analizan (tempo, tonalidad y final del sonido) nada más añadirlas, sin esperar a que el
   móvil esté cargando.
 - Ajustes → «Compartir con la tele»: el móvil sirve su biblioteca en la red de casa para la futura app de Google TV.

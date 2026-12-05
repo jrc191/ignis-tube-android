@@ -2,8 +2,9 @@ package dev.arranque.musica.domain
 
 /**
  * La transición «Automática» de las mezclas («Reproducir mezclada», «Mezclar» en la cola y el editor), como la de
- * Spotify pero por reglas: según encajen la tonalidad (rueda Camelot) y el tempo, elige estilo y duración en compases;
- * y si la canción que se va acaba en silencio, la mezcla termina donde deja de sonar. Kotlin puro.
+ * Spotify pero por reglas: según encajen la tonalidad (rueda Camelot) y el tempo, elige estilo y duración en compases.
+ * Con el pulso analizado, la mezcla empieza en un compás: al empezar el outro de la que se va (o a tiempo de acabar
+ * donde deja de sonar) y la que entra lo hace en su primer compás. Sin pulso, al final, antes del silencio. Kotlin puro.
  */
 object TransicionAutomatica {
     /** La transición elegida y por qué, en palabras (se enseña en el editor). */
@@ -22,7 +23,7 @@ object TransicionAutomatica {
         // Lo que no se sabe cuenta como «a medias»: ni encaja del todo ni choca del todo.
         val tempo = if (bd != null && ba != null) OrdenMezcla.diferenciaTempo(bd, ba) else 6.0
         val clave = if (cd != null && ca != null) cd.distancia(ca) else 2
-        val compas = (bd ?: ba)?.takeIf { it > 0f }?.let { Transicion.compasMs(it) }
+        val compas = (de?.compasMs ?: a?.compasMs)?.let { Math.round(it) }
         fun compases(k: Int, respaldoSeg: Int): Long =
             (compas?.let { it * k } ?: (respaldoSeg * 1000L)).coerceIn(Transicion.MIN_SEG * 1000L, Transicion.MAX_SEG * 1000L)
 
@@ -30,9 +31,14 @@ object TransicionAutomatica {
         val duracion: Long
         val motivo: String
         when {
-            clave <= 1 && tempo <= 4.0 -> {
+            clave <= 1 && tempo <= 1.5 -> {
                 estilo = EstiloTransicion.GRAVES; duracion = compases(8, 12)
                 motivo = "Encajan en tonalidad y tempo: cambio de graves largo"
+            }
+            // Con algo más de diferencia de tempo los golpes se van separando: mejor una mezcla más corta.
+            clave <= 1 && tempo <= 4.0 -> {
+                estilo = EstiloTransicion.GRAVES; duracion = compases(4, 8)
+                motivo = "Encajan en tonalidad y casi en tempo: cambio de graves corto"
             }
             clave >= 4 && tempo > 12.0 -> {
                 estilo = EstiloTransicion.CORTE; duracion = 0L
@@ -49,11 +55,32 @@ object TransicionAutomatica {
         }
         // Si acaba en silencio (al menos un segundo, y no antes de la mitad), la mezcla termina donde deja de sonar.
         val fin = de?.finSonidoMs?.takeIf { duracionDeMs > 0L && it > duracionDeMs / 2 && duracionDeMs - it >= 1000L }
-        val salida = fin?.let { (it - duracion).coerceAtLeast(0L) }
+        // Lo más tarde que puede empezar la mezcla para acabar con la canción (o donde deja de sonar).
+        val ultimo: Long? = (fin ?: duracionDeMs).takeIf { it > 0L }?.let { (it - duracion).coerceAtLeast(0L) }
+        // Con pulso, la salida va siempre en un compás.
+        fun enCompas(ms: Long, antes: Boolean): Long =
+            if (de?.compasMs != null && (de.compasInicioMs != null || de.compasFinMs != null)) de.compasCerca(ms, antes) ?: ms else ms
+        val conPulso = de?.compasMs != null && (de.compasInicioMs != null || de.compasFinMs != null)
+        // Salida: al empezar el outro si así cabe la mezcla; si no, lo más tarde posible.
+        val outro = if (ultimo != null) de?.outroInicioMs?.takeIf { it > duracionDeMs / 2 && it <= ultimo } else null
+        val salida: Long? = when {
+            ultimo == null -> null
+            outro != null -> enCompas(outro, antes = false).let { s -> if (s > ultimo) enCompas(ultimo, antes = true) else s }
+            conPulso -> enCompas(ultimo, antes = true)
+            fin != null -> ultimo
+            else -> null
+        }?.coerceAtLeast(0L)
+        // Entrada: el primer compás de la que entra (tras el silencio del principio), si se sabe y no es muy tarde.
+        val entrada = a?.compasInicioMs?.takeIf { it in 1L..30_000L }
         val t = Transicion(
             estilo, (duracion / 1000L).toInt().coerceIn(Transicion.MIN_SEG, Transicion.MAX_SEG),
-            salidaMs = salida, duracionMs = duracion.takeIf { estilo != EstiloTransicion.CORTE },
+            salidaMs = salida, entradaMs = entrada, duracionMs = duracion.takeIf { estilo != EstiloTransicion.CORTE },
         )
-        return Eleccion(t, if (fin != null) "$motivo, antes del silencio del final" else motivo)
+        val donde = when {
+            outro != null -> ", al empezar el outro"
+            fin != null -> ", antes del silencio del final"
+            else -> ""
+        }
+        return Eleccion(t, motivo + donde + if (conPulso && salida != null) ", cuadrada al compás" else "")
     }
 }

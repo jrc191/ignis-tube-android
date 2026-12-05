@@ -120,11 +120,15 @@ data class LetraRed(val sincronizada: Boolean, val lineas: List<LineaRed>) {
 }
 
 @Serializable
-data class AnalisisRed(val finSonidoMs: Long? = null, val bpm: Float? = null, val camelot: String? = null) {
-    fun aDominio() = AnalisisCancion(finSonidoMs, bpm, Camelot.leer(camelot))
+data class AnalisisRed(
+    val finSonidoMs: Long? = null, val bpm: Float? = null, val camelot: String? = null,
+    /** Intro, outro y compases (para cuadrar las mezclas al ritmo). Una tele que no los conozca los ignora. */
+    val introFinMs: Long? = null, val outroInicioMs: Long? = null, val compasInicioMs: Long? = null, val compasFinMs: Long? = null,
+) {
+    fun aDominio() = AnalisisCancion(finSonidoMs, bpm, Camelot.leer(camelot), introFinMs, outroInicioMs, compasInicioMs, compasFinMs)
 
     companion object {
-        fun de(a: AnalisisCancion) = AnalisisRed(a.finSonidoMs, a.bpm, a.camelot?.toString())
+        fun de(a: AnalisisCancion) = AnalisisRed(a.finSonidoMs, a.bpm, a.camelot?.toString(), a.introFinMs, a.outroInicioMs, a.compasInicioMs, a.compasFinMs)
     }
 }
 

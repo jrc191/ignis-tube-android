@@ -20,7 +20,42 @@ data class AnalisisCancion(
     /** Tempo en pulsos por minuto, entre 70 y 180; null si no tiene un pulso claro. */
     val bpm: Float? = null,
     val camelot: Camelot? = null,
-)
+    /** Dónde acaba el intro (ms): desde ahí la canción ya suena con fuerza; null si no tiene o no se sabe. */
+    val introFinMs: Long? = null,
+    /** Dónde empieza el outro (ms): desde ahí ya no vuelve a sonar con fuerza; null si no tiene o no se sabe. */
+    val outroInicioMs: Long? = null,
+    /** El primer compás de la canción (ms, el «1» tras el silencio del principio); null si el pulso no es claro. */
+    val compasInicioMs: Long? = null,
+    /** Un compás cerca del final (ms), para cuadrar la salida; null si el pulso no es claro. */
+    val compasFinMs: Long? = null,
+) {
+    /**
+     * Lo que dura un compás (ms), afinado con los dos compases conocidos si los hay: a lo largo de la canción se nota
+     * hasta un error pequeño del tempo. null sin tempo.
+     */
+    val compasMs: Double? get() {
+        val b = bpm?.takeIf { it > 0f } ?: return null
+        val aprox = 240_000.0 / b
+        val i = compasInicioMs ?: return aprox
+        val f = compasFinMs ?: return aprox
+        val r = (f - i) / aprox
+        val compases = Math.round(r)
+        // Solo si entre los dos cabe un número casi entero de compases y cuadra con el tempo (menos de un 1 %): si no,
+        // alguno de los dos no era el «1».
+        if (compases < 4 || kotlin.math.abs(r - compases) > 0.15) return aprox
+        val fino = (f - i).toDouble() / compases
+        return if (kotlin.math.abs(fino - aprox) / aprox < 0.01) fino else aprox
+    }
+
+    /** El compás más cercano a `ms` (o el anterior, con `antes`), contado desde el compás conocido más cercano. */
+    fun compasCerca(ms: Long, antes: Boolean = false): Long? {
+        val c = compasMs ?: return null
+        val ancla = listOfNotNull(compasInicioMs, compasFinMs).minByOrNull { kotlin.math.abs(it - ms) } ?: return null
+        val k = (ms - ancla) / c
+        val n = if (antes) kotlin.math.floor(k) else Math.rint(k)
+        return Math.round(ancla + n * c)
+    }
+}
 
 /** Tonalidad en la rueda Camelot de los DJ: número del 1 al 12 y A (menor) o B (mayor). */
 data class Camelot(val numero: Int, val menor: Boolean) {
@@ -71,6 +106,121 @@ object AnalisisMusical {
         }
         if (ultimo < 0) return inicioMs
         return inicioMs + ultimo * 1000L / fs + 150
+    }
+
+    /** Dónde empieza a sonar un tramo (ms desde su inicio): el primer bloque de 50 ms que supera el umbral de silencio. */
+    fun inicioDelSonido(muestras: FloatArray, fs: Int): Long {
+        val bloque = (fs / 20).coerceAtLeast(1)
+        var i = 0
+        while (i < muestras.size) {
+            val fin = minOf(i + bloque, muestras.size)
+            for (k in i until fin) if (abs(muestras[k]) > UMBRAL_SILENCIO) return i * 1000L / fs
+            i = fin
+        }
+        return muestras.size * 1000L / fs.coerceAtLeast(1)
+    }
+
+    // ---------- Intro y outro ----------
+
+    /** Nivel (RMS) de un tramo: la referencia de «suena con fuerza» es el del centro de la canción. */
+    fun nivel(m: FloatArray): Float {
+        if (m.isEmpty()) return 0f
+        var s = 0.0
+        for (x in m) s += x * x.toDouble()
+        return sqrt(s / m.size).toFloat()
+    }
+
+    /** Niveles por bloques de medio segundo. */
+    private fun niveles(m: FloatArray, fs: Int): FloatArray {
+        val bloque = (fs / 2).coerceAtLeast(1)
+        val n = m.size / bloque
+        return FloatArray(n) { b ->
+            var s = 0.0
+            for (k in b * bloque until (b + 1) * bloque) s += m[k] * m[k].toDouble()
+            sqrt(s / bloque).toFloat()
+        }
+    }
+
+    /** Bloques de medio segundo seguidos por encima del umbral para que cuente como «ya suena con fuerza» (2 s). */
+    private const val SEGUIDOS = 4
+    /** «Con fuerza» = al menos el 55 % del nivel del centro de la canción (unos −5 dB). */
+    private const val FUERZA = 0.55f
+
+    /**
+     * Dónde acaba el intro dentro de un tramo que empieza la canción (ms desde su inicio): el primer momento desde el
+     * que suena con fuerza al menos 2 s seguidos. null si arranca ya fuerte (antes de 1 s) o si no llega a sonar fuerte.
+     */
+    fun finDelIntro(m: FloatArray, fs: Int, referencia: Float): Long? {
+        if (referencia <= 0f) return null
+        val r = niveles(m, fs)
+        val umbral = referencia * FUERZA
+        for (i in 0..r.size - SEGUIDOS) {
+            if ((i until i + SEGUIDOS).all { r[it] >= umbral }) return (i * 500L).takeIf { it >= 1000L }
+        }
+        return null
+    }
+
+    /**
+     * Dónde empieza el outro dentro de un tramo que acaba la canción (ms desde su inicio): tras el último trozo de 2 s
+     * con fuerza ya no vuelve a sonar fuerte. null si suena fuerte hasta casi el final (menos de 2 s) o si nunca lo hace.
+     */
+    fun inicioDelOutro(m: FloatArray, fs: Int, referencia: Float): Long? {
+        if (referencia <= 0f) return null
+        val r = niveles(m, fs)
+        val umbral = referencia * FUERZA
+        for (i in r.size - 1 downTo SEGUIDOS - 1) {
+            if ((i - SEGUIDOS + 1..i).all { r[it] >= umbral }) {
+                val desde = (i + 1) * 500L
+                return desde.takeIf { (r.size - i - 1) * 500L >= 2000L }
+            }
+        }
+        return null
+    }
+
+    // ---------- Compases ----------
+
+    /**
+     * Un compás (su «1») dentro de un tramo cuyo tempo se conoce, en ms desde el inicio del tramo: primero la fase de la
+     * rejilla de pulsos que mejor coincide con los golpes (flujo espectral) y luego, de los cuatro pulsos del compás, el
+     * que más golpea (casi siempre el bombo del 1). null si los golpes no siguen una rejilla clara. Error de unos 20 ms.
+     */
+    fun unCompas(m: FloatArray, fs: Int, bpm: Float): Long? {
+        if (bpm <= 0f) return null
+        val o = flujoEspectral(m, fs)
+        if (o.size < 400) return null
+        val p = 6000.0 / bpm
+        val pasos = kotlin.math.ceil(p).toInt()
+        val puntos = DoubleArray(pasos) { fase ->
+            var s = 0.0; var k = 0
+            while (true) { val i = (fase + k * p).roundToInt(); if (i >= o.size) break; s += o[i]; k++ }
+            s / k.coerceAtLeast(1)
+        }
+        var mejor = 0
+        for (f in puntos.indices) if (puntos[f] > puntos[mejor]) mejor = f
+        val media = puntos.average()
+        if (media <= 0.0 || puntos[mejor] / media < 1.5) return null
+        val e = ataques(m, fs)
+        fun golpe(t: Double): Double {
+            val c = t.roundToInt()
+            var maximo = 0.0
+            for (i in c - 3..c + 3) if (i in e.indices) maximo = maxOf(maximo, e[i])
+            return maximo
+        }
+        val fuerza = DoubleArray(4) { b ->
+            var s = 0.0; var k = 0
+            while (true) { val t = mejor + (b + 4 * k) * p; if (t >= e.size) break; s += golpe(t); k++ }
+            s / k.coerceAtLeast(1)
+        }
+        var uno = 0
+        for (b in 0..3) if (fuerza[b] > fuerza[uno]) uno = b
+        return ((mejor + uno * p) * 10).roundToInt().toLong()
+    }
+
+    /** El primer compás desde `desdeMs` en una rejilla de compases de `compasMs` que pasa por `anclaMs`. */
+    fun primerCompasDesde(anclaMs: Long, compasMs: Double, desdeMs: Long): Long {
+        if (compasMs <= 0.0) return anclaMs
+        val k = kotlin.math.ceil((desdeMs - anclaMs - 30) / compasMs)
+        return Math.round(anclaMs + k * compasMs)
     }
 
     // ---------- Tempo ----------

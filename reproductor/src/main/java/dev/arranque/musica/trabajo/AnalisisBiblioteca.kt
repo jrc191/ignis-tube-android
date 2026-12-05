@@ -27,10 +27,15 @@ class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : Coro
             ?: RepositorioSqlite(applicationContext, BaseMusica(applicationContext)).let { it to it }
         val (biblioteca, analisis) = repo
         val limite = System.currentTimeMillis() + MINUTOS_POR_VEZ * 60_000L   // WorkManager corta a los 10 min
+        var quedan = false
         for (cancion in biblioteca.canciones.first()) {
-            if (isStopped || System.currentTimeMillis() > limite) break
-            if (analisis.guardado(cancion.id) == null) analisis.analizar(cancion)
+            if (isStopped) break
+            if (!analisis.necesitaAnalisis(cancion.id)) continue
+            if (System.currentTimeMillis() > limite) { quedan = true; break }
+            analisis.analizar(cancion, actualizar = true)
         }
+        // Las tandas tras añadir canciones (o tras mejorar los cálculos) siguen hasta acabar, una detrás de otra.
+        if (quedan && inputData.getBoolean(SEGUIR, false)) analizarNuevas(applicationContext)
         return Result.success()
     }
 
@@ -38,6 +43,7 @@ class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : Coro
         private const val PERIODICO = "analisis_biblioteca"
         private const val AHORA = "analisis_biblioteca_ahora"
         private const val NUEVAS = "analisis_biblioteca_nuevas"
+        private const val SEGUIR = "seguir"
         private const val MINUTOS_POR_VEZ = 8
 
         private val alCargar = Constraints.Builder().setRequiresCharging(true).setRequiresBatteryNotLow(true).build()
@@ -48,6 +54,17 @@ class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : Coro
             if (!activo) { wm.cancelUniqueWork(PERIODICO); return }
             val peticion = PeriodicWorkRequestBuilder<AnalisisBiblioteca>(6, TimeUnit.HOURS).setConstraints(alCargar).build()
             wm.enqueueUniquePeriodicWork(PERIODICO, ExistingPeriodicWorkPolicy.KEEP, peticion)
+        }
+
+        /**
+         * Tras una actualización que mejora los cálculos (intro, outro, compases...), la biblioteca se vuelve a analizar
+         * poco a poco, como al añadir canciones. Lo de antes se sigue usando mientras tanto.
+         */
+        fun alActualizar(contexto: Context) {
+            val prefs = contexto.getSharedPreferences("analisis", Context.MODE_PRIVATE)
+            if (prefs.getInt("version", 0) == dev.arranque.musica.data.AnalizadorArchivo.VERSION) return
+            prefs.edit().putInt("version", dev.arranque.musica.data.AnalizadorArchivo.VERSION).apply()
+            analizarNuevas(contexto)
         }
 
         /** Una tanda ahora mismo (aunque no esté cargando), si la batería no está baja. */
@@ -63,7 +80,8 @@ class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : Coro
          */
         fun analizarNuevas(contexto: Context) {
             val peticion = OneTimeWorkRequestBuilder<AnalisisBiblioteca>()
-                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build()).build()
+                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
+                .setInputData(androidx.work.workDataOf(SEGUIR to true)).build()
             WorkManager.getInstance(contexto).enqueueUniqueWork(NUEVAS, ExistingWorkPolicy.APPEND_OR_REPLACE, peticion)
         }
     }

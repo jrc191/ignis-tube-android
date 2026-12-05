@@ -21,7 +21,8 @@ class MezclaListaTest {
     private class AnalisisFijo(val datos: Map<String, AnalisisCancion>) : AnalisisRepositorio {
         val analizadas = ArrayList<String>()
         override suspend fun guardado(cancionId: String) = datos[cancionId]
-        override suspend fun analizar(cancion: Cancion): AnalisisCancion { analizadas += cancion.id; return datos[cancion.id] ?: AnalisisCancion() }
+        override suspend fun analizar(cancion: Cancion, actualizar: Boolean): AnalisisCancion { analizadas += cancion.id; return datos[cancion.id] ?: AnalisisCancion() }
+        override suspend fun necesitaAnalisis(cancionId: String) = cancionId !in datos
         override suspend fun cuantasAnalizadas() = datos.size
     }
 
