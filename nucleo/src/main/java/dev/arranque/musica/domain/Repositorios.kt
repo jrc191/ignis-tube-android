@@ -89,6 +89,17 @@ interface TransicionesRepositorio {
     suspend fun todas(): Map<Pair<String, String>, Transicion>
 }
 
+/**
+ * Mezcla guardada de cada lista: el orden en que suena al reproducirla mezclada. Va aparte del orden de la lista, que
+ * no se toca. Las transiciones de cada pareja se guardan en [TransicionesRepositorio].
+ */
+interface MezclasRepositorio {
+    /** Ids de las canciones en el orden de la mezcla; vacía si la lista aún no tiene. */
+    suspend fun mezclaDe(listaId: Long): List<String>
+    suspend fun guardarMezcla(listaId: Long, ids: List<String>)
+    suspend fun borrarMezcla(listaId: Long)
+}
+
 /** Búsqueda de letras en un servicio en línea. Solo se usa cuando el usuario lo pide. */
 interface LetrasEnLinea {
     /** Texto de la letra (LRC si está sincronizada), o null si no se encuentra. Lanza excepción si no hay red. */

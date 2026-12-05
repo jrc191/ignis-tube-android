@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Base local de la biblioteca y las listas (no sale del móvil; se sincroniza aparte). */
-class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 14) {
+class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 15) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
@@ -35,6 +35,7 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
                 lista_id INTEGER NOT NULL REFERENCES listas(id) ON DELETE CASCADE,
                 cancion_id TEXT NOT NULL, orden INTEGER NOT NULL, PRIMARY KEY(lista_id, cancion_id))"""
         )
+        crearMezclas(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, antigua: Int, nueva: Int) {
@@ -69,11 +70,33 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
         if (antigua < 12) db.execSQL("UPDATE canciones SET modificado=-1 WHERE anio=0")
         if (antigua < 13) crearAnalisis(db)
         if (antigua < 14) crearTransiciones(db)
+        else if (antigua < 15) {
+            db.execSQL("ALTER TABLE transiciones ADD COLUMN salida_ms INTEGER")
+            db.execSQL("ALTER TABLE transiciones ADD COLUMN entrada_ms INTEGER")
+        }
+        if (antigua < 15) crearMezclas(db)
     }
 
-    /** Transiciones elegidas entre dos canciones concretas (estilo y segundos). Sin clave foránea: sobreviven a un reescaneo. */
+    /**
+     * Transiciones elegidas entre dos canciones concretas: estilo, segundos y, si se eligieron en el editor de mezcla,
+     * dónde sale una y entra la otra (null = automático). Sin clave foránea: sobreviven a un reescaneo.
+     */
     private fun crearTransiciones(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS transiciones(de_id TEXT NOT NULL, a_id TEXT NOT NULL, estilo TEXT NOT NULL, segundos INTEGER NOT NULL, PRIMARY KEY(de_id, a_id))")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS transiciones(de_id TEXT NOT NULL, a_id TEXT NOT NULL, estilo TEXT NOT NULL, segundos INTEGER NOT NULL, " +
+                "salida_ms INTEGER, entrada_ms INTEGER, PRIMARY KEY(de_id, a_id))"
+        )
+    }
+
+    /**
+     * Mezcla guardada de cada lista: el orden en que suena mezclada (el de la lista no se toca). Se borra con la lista;
+     * sin clave foránea a canciones, como `lista_canciones`.
+     */
+    private fun crearMezclas(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS mezclas(lista_id INTEGER NOT NULL REFERENCES listas(id) ON DELETE CASCADE, " +
+                "posicion INTEGER NOT NULL, cancion_id TEXT NOT NULL, PRIMARY KEY(lista_id, posicion))"
+        )
     }
 
     /**

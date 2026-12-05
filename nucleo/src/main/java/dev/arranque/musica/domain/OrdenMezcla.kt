@@ -54,6 +54,28 @@ object OrdenMezcla {
         return orden
     }
 
+    /**
+     * Mete `nuevas` en una mezcla ya hecha sin mover las demás (que pueden estar colocadas a mano): cada una va al hueco
+     * donde menos encarece la mezcla, contando que el primer hueco solo tiene vecina detrás y el último, delante.
+     */
+    fun insertar(orden: List<Cancion>, nuevas: List<Cancion>, datos: Map<String, AnalisisCancion>): List<Cancion> {
+        val r = orden.toMutableList()
+        for (c in nuevas) {
+            if (r.isEmpty()) { r += c; continue }
+            val a = datos[c.id]
+            var mejor = r.size
+            var menor = coste(datos[r.last().id], a)
+            for (p in 0 until r.size) {
+                val siguiente = datos[r[p].id]
+                val extra = if (p == 0) coste(a, siguiente)
+                else { val previa = datos[r[p - 1].id]; coste(previa, a) + coste(a, siguiente) - coste(previa, siguiente) }
+                if (extra < menor - 1e-9) { menor = extra; mejor = p }
+            }
+            r.add(mejor, c)
+        }
+        return r
+    }
+
     /** 2-opt: si invertir el tramo i..j abarata los dos enlaces de sus bordes, se invierte. Unas pocas pasadas bastan. */
     private fun mejorar(inicio: AnalisisCancion?, hayInicio: Boolean, o: MutableList<Cancion>, datos: Map<String, AnalisisCancion>) {
         val n = o.size

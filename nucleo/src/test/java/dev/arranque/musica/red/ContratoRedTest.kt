@@ -51,6 +51,10 @@ class ContratoRedTest {
         val t = Transicion(EstiloTransicion.GRAVES, 10)
         assertEquals(t, TransicionRed.de("a", "b", t).aDominio())
         assertNull(TransicionRed("a", "b", "ESTILO_FUTURO", 8).aDominio())
+        // Los puntos del editor de mezcla viajan; una tele antigua (sin ellos en el JSON) recibe la transición sin puntos.
+        val conPuntos = Transicion(EstiloTransicion.FUNDIDO, 8, salidaMs = 150_000, entradaMs = 12_000)
+        assertEquals(conPuntos, json.decodeFromString(TransicionRed.serializer(), json.encodeToString(TransicionRed.serializer(), TransicionRed.de("a", "b", conPuntos))).aDominio())
+        assertEquals(Transicion(EstiloTransicion.CORTE, 4), json.decodeFromString(TransicionRed.serializer(), """{"de":"a","a":"b","estilo":"CORTE","segundos":4}""").aDominio())
     }
 
     @Test fun rutas() {

@@ -19,6 +19,7 @@ import dev.arranque.musica.domain.Periodo
 import dev.arranque.musica.domain.ListaReproduccion
 import dev.arranque.musica.domain.ResumenEscucha
 import dev.arranque.musica.domain.ListasRepositorio
+import dev.arranque.musica.domain.MezclasRepositorio
 import dev.arranque.musica.domain.ResultadoEscaneo
 import dev.arranque.musica.domain.EstiloTransicion
 import dev.arranque.musica.domain.Transicion
@@ -45,7 +46,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /** Biblioteca y listas sobre SQLite. Todo el acceso a disco va en `Dispatchers.IO`. */
-class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio, TransicionesRepositorio {
+class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio, TransicionesRepositorio, MezclasRepositorio {
     private val cambios = MutableStateFlow(0)
     private val exclusion = Mutex()
     private val _escaneando = MutableStateFlow(false)
@@ -568,11 +569,20 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     // ---------- Transiciones entre canciones ----------
 
     override suspend fun entre(deId: String, aId: String): Transicion? = withContext(Dispatchers.IO) {
-        base.readableDatabase.rawQuery("SELECT estilo, segundos FROM transiciones WHERE de_id=? AND a_id=?", arrayOf(deId, aId)).use { c ->
-            if (!c.moveToFirst()) null
-            else EstiloTransicion.entries.firstOrNull { it.name == c.getString(0) }?.let { Transicion(it, c.getInt(1)) }
+        base.readableDatabase.rawQuery("SELECT estilo, segundos, salida_ms, entrada_ms FROM transiciones WHERE de_id=? AND a_id=?", arrayOf(deId, aId)).use { c ->
+            if (!c.moveToFirst()) null else transicionDe(c, 0)
         }
     }
+
+    /** La transición en las columnas estilo, segundos, salida_ms y entrada_ms a partir de `desde`; null si el estilo no existe. */
+    private fun transicionDe(c: android.database.Cursor, desde: Int): Transicion? =
+        EstiloTransicion.entries.firstOrNull { it.name == c.getString(desde) }?.let {
+            Transicion(
+                it, c.getInt(desde + 1),
+                salidaMs = if (c.isNull(desde + 2)) null else c.getLong(desde + 2),
+                entradaMs = if (c.isNull(desde + 3)) null else c.getLong(desde + 3),
+            )
+        }
 
     override suspend fun guardar(deId: String, aId: String, transicion: Transicion?) = withContext(Dispatchers.IO) {
         val db = base.writableDatabase
@@ -580,19 +590,47 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         else db.insertWithOnConflict("transiciones", null, ContentValues().apply {
             put("de_id", deId); put("a_id", aId); put("estilo", transicion.estilo.name)
             put("segundos", transicion.segundos.coerceIn(Transicion.MIN_SEG, Transicion.MAX_SEG))
+            put("salida_ms", transicion.salidaMs); put("entrada_ms", transicion.entradaMs)
         }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
         Unit
     }
 
     override suspend fun todas(): Map<Pair<String, String>, Transicion> = withContext(Dispatchers.IO) {
-        base.readableDatabase.rawQuery("SELECT de_id, a_id, estilo, segundos FROM transiciones", null).use { c ->
+        base.readableDatabase.rawQuery("SELECT de_id, a_id, estilo, segundos, salida_ms, entrada_ms FROM transiciones", null).use { c ->
             buildMap {
                 while (c.moveToNext()) {
-                    val estilo = EstiloTransicion.entries.firstOrNull { it.name == c.getString(2) } ?: continue
-                    put(c.getString(0) to c.getString(1), Transicion(estilo, c.getInt(3)))
+                    val t = transicionDe(c, 2) ?: continue
+                    put(c.getString(0) to c.getString(1), t)
                 }
             }
         }
+    }
+
+    // ---------- Mezcla guardada de cada lista ----------
+
+    override suspend fun mezclaDe(listaId: Long): List<String> = withContext(Dispatchers.IO) {
+        base.readableDatabase.rawQuery("SELECT cancion_id FROM mezclas WHERE lista_id=? ORDER BY posicion", arrayOf(listaId.toString())).use { c ->
+            buildList { while (c.moveToNext()) add(c.getString(0)) }
+        }
+    }
+
+    override suspend fun guardarMezcla(listaId: Long, ids: List<String>) = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("mezclas", "lista_id=?", arrayOf(listaId.toString()))
+            ids.forEachIndexed { i, id ->
+                db.insert("mezclas", null, ContentValues().apply { put("lista_id", listaId); put("posicion", i); put("cancion_id", id) })
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    override suspend fun borrarMezcla(listaId: Long) = withContext(Dispatchers.IO) {
+        base.writableDatabase.delete("mezclas", "lista_id=?", arrayOf(listaId.toString()))
+        Unit
     }
 
     // ---------- Análisis del sonido ----------

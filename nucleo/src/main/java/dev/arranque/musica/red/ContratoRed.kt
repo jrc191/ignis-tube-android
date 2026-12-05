@@ -124,11 +124,15 @@ data class AnalisisRed(val finSonidoMs: Long? = null, val bpm: Float? = null, va
 
 /** Transición elegida de la canción `de` a la canción `a`. */
 @Serializable
-data class TransicionRed(val de: String, val a: String, val estilo: String, val segundos: Int) {
+data class TransicionRed(
+    val de: String, val a: String, val estilo: String, val segundos: Int,
+    /** Puntos elegidos en el editor de mezcla (null = automáticos). Una tele que no los conozca los ignora. */
+    val salidaMs: Long? = null, val entradaMs: Long? = null,
+) {
     /** null si el estilo no se conoce (una versión más nueva del móvil): la tele usa entonces la automática. */
-    fun aDominio(): Transicion? = EstiloTransicion.entries.firstOrNull { it.name == estilo }?.let { Transicion(it, segundos) }
+    fun aDominio(): Transicion? = EstiloTransicion.entries.firstOrNull { it.name == estilo }?.let { Transicion(it, segundos, salidaMs, entradaMs) }
 
     companion object {
-        fun de(deId: String, aId: String, t: Transicion) = TransicionRed(deId, aId, t.estilo.name, t.segundos)
+        fun de(deId: String, aId: String, t: Transicion) = TransicionRed(deId, aId, t.estilo.name, t.segundos, t.salidaMs, t.entradaMs)
     }
 }

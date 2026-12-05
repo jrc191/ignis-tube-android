@@ -47,6 +47,31 @@ class GuardarLetraPropia(private val biblioteca: BibliotecaRepositorio) {
 }
 
 /**
+ * Mezcla de una lista, al día con lo que tiene ahora: lo guardado (también lo colocado a mano en el editor) sin las que
+ * ya no están, y las nuevas donde mejor encajan. Si no hay nada guardado, se ordena entera por tonalidad y tempo. Solo
+ * analiza las canciones que aún no lo están, y guarda el resultado si cambió.
+ */
+class MezclaDeLista(private val mezclas: MezclasRepositorio, private val analisis: AnalisisRepositorio) {
+    /** `progreso(hechas, total)` se llama mientras se analiza. `rehacer` descarta lo guardado y ordena de nuevo. */
+    suspend operator fun invoke(listaId: Long, canciones: List<Cancion>, rehacer: Boolean = false, progreso: (Int, Int) -> Unit = { _, _ -> }): List<Cancion> {
+        val unicas = canciones.distinctBy { it.id }
+        if (unicas.size < 2) return unicas
+        val porId = unicas.associateBy { it.id }
+        val guardada = if (rehacer) emptyList() else mezclas.mezclaDe(listaId).mapNotNull { porId[it] }.distinctBy { it.id }
+        val nuevas = unicas.filter { c -> guardada.none { it.id == c.id } }
+        if (nuevas.isEmpty() && guardada.isNotEmpty()) return guardada
+        val datos = HashMap<String, AnalisisCancion>()
+        unicas.forEachIndexed { i, c ->
+            progreso(i, unicas.size)
+            datos[c.id] = analisis.analizar(c)
+        }
+        val orden = if (guardada.isEmpty()) OrdenMezcla.ordenar(null, unicas, datos) else OrdenMezcla.insertar(guardada, nuevas, datos)
+        mezclas.guardarMezcla(listaId, orden.map { it.id })
+        return orden
+    }
+}
+
+/**
  * Reordena lo que queda de la cola para mezclar como un DJ: analiza cada canción (solo la primera vez; luego se lee lo
  * guardado) y las ordena por tonalidad y tempo. Lo que suena no se toca ni se interrumpe, y se quita el aleatorio.
  */
