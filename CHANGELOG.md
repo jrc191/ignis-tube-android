@@ -7,6 +7,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ## [Sin publicar]
 
 ### Añadido
+- **Mezcla de las listas**: «Reproducir mezclada» en cada lista toca sus canciones en el orden de una mezcla guardada
+  (aparte del orden de la lista). La primera vez se analiza y se ordena por tonalidad y tempo; después suena al
+  momento, y las canciones nuevas entran donde mejor encajan sin mover las colocadas a mano.
+- **Editor de mezcla**, como el de Spotify: el orden de la mezcla se cambia arrastrando y, entre cada pareja, se ve si
+  encajan y se ajusta la transición: estilo, duración y, sobre la forma de onda, dónde empieza a irse una canción y
+  desde dónde entra la siguiente. «Escuchar la transición» toca solo ese paso antes de guardarlo.
+- Las canciones nuevas se analizan (tempo, tonalidad y final del sonido) nada más añadirlas, sin esperar a que el
+  móvil esté cargando.
 - Ajustes → «Compartir con la tele»: el móvil sirve su biblioteca en la red de casa para la futura app de Google TV.
   Se empareja con un código de 6 dígitos, se anuncia en la red (NSD), mantiene el Wi-Fi despierto mientras comparte y
   se para solo tras 30 minutos sin usarse. El audio va tal cual, sin recodificar.
