@@ -725,7 +725,7 @@ private fun HojaTransicion(de: Cancion, a: Cancion, rep: ReproductorViewModel, a
             }
         }
         fila("Automática", if (audio.fundidoSeg > 0) "La de Ajustes: fundido de ${audio.fundidoSeg} s" else "La de Ajustes: sin fundido", estilo == null) { estilo = null }
-        dev.arranque.musica.domain.EstiloTransicion.entries.forEach { st -> fila(st.etiqueta, st.descripcion, estilo == st) { estilo = st } }
+        dev.arranque.musica.domain.EstiloTransicion.entries.filter { it.esPreset }.forEach { st -> fila(st.etiqueta, st.descripcion, estilo == st) { estilo = st } }
         if (estilo != null && estilo != dev.arranque.musica.domain.EstiloTransicion.CORTE) {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Text("Duración: ${segundos.roundToInt()} s", fontSize = 14.sp)
@@ -740,8 +740,16 @@ private fun HojaTransicion(de: Cancion, a: Cancion, rep: ReproductorViewModel, a
             TextButton(onClick = alCerrar) { Text("Cancelar") }
             Spacer(Modifier.width(8.dp))
             Button(onClick = {
-                // Los puntos de salida y entrada (del editor de mezcla) se conservan: aquí solo se cambian estilo y duración.
-                rep.guardarTransicion(de.id, a.id, estilo?.let { dev.arranque.musica.domain.Transicion(it, segundos.roundToInt(), guardada?.salidaMs, guardada?.entradaMs) })
+                // Lo ajustado en el editor de mezcla se conserva: los puntos siempre; la duración exacta y las curvas, si no se
+                // cambian aquí la duración o el estilo.
+                val g = guardada
+                rep.guardarTransicion(de.id, a.id, estilo?.let { st ->
+                    dev.arranque.musica.domain.Transicion(
+                        st, segundos.roundToInt(), g?.salidaMs, g?.entradaMs,
+                        duracionMs = g?.duracionMs?.takeIf { segundos.roundToInt() == g.segundos },
+                        curvas = g?.curvas?.takeIf { st == g.estilo },
+                    )
+                })
                 alCerrar()
             }) { Text("Guardar") }
         }

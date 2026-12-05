@@ -52,17 +52,13 @@ import kotlin.math.roundToInt
 private val ALTO_CANCION = 64.dp
 private val ALTO_TRANSICION = 48.dp
 
-/** Tramo de cada canción que se ve en el editor: el final de la que se va y el principio de la que entra. */
-private const val VENTANA_SALIDA_MS = 90_000L
-private const val VENTANA_ENTRADA_MS = 60_000L
-
 /**
  * Editor de mezcla de una lista, como el de Spotify: el orden en que suena «Reproducir mezclada», que se cambia
  * arrastrando, y entre cada pareja su transición, que se ajusta tocándola (estilo, duración, puntos de salida y entrada
  * sobre la forma de onda, y preescucha). Todo se guarda al momento; el orden de la lista no se toca.
  */
 @Composable
-fun PantallaEditorMezcla(clave: String, canciones: List<Cancion>, rep: ReproductorViewModel) {
+fun PantallaEditorMezcla(clave: String, canciones: List<Cancion>, rep: ReproductorViewModel, alEditarTransicion: (Cancion, Cancion) -> Unit) {
     val estado by rep.editorMezcla.collectAsState()
     val preparando by rep.preparandoMezcla.collectAsState()
     val mensaje by rep.mensajeMezcla.collectAsState()
@@ -72,7 +68,6 @@ fun PantallaEditorMezcla(clave: String, canciones: List<Cancion>, rep: Reproduct
     LaunchedEffect(clave, ids) { rep.abrirEditorMezcla(clave, canciones) }
     DisposableEffect(Unit) { onDispose { rep.detenerPreescucha(); rep.mensajeMezcla.value = null } }
     val e = estado?.takeIf { it.clave == clave }
-    var editando by remember { mutableStateOf<Pair<Cancion, Cancion>?>(null) }
     var confirmarRehacer by remember { mutableStateOf(false) }
     val filaPx = with(LocalDensity.current) { (ALTO_CANCION + ALTO_TRANSICION).toPx() }
     val haptica = LocalHapticFeedback.current
@@ -159,17 +154,13 @@ fun PantallaEditorMezcla(clave: String, canciones: List<Cancion>, rep: Reproduct
                     }
                     val siguiente = e.orden.getOrNull(i + 1)
                     if (siguiente != null) {
-                        FilaTransicion(e.transiciones[c.id to siguiente.id], e.analisis[c.id], e.analisis[siguiente.id], audio) { editando = c to siguiente }
+                        FilaTransicion(e.transiciones[c.id to siguiente.id], e.analisis[c.id], e.analisis[siguiente.id], audio) { alEditarTransicion(c, siguiente) }
                     } else Spacer(Modifier.height(ALTO_TRANSICION))
                 }
             }
         }
     }
 
-    editando?.let { (de, a) ->
-        val est = e ?: return@let
-        HojaEditorTransicion(de, a, est.transiciones[de.id to a.id], est.analisis[de.id], est.analisis[a.id], rep) { editando = null }
-    }
     if (confirmarRehacer) AlertDialog(
         onDismissRequest = { confirmarRehacer = false }, containerColor = Paleta.Elevada,
         title = { Text("¿Reordenar la mezcla?") },
@@ -179,7 +170,10 @@ fun PantallaEditorMezcla(clave: String, canciones: List<Cancion>, rep: Reproduct
     )
 }
 
-/** Entre dos canciones: cómo se pasa de una a otra y si encajan (la raya a la izquierda va del verde al rojo). */
+/**
+ * Entre dos canciones, como en Spotify: un chip con cómo se pasa de una a otra («Automática ›», «Cambio de graves ›»...)
+ * que abre el editor de la transición, y si encajan (la raya va del verde al rojo).
+ */
 @Composable
 private fun FilaTransicion(t: Transicion?, de: AnalisisCancion?, a: AnalisisCancion?, audio: AjustesAudio, alPulsar: () -> Unit) {
     val coste = if (de != null && a != null) OrdenMezcla.coste(de, a) else null
@@ -189,26 +183,30 @@ private fun FilaTransicion(t: Transicion?, de: AnalisisCancion?, a: AnalisisCanc
         coste <= 3.0 -> Paleta.Secundario
         else -> Paleta.Error
     }
-    Row(
-        Modifier.fillMaxWidth().height(ALTO_TRANSICION).padding(start = 30.dp, end = 12.dp).clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = alPulsar).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(Modifier.fillMaxWidth().height(ALTO_TRANSICION).padding(start = 30.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(3.dp).fillMaxHeight().padding(vertical = 6.dp).clip(RoundedCornerShape(2.dp)).background(color))
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
+        Spacer(Modifier.width(12.dp))
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp)).background(Paleta.Elevada).clickable(onClick = alPulsar).padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(if (t == null) Iconos.Aleatorio else Iconos.Orden, null, Modifier.size(16.dp), tint = if (t == null) Paleta.Primario else Paleta.Texto)
+            Spacer(Modifier.width(8.dp))
             Text(descripcionTransicion(t, audio), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            compatibilidad(de, a)?.let { Text(it.replace("\n", " · "), fontSize = 11.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Text("  ›", fontSize = 14.sp, color = Paleta.TextoSec)
         }
-        Icon(Iconos.Editar, "Ajustar la transición", Modifier.size(18.dp), tint = Paleta.TextoSec)
+        Spacer(Modifier.width(10.dp))
+        compatibilidad(de, a)?.let {
+            Text(it.substringBefore(":").replace("\n", " "), Modifier.weight(1f), fontSize = 11.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
 private fun descripcionTransicion(t: Transicion?, audio: AjustesAudio): String = when {
-    t == null -> "Automática · " + if (audio.fundidoSeg > 0) "fundido de ${audio.fundidoSeg} s" else "sin fundido"
+    t == null -> "Automática"
     else -> buildString {
         append(t.estilo.etiqueta)
-        if (t.estilo != EstiloTransicion.CORTE) append(" · ${t.segundos} s")
+        if (t.estilo != EstiloTransicion.CORTE) append(" · ${"%.1f".format(t.solapeMs / 1000.0).removeSuffix(",0").removeSuffix(".0")} s")
         if (t.conPuntos) append(" · puntos elegidos")
     }
 }
@@ -225,169 +223,3 @@ private fun compatibilidad(de: AnalisisCancion?, a: AnalisisCancion?): String? {
     }
     return partes.joinToString("\n").ifEmpty { null }
 }
-
-/**
- * Ajustes de una transición: estilo, duración y, sobre la forma de onda, dónde empieza a irse una canción y desde dónde
- * entra la otra. «Escuchar» toca solo ese paso con lo elegido, antes de guardarlo.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HojaEditorTransicion(
-    de: Cancion, a: Cancion, guardada: Transicion?, datosDe: AnalisisCancion?, datosA: AnalisisCancion?,
-    rep: ReproductorViewModel, alCerrar: () -> Unit,
-) {
-    val audio by rep.audio.collectAsState()
-    val preescucha by rep.preescucha.collectAsState()
-    var estilo by remember { mutableStateOf(guardada?.estilo) }
-    var segundos by remember { mutableIntStateOf((guardada?.segundos ?: audio.fundidoSeg.takeIf { it > 0 } ?: 8).coerceIn(Transicion.MIN_SEG, Transicion.MAX_SEG)) }
-    var salida by remember { mutableStateOf(guardada?.salidaMs) }
-    var entrada by remember { mutableStateOf(guardada?.entradaMs) }
-    val propuesta = estilo?.let { Transicion(it, segundos, salida, entrada) }
-    DisposableEffect(Unit) { onDispose { rep.detenerPreescucha() } }
-    // Lo que suena en la preescucha deja de valer si se cambia algo: se para.
-    LaunchedEffect(propuesta) { rep.detenerPreescucha() }
-
-    ModalBottomSheet(onDismissRequest = alCerrar, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Paleta.Superficie) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-            Text("Transición", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Text("${de.titulo}  →  ${a.titulo}", fontSize = 13.sp, color = Paleta.TextoSec, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                compatibilidad(datosDe, datosA) ?: "Aún sin analizar: no se sabe si encajan",
-                Modifier.padding(top = 6.dp, bottom = 10.dp), fontSize = 12.sp, color = Paleta.Secundario,
-            )
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ChipFiltro("Automática", estilo == null) { estilo = null }
-                EstiloTransicion.entries.forEach { st -> ChipFiltro(st.etiqueta, estilo == st) { estilo = st } }
-            }
-            val t = propuesta
-            if (t == null) {
-                Text(
-                    (if (audio.fundidoSeg > 0) "La de Ajustes: fundido de ${audio.fundidoSeg} s al final de la canción." else "La de Ajustes: sin fundido.") +
-                        " Elige un estilo para ajustar la duración y los puntos de salida y entrada.",
-                    Modifier.padding(vertical = 12.dp), fontSize = 13.sp, color = Paleta.TextoSec,
-                )
-            } else {
-                Text(t.estilo.descripcion, Modifier.padding(top = 10.dp), fontSize = 12.sp, color = Paleta.TextoSec)
-                if (t.estilo != EstiloTransicion.CORTE) {
-                    Text("Duración: $segundos s", Modifier.padding(top = 12.dp), fontSize = 14.sp)
-                    Slider(
-                        segundos.toFloat(), { segundos = it.roundToInt() },
-                        valueRange = Transicion.MIN_SEG.toFloat()..Transicion.MAX_SEG.toFloat(),
-                        steps = Transicion.MAX_SEG - Transicion.MIN_SEG - 1,
-                    )
-                }
-                val n = t.solapeMs
-                // Salida: el final de la que se va. El punto más tardío deja que la mezcla acabe con la canción.
-                val durDe = de.duracionMs.coerceAtLeast(1000L)
-                val desdeDe = (durDe - VENTANA_SALIDA_MS).coerceAtLeast(0L)
-                val ultimoDe = (durDe - n).coerceAtLeast(desdeDe)
-                PanelOnda(
-                    titulo = "Sale: ${de.titulo}", rotulo = if (t.estilo == EstiloTransicion.CORTE) "Se corta en" else "Empieza a irse en",
-                    cancion = de, desdeMs = desdeDe, ventanaMs = durDe - desdeDe, puntoMs = (salida ?: ultimoDe).coerceIn(desdeDe, ultimoDe),
-                    solapeMs = n, automatico = salida == null, rango = desdeDe..ultimoDe, rep = rep,
-                    alMover = { salida = it }, alRestablecer = { salida = null },
-                )
-                // Entrada: el principio de la que entra.
-                val durA = a.duracionMs.coerceAtLeast(1000L)
-                val ventanaA = minOf(VENTANA_ENTRADA_MS, durA)
-                val ultimoA = minOf(ventanaA, durA - n - 1000L).coerceAtLeast(0L)
-                PanelOnda(
-                    titulo = "Entra: ${a.titulo}", rotulo = "Entra desde",
-                    cancion = a, desdeMs = 0L, ventanaMs = ventanaA, puntoMs = (entrada ?: 0L).coerceIn(0L, ultimoA),
-                    solapeMs = n, automatico = entrada == null, rango = 0L..ultimoA, rep = rep,
-                    alMover = { entrada = it }, alRestablecer = { entrada = null },
-                )
-                val sonando = preescucha != null
-                OutlinedButton(onClick = { if (sonando) rep.detenerPreescucha() else rep.preescuchar(de, a, t) }, Modifier.padding(top = 8.dp)) {
-                    Icon(if (sonando) Iconos.Pausa else Iconos.Reproducir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                    Text(if (sonando) "Detener" else "Escuchar la transición")
-                }
-                if (sonando) LinearProgressIndicator(progress = { preescucha ?: 0f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                Text(
-                    "Suenan unos segundos antes, la mezcla y unos segundos después. La música se pausa mientras tanto.",
-                    Modifier.padding(top = 6.dp), fontSize = 11.sp, color = Paleta.TextoSec,
-                )
-            }
-            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = alCerrar) { Text("Cancelar") }
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = { rep.guardarTransicionMezcla(de.id, a.id, propuesta); alCerrar() }) { Text("Guardar") }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-    }
-}
-
-/**
- * Tramo de una canción con su forma de onda y una marca que se mueve tocando o arrastrando. La zona resaltada es lo que
- * dura la mezcla a partir de la marca.
- */
-@Composable
-private fun PanelOnda(
-    titulo: String, rotulo: String, cancion: Cancion, desdeMs: Long, ventanaMs: Long, puntoMs: Long, solapeMs: Long,
-    automatico: Boolean, rango: LongRange, rep: ReproductorViewModel, alMover: (Long) -> Unit, alRestablecer: () -> Unit,
-) {
-    val barras = 120
-    // (terminado, onda): sin onda al terminar es que el formato no se puede leer fuera del reproductor.
-    val onda by produceState<Pair<Boolean, FloatArray?>>(false to null, cancion.id, desdeMs, ventanaMs) {
-        value = true to rep.formaDeOnda(cancion, desdeMs, ventanaMs.coerceAtLeast(1000L), barras)
-    }
-    val mover by rememberUpdatedState(alMover)
-    val colorOnda = Paleta.TextoSec
-    val colorSombra = Paleta.ContenedorPrimario
-    val colorMarca = Paleta.Primario
-    Column(Modifier.padding(top = 14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(titulo, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("$rotulo ${formatearTiempo(puntoMs)}" + if (automatico) " (automático)" else "", fontSize = 12.sp, color = Paleta.TextoSec)
-            }
-            if (!automatico) TextButton(onClick = alRestablecer) { Text("Automático") }
-        }
-        Spacer(Modifier.height(6.dp))
-        Canvas(
-            Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(10.dp)).background(Paleta.Elevada)
-                .pointerInput(desdeMs, ventanaMs, rango) {
-                    detectTapGestures { p -> mover(tiempoEn(p.x, size.width.toFloat(), desdeMs, ventanaMs, rango)) }
-                }
-                .pointerInput(desdeMs, ventanaMs, rango) {
-                    detectHorizontalDragGestures { cambio, _ ->
-                        cambio.consume()
-                        mover(tiempoEn(cambio.position.x, size.width.toFloat(), desdeMs, ventanaMs, rango))
-                    }
-                },
-        ) {
-            val w = size.width
-            val h = size.height
-            fun x(ms: Long) = ((ms - desdeMs).toFloat() / ventanaMs.coerceAtLeast(1L)) * w
-            if (solapeMs > 0) {
-                val inicio = x(puntoMs)
-                drawRect(colorSombra, topLeft = Offset(inicio, 0f), size = Size((x(puntoMs + solapeMs) - inicio).coerceAtMost(w - inicio), h))
-            }
-            val o = onda.second
-            if (o != null && o.isNotEmpty()) {
-                val bw = w / o.size
-                o.forEachIndexed { i, v ->
-                    val bh = (v * h * 0.85f).coerceAtLeast(2f)
-                    drawRoundRect(colorOnda, topLeft = Offset(i * bw + bw * 0.15f, (h - bh) / 2f), size = Size(bw * 0.7f, bh), cornerRadius = CornerRadius(bw * 0.35f))
-                }
-            } else drawLine(colorOnda, Offset(0f, h / 2f), Offset(w, h / 2f), strokeWidth = 2f)
-            val xm = x(puntoMs)
-            drawLine(colorMarca, Offset(xm, 0f), Offset(xm, h), strokeWidth = 3.dp.toPx())
-            drawCircle(colorMarca, radius = 6.dp.toPx(), center = Offset(xm, 6.dp.toPx()))
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-            Text(formatearTiempo(desdeMs), fontSize = 11.sp, color = Paleta.TextoSec)
-            Spacer(Modifier.weight(1f))
-            Text(formatearTiempo(desdeMs + ventanaMs), fontSize = 11.sp, color = Paleta.TextoSec)
-        }
-        when {
-            !onda.first -> Text("Leyendo la forma de onda…", fontSize = 11.sp, color = Paleta.TextoSec)
-            onda.second == null -> Text("Sin forma de onda: este formato solo se lee al reproducirlo. El punto se puede elegir igual.", fontSize = 11.sp, color = Paleta.TextoSec)
-        }
-    }
-}
-
-/** Posición del dedo (en px) a tiempo de la canción, dentro de lo permitido. */
-private fun tiempoEn(x: Float, ancho: Float, desdeMs: Long, ventanaMs: Long, rango: LongRange): Long =
-    (desdeMs + (x / ancho.coerceAtLeast(1f)).coerceIn(0f, 1f) * ventanaMs).toLong().coerceIn(rango.first, rango.last)

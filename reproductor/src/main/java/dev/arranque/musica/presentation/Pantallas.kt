@@ -96,6 +96,8 @@ private sealed interface Destino {
     data class AnadirALista(val id: Long) : Destino
     /** `clave` de [dev.arranque.musica.domain.ClaveMezcla]: una lista propia o un mix automático. */
     data class EditorMezcla(val clave: String) : Destino
+    /** Editor de la transición de la canción `de` a la canción `a` (ids). */
+    data class EditorTransicion(val de: String, val a: String) : Destino
 }
 
 private const val SEP = ""
@@ -119,6 +121,7 @@ private fun Destino.codigo(): String = when (this) {
     Destino.Duplicados -> "duplicados"
     is Destino.AnadirALista -> "anadir$SEP$id"
     is Destino.EditorMezcla -> "mezcla$SEP$clave"
+    is Destino.EditorTransicion -> "transicion$SEP$de$SEP$a"
 }
 
 private fun decodificarDestino(t: String): Destino? {
@@ -142,6 +145,7 @@ private fun decodificarDestino(t: String): Destino? {
         "duplicados" -> Destino.Duplicados
         "anadir" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.AnadirALista(it) }
         "mezcla" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.EditorMezcla(it) }
+        "transicion" -> if (p.size >= 3) Destino.EditorTransicion(p[1], p[2]) else null
         else -> null
     }
 }
@@ -357,6 +361,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             when (val d = k.destino) {
                                 is Destino.Album -> d.nombre; is Destino.Artista -> d.nombre; is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.nombre ?: d.nombre; is Destino.AnadirALista -> "Añadir canciones"
                                 is Destino.EditorMezcla -> "Editor de mezcla"
+                                is Destino.EditorTransicion -> "Transición"
                                 is Destino.Mix -> mixes.firstOrNull { it.clave == d.clave }?.titulo ?: "Mix"
                                 Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
@@ -538,6 +543,12 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 )
                             }
                             is Destino.AnadirALista -> PantallaAnadirCanciones(d.id, todas, bib) { volverDestino() }
+                            is Destino.EditorTransicion -> {
+                                val de = todas.firstOrNull { it.id == d.de }
+                                val a = todas.firstOrNull { it.id == d.a }
+                                if (de != null && a != null) PantallaEditorTransicion(de, a, rep) { volverDestino() }
+                                else EstadoVacio(Iconos.Orden, "Transición no disponible", "Alguna de las dos canciones ya no está en la biblioteca.")
+                            }
                             is Destino.EditorMezcla -> {
                                 val listaId = dev.arranque.musica.domain.ClaveMezcla.listaId(d.clave)
                                 val mixClave = dev.arranque.musica.domain.ClaveMezcla.mixClave(d.clave)
@@ -545,7 +556,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 val deLista by remember(listaId) { listaId?.let { bib.cancionesDeLista(it) } ?: kotlinx.coroutines.flow.flowOf(null) }
                                     .collectAsState(initial = null as List<Cancion>?)
                                 val cs = if (mixClave != null) mixes.firstOrNull { it.clave == mixClave }?.canciones else deLista
-                                if (cs != null) PantallaEditorMezcla(d.clave, cs, rep)
+                                if (cs != null) PantallaEditorMezcla(d.clave, cs, rep) { de, a -> abrir(Destino.EditorTransicion(de.id, a.id)) }
                                 else if (mixClave != null) EstadoVacio(Iconos.Aleatorio, "Mix no disponible", "Vuelve a Inicio para ver tus mixes.")
                             }
                             is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.let { l ->

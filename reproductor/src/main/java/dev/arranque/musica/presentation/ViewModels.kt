@@ -68,20 +68,21 @@ class ContenedorMusica private constructor(private val contexto: Context) {
     val mezclas: dev.arranque.musica.domain.MezclasRepositorio = repo
     val mezclaDeLista = dev.arranque.musica.domain.MezclaDeLista(mezclas, analisis)
 
-    /** Formas de onda ya calculadas para el editor de mezcla (por canción y tramo): decodificar cuesta un segundo o dos. */
-    private val formasDeOnda = android.util.LruCache<String, FloatArray>(24)
+    /** Ondas por bandas ya calculadas para el editor de transiciones (por canción y tramo): decodificar cuesta un par de segundos. */
+    private val ondas = android.util.LruCache<String, dev.arranque.musica.domain.FormaDeOnda.Bandas>(8)
 
     /**
-     * Forma de onda de un tramo de la canción, con `barras` alturas de 0 a 1; null si el formato no se puede decodificar
-     * fuera del reproductor (APE, WavPack, DSD).
+     * Onda por bandas (graves, medios, agudos) de un tramo de la canción, con `porSegundo` trozos por segundo; null si
+     * el formato no se puede decodificar fuera del reproductor (APE, WavPack, DSD).
      */
-    suspend fun formaDeOnda(c: Cancion, desdeMs: Long, duracionMs: Long, barras: Int): FloatArray? {
-        val clave = "${c.id}|$desdeMs|$duracionMs|$barras"
-        formasDeOnda.get(clave)?.let { return it }
+    suspend fun ondaPorBandas(c: Cancion, desdeMs: Long, duracionMs: Long, porSegundo: Int): dev.arranque.musica.domain.FormaDeOnda.Bandas? {
+        val clave = "${c.id}|$desdeMs|$duracionMs|$porSegundo"
+        ondas.get(clave)?.let { return it }
+        val barras = (duracionMs * porSegundo / 1000L).toInt().coerceAtLeast(1)
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             dev.arranque.musica.data.DecodificadorAudio.decodificar(contexto, android.net.Uri.parse(c.uri), desdeMs, duracionMs)
-                ?.let { dev.arranque.musica.domain.FormaDeOnda.envolvente(it.muestras, barras) }
-        }?.also { formasDeOnda.put(clave, it) }
+                ?.let { dev.arranque.musica.domain.FormaDeOnda.bandas(it.muestras, it.fs, barras) }
+        }?.also { ondas.put(clave, it) }
     }
     private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
@@ -516,7 +517,9 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         }
     }
 
-    suspend fun formaDeOnda(cancion: Cancion, desdeMs: Long, duracionMs: Long, barras: Int) = c.formaDeOnda(cancion, desdeMs, duracionMs, barras)
+    suspend fun ondaPorBandas(cancion: Cancion, desdeMs: Long, duracionMs: Long, porSegundo: Int) = c.ondaPorBandas(cancion, desdeMs, duracionMs, porSegundo)
+    suspend fun transicionEntre(deId: String, aId: String) = c.transiciones.entre(deId, aId)
+    suspend fun analisisDe(id: String) = c.analisis.guardado(id)
     fun preescuchar(de: Cancion, a: Cancion, t: dev.arranque.musica.domain.Transicion) = c.reproductor.preescuchar(de, a, t)
     fun detenerPreescucha() = c.reproductor.detenerPreescucha()
 
