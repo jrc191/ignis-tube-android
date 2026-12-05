@@ -95,7 +95,7 @@ fun DetalleLista(
             if (canciones.isNotEmpty()) TextButton(onClick = { exportar.launch(lista.nombre.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".m3u") }) { Text("Exportar como .m3u", color = Paleta.Secundario, fontSize = 13.sp) }
             if (canciones.isEmpty()) Text("La lista está vacía. Pulsa «Añadir canciones» para elegir varias de golpe.", Modifier.padding(top = 10.dp), color = Paleta.TextoSec, fontSize = 13.sp, textAlign = TextAlign.Center)
         },
-        { MezclaDeLaLista(id, canciones, rep, alEditarMezcla) },
+        { MezclaDeLaColeccion(dev.arranque.musica.domain.ClaveMezcla.lista(id), canciones, rep, alEditarMezcla) },
         canciones,
     )
     var elegirDeCancion by remember { mutableStateOf(false) }
@@ -107,17 +107,18 @@ fun DetalleLista(
 }
 
 /**
- * «Reproducir mezclada»: la lista en el orden de su mezcla guardada, con las transiciones elegidas. La primera vez se
- * analiza y se ordena por tonalidad y tempo; después suena al momento. «Editar mezcla» abre el editor.
+ * «Reproducir mezclada»: la lista (propia o automática) en el orden de su mezcla guardada, con las transiciones
+ * elegidas. La primera vez se analiza y se ordena por tonalidad y tempo; después suena al momento. «Editar mezcla» abre
+ * el editor. `clave` sale de [dev.arranque.musica.domain.ClaveMezcla].
  */
 @Composable
-private fun ColumnScope.MezclaDeLaLista(listaId: Long, canciones: List<Cancion>, rep: ReproductorViewModel, alEditar: () -> Unit) {
+fun ColumnScope.MezclaDeLaColeccion(clave: String, canciones: List<Cancion>, rep: ReproductorViewModel, alEditar: () -> Unit) {
     if (canciones.size < 2) return
     val preparando by rep.preparandoMezcla.collectAsState()
     val mensaje by rep.mensajeMezcla.collectAsState()
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FilledTonalButton(onClick = { rep.reproducirMezclada(listaId, canciones) }, enabled = preparando == null) {
+        FilledTonalButton(onClick = { rep.reproducirMezclada(clave, canciones) }, enabled = preparando == null) {
             Icon(Iconos.Orden, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir mezclada")
         }
         OutlinedButton(onClick = alEditar) { Icon(Iconos.Editar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Editar mezcla") }

@@ -62,16 +62,16 @@ private const val VENTANA_ENTRADA_MS = 60_000L
  * sobre la forma de onda, y preescucha). Todo se guarda al momento; el orden de la lista no se toca.
  */
 @Composable
-fun PantallaEditorMezcla(listaId: Long, canciones: List<Cancion>, rep: ReproductorViewModel) {
+fun PantallaEditorMezcla(clave: String, canciones: List<Cancion>, rep: ReproductorViewModel) {
     val estado by rep.editorMezcla.collectAsState()
     val preparando by rep.preparandoMezcla.collectAsState()
     val mensaje by rep.mensajeMezcla.collectAsState()
     val audio by rep.audio.collectAsState()
     // Al entrar, y si la lista cambia mientras tanto, se pone al día: las nuevas entran donde mejor encajan.
     val ids = remember(canciones) { canciones.map { it.id }.toSet() }
-    LaunchedEffect(listaId, ids) { rep.abrirEditorMezcla(listaId, canciones) }
+    LaunchedEffect(clave, ids) { rep.abrirEditorMezcla(clave, canciones) }
     DisposableEffect(Unit) { onDispose { rep.detenerPreescucha(); rep.mensajeMezcla.value = null } }
-    val e = estado?.takeIf { it.listaId == listaId }
+    val e = estado?.takeIf { it.clave == clave }
     var editando by remember { mutableStateOf<Pair<Cancion, Cancion>?>(null) }
     var confirmarRehacer by remember { mutableStateOf(false) }
     val filaPx = with(LocalDensity.current) { (ALTO_CANCION + ALTO_TRANSICION).toPx() }
@@ -87,7 +87,7 @@ fun PantallaEditorMezcla(listaId: Long, canciones: List<Cancion>, rep: Reproduct
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
-                        onClick = { rep.reproducirMezclada(listaId, canciones) }, enabled = preparando == null && canciones.isNotEmpty(),
+                        onClick = { rep.reproducirMezclada(clave, canciones) }, enabled = preparando == null && canciones.isNotEmpty(),
                         colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario),
                     ) { Icon(Iconos.Reproducir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir", fontWeight = FontWeight.Bold) }
                     OutlinedButton(onClick = { confirmarRehacer = true }, enabled = preparando == null && canciones.size > 2) {
@@ -174,7 +174,7 @@ fun PantallaEditorMezcla(listaId: Long, canciones: List<Cancion>, rep: Reproduct
         onDismissRequest = { confirmarRehacer = false }, containerColor = Paleta.Elevada,
         title = { Text("¿Reordenar la mezcla?") },
         text = { Text("Se vuelve a ordenar toda por tonalidad y tempo; el orden que hayas puesto a mano se pierde. Las transiciones que hayas ajustado se conservan.") },
-        confirmButton = { TextButton(onClick = { confirmarRehacer = false; rep.abrirEditorMezcla(listaId, canciones, rehacer = true) }) { Text("Reordenar") } },
+        confirmButton = { TextButton(onClick = { confirmarRehacer = false; rep.abrirEditorMezcla(clave, canciones, rehacer = true) }) { Text("Reordenar") } },
         dismissButton = { TextButton(onClick = { confirmarRehacer = false }) { Text("Cancelar") } },
     )
 }

@@ -8,13 +8,14 @@ import org.junit.Test
 /** Mezcla guardada de las listas, puntos de salida y entrada de las transiciones y forma de onda del editor. */
 class MezclaListaTest {
     private fun cancion(id: String) = Cancion(id, "uri:$id", id, "artista", "álbum", 180_000, 0, "flac", "", null)
+    private val LISTA = ClaveMezcla.lista(1L)
 
     private class MezclasEnMemoria : MezclasRepositorio {
-        val guardadas = HashMap<Long, List<String>>()
+        val guardadas = HashMap<String, List<String>>()
         var escrituras = 0
-        override suspend fun mezclaDe(listaId: Long) = guardadas[listaId] ?: emptyList()
-        override suspend fun guardarMezcla(listaId: Long, ids: List<String>) { guardadas[listaId] = ids; escrituras++ }
-        override suspend fun borrarMezcla(listaId: Long) { guardadas.remove(listaId) }
+        override suspend fun mezclaDe(clave: String) = guardadas[clave] ?: emptyList()
+        override suspend fun guardarMezcla(clave: String, ids: List<String>) { guardadas[clave] = ids; escrituras++ }
+        override suspend fun borrarMezcla(clave: String) { guardadas.remove(clave) }
     }
 
     private class AnalisisFijo(val datos: Map<String, AnalisisCancion>) : AnalisisRepositorio {
@@ -64,12 +65,12 @@ class MezclaListaTest {
         val analisis = AnalisisFijo(datos)
         val mezcla = MezclaDeLista(mezclas, analisis)
         val lista = listOf("a", "d", "b", "e", "c").map(::cancion)
-        val primera = mezcla(1L, lista)
+        val primera = mezcla(LISTA, lista)
         assertEquals(lista.map { it.id }.sorted(), primera.map { it.id }.sorted())
-        assertEquals(primera.map { it.id }, mezclas.guardadas[1L])
+        assertEquals(primera.map { it.id }, mezclas.guardadas[LISTA])
         // La segunda vez se usa lo guardado: no se analiza ni se escribe nada.
         analisis.analizadas.clear()
-        val segunda = mezcla(1L, lista)
+        val segunda = mezcla(LISTA, lista)
         assertEquals(primera, segunda)
         assertTrue(analisis.analizadas.isEmpty())
         assertEquals(1, mezclas.escrituras)
@@ -77,15 +78,32 @@ class MezclaListaTest {
 
     @Test fun mezclaDeListaRespetaElOrdenManualYAnadeLasNuevas() = runBlocking {
         val mezclas = MezclasEnMemoria()
-        mezclas.guardadas[1L] = listOf("d", "a", "c", "borrada")
+        mezclas.guardadas[LISTA] = listOf("d", "a", "c", "borrada")
         val mezcla = MezclaDeLista(mezclas, AnalisisFijo(datos))
-        val r = mezcla(1L, listOf("a", "b", "c", "d").map(::cancion))
+        val r = mezcla(LISTA, listOf("a", "b", "c", "d").map(::cancion))
         // La que ya no está en la lista se va; la nueva entra sin mover las demás.
         assertEquals(listOf("d", "b", "a", "c"), r.map { it.id })
-        assertEquals(listOf("d", "b", "a", "c"), mezclas.guardadas[1L])
+        assertEquals(listOf("d", "b", "a", "c"), mezclas.guardadas[LISTA])
         // Rehacer descarta el orden manual.
-        val rehecha = mezcla(1L, listOf("a", "b", "c", "d").map(::cancion), rehacer = true)
+        val rehecha = mezcla(LISTA, listOf("a", "b", "c", "d").map(::cancion), rehacer = true)
         assertEquals(listOf("a", "b", "c", "d").sorted(), rehecha.map { it.id }.sorted())
+    }
+
+    @Test fun mixAutomaticoQueCambiaCasiEnteroSeOrdenaDeCero() = runBlocking {
+        val mezclas = MezclasEnMemoria()
+        val clave = ClaveMezcla.mix("todo")
+        mezclas.guardadas[clave] = listOf("x1", "x2", "x3", "a")   // el mix de ayer: casi nada sigue hoy
+        val hoy = listOf("d", "a", "e", "b", "c").map(::cancion)
+        val r = MezclaDeLista(mezclas, AnalisisFijo(datos))(clave, hoy)
+        // Igual que sin nada guardado: ordenada entera, no metida canción a canción detrás de «a».
+        assertEquals(OrdenMezcla.ordenar(null, hoy, datos).map { it.id }, r.map { it.id })
+    }
+
+    @Test fun clavesDeMezcla() {
+        assertEquals(3L, ClaveMezcla.listaId(ClaveMezcla.lista(3L)))
+        assertEquals(null, ClaveMezcla.mixClave(ClaveMezcla.lista(3L)))
+        assertEquals("auto:favoritas", ClaveMezcla.mixClave(ClaveMezcla.mix("auto:favoritas")))
+        assertEquals(null, ClaveMezcla.listaId(ClaveMezcla.mix("auto:favoritas")))
     }
 
     @Test fun formaDeOnda() {

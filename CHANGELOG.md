@@ -7,9 +7,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ## [Sin publicar]
 
 ### Añadido
-- **Mezcla de las listas**: «Reproducir mezclada» en cada lista toca sus canciones en el orden de una mezcla guardada
-  (aparte del orden de la lista). La primera vez se analiza y se ordena por tonalidad y tempo; después suena al
-  momento, y las canciones nuevas entran donde mejor encajan sin mover las colocadas a mano.
+- **Mezcla de las listas**: «Reproducir mezclada» en cada lista, también en los mixes automáticos («Tus favoritas»,
+  «Mix de…»), toca sus canciones en el orden de una mezcla guardada (aparte del orden de la lista). La primera vez se
+  analiza y se ordena por tonalidad y tempo; después suena al momento, y las canciones nuevas entran donde mejor
+  encajan sin mover las colocadas a mano (si cambia más de la mitad, como en los mixes del día, se ordena de nuevo).
 - **Editor de mezcla**, como el de Spotify: el orden de la mezcla se cambia arrastrando y, entre cada pareja, se ve si
   encajan y se ajusta la transición: estilo, duración y, sobre la forma de onda, dónde empieza a irse una canción y
   desde dónde entra la siguiente. «Escuchar la transición» toca solo ese paso antes de guardarlo.

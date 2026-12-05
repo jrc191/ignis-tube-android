@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Base local de la biblioteca y las listas (no sale del móvil; se sincroniza aparte). */
-class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 15) {
+class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 16) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
@@ -36,6 +36,7 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
                 cancion_id TEXT NOT NULL, orden INTEGER NOT NULL, PRIMARY KEY(lista_id, cancion_id))"""
         )
         crearMezclas(db)
+        crearMezclasMix(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, antigua: Int, nueva: Int) {
@@ -75,6 +76,7 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
             db.execSQL("ALTER TABLE transiciones ADD COLUMN entrada_ms INTEGER")
         }
         if (antigua < 15) crearMezclas(db)
+        if (antigua < 16) crearMezclasMix(db)
     }
 
     /**
@@ -105,6 +107,11 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
      */
     private fun crearAnalisis(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS analisis(cancion_id TEXT PRIMARY KEY, version INTEGER NOT NULL, fin_ms INTEGER, bpm REAL, camelot TEXT)")
+    }
+
+    /** Mezcla guardada de cada mix automático («Tus favoritas», «Mix de…»), por su clave. */
+    private fun crearMezclasMix(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS mezclas_mix(clave TEXT NOT NULL, posicion INTEGER NOT NULL, cancion_id TEXT NOT NULL, PRIMARY KEY(clave, posicion))")
     }
 
     /** Favoritas e historial de escucha por día y hora (para las listas automáticas y los resúmenes por periodo). */

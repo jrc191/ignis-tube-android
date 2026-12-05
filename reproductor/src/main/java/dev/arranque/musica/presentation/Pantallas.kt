@@ -94,7 +94,8 @@ private sealed interface Destino {
     data object AjustesTele : Destino
     data object Duplicados : Destino
     data class AnadirALista(val id: Long) : Destino
-    data class EditorMezcla(val id: Long) : Destino
+    /** `clave` de [dev.arranque.musica.domain.ClaveMezcla]: una lista propia o un mix automático. */
+    data class EditorMezcla(val clave: String) : Destino
 }
 
 private const val SEP = ""
@@ -117,7 +118,7 @@ private fun Destino.codigo(): String = when (this) {
     Destino.AjustesTele -> "tele"
     Destino.Duplicados -> "duplicados"
     is Destino.AnadirALista -> "anadir$SEP$id"
-    is Destino.EditorMezcla -> "mezcla$SEP$id"
+    is Destino.EditorMezcla -> "mezcla$SEP$clave"
 }
 
 private fun decodificarDestino(t: String): Destino? {
@@ -140,7 +141,7 @@ private fun decodificarDestino(t: String): Destino? {
         "tele" -> Destino.AjustesTele
         "duplicados" -> Destino.Duplicados
         "anadir" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.AnadirALista(it) }
-        "mezcla" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.EditorMezcla(it) }
+        "mezcla" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.EditorMezcla(it) }
         else -> null
     }
 }
@@ -513,7 +514,14 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             is Destino.Mix -> {
                                 val mix = mixes.firstOrNull { it.clave == d.clave }
                                 if (mix == null) EstadoVacio(Iconos.Aleatorio, "Mix no disponible", "Vuelve a Inicio para ver tus mixes.")
-                                else DetalleColeccion(titulo = mix.titulo, subtitulo = mix.subtitulo, canciones = mix.canciones, rep = rep, numerar = false, alMenu = { abrirOpciones(it) }, enlace = null)
+                                else {
+                                    // Los mixes automáticos también tienen su mezcla guardada y su editor, como las listas.
+                                    val clave = dev.arranque.musica.domain.ClaveMezcla.mix(mix.clave)
+                                    DetalleColeccion(
+                                        titulo = mix.titulo, subtitulo = mix.subtitulo, canciones = mix.canciones, rep = rep, numerar = false, alMenu = { abrirOpciones(it) }, enlace = null,
+                                        debajo = { MezclaDeLaColeccion(clave, mix.canciones, rep) { abrir(Destino.EditorMezcla(clave)) } },
+                                    )
+                                }
                             }
                             is Destino.Album -> {
                                 val pistas = todas.filter { it.album == d.nombre }.sortedWith(compareBy({ it.pista }, { it.titulo.lowercase() }))
@@ -531,12 +539,17 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             }
                             is Destino.AnadirALista -> PantallaAnadirCanciones(d.id, todas, bib) { volverDestino() }
                             is Destino.EditorMezcla -> {
+                                val listaId = dev.arranque.musica.domain.ClaveMezcla.listaId(d.clave)
+                                val mixClave = dev.arranque.musica.domain.ClaveMezcla.mixClave(d.clave)
                                 // null mientras se leen las canciones: así no se prepara una mezcla vacía.
-                                val cs by remember(d.id) { bib.cancionesDeLista(d.id) }.collectAsState(initial = null as List<Cancion>?)
-                                cs?.let { PantallaEditorMezcla(d.id, it, rep) }
+                                val deLista by remember(listaId) { listaId?.let { bib.cancionesDeLista(it) } ?: kotlinx.coroutines.flow.flowOf(null) }
+                                    .collectAsState(initial = null as List<Cancion>?)
+                                val cs = if (mixClave != null) mixes.firstOrNull { it.clave == mixClave }?.canciones else deLista
+                                if (cs != null) PantallaEditorMezcla(d.clave, cs, rep)
+                                else if (mixClave != null) EstadoVacio(Iconos.Aleatorio, "Mix no disponible", "Vuelve a Inicio para ver tus mixes.")
                             }
                             is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.let { l ->
-                                DetalleLista(l, bib, rep, { abrir(Destino.AnadirALista(l.id)) }, { abrir(Destino.EditorMezcla(l.id)) }, { c, extra -> abrirOpciones(c, extra) }) { portada, extra, mezcla, cs ->
+                                DetalleLista(l, bib, rep, { abrir(Destino.AnadirALista(l.id)) }, { abrir(Destino.EditorMezcla(dev.arranque.musica.domain.ClaveMezcla.lista(l.id))) }, { c, extra -> abrirOpciones(c, extra) }) { portada, extra, mezcla, cs ->
                                     DetalleColeccion(
                                         titulo = l.nombre, subtitulo = "Lista", canciones = cs, rep = rep, numerar = false, alMenu = {}, enlace = null,
                                         extras = { c, i ->

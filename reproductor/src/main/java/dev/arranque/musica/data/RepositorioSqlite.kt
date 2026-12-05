@@ -20,6 +20,7 @@ import dev.arranque.musica.domain.ListaReproduccion
 import dev.arranque.musica.domain.ResumenEscucha
 import dev.arranque.musica.domain.ListasRepositorio
 import dev.arranque.musica.domain.MezclasRepositorio
+import dev.arranque.musica.domain.ClaveMezcla
 import dev.arranque.musica.domain.ResultadoEscaneo
 import dev.arranque.musica.domain.EstiloTransicion
 import dev.arranque.musica.domain.Transicion
@@ -608,19 +609,31 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
 
     // ---------- Mezcla guardada de cada lista ----------
 
-    override suspend fun mezclaDe(listaId: Long): List<String> = withContext(Dispatchers.IO) {
-        base.readableDatabase.rawQuery("SELECT cancion_id FROM mezclas WHERE lista_id=? ORDER BY posicion", arrayOf(listaId.toString())).use { c ->
+    /**
+     * Tabla, columna y valor de la clave: las listas propias van en `mezclas` (se borran con la lista) y los mixes
+     * automáticos, en `mezclas_mix`.
+     */
+    private fun dondeMezcla(clave: String): Triple<String, String, String>? {
+        ClaveMezcla.listaId(clave)?.let { return Triple("mezclas", "lista_id", it.toString()) }
+        ClaveMezcla.mixClave(clave)?.let { return Triple("mezclas_mix", "clave", it) }
+        return null
+    }
+
+    override suspend fun mezclaDe(clave: String): List<String> = withContext(Dispatchers.IO) {
+        val (tabla, columna, valor) = dondeMezcla(clave) ?: return@withContext emptyList()
+        base.readableDatabase.rawQuery("SELECT cancion_id FROM $tabla WHERE $columna=? ORDER BY posicion", arrayOf(valor)).use { c ->
             buildList { while (c.moveToNext()) add(c.getString(0)) }
         }
     }
 
-    override suspend fun guardarMezcla(listaId: Long, ids: List<String>) = withContext(Dispatchers.IO) {
+    override suspend fun guardarMezcla(clave: String, ids: List<String>) = withContext(Dispatchers.IO) {
+        val (tabla, columna, valor) = dondeMezcla(clave) ?: return@withContext
         val db = base.writableDatabase
         db.beginTransaction()
         try {
-            db.delete("mezclas", "lista_id=?", arrayOf(listaId.toString()))
+            db.delete(tabla, "$columna=?", arrayOf(valor))
             ids.forEachIndexed { i, id ->
-                db.insert("mezclas", null, ContentValues().apply { put("lista_id", listaId); put("posicion", i); put("cancion_id", id) })
+                db.insert(tabla, null, ContentValues().apply { put(columna, valor); put("posicion", i); put("cancion_id", id) })
             }
             db.setTransactionSuccessful()
         } finally {
@@ -628,8 +641,9 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         }
     }
 
-    override suspend fun borrarMezcla(listaId: Long) = withContext(Dispatchers.IO) {
-        base.writableDatabase.delete("mezclas", "lista_id=?", arrayOf(listaId.toString()))
+    override suspend fun borrarMezcla(clave: String) = withContext(Dispatchers.IO) {
+        val (tabla, columna, valor) = dondeMezcla(clave) ?: return@withContext
+        base.writableDatabase.delete(tabla, "$columna=?", arrayOf(valor))
         Unit
     }
 

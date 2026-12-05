@@ -47,17 +47,22 @@ class GuardarLetraPropia(private val biblioteca: BibliotecaRepositorio) {
 }
 
 /**
- * Mezcla de una lista, al día con lo que tiene ahora: lo guardado (también lo colocado a mano en el editor) sin las que
- * ya no están, y las nuevas donde mejor encajan. Si no hay nada guardado, se ordena entera por tonalidad y tempo. Solo
- * analiza las canciones que aún no lo están, y guarda el resultado si cambió.
+ * Mezcla de una lista (propia o automática), al día con lo que tiene ahora: lo guardado (también lo colocado a mano en
+ * el editor) sin las que ya no están, y las nuevas donde mejor encajan. Si no hay nada guardado, o si más de la mitad
+ * es nuevo (los mixes automáticos cambian cada día), se ordena entera por tonalidad y tempo. Solo analiza las canciones
+ * que aún no lo están, y guarda el resultado si cambió.
  */
 class MezclaDeLista(private val mezclas: MezclasRepositorio, private val analisis: AnalisisRepositorio) {
-    /** `progreso(hechas, total)` se llama mientras se analiza. `rehacer` descarta lo guardado y ordena de nuevo. */
-    suspend operator fun invoke(listaId: Long, canciones: List<Cancion>, rehacer: Boolean = false, progreso: (Int, Int) -> Unit = { _, _ -> }): List<Cancion> {
+    /**
+     * `clave` sale de [ClaveMezcla]. `progreso(hechas, total)` se llama mientras se analiza. `rehacer` descarta lo
+     * guardado y ordena de nuevo.
+     */
+    suspend operator fun invoke(clave: String, canciones: List<Cancion>, rehacer: Boolean = false, progreso: (Int, Int) -> Unit = { _, _ -> }): List<Cancion> {
         val unicas = canciones.distinctBy { it.id }
         if (unicas.size < 2) return unicas
         val porId = unicas.associateBy { it.id }
-        val guardada = if (rehacer) emptyList() else mezclas.mezclaDe(listaId).mapNotNull { porId[it] }.distinctBy { it.id }
+        val guardada = (if (rehacer) emptyList() else mezclas.mezclaDe(clave).mapNotNull { porId[it] }.distinctBy { it.id })
+            .takeIf { it.size >= 2 && it.size * 2 >= unicas.size }.orEmpty()
         val nuevas = unicas.filter { c -> guardada.none { it.id == c.id } }
         if (nuevas.isEmpty() && guardada.isNotEmpty()) return guardada
         val datos = HashMap<String, AnalisisCancion>()
@@ -66,7 +71,7 @@ class MezclaDeLista(private val mezclas: MezclasRepositorio, private val analisi
             datos[c.id] = analisis.analizar(c)
         }
         val orden = if (guardada.isEmpty()) OrdenMezcla.ordenar(null, unicas, datos) else OrdenMezcla.insertar(guardada, nuevas, datos)
-        mezclas.guardarMezcla(listaId, orden.map { it.id })
+        mezclas.guardarMezcla(clave, orden.map { it.id })
         return orden
     }
 }

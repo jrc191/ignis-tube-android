@@ -450,7 +450,8 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
 
     /** Lo que ve el editor de mezcla: el orden, lo analizado de cada canción y las transiciones elegidas por pareja. */
     data class EstadoEditorMezcla(
-        val listaId: Long,
+        /** De [dev.arranque.musica.domain.ClaveMezcla]: una lista propia o un mix automático. */
+        val clave: String,
         val orden: List<Cancion>,
         val analisis: Map<String, dev.arranque.musica.domain.AnalisisCancion>,
         val transiciones: Map<Pair<String, String>, dev.arranque.musica.domain.Transicion>,
@@ -463,12 +464,12 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     val preescucha = c.reproductor.preescucha
 
     /** «Reproducir mezclada»: la mezcla guardada de la lista (la primera vez se calcula y se guarda), sin aleatorio. */
-    fun reproducirMezclada(listaId: Long, canciones: List<Cancion>) {
+    fun reproducirMezclada(clave: String, canciones: List<Cancion>) {
         if (preparandoMezcla.value != null || canciones.isEmpty()) return
         preparandoMezcla.value = 0 to 0
         viewModelScope.launch {
             try {
-                val orden = c.mezclaDeLista(listaId, canciones) { h, t -> preparandoMezcla.value = h to t }
+                val orden = c.mezclaDeLista(clave, canciones) { h, t -> preparandoMezcla.value = h to t }
                 c.reproductor.aleatorio(false)
                 c.reproductor.reproducir(orden, 0)
             } catch (_: Exception) {
@@ -480,14 +481,14 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     }
 
     /** Carga el editor con la mezcla al día de la lista; `rehacer` la vuelve a ordenar entera por tonalidad y tempo. */
-    fun abrirEditorMezcla(listaId: Long, canciones: List<Cancion>, rehacer: Boolean = false) {
-        if (canciones.size < 2) { editorMezcla.value = EstadoEditorMezcla(listaId, canciones, emptyMap(), emptyMap()); return }
+    fun abrirEditorMezcla(clave: String, canciones: List<Cancion>, rehacer: Boolean = false) {
+        if (canciones.size < 2) { editorMezcla.value = EstadoEditorMezcla(clave, canciones, emptyMap(), emptyMap()); return }
         preparandoMezcla.value = 0 to 0
         viewModelScope.launch {
             try {
-                val orden = c.mezclaDeLista(listaId, canciones, rehacer) { h, t -> preparandoMezcla.value = h to t }
+                val orden = c.mezclaDeLista(clave, canciones, rehacer) { h, t -> preparandoMezcla.value = h to t }
                 val analisis = orden.mapNotNull { s -> c.analisis.guardado(s.id)?.let { s.id to it } }.toMap()
-                editorMezcla.value = EstadoEditorMezcla(listaId, orden, analisis, c.transiciones.todas())
+                editorMezcla.value = EstadoEditorMezcla(clave, orden, analisis, c.transiciones.todas())
                 if (rehacer) mensajeMezcla.value = "Reordenada por tonalidad y tempo"
             } catch (_: Exception) {
                 mensajeMezcla.value = "No se pudo preparar la mezcla"
@@ -503,7 +504,7 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         if (desde !in e.orden.indices || hasta !in e.orden.indices || desde == hasta) return
         val orden = e.orden.toMutableList().apply { add(hasta, removeAt(desde)) }
         editorMezcla.value = e.copy(orden = orden)
-        viewModelScope.launch { c.mezclas.guardarMezcla(e.listaId, orden.map { it.id }) }
+        viewModelScope.launch { c.mezclas.guardarMezcla(e.clave, orden.map { it.id }) }
     }
 
     /** Guarda la transición de una pareja desde el editor (null = automática); vale cada vez que suenen seguidas. */

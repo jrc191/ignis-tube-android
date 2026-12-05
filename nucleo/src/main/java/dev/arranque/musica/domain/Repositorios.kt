@@ -90,14 +90,27 @@ interface TransicionesRepositorio {
 }
 
 /**
- * Mezcla guardada de cada lista: el orden en que suena al reproducirla mezclada. Va aparte del orden de la lista, que
- * no se toca. Las transiciones de cada pareja se guardan en [TransicionesRepositorio].
+ * Mezcla guardada de cada lista (propia o automática): el orden en que suena al reproducirla mezclada. Va aparte del
+ * orden de la lista, que no se toca. Las transiciones de cada pareja se guardan en [TransicionesRepositorio].
+ * `clave` sale de [ClaveMezcla].
  */
 interface MezclasRepositorio {
-    /** Ids de las canciones en el orden de la mezcla; vacía si la lista aún no tiene. */
-    suspend fun mezclaDe(listaId: Long): List<String>
-    suspend fun guardarMezcla(listaId: Long, ids: List<String>)
-    suspend fun borrarMezcla(listaId: Long)
+    /** Ids de las canciones en el orden de la mezcla; vacía si aún no tiene. */
+    suspend fun mezclaDe(clave: String): List<String>
+    suspend fun guardarMezcla(clave: String, ids: List<String>)
+    suspend fun borrarMezcla(clave: String)
+}
+
+/** Clave de la mezcla de una lista propia («lista:3») o de un mix automático («mix:auto:favoritas»). */
+object ClaveMezcla {
+    private const val LISTA = "lista:"
+    private const val MIX = "mix:"
+    fun lista(id: Long) = "$LISTA$id"
+    fun mix(clave: String) = "$MIX$clave"
+    /** Id de la lista propia, o null si la clave es de un mix. */
+    fun listaId(clave: String): Long? = if (clave.startsWith(LISTA)) clave.removePrefix(LISTA).toLongOrNull() else null
+    /** Clave del mix automático, o null si es de una lista propia. */
+    fun mixClave(clave: String): String? = if (clave.startsWith(MIX)) clave.removePrefix(MIX) else null
 }
 
 /** Búsqueda de letras en un servicio en línea. Solo se usa cuando el usuario lo pide. */
