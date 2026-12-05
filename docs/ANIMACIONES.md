@@ -34,7 +34,7 @@ Al deslizar desde un lateral, la pantalla sigue al dedo y se puede cancelar devo
 
 | Gesto | Qué hace | Vibra |
 |---|---|---|
-| Deslizar entre pestañas | Pasa de Inicio a Canciones, Biblioteca y Ajustes siguiendo al dedo. Desactivado mientras hay canciones seleccionadas. | — |
+| Deslizar entre pestañas | Pasa de Inicio a Canciones, Biblioteca y Ajustes siguiendo al dedo. La marca de la barra inferior lo acompaña y se queda a medio camino entre dos pestañas; al tocar una lejana, recorre el trayecto con el carrusel (en horizontal, la barra lateral cambia al pasar la mitad: una marca que subiera y bajara iría en otra dirección que la pantalla). Desactivado mientras hay canciones seleccionadas. | — |
 | Arrastrar el reproductor hacia abajo | Lo cierra; si no se llega al punto, vuelve con un muelle. | Al pasar el punto de cierre |
 | Mini reproductor a los lados | Canción anterior o siguiente; la nueva entra desde el lado contrario. | Al pasar el punto de cambio |
 | Mini reproductor hacia arriba | Abre el reproductor completo. | Al pasar el punto de apertura |
@@ -68,6 +68,7 @@ y [`presentation/Vibracion.kt`](../reproductor/src/main/java/dev/arranque/musica
 | `ImagenQueAparece` | Portadas y fotos que llegan tarde aparecen con un fundido corto; las que ya estaban en memoria, al instante. |
 | `HapticFeedback.vibrar(…)` | Toda vibración pasa por aquí, para que obedezca el ajuste. |
 | `Umbral` | Vibra una vez al cruzar el punto de un gesto y se rearma si el dedo vuelve atrás. |
+| `MarcaPestanas` (en `Pantallas.kt`) | Marca de la barra inferior de pestañas que sigue al carrusel; se dibuja detrás de los iconos en la fase de dibujo. |
 
 **Criterios**
 

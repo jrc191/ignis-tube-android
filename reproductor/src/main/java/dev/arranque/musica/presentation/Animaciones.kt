@@ -40,6 +40,7 @@ enum class Animacion(val grupo: GrupoAnimacion, val titulo: String, val detalle:
     LETRA(GrupoAnimacion.REPRODUCTOR, "Verso activo de la letra", "El verso que suena se ilumina y crece un poco"),
     COLA(GrupoAnimacion.REPRODUCTOR, "Cola", "Las filas se recolocan al reordenar o quitar canciones"),
     ATRAS_PREDICTIVO(GrupoAnimacion.NAVEGACION, "Gesto de atrás", "Al deslizar desde un lateral, la pantalla sigue al dedo y puedes arrepentirte antes de soltar"),
+    MARCA_PESTANAS(GrupoAnimacion.NAVEGACION, "Marca de la pestaña", "Al deslizar entre pestañas, la marca de la barra inferior acompaña al dedo y se queda a medio camino entre dos"),
     SUBSECCIONES(GrupoAnimacion.NAVEGACION, "Secciones de Biblioteca", "Deslizamiento entre Álbumes, Artistas y Listas"),
     VISTAS_CANCIONES(GrupoAnimacion.NAVEGACION, "Vistas y grupos", "Fundido al cambiar de vista y grupos que se pliegan con suavidad"),
     BANNERS(GrupoAnimacion.NAVEGACION, "Avisos superiores", "Escaneo, notificaciones y sincronización aparecen sin empujar la lista"),

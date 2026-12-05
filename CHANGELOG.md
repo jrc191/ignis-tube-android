@@ -70,6 +70,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   redibujan enteros cuatro veces por segundo, solo la barra de progreso y el verso de la letra; y la búsqueda filtra
   fuera del hilo principal, un momento después de dejar de escribir, sin reagrupar la biblioteca con cada letra.
 - El APK de prueba de cada rama incluye también la versión optimizada, que es la que sirve para juzgar la fluidez.
+- Al deslizar entre pestañas, la marca de la barra inferior acompaña al dedo en lugar de saltar al pasar la
+  mitad, y al tocar una pestaña lejana recorre el camino con la pantalla. Se apaga en Animaciones → «Marca de la pestaña».
 - El proyecto se divide en tres módulos: `nucleo` (dominio en Kotlin puro, con sus pruebas), `motor` (reproductor y
   procesado de audio) y `reproductor` (la app). Preparación para la app de Google TV; la app funciona igual.
 

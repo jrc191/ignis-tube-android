@@ -55,6 +55,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -191,6 +196,42 @@ private fun CapaPantalla(transicion: Transition<EnterExitState>, empuje: () -> F
     ) { contenido() }
 }
 
+/**
+ * Marca de la pestaña elegida que acompaña al dedo, como las pestañas de YouTube: entre dos pestañas se queda a medio
+ * camino según lo deslizado, y al tocar una lejana recorre el trayecto junto al carrusel. La barra la dibuja detrás de
+ * los iconos (sustituye al indicador de Material, que salta de golpe) y cada icono avisa de dónde está su centro.
+ */
+private class MarcaPestanas(n: Int) {
+    val centros = mutableStateListOf<androidx.compose.ui.geometry.Offset>().apply { repeat(n) { add(androidx.compose.ui.geometry.Offset.Unspecified) } }
+    var origen by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+
+    /** Para el icono de la pestaña `i`: guarda su centro. */
+    fun icono(i: Int) = Modifier.onGloballyPositioned { val c = it.boundsInRoot().center; if (centros[i] != c) centros[i] = c }
+
+    /**
+     * Para la barra: dibuja la píldora (`ancho` × 32 dp) en `posicion()` (2.4 = entre la 2 y la 3, más cerca de la 2).
+     * Se lee en la fase de dibujo, así que seguir al dedo no recompone la barra.
+     */
+    fun barra(posicion: () -> Float, visible: () -> Float, ancho: androidx.compose.ui.unit.Dp, color: () -> Color) = Modifier
+        .onGloballyPositioned { origen = it.positionInRoot() }
+        .drawBehind {
+            val a = visible()
+            if (a <= 0f || centros.isEmpty()) return@drawBehind
+            val p = posicion().coerceIn(0f, centros.lastIndex.toFloat())
+            val i = p.toInt()
+            val c0 = centros[i]
+            val c1 = centros[minOf(i + 1, centros.lastIndex)]
+            if (!c0.isSpecified || !c1.isSpecified) return@drawBehind
+            val c = androidx.compose.ui.geometry.lerp(c0, c1, p - i) - origen
+            val w = ancho.toPx()
+            val h = 32.dp.toPx()
+            drawRoundRect(
+                color(), topLeft = androidx.compose.ui.geometry.Offset(c.x - w / 2f, c.y - h / 2f),
+                size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f), alpha = a,
+            )
+        }
+}
+
 private val titulosPestana = listOf("Inicio", "Canciones", "Biblioteca", "Ajustes")
 private val iconosPestana get() = listOf(Iconos.Inicio, Iconos.Nota, Iconos.Biblioteca, Iconos.Ajustes)
 
@@ -321,6 +362,16 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     val enSeleccion = seleccion.isNotEmpty()
     // Al deslizar entre pestañas, la barra y el título muestran la que ocupa más de media pantalla.
     val pestanaVista = if (destino == null && !buscando && !yendoAPestana) paginas.currentPage else pestana
+    // La marca de la barra inferior va donde va el carrusel, también a medio camino; sin el carrusel a la vista (o con la
+    // animación apagada), salta a la pestaña fija como antes. Solo se ve cuando la barra marca una pestaña.
+    val marca = remember { MarcaPestanas(titulosPestana.size) }
+    val posicionMarca = {
+        if (Animacion.MARCA_PESTANAS.activa && destino == null && !buscando) paginas.currentPage + paginas.currentPageOffsetFraction
+        else pestanaVista.toFloat()
+    }
+    val marcaVisible by androidx.compose.animation.core.animateFloatAsState(
+        if (destino == null || pestanaVista == 3) 1f else 0f, Animacion.MARCA_PESTANAS.spec(tween(ms(150))), label = "marca-pestana",
+    )
     val buscandoAhora = buscando && busquedaAplicada.isNotBlank()
     // En horizontal la barra de pestañas pasa a un lateral: la altura es lo que falta.
     val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -332,6 +383,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     Surface(Modifier.fillMaxSize(), color = Paleta.Lienzo) {
         Box(Modifier.fillMaxSize()) {
           Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            // La barra lateral conserva el indicador de Material: una marca que subiera y bajara con el dedo iría en
+            // otra dirección que la pantalla, que se desliza de lado.
             if (horizontal) NavigationRail(
                 containerColor = Paleta.Superficie.copy(alpha = 0.86f), windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical),
             ) {
@@ -409,12 +462,16 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         AnimatedVisibility(estado.actual != null, enter = expandVertically(tween(ms(200), easing = suavizado)) + fadeIn(tween(ms(150))), exit = shrinkVertically(tween(ms(160))) + fadeOut(tween(ms(100)))) {
                             MiniReproductorVivo(rep)
                         }
-                        if (!horizontal) NavigationBar(containerColor = Paleta.Superficie.copy(alpha = 0.86f)) {
+                        if (!horizontal) NavigationBar(
+                            Modifier.background(Paleta.Superficie.copy(alpha = 0.86f))
+                                .then(marca.barra(posicionMarca, { marcaVisible }, 64.dp) { Paleta.ContenedorPrimario }),
+                            containerColor = Color.Transparent,
+                        ) {
                             iconosPestana.forEachIndexed { i, ic ->
                                 NavigationBarItem(
                                     selected = pestanaVista == i && (destino == null || i == 3), onClick = { elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = "" },
-                                    icon = { Icon(ic, null) }, label = { Text(titulosPestana[i], fontSize = 11.sp) },
-                                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Paleta.Primario, selectedTextColor = Paleta.Primario, indicatorColor = Paleta.ContenedorPrimario),
+                                    icon = { Icon(ic, null, marca.icono(i)) }, label = { Text(titulosPestana[i], fontSize = 11.sp) },
+                                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Paleta.Primario, selectedTextColor = Paleta.Primario, indicatorColor = Color.Transparent),
                                 )
                             }
                         }
