@@ -48,7 +48,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Composición manual de dependencias (sin framework): el dominio solo ve interfaces. */
-class ContenedorMusica private constructor(contexto: Context) {
+class ContenedorMusica private constructor(private val contexto: Context) {
     private val repo = RepositorioSqlite(contexto, BaseMusica(contexto))
     val biblioteca: BibliotecaRepositorio = repo
     val listas: ListasRepositorio = repo
@@ -63,6 +63,8 @@ class ContenedorMusica private constructor(contexto: Context) {
     val analisis: dev.arranque.musica.domain.AnalisisRepositorio = repo
     val transiciones: dev.arranque.musica.domain.TransicionesRepositorio = repo
     val ordenarParaMezclar = dev.arranque.musica.domain.OrdenarParaMezclar(reproductor, analisis)
+    /** Una tanda de análisis ahora (si la batería no está baja), tras añadir canciones. */
+    fun analizarNuevas() = dev.arranque.musica.trabajo.AnalisisBiblioteca.analizarNuevas(contexto)
     private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
     init {
@@ -184,6 +186,8 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
                 noDisponibles.value = r.filter { !it.carpetaDisponible }.map { it.carpeta }.toSet()
                 val nuevas = r.sumOf { it.nuevas }
                 val quitadas = r.sumOf { it.quitadas }
+                // Las nuevas (o cambiadas) se analizan ya, sin esperar a cargar: así «Mezclar» no tiene que esperar.
+                if (nuevas > 0 && Ajustes.analisisAlCargar) c.analizarNuevas()
                 val partes = buildList {
                     if (nuevas > 0) add("$nuevas nuevas")
                     if (quitadas > 0) add("$quitadas quitadas")

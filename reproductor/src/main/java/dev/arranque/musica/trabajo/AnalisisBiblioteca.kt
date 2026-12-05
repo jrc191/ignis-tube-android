@@ -17,8 +17,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Analiza poco a poco la biblioteca (tempo, tonalidad y final del sonido) para que «Mezclar» y «Quitar el silencio del
- * final» no tengan que esperar. Solo con el móvil cargando y la batería no baja; cada vez trabaja unos minutos y sigue
- * en la siguiente. Lo ya analizado no se repite.
+ * final» no tengan que esperar. Las canciones nuevas, nada más añadirlas; el resto, con el móvil cargando. Siempre con
+ * la batería no baja; cada vez trabaja unos minutos y sigue en la siguiente. Lo ya analizado no se repite.
  */
 class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : CoroutineWorker(contexto, parametros) {
     override suspend fun doWork(): Result {
@@ -37,6 +37,7 @@ class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : Coro
     companion object {
         private const val PERIODICO = "analisis_biblioteca"
         private const val AHORA = "analisis_biblioteca_ahora"
+        private const val NUEVAS = "analisis_biblioteca_nuevas"
         private const val MINUTOS_POR_VEZ = 8
 
         private val alCargar = Constraints.Builder().setRequiresCharging(true).setRequiresBatteryNotLow(true).build()
@@ -54,6 +55,16 @@ class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : Coro
             val peticion = OneTimeWorkRequestBuilder<AnalisisBiblioteca>()
                 .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build()).build()
             WorkManager.getInstance(contexto).enqueueUniqueWork(AHORA, ExistingWorkPolicy.KEEP, peticion)
+        }
+
+        /**
+         * Tras añadir canciones: una tanda en cuanto la batería no esté baja. Si ya hay una en marcha, esta va detrás
+         * (la que está en marcha pudo empezar antes de que llegaran las nuevas).
+         */
+        fun analizarNuevas(contexto: Context) {
+            val peticion = OneTimeWorkRequestBuilder<AnalisisBiblioteca>()
+                .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build()).build()
+            WorkManager.getInstance(contexto).enqueueUniqueWork(NUEVAS, ExistingWorkPolicy.APPEND_OR_REPLACE, peticion)
         }
     }
 }

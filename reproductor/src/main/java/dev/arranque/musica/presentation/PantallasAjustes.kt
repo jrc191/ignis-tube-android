@@ -248,8 +248,8 @@ fun PantallaAjustesLibreria(bib: BibliotecaViewModel, alCarpetas: () -> Unit, al
             LaunchedEffect(Unit) { while (true) { bib.contarAnalizadas(); kotlinx.coroutines.delay(5000) } }
             Tarjeta {
                 FilaInterruptor(
-                    Iconos.Orden, "Analizar mientras carga",
-                    "Calcula tempo, tonalidad y final del sonido de toda la biblioteca solo con el móvil cargando, para que «Mezclar» no espere. ${analizadas.coerceAtMost(todas.size)} de ${todas.size} analizadas",
+                    Iconos.Orden, "Analizar para mezclar",
+                    "Calcula tempo, tonalidad y final del sonido de las canciones nuevas al añadirlas, y del resto con el móvil cargando, para que «Mezclar» no espere. ${analizadas.coerceAtMost(todas.size)} de ${todas.size} analizadas",
                     Ajustes.analisisAlCargar,
                 ) { v -> Ajustes.fijarAnalisisAlCargar(ctx, v) }
                 FilaAjuste(Iconos.Refrescar, "Analizar ahora", "Empieza ya, sin esperar a cargar (unos minutos cada vez; no se repite lo ya hecho)") {
