@@ -48,23 +48,28 @@ object DecodificadorAudio {
             val info = MediaCodec.BufferInfo()
             var finEntrada = false
             val limite = System.currentTimeMillis() + LIMITE_MS
+            // Las muestras de cada bloque se copian de golpe aquí (leerlas una a una del búfer es mucho más lento).
+            var cortos = ShortArray(0)
+            var flotantes = FloatArray(0)
 
             while (System.currentTimeMillis() < limite) {
-                if (!finEntrada) {
-                    val i = c.dequeueInputBuffer(ESPERA_US)
-                    if (i >= 0) {
-                        val b = c.getInputBuffer(i) ?: return null
-                        val leidos = ex.readSampleData(b, 0)
-                        if (leidos < 0 || ex.sampleTime > hastaUs) {
-                            c.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            finEntrada = true
-                        } else {
-                            c.queueInputBuffer(i, 0, leidos, ex.sampleTime, 0)
-                            ex.advance()
-                        }
+                // Se le da al decodificador todo lo que admita sin esperar; solo se espera cuando ya no cabe más.
+                var alimentado = false
+                while (!finEntrada) {
+                    val i = c.dequeueInputBuffer(0)
+                    if (i < 0) break
+                    val b = c.getInputBuffer(i) ?: return null
+                    val leidos = ex.readSampleData(b, 0)
+                    if (leidos < 0 || ex.sampleTime > hastaUs) {
+                        c.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        finEntrada = true
+                    } else {
+                        c.queueInputBuffer(i, 0, leidos, ex.sampleTime, 0)
+                        ex.advance()
                     }
+                    alimentado = true
                 }
-                val o = c.dequeueOutputBuffer(info, ESPERA_US)
+                val o = c.dequeueOutputBuffer(info, if (alimentado) 0L else ESPERA_US)
                 if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     val f = c.outputFormat
                     fs = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
@@ -82,13 +87,18 @@ object DecodificadorAudio {
                         b.limit(info.offset + info.size)
                         val ordenado = b.slice().order(ByteOrder.nativeOrder())
                         val total = if (flotante) info.size / 4 else info.size / 2
-                        val f = if (flotante) ordenado.asFloatBuffer() else null
-                        val s = if (flotante) null else ordenado.asShortBuffer()
+                        if (flotante) {
+                            if (flotantes.size < total) flotantes = FloatArray(total)
+                            ordenado.asFloatBuffer().get(flotantes, 0, total)
+                        } else {
+                            if (cortos.size < total) cortos = ShortArray(total)
+                            ordenado.asShortBuffer().get(cortos, 0, total)
+                        }
                         var k = 0
                         // Mezcla a mono y promedia `factor` muestras seguidas.
                         while (k + canales <= total) {
                             var suma = 0f
-                            for (ch in 0 until canales) suma += if (f != null) f.get(k + ch) else s!!.get(k + ch) / 32768f
+                            for (ch in 0 until canales) suma += if (flotante) flotantes[k + ch] else cortos[k + ch] / 32768f
                             acumulado += suma / canales
                             if (++cuenta == factor) {
                                 if (n == salida.size) salida = salida.copyOf(salida.size * 2)

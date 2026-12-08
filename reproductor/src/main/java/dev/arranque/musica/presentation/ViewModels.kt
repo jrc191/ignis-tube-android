@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -78,20 +79,44 @@ class ContenedorMusica private constructor(private val contexto: Context) {
     val mezclaDeLista = dev.arranque.musica.domain.MezclaDeLista(mezclas, analisis)
 
     /** Ondas por bandas ya calculadas para el editor de transiciones (por canción y tramo): decodificar cuesta un par de segundos. */
-    private val ondas = android.util.LruCache<String, dev.arranque.musica.domain.FormaDeOnda.Bandas>(8)
+    private val ondas = android.util.LruCache<String, dev.arranque.musica.domain.FormaDeOnda.Bandas>(24)
+    /** Las que se están calculando: si el editor pide una que ya se prepara por adelantado, espera a esa. */
+    private val ondasEnCurso = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<dev.arranque.musica.domain.FormaDeOnda.Bandas?>>()
+
+    private fun claveOnda(c: Cancion, desdeMs: Long, duracionMs: Long, porSegundo: Int) = "${c.id}_${desdeMs}_${duracionMs}_$porSegundo"
+
+    /** La onda si ya está en memoria; null si no (sin leer ni decodificar nada). */
+    fun ondaEnMemoria(c: Cancion, desdeMs: Long, duracionMs: Long, porSegundo: Int): dev.arranque.musica.domain.FormaDeOnda.Bandas? =
+        ondas.get(claveOnda(c, desdeMs, duracionMs, porSegundo))
 
     /**
      * Onda por bandas (graves, medios, agudos) de un tramo de la canción, con `porSegundo` trozos por segundo; null si
-     * el formato no se puede decodificar fuera del reproductor (APE, WavPack, DSD).
+     * el formato no se puede decodificar fuera del reproductor (APE, WavPack, DSD). Se guarda también en el móvil
+     * ([dev.arranque.musica.data.CacheOndas]): la segunda vez sale al momento, aunque se haya cerrado la app.
      */
     suspend fun ondaPorBandas(c: Cancion, desdeMs: Long, duracionMs: Long, porSegundo: Int): dev.arranque.musica.domain.FormaDeOnda.Bandas? {
-        val clave = "${c.id}|$desdeMs|$duracionMs|$porSegundo"
+        val clave = claveOnda(c, desdeMs, duracionMs, porSegundo)
         ondas.get(clave)?.let { return it }
-        val barras = (duracionMs * porSegundo / 1000L).toInt().coerceAtLeast(1)
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            dev.arranque.musica.data.DecodificadorAudio.decodificar(contexto, android.net.Uri.parse(c.uri), desdeMs, duracionMs)
-                ?.let { dev.arranque.musica.domain.FormaDeOnda.bandas(it.muestras, it.fs, barras) }
-        }?.also { ondas.put(clave, it) }
+        // En el ámbito del contenedor: si se sale del editor a medias, se termina igual y queda guardada. Empieza solo
+        // si nadie la estaba calculando ya.
+        val nueva = ambito.async(kotlinx.coroutines.Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                dev.arranque.musica.data.CacheOndas.leer(contexto, clave) ?: run {
+                    val t0 = android.os.SystemClock.elapsedRealtime()
+                    val barras = (duracionMs * porSegundo / 1000L).toInt().coerceAtLeast(1)
+                    dev.arranque.musica.data.DecodificadorAudio.decodificar(contexto, android.net.Uri.parse(c.uri), desdeMs, duracionMs)
+                        ?.let { dev.arranque.musica.domain.FormaDeOnda.bandas(it.muestras, it.fs, barras) }
+                        ?.also {
+                            dev.arranque.musica.data.Tiempos.anotar("onda «${c.titulo}» ${duracionMs / 1000} s (${c.formato})", t0)
+                            dev.arranque.musica.data.CacheOndas.guardar(contexto, clave, it)
+                        }
+                }?.also { ondas.put(clave, it) }
+            } finally {
+                ondasEnCurso.remove(clave)
+            }
+        }
+        val tarea = ondasEnCurso.putIfAbsent(clave, nueva)?.also { nueva.cancel() } ?: nueva.also { it.start() }
+        return tarea.await()
     }
     private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
@@ -704,6 +729,8 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     }
 
     suspend fun ondaPorBandas(cancion: Cancion, desdeMs: Long, duracionMs: Long, porSegundo: Int) = c.ondaPorBandas(cancion, desdeMs, duracionMs, porSegundo)
+    /** La onda si ya está en memoria (para pintarla en el primer fotograma, sin esperar); null si no. */
+    fun ondaYaHecha(cancion: Cancion, desdeMs: Long, duracionMs: Long, porSegundo: Int) = c.ondaEnMemoria(cancion, desdeMs, duracionMs, porSegundo)
     suspend fun transicionEntre(deId: String, aId: String) = c.transiciones.entre(deId, aId)
     suspend fun analisisDe(id: String) = c.analisis.guardado(id)
     fun preescuchar(de: Cancion, a: Cancion, t: dev.arranque.musica.domain.Transicion) = c.reproductor.preescuchar(de, a, t)

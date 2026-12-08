@@ -87,6 +87,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - El APK de prueba de cada rama incluye también la versión optimizada, que es la que sirve para juzgar la fluidez.
 - Al deslizar entre pestañas, la marca de la barra inferior acompaña al dedo en lugar de saltar al pasar la
   mitad, y al tocar una pestaña lejana recorre el camino con la pantalla. Se apaga en Animaciones → «Marca de la pestaña».
+- Las ondas del editor de transición salen mucho antes: el audio se decodifica varias veces más rápido (también el
+  análisis y la búsqueda de estribillos), las ondas se guardan en el móvil (la segunda vez salen al momento, aunque se
+  cierre la app) y, mientras se mira el editor de mezcla, se van preparando las de todas sus transiciones.
 - El proyecto se divide en tres módulos: `nucleo` (dominio en Kotlin puro, con sus pruebas), `motor` (reproductor y
   procesado de audio) y `reproductor` (la app). Preparación para la app de Google TV; la app funciona igual.
 

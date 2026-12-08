@@ -68,6 +68,9 @@ fun PantallaEditorMezcla(clave: String, canciones: List<Cancion>, rep: Reproduct
     LaunchedEffect(clave, ids) { rep.abrirEditorMezcla(clave, canciones) }
     DisposableEffect(Unit) { onDispose { rep.detenerPreescucha(); rep.mensajeMezcla.value = null } }
     val e = estado?.takeIf { it.clave == clave }
+    // Mientras se mira la mezcla, se van preparando las ondas de sus transiciones (al salir se deja de hacer).
+    val ordenIds = e?.orden?.map { it.id }
+    LaunchedEffect(ordenIds) { e?.orden?.let { precalcularOndas(it, rep) } }
     var confirmarRehacer by remember { mutableStateOf(false) }
     val filaPx = with(LocalDensity.current) { (ALTO_CANCION + ALTO_TRANSICION).toPx() }
     val haptica = LocalHapticFeedback.current

@@ -50,6 +50,25 @@ import kotlin.math.roundToInt
 /** Tramos que se leen de cada canción para dibujar sus ondas: el final de la que se va y el principio de la que entra. */
 private const val TRAMO_SALE_MS = 100_000L
 private const val TRAMO_ENTRA_MS = 100_000L
+
+/** Tramo (desde, duración) del final de la canción que sale cuya onda se dibuja en el editor. */
+private fun tramoOndaSale(c: Cancion): Pair<Long, Long> =
+    (c.duracionMs - TRAMO_SALE_MS).coerceAtLeast(0L).let { it to (c.duracionMs - it).coerceAtLeast(1000L) }
+
+/** Tramo (desde, duración) del principio de la canción que entra. */
+private fun tramoOndaEntra(c: Cancion): Pair<Long, Long> = 0L to minOf(TRAMO_ENTRA_MS, c.duracionMs).coerceAtLeast(1000L)
+
+/**
+ * Prepara, una a una y sin prisa, las ondas de todas las transiciones de la mezcla (el final de cada canción y el
+ * principio de la siguiente), para que al abrir una transición se vean al momento. Quedan guardadas en el móvil.
+ */
+suspend fun precalcularOndas(orden: List<Cancion>, rep: ReproductorViewModel) {
+    for (i in 0 until orden.size - 1) {
+        val de = orden[i]; val a = orden[i + 1]
+        tramoOndaSale(de).let { (d, n) -> rep.ondaPorBandas(de, d, n, ONDA_POR_SEGUNDO) }
+        tramoOndaEntra(a).let { (d, n) -> rep.ondaPorBandas(a, d, n, ONDA_POR_SEGUNDO) }
+    }
+}
 /** Trozos de onda por segundo (resolución de lo leído; lo que se pinta depende del ancho). */
 private const val ONDA_POR_SEGUNDO = 25
 
@@ -173,10 +192,14 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
     val n = vista.solapeMs
     val inicioSale = vista.inicioEn(de.duracionMs)
     val entradaEntra = vista.entradaEn(a.duracionMs)
-    val tramoSale = remember(de.id) { val d = de.duracionMs; (d - TRAMO_SALE_MS).coerceAtLeast(0L).let { it to (d - it).coerceAtLeast(1000L) } }
-    val tramoEntra = remember(a.id) { 0L to minOf(TRAMO_ENTRA_MS, a.duracionMs).coerceAtLeast(1000L) }
-    val ondaSale by produceState<FormaDeOnda.Bandas?>(null, de.id) { value = rep.ondaPorBandas(de, tramoSale.first, tramoSale.second, ONDA_POR_SEGUNDO) }
-    val ondaEntra by produceState<FormaDeOnda.Bandas?>(null, a.id) { value = rep.ondaPorBandas(a, tramoEntra.first, tramoEntra.second, ONDA_POR_SEGUNDO) }
+    val tramoSale = remember(de.id) { tramoOndaSale(de) }
+    val tramoEntra = remember(a.id) { tramoOndaEntra(a) }
+    val ondaSale by produceState(rep.ondaYaHecha(de, tramoSale.first, tramoSale.second, ONDA_POR_SEGUNDO), de.id) {
+        value = rep.ondaPorBandas(de, tramoSale.first, tramoSale.second, ONDA_POR_SEGUNDO)
+    }
+    val ondaEntra by produceState(rep.ondaYaHecha(a, tramoEntra.first, tramoEntra.second, ONDA_POR_SEGUNDO), a.id) {
+        value = rep.ondaPorBandas(a, tramoEntra.first, tramoEntra.second, ONDA_POR_SEGUNDO)
+    }
     val rangoSalida = tramoSale.first..(de.duracionMs - n).coerceAtLeast(tramoSale.first)
     val rangoEntrada = 0L..(minOf(tramoEntra.second, a.duracionMs) - n - 1000L).coerceAtLeast(0L)
     // Ventana visible: la mezcla con un margen a cada lado.
