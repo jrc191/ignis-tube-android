@@ -822,10 +822,12 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
      * siga a la vista. Lo que sonaba se queda en pausa hasta [detenerPreescucha].
      */
     override fun escucharFragmento(cancion: Cancion, desdeMs: Long, duracionMs: Long) {
-        detenerPreescucha(reanudar = false)
+        // El reproductor del trozo anterior se reutiliza: crear uno (con sus decodificadores) cuesta cada vez.
+        tareaPreescucha?.cancel(); tareaPreescucha = null
+        preB?.release(); preB = null
         seguirTrasPreescucha = seguirTrasPreescucha || player.isPlaying
         if (player.isPlaying) player.pause()
-        val s = crearPreescucha(procesadorPreA).also { preA = it }
+        val s = preA ?: crearPreescucha(procesadorPreA).also { preA = it }
         procesadorPreA.fijar(_audio.value); procesadorPreA.fijarNormalizacion(0f); quitarCarriles(procesadorPreA)
         val dur = cancion.duracionMs.takeIf { it > 0 } ?: Long.MAX_VALUE
         val desde = desdeMs.coerceIn(0L, (dur - 5_000L).coerceAtLeast(0L))

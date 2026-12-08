@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Base local de la biblioteca y las listas (no sale del móvil; se sincroniza aparte). */
-class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 19) {
+class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 20) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
@@ -88,18 +88,19 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
         if (antigua < 15) crearMezclas(db)
         if (antigua < 16) crearMezclasMix(db)
         if (antigua < 19) crearDescubrir(db)
+        else if (antigua < 20) db.execSQL("ALTER TABLE estribillos ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
     }
 
     /**
      * «Descubrir»: canciones descartadas para cada lista (se borran con la lista) y dónde empieza el estribillo de cada
-     * canción (una caché, como `analisis`: no va en la copia de seguridad).
+     * canción (una caché, como `analisis`: no va en la copia de seguridad). `version`: la de cómo se buscó.
      */
     private fun crearDescubrir(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS descartes(lista_id INTEGER NOT NULL REFERENCES listas(id) ON DELETE CASCADE, " +
                 "cancion_id TEXT NOT NULL, PRIMARY KEY(lista_id, cancion_id))"
         )
-        db.execSQL("CREATE TABLE IF NOT EXISTS estribillos(cancion_id TEXT PRIMARY KEY, ms INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS estribillos(cancion_id TEXT PRIMARY KEY, ms INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 1)")
     }
 
     /**

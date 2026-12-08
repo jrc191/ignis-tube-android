@@ -16,8 +16,8 @@ import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 /**
- * Analiza poco a poco la biblioteca (tempo, tonalidad y final del sonido) para que «Mezclar» y «Quitar el silencio del
- * final» no tengan que esperar. Las canciones nuevas, nada más añadirlas; el resto, con el móvil cargando. Siempre con
+ * Analiza poco a poco la biblioteca (tempo, tonalidad, final del sonido y dónde empieza el estribillo) para que
+ * «Mezclar», «Quitar el silencio del final» y «Descubrir» no tengan que esperar. Las canciones nuevas, nada más añadirlas; el resto, con el móvil cargando. Siempre con
  * la batería no baja; cada vez trabaja unos minutos y sigue en la siguiente. Lo ya analizado no se repite.
  */
 class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : CoroutineWorker(contexto, parametros) {
@@ -30,9 +30,13 @@ class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : Coro
         var quedan = false
         for (cancion in biblioteca.canciones.first()) {
             if (isStopped) break
-            if (!analisis.necesitaAnalisis(cancion.id)) continue
+            val analizar = analisis.necesitaAnalisis(cancion.id)
+            val estribillo = analisis.necesitaEstribillo(cancion.id)
+            if (!analizar && !estribillo) continue
             if (System.currentTimeMillis() > limite) { quedan = true; break }
-            analisis.analizar(cancion, actualizar = true)
+            // Primero el análisis: con los compases, el estribillo entra con el «1».
+            if (analizar) analisis.analizar(cancion, actualizar = true)
+            if (estribillo) analisis.estribillo(cancion, actualizar = true)
         }
         // Las tandas tras añadir canciones (o tras mejorar los cálculos) siguen hasta acabar, una detrás de otra.
         if (quedan && inputData.getBoolean(SEGUIR, false)) analizarNuevas(applicationContext)
@@ -62,8 +66,10 @@ class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : Coro
          */
         fun alActualizar(contexto: Context) {
             val prefs = contexto.getSharedPreferences("analisis", Context.MODE_PRIVATE)
-            if (prefs.getInt("version", 0) == dev.arranque.musica.data.AnalizadorArchivo.VERSION) return
-            prefs.edit().putInt("version", dev.arranque.musica.data.AnalizadorArchivo.VERSION).apply()
+            val version = dev.arranque.musica.data.AnalizadorArchivo.VERSION
+            val estribillo = dev.arranque.musica.data.AnalizadorArchivo.VERSION_ESTRIBILLO
+            if (prefs.getInt("version", 0) == version && prefs.getInt("version_estribillo", 0) == estribillo) return
+            prefs.edit().putInt("version", version).putInt("version_estribillo", estribillo).apply()
             analizarNuevas(contexto)
         }
 

@@ -10,8 +10,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Descubrir canciones** para una lista, con tarjetas: a la derecha (o ♥) se añade, a la izquierda (o ✕) se descarta
   y hacia arriba se salta (vuelve a salir más tarde), con botón para deshacer y contador de añadidas. Cada tarjeta
   lleva la portada difuminada de fondo y la nítida encima, como en el reproductor, y por qué sale («Más de…», «Porque
-  te va el…»). Mientras se ve, suena su estribillo (la parte más intensa, buscada en la canción y cuadrada con el
-  compás); lo que sonaba antes sigue al salir. Las sugerencias parten de lo que ya tiene la lista y aprenden de cada
+  te va el…»). Mientras se ve, suena su estribillo, cuadrado con el compás: si la letra sincronizada lo marca o tiene
+  versos que se repiten, sale de ahí al momento; si no, es la parte más intensa de la canción. El análisis en segundo
+  plano lo deja buscado en toda la biblioteca, y la tarjeta de detrás se prepara mientras se ve la de delante. Lo que
+  sonaba antes sigue al salir. Las sugerencias parten de lo que ya tiene la lista y aprenden de cada
   tarjeta: lo que se va añadiendo atrae más de ese artista y de ese género, y lo descartado resta; también cuentan el
   álbum, la época y, con la canción analizada, el tempo y la tonalidad. Lo descartado no vuelve a salir para esa lista
   (se puede volver a ver cuando ya no queda nada). Se abre desde la lista («Descubrir canciones»), desde su menú ⋮ y,

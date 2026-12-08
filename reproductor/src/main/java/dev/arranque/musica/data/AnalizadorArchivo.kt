@@ -54,13 +54,23 @@ object AnalizadorArchivo {
         )
     }
 
-    /** Lo más que se decodifica para buscar el estribillo: en una canción muy larga, el primero ya ha sonado. */
-    private const val TRAMO_ESTRIBILLO_MS = 420_000L
+    /**
+     * Cambia cuando cambia cómo se busca el estribillo: el análisis en segundo plano lo busca entonces en toda la
+     * biblioteca (lo ya guardado se sigue usando).
+     */
+    const val VERSION_ESTRIBILLO = 2
 
-    /** Dónde empieza el estribillo (ms), con la canción entera; null si no se puede decodificar o dura menos de 30 s. */
+    /**
+     * Hasta dónde se decodifica para buscar el estribillo: el primero casi siempre llega antes del 60 % de la canción,
+     * así que no hace falta el resto (decodificar es lo que más tarda). Entre 90 s y 3 min.
+     */
+    private fun tramoEstribillo(duracionMs: Long): Long =
+        if (duracionMs <= 0) 180_000L else (duracionMs * 6 / 10).coerceIn(minOf(duracionMs, 90_000L), 180_000L)
+
+    /** Dónde empieza el estribillo (ms); null si no se puede decodificar o dura menos de 30 s. */
     fun estribillo(contexto: Context, c: Cancion): Long? {
         if (c.duracionMs in 1 until 30_000) return null
-        val largo = if (c.duracionMs > 0) minOf(c.duracionMs, TRAMO_ESTRIBILLO_MS) else TRAMO_ESTRIBILLO_MS
+        val largo = tramoEstribillo(c.duracionMs)
         val t = DecodificadorAudio.decodificar(contexto, Uri.parse(c.uri), 0L, largo) ?: return null
         return AnalisisMusical.estribillo(t.muestras, t.fs)?.plus(t.inicioMs)
     }

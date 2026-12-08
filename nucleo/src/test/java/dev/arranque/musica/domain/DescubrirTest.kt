@@ -162,4 +162,33 @@ class DescubrirTest {
     @Test fun estribilloDeUnaCancionMuyCorta() {
         assertNull(AnalisisMusical.estribillo(tramos(0.5 to 20), fs))
     }
+
+    // ---------- Estribillo en la letra ----------
+
+    private fun letra(vararg l: Pair<Long, String>) = Letra(l.map { LineaLetra(it.first, it.second) }, true)
+
+    @Test fun estribilloMarcadoEnLaLetra() {
+        val l = letra(10_000L to "Primera estrofa", 20_000L to "[Estribillo]", 21_000L to "Lo que se canta", 40_000L to "[Coro]")
+        assertEquals(20_000L, EstribilloLetra.buscar(l))
+    }
+
+    @Test fun estribilloEsElBloqueQueMasSeRepite() {
+        val estribillo = listOf("Muchacha ven conmigo", "que la noche es nuestra", "¡Oh, oh, oh!")
+        val versos = ArrayList<Pair<Long, String>>()
+        var t = 12_000L
+        fun cantar(lineas: List<String>) { for (x in lineas) { versos += t to x; t += 4_000 } }
+        cantar(listOf("Llegué tarde a la fiesta", "y te vi en la esquina", "con tu gente de siempre"))
+        val primero = t
+        cantar(estribillo)
+        cantar(listOf("Te pedí tu nombre", "me dijiste que no", "pero luego volviste"))
+        cantar(estribillo.map { it.uppercase() })   // misma letra aunque cambie cómo está escrita
+        cantar(listOf("Oh oh oh"))
+        cantar(estribillo)
+        assertEquals(primero, EstribilloLetra.buscar(letra(*versos.toTypedArray())))
+    }
+
+    @Test fun sinRepeticionNiLetraSincronizada() {
+        assertNull(EstribilloLetra.buscar(letra(1_000L to "Una", 2_000L to "dos", 3_000L to "tres")))
+        assertNull(EstribilloLetra.buscar(Letra(listOf(LineaLetra(0, "[Chorus]"), LineaLetra(0, "hola")), false)))
+    }
 }

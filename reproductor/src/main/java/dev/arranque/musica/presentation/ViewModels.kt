@@ -350,7 +350,9 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     private fun prepararDescubrir(listaId: Long) = viewModelScope.launch {
         turnoDescubrir.withLock {
             try {
-                val todas = c.biblioteca.canciones.first()
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                // La biblioteca ya está cargada en pantalla: no hace falta volver a leerla.
+                val todas = canciones.value.ifEmpty { c.biblioteca.canciones.first() }
                 val enLista = c.listas.cancionesDe(listaId).first()
                 val descartadas = c.descartes.descartadas(listaId)
                 val analisis = c.analisis.todosGuardados()
@@ -361,6 +363,7 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
                     val a = nuevo.siguiente()
                     Triple(nuevo, a, a?.let { nuevo.siguiente(setOf(it.cancion.id)) })
                 }
+                dev.arranque.musica.data.Tiempos.anotar("preparar Descubrir (${todas.size} canciones)", t0)
                 if (descubrir.value?.listaId != listaId) return@withLock
                 descubridor = d
                 descubrir.value = EstadoDescubrir(listaId, actual, detras, anadidasAntes, false, descartadas.size, cargando = false)
@@ -395,7 +398,7 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
             val detras = actual?.let { a -> withContext(Dispatchers.Default) { d.siguiente(setOf(a.cancion.id)) } }
             val cambio = descubrir.value?.actual?.cancion?.id != actual?.cancion?.id
             descubrir.value = descubrir.value?.copy(actual = actual, detras = detras)
-            if (cambio) sonarActual()
+            if (cambio) sonarActual() else detras?.let(::precalcular)
         }
     }
 
@@ -429,23 +432,33 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     }
 
     /**
-     * Suena el estribillo de la tarjeta de arriba (o, si aún no se sabe, se espera un poco y si no, desde un tercio de
-     * la canción). El de la de detrás se va calculando para que la siguiente suene al momento.
+     * Suena el estribillo de la tarjeta de arriba. Lo de la tarjeta anterior se calla al momento. Si el estribillo aún
+     * no está buscado (el análisis en segundo plano lo deja hecho), se espera un poco y, si no, desde un tercio de la
+     * canción. El de la de detrás se va buscando para que la siguiente suene al momento.
      */
     private fun sonarActual() {
         trozo?.cancel()
+        c.reproductor.pausarFragmento(true)
         val e = descubrir.value ?: return
-        val s = e.actual
-        if (s == null) { c.reproductor.pausarFragmento(true); return }
+        val s = e.actual ?: return
         trozo = viewModelScope.launch {
             val desde = try {
-                kotlinx.coroutines.withTimeoutOrNull(2_500) { c.analisis.estribillo(s.cancion) }
+                kotlinx.coroutines.withTimeoutOrNull(ESPERA_ESTRIBILLO_MS) { c.analisis.estribillo(s.cancion) }
             } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { null }
                 ?: if (s.cancion.duracionMs > 60_000) s.cancion.duracionMs * 3 / 10 else 0L
             c.reproductor.escucharFragmento(s.cancion, desde)
         }
-        // Fuera de `trozo`: si se cancela al pasar de tarjeta, el cálculo sigue y queda guardado.
-        e.detras?.let { siguiente -> viewModelScope.launch { try { c.analisis.estribillo(siguiente.cancion) } catch (_: Exception) {} } }
+        e.detras?.let(::precalcular)
+    }
+
+    /** Busca ya el estribillo de la tarjeta de detrás. Va aparte de `trozo`: aunque se pase de tarjeta, sigue y se guarda. */
+    private fun precalcular(s: Sugerencia) {
+        viewModelScope.launch { try { c.analisis.estribillo(s.cancion) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) {} }
+    }
+
+    private companion object {
+        /** Lo que se espera a que se encuentre un estribillo antes de empezar desde un tercio de la canción. */
+        const val ESPERA_ESTRIBILLO_MS = 800L
     }
 
     /** Tocar la tarjeta: para o sigue el trozo que suena (también al salir de la app y volver). */

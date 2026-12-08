@@ -10,6 +10,7 @@ import dev.arranque.musica.domain.Camelot
 import dev.arranque.musica.domain.BibliotecaRepositorio
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.DescartesRepositorio
+import dev.arranque.musica.domain.EstribilloLetra
 import dev.arranque.musica.domain.Formatos
 import dev.arranque.musica.domain.LectorLrc
 import dev.arranque.musica.domain.Letra
@@ -704,18 +705,29 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     /** Un estribillo a la vez: decodificar la canción entera cuesta, y la tarjeta actual y la de detrás lo piden juntas. */
     private val calculandoEstribillo = Mutex()
 
-    override suspend fun estribillo(cancion: Cancion): Long? = withContext(Dispatchers.IO) {
-        fun leido(): Long? = base.readableDatabase.rawQuery("SELECT ms FROM estribillos WHERE cancion_id=?", arrayOf(cancion.id))
-            .use { if (it.moveToFirst()) it.getLong(0) else null }
-        leido()?.let { return@withContext it.takeIf { ms -> ms >= 0 } }
+    override suspend fun necesitaEstribillo(cancionId: String): Boolean = withContext(Dispatchers.IO) {
+        base.readableDatabase.rawQuery("SELECT version FROM estribillos WHERE cancion_id=?", arrayOf(cancionId))
+            .use { !it.moveToFirst() || it.getInt(0) < AnalizadorArchivo.VERSION_ESTRIBILLO }
+    }
+
+    override suspend fun estribillo(cancion: Cancion, actualizar: Boolean): Long? = withContext(Dispatchers.IO) {
+        /** Lo guardado (-1: no se pudo) y con qué versión. */
+        fun leido(): Pair<Long, Int>? = base.readableDatabase.rawQuery("SELECT ms, version FROM estribillos WHERE cancion_id=?", arrayOf(cancion.id))
+            .use { if (it.moveToFirst()) it.getLong(0) to it.getInt(1) else null }
+        fun vale(g: Pair<Long, Int>?) = g != null && (!actualizar || g.second >= AnalizadorArchivo.VERSION_ESTRIBILLO)
+        leido().takeIf(::vale)?.let { return@withContext it.first.takeIf { ms -> ms >= 0 } }
         calculandoEstribillo.withLock {
-            leido()?.let { return@withLock it.takeIf { ms -> ms >= 0 } }
-            val ms = AnalizadorArchivo.estribillo(contexto, cancion)
-            // Que entre con el «1» del compás, si se conoce y queda cerca.
+            leido().takeIf(::vale)?.let { return@withLock it.first.takeIf { ms -> ms >= 0 } }
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            // La letra sincronizada lo dice al momento; si no hay, se escucha la canción.
+            val deLetra = try { letraDe(cancion)?.let(EstribilloLetra::buscar) } catch (_: Exception) { null }
+            val ms = deLetra ?: AnalizadorArchivo.estribillo(contexto, cancion)
+            Tiempos.anotar("estribillo «${cancion.titulo}» (${if (deLetra != null) "letra" else cancion.formato})", t0)
+            // Que entre con el «1» del compás, si se conoce y queda cerca (antes del verso, si es por la letra).
             val cuadrado = ms?.let { e -> guardado(cancion.id)?.compasCerca(e, antes = true)?.takeIf { it >= 0 && kotlin.math.abs(it - e) <= 2_500 } ?: e }
-            // -1: no se pudo (formato que solo abre el reproductor); así no se vuelve a intentar.
+            // -1: no se pudo (sin letra y con un formato que solo abre el reproductor); así no se vuelve a intentar.
             base.writableDatabase.insertWithOnConflict("estribillos", null, ContentValues().apply {
-                put("cancion_id", cancion.id); put("ms", cuadrado ?: -1L)
+                put("cancion_id", cancion.id); put("ms", cuadrado ?: -1L); put("version", AnalizadorArchivo.VERSION_ESTRIBILLO)
             }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
             cuadrado
         }

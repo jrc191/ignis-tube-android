@@ -86,11 +86,17 @@ interface AnalisisRepositorio {
     /** Todo lo ya analizado, por id de canción (para «Descubrir», que compara tempo y tonalidad). */
     suspend fun todosGuardados(): Map<String, AnalisisCancion>
     /**
-     * Dónde empieza el estribillo (la parte más intensa) en ms, cuadrado con el compás si se conoce: lo guardado o,
-     * si no hay, se calcula ahora decodificando la canción entera (un par de segundos) y se guarda. null si el formato
-     * no se puede decodificar fuera del reproductor.
+     * Dónde empieza el estribillo en ms, cuadrado con el compás si se conoce: lo guardado o, si no hay, se busca ahora
+     * y se guarda. Primero en la letra sincronizada (al momento) y, si no, en el sonido (la parte más intensa; hay que
+     * decodificar parte de la canción, un par de segundos). null si no hay letra y el formato no se puede decodificar
+     * fuera del reproductor. Con `actualizar`, también rehace lo buscado de una forma más antigua.
      */
-    suspend fun estribillo(cancion: Cancion): Long?
+    suspend fun estribillo(cancion: Cancion, actualizar: Boolean = false): Long?
+    /**
+     * Si aún no se ha buscado su estribillo, o se buscó de una forma más antigua (el análisis en segundo plano lo deja
+     * hecho para «Descubrir»).
+     */
+    suspend fun necesitaEstribillo(cancionId: String): Boolean
 }
 
 /** Canciones descartadas en «Descubrir» para cada lista: ya no se vuelven a sugerir para esa lista. */
