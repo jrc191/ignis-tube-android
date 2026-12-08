@@ -53,4 +53,15 @@ object AnalizadorArchivo {
             compasFinMs = compasFin,
         )
     }
+
+    /** Lo más que se decodifica para buscar el estribillo: en una canción muy larga, el primero ya ha sonado. */
+    private const val TRAMO_ESTRIBILLO_MS = 420_000L
+
+    /** Dónde empieza el estribillo (ms), con la canción entera; null si no se puede decodificar o dura menos de 30 s. */
+    fun estribillo(contexto: Context, c: Cancion): Long? {
+        if (c.duracionMs in 1 until 30_000) return null
+        val largo = if (c.duracionMs > 0) minOf(c.duracionMs, TRAMO_ESTRIBILLO_MS) else TRAMO_ESTRIBILLO_MS
+        val t = DecodificadorAudio.decodificar(contexto, Uri.parse(c.uri), 0L, largo) ?: return null
+        return AnalisisMusical.estribillo(t.muestras, t.fs)?.plus(t.inicioMs)
+    }
 }

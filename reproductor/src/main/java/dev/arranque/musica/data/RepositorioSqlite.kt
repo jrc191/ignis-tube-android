@@ -9,6 +9,7 @@ import dev.arranque.musica.domain.Artistas
 import dev.arranque.musica.domain.Camelot
 import dev.arranque.musica.domain.BibliotecaRepositorio
 import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.DescartesRepositorio
 import dev.arranque.musica.domain.Formatos
 import dev.arranque.musica.domain.LectorLrc
 import dev.arranque.musica.domain.Letra
@@ -47,7 +48,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /** Biblioteca y listas sobre SQLite. Todo el acceso a disco va en `Dispatchers.IO`. */
-class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio, TransicionesRepositorio, MezclasRepositorio {
+class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio, TransicionesRepositorio, MezclasRepositorio, DescartesRepositorio {
     private val cambios = MutableStateFlow(0)
     private val exclusion = Mutex()
     private val _escaneando = MutableStateFlow(false)
@@ -653,22 +654,70 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         Unit
     }
 
+    // ---------- Descartes de «Descubrir» ----------
+
+    override suspend fun descartadas(listaId: Long): Set<String> = withContext(Dispatchers.IO) {
+        base.readableDatabase.rawQuery("SELECT cancion_id FROM descartes WHERE lista_id=?", arrayOf(listaId.toString()))
+            .use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+    }
+
+    override suspend fun descartar(listaId: Long, cancionId: String) = withContext(Dispatchers.IO) {
+        base.writableDatabase.insertWithOnConflict("descartes", null, ContentValues().apply { put("lista_id", listaId); put("cancion_id", cancionId) }, android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE)
+        Unit
+    }
+
+    override suspend fun recuperar(listaId: Long, cancionId: String) = withContext(Dispatchers.IO) {
+        base.writableDatabase.delete("descartes", "lista_id=? AND cancion_id=?", arrayOf(listaId.toString(), cancionId))
+        Unit
+    }
+
+    override suspend fun olvidarDescartes(listaId: Long): Int = withContext(Dispatchers.IO) {
+        base.writableDatabase.delete("descartes", "lista_id=?", arrayOf(listaId.toString()))
+    }
+
     // ---------- Análisis del sonido ----------
 
     /** Lo analizado, también con cálculos algo más antiguos (tempo y tonalidad valen): se reanaliza en segundo plano. */
     override suspend fun guardado(cancionId: String): AnalisisCancion? = withContext(Dispatchers.IO) {
         base.readableDatabase.rawQuery(
-            "SELECT fin_ms, bpm, camelot, intro_fin_ms, outro_inicio_ms, compas_inicio_ms, compas_fin_ms FROM analisis WHERE cancion_id=? AND version>=?",
+            "SELECT $COLUMNAS_ANALISIS FROM analisis WHERE cancion_id=? AND version>=?",
             arrayOf(cancionId, AnalizadorArchivo.VERSION_MINIMA.toString()),
-        ).use { c ->
-            fun largo(i: Int) = if (c.isNull(i)) null else c.getLong(i)
-            if (!c.moveToFirst()) null
-            else AnalisisCancion(
-                finSonidoMs = largo(0),
-                bpm = if (c.isNull(1)) null else c.getFloat(1),
-                camelot = Camelot.leer(c.getString(2)),
-                introFinMs = largo(3), outroInicioMs = largo(4), compasInicioMs = largo(5), compasFinMs = largo(6),
-            )
+        ).use { c -> if (c.moveToFirst()) analisisDe(c, 0) else null }
+    }
+
+    override suspend fun todosGuardados(): Map<String, AnalisisCancion> = withContext(Dispatchers.IO) {
+        base.readableDatabase.rawQuery(
+            "SELECT cancion_id, $COLUMNAS_ANALISIS FROM analisis WHERE version>=?", arrayOf(AnalizadorArchivo.VERSION_MINIMA.toString()),
+        ).use { c -> buildMap { while (c.moveToNext()) put(c.getString(0), analisisDe(c, 1)) } }
+    }
+
+    private fun analisisDe(c: android.database.Cursor, desde: Int): AnalisisCancion {
+        fun largo(i: Int) = if (c.isNull(desde + i)) null else c.getLong(desde + i)
+        return AnalisisCancion(
+            finSonidoMs = largo(0),
+            bpm = if (c.isNull(desde + 1)) null else c.getFloat(desde + 1),
+            camelot = Camelot.leer(c.getString(desde + 2)),
+            introFinMs = largo(3), outroInicioMs = largo(4), compasInicioMs = largo(5), compasFinMs = largo(6),
+        )
+    }
+
+    /** Un estribillo a la vez: decodificar la canción entera cuesta, y la tarjeta actual y la de detrás lo piden juntas. */
+    private val calculandoEstribillo = Mutex()
+
+    override suspend fun estribillo(cancion: Cancion): Long? = withContext(Dispatchers.IO) {
+        fun leido(): Long? = base.readableDatabase.rawQuery("SELECT ms FROM estribillos WHERE cancion_id=?", arrayOf(cancion.id))
+            .use { if (it.moveToFirst()) it.getLong(0) else null }
+        leido()?.let { return@withContext it.takeIf { ms -> ms >= 0 } }
+        calculandoEstribillo.withLock {
+            leido()?.let { return@withLock it.takeIf { ms -> ms >= 0 } }
+            val ms = AnalizadorArchivo.estribillo(contexto, cancion)
+            // Que entre con el «1» del compás, si se conoce y queda cerca.
+            val cuadrado = ms?.let { e -> guardado(cancion.id)?.compasCerca(e, antes = true)?.takeIf { it >= 0 && kotlin.math.abs(it - e) <= 2_500 } ?: e }
+            // -1: no se pudo (formato que solo abre el reproductor); así no se vuelve a intentar.
+            base.writableDatabase.insertWithOnConflict("estribillos", null, ContentValues().apply {
+                put("cancion_id", cancion.id); put("ms", cuadrado ?: -1L)
+            }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
+            cuadrado
         }
     }
 
@@ -704,6 +753,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
 
     companion object {
         /** Columnas de una canción: la etiqueta corregida por el usuario manda sobre la del archivo. */
+        private const val COLUMNAS_ANALISIS = "fin_ms, bpm, camelot, intro_fin_ms, outro_inicio_ms, compas_inicio_ms, compas_fin_ms"
         private const val COLUMNAS = "c.id,c.uri,COALESCE(e.titulo,c.titulo),COALESCE(e.artista,c.artista),COALESCE(e.album,c.album)," +
             "c.duracion,c.pista,c.formato,c.carpeta,c.lrc_uri,c.modificado,c.anio,c.genero"
 

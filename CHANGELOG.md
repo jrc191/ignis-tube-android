@@ -7,6 +7,16 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ## [Sin publicar]
 
 ### Añadido
+- **Descubrir canciones** para una lista, con tarjetas: a la derecha (o ♥) se añade, a la izquierda (o ✕) se descarta
+  y hacia arriba se salta (vuelve a salir más tarde), con botón para deshacer y contador de añadidas. Cada tarjeta
+  lleva la portada difuminada de fondo y la nítida encima, como en el reproductor, y por qué sale («Más de…», «Porque
+  te va el…»). Mientras se ve, suena su estribillo (la parte más intensa, buscada en la canción y cuadrada con el
+  compás); lo que sonaba antes sigue al salir. Las sugerencias parten de lo que ya tiene la lista y aprenden de cada
+  tarjeta: lo que se va añadiendo atrae más de ese artista y de ese género, y lo descartado resta; también cuentan el
+  álbum, la época y, con la canción analizada, el tempo y la tonalidad. Lo descartado no vuelve a salir para esa lista
+  (se puede volver a ver cuando ya no queda nada). Se abre desde la lista («Descubrir canciones»), desde su menú ⋮ y,
+  al añadir una canción a una lista o crear una, desde el aviso «Seguir añadiendo», que empieza por canciones
+  parecidas a esa.
 - Aspecto de los widgets (Ajustes → Apariencia → Widgets): sólido, cristal (transparente, con borde claro y brillo, se
   ve el fondo de pantalla a través) o cristal con portada (esmerilado con la portada desenfocada de lo que suena, en
   Android 12 o más). Los textos llevan una sombra suave para leerse sobre cualquier fondo.
@@ -33,8 +43,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   elegidas y en las automáticas, también en la preescucha, y deja hacer mezclas largas con algo más de diferencia.
 - El análisis encuentra también el intro, el outro y dónde cae el «1» de cada compás. Tras actualizar, la biblioteca
   se vuelve a analizar poco a poco en segundo plano; mientras tanto se usa lo de antes.
-- La copia de seguridad incluye la mezcla guardada de cada lista y de cada mix y las transiciones elegidas (estilo,
-  duración, puntos y curvas). Al restaurar no pisa las de este móvil. Las copias antiguas se siguen pudiendo restaurar.
+- La copia de seguridad incluye la mezcla guardada de cada lista y de cada mix, las transiciones elegidas (estilo,
+  duración, puntos y curvas) y lo descartado en «Descubrir» para cada lista. Al restaurar no pisa las de este móvil. Las copias antiguas se siguen pudiendo restaurar.
 - Las canciones nuevas se analizan (tempo, tonalidad y final del sonido) nada más añadirlas, sin esperar a que el
   móvil esté cargando.
 - Ajustes → «Compartir con la tele»: el móvil sirve su biblioteca en la red de casa para la futura app de Google TV.

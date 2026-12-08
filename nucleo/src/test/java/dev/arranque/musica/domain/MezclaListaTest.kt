@@ -24,6 +24,8 @@ class MezclaListaTest {
         override suspend fun analizar(cancion: Cancion, actualizar: Boolean): AnalisisCancion { analizadas += cancion.id; return datos[cancion.id] ?: AnalisisCancion() }
         override suspend fun necesitaAnalisis(cancionId: String) = cancionId !in datos
         override suspend fun cuantasAnalizadas() = datos.size
+        override suspend fun todosGuardados() = datos
+        override suspend fun estribillo(cancion: Cancion): Long? = null
     }
 
     private val datos = mapOf(

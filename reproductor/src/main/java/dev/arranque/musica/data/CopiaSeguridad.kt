@@ -14,7 +14,7 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 /**
- * Copia de seguridad en un solo archivo JSON (listas con su mezcla guardada, mezclas de los mixes, transiciones elegidas,
+ * Copia de seguridad en un solo archivo JSON (listas con su mezcla guardada y lo descartado en «Descubrir», mezclas de los mixes, transiciones elegidas,
  * favoritas, etiquetas corregidas, canciones ocultas, estadísticas y letras) y listas `.m3u`. El archivo lo guardas tú donde quieras; la app no lo sube a ningún sitio. Al restaurar se FUSIONA con lo
  * que ya hay (nunca borra ni duplica), y las canciones se reencuentran aunque el móvil sea otro: por id o, si no, por título,
  * artista y duración.
@@ -46,9 +46,14 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
                 // La mezcla guardada de la lista (el orden de «Reproducir mezclada», también el puesto a mano).
                 val mezcla = JSONArray()
                 consulta("SELECT cancion_id FROM mezclas WHERE lista_id=? ORDER BY posicion", c.getLong(0).toString()) { mezcla.put(it.getString(0)); ref(it.getString(0)) }
+                // Lo descartado en «Descubrir» para esta lista (solo lo que sigue en la biblioteca).
+                val descartadas = JSONArray()
+                consulta("SELECT d.cancion_id FROM descartes d JOIN canciones s ON s.id=d.cancion_id WHERE d.lista_id=?", c.getLong(0).toString()) {
+                    descartadas.put(it.getString(0)); ref(it.getString(0))
+                }
                 listas.put(
                     JSONObject().put("nombre", c.getString(1)).put("descripcion", c.getString(2)).put("portada_cancion", c.getString(3) ?: JSONObject.NULL)
-                        .put("canciones", ids).put("mezcla", mezcla)
+                        .put("canciones", ids).put("mezcla", mezcla).put("descartadas", descartadas)
                 )
             }
             // Mezclas guardadas de los mixes automáticos, por su clave («auto:favoritas», «artista:…»).
@@ -162,6 +167,11 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
                     db.execSQL("UPDATE listas SET portada_cancion=? WHERE id=? AND portada IS NULL AND portada_cancion IS NULL", arrayOf<Any>(m, lid))
                 } }
                 restaurarMezcla("mezclas", "lista_id", lid, l.optJSONArray("mezcla"))
+                l.optJSONArray("descartadas")?.let { a ->
+                    for (k in 0 until a.length()) mapear(a.getString(k))?.let { id ->
+                        db.insertWithOnConflict("descartes", null, ContentValues().apply { put("lista_id", lid); put("cancion_id", id) }, SQLiteIgnore)
+                    }
+                }
             }
             raiz.optJSONObject("mezclas_mix")?.let { m -> for (clave in m.keys()) restaurarMezcla("mezclas_mix", "clave", clave, m.optJSONArray(clave)) }
             raiz.optJSONArray("transiciones")?.let { a -> for (i in 0 until a.length()) {

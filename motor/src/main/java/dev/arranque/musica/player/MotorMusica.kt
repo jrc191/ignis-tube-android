@@ -815,6 +815,46 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         else if (reanudar) seguirTrasPreescucha = false
     }
 
+    // ---------- Trozo de una canción («Descubrir») ----------
+
+    /*
+     * Usa el primer reproductor de la preescucha: entra y sale suave y, al acabar, vuelve a empezar mientras la tarjeta
+     * siga a la vista. Lo que sonaba se queda en pausa hasta [detenerPreescucha].
+     */
+    override fun escucharFragmento(cancion: Cancion, desdeMs: Long, duracionMs: Long) {
+        detenerPreescucha(reanudar = false)
+        seguirTrasPreescucha = seguirTrasPreescucha || player.isPlaying
+        if (player.isPlaying) player.pause()
+        val s = crearPreescucha(procesadorPreA).also { preA = it }
+        procesadorPreA.fijar(_audio.value); procesadorPreA.fijarNormalizacion(0f); quitarCarriles(procesadorPreA)
+        val dur = cancion.duracionMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+        val desde = desdeMs.coerceIn(0L, (dur - 5_000L).coerceAtLeast(0L))
+        val largo = (minOf(desde + duracionMs, dur) - desde).coerceAtLeast(1_000L).toFloat()
+        s.setMediaItem(item(cancion), desde)
+        s.volume = 0f
+        s.prepare()
+        s.playWhenReady = true
+        _preescucha.value = 0f
+        tareaPreescucha = ambito.launch {
+            while (true) {
+                if (s.playbackState == Player.STATE_IDLE && s.playerError != null) { _preescucha.value = null; break }
+                val pos = (s.currentPosition - desde).toFloat()
+                if (s.playbackState == Player.STATE_ENDED || pos >= largo) {
+                    s.volume = 0f
+                    s.seekTo(desde)
+                } else {
+                    s.volume = minOf(pos / FRAGMENTO_ENTRA_MS, (largo - pos) / FRAGMENTO_SALE_MS).coerceIn(0f, 1f)
+                    _preescucha.value = (pos / largo).coerceIn(0f, 1f)
+                }
+                delay(30)
+            }
+        }
+    }
+
+    override fun pausarFragmento(pausa: Boolean) {
+        preA?.playWhenReady = !pausa
+    }
+
     // ---------- Sonido avanzado ----------
 
     /** ReplayGain: iguala el volumen con la etiqueta del archivo. Sin etiqueta no se toca nada (no se inventa un valor). */
@@ -904,6 +944,9 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         /** Lo que suena de la preescucha antes y después de la mezcla. */
         private const val PREESCUCHA_ANTES_MS = 5000L
         private const val PREESCUCHA_DESPUES_MS = 5000L
+        /** Entrada y salida suaves del trozo de «Descubrir». */
+        private const val FRAGMENTO_ENTRA_MS = 400f
+        private const val FRAGMENTO_SALE_MS = 1500f
         @Volatile private var instancia: MotorMusica? = null
         /** Lo que la app engancha al motor; se fija al arrancar el proceso (en el móvil, `AppMusica`). */
         @Volatile var integraciones: IntegracionesMotor? = null

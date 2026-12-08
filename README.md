@@ -67,6 +67,9 @@ no tener que fiarte de nadie para ello.
   del suyo), también en los mixes automáticos. En el editor se cambia ese orden arrastrando, y cada transición se
   ajusta en un editor como el de Spotify: ondas por bandas que se arrastran, duración en compases, estilos y curvas de
   volumen, EQ de graves y filtro (paso bajo o alto) editables con puntos, con preescucha.
+- **Descubrir canciones** para una lista, con tarjetas que se deslizan: a la derecha se añade, a la izquierda se
+  descarta y arriba se salta. Suena el estribillo de cada una, con su portada nítida sobre la misma difuminada, y lo
+  que sale después se parece a lo que vas añadiendo (artista, género, época, tempo y tonalidad).
 - **Compartir con la tele** (en preparación): el móvil sirve su biblioteca en la red de casa para una app de Google TV,
   con emparejamiento por código. Nada sale a Internet.
 - **Mono, balance y preamplificación.**
@@ -125,8 +128,8 @@ Más detalles en [docs/ANIMACIONES.md](docs/ANIMACIONES.md).
 
 ### Tus datos, a salvo
 
-- **Copia de seguridad** en un único JSON: listas, favoritas, etiquetas corregidas, canciones ocultas, estadísticas y
-  letras. Al restaurar **fusiona** (nunca borra ni duplica) y reencuentra las canciones aunque cambies de móvil.
+- **Copia de seguridad** en un único JSON: listas (con su mezcla y lo descartado en «Descubrir»), transiciones,
+  favoritas, etiquetas corregidas, canciones ocultas, estadísticas y letras. Al restaurar **fusiona** (nunca borra ni duplica) y reencuentra las canciones aunque cambies de móvil.
 - Importa y exporta listas `.m3u`.
 
 ## Capturas
@@ -204,7 +207,7 @@ flowchart LR
 
 | Paquete | Qué contiene |
 |---|---|
-| [`domain`](nucleo/src/main/java/dev/arranque/musica/domain) (módulo `nucleo`) | Modelos (`Cancion`, `Lista`…), casos de uso, generador de mixes, detector de duplicados, lector LRC, ajustes de audio, análisis de tempo y tonalidad, orden para mezclar y transiciones. |
+| [`domain`](nucleo/src/main/java/dev/arranque/musica/domain) (módulo `nucleo`) | Modelos (`Cancion`, `Lista`…), casos de uso, generador de mixes, detector de duplicados, lector LRC, ajustes de audio, análisis de tempo y tonalidad, orden para mezclar, transiciones y recomendador de «Descubrir». |
 | [`data`](reproductor/src/main/java/dev/arranque/musica/data) | SQLite, escáner SAF, lectura de etiquetas, letras en línea, fotos de artistas, copia de seguridad. |
 | [`player`](motor/src/main/java/dev/arranque/musica/player) (módulo `motor`) | Motor sobre ExoPlayer con fundido cruzado, procesador de audio propio en la cadena (EQ biquad, ReplayGain, limitador). El servicio `MediaSession` queda en la app. |
 | [`presentation`](reproductor/src/main/java/dev/arranque/musica/presentation) | Interfaz Compose, ViewModels, tema y paletas, animaciones y gestos, Recap, generación de imágenes para compartir. |

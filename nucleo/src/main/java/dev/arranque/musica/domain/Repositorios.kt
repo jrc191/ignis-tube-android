@@ -83,6 +83,24 @@ interface AnalisisRepositorio {
     suspend fun necesitaAnalisis(cancionId: String): Boolean
     /** Cuántas canciones de la biblioteca están ya analizadas con los cálculos actuales. */
     suspend fun cuantasAnalizadas(): Int
+    /** Todo lo ya analizado, por id de canción (para «Descubrir», que compara tempo y tonalidad). */
+    suspend fun todosGuardados(): Map<String, AnalisisCancion>
+    /**
+     * Dónde empieza el estribillo (la parte más intensa) en ms, cuadrado con el compás si se conoce: lo guardado o,
+     * si no hay, se calcula ahora decodificando la canción entera (un par de segundos) y se guarda. null si el formato
+     * no se puede decodificar fuera del reproductor.
+     */
+    suspend fun estribillo(cancion: Cancion): Long?
+}
+
+/** Canciones descartadas en «Descubrir» para cada lista: ya no se vuelven a sugerir para esa lista. */
+interface DescartesRepositorio {
+    suspend fun descartadas(listaId: Long): Set<String>
+    suspend fun descartar(listaId: Long, cancionId: String)
+    /** Vuelve a poder sugerirse (deshacer un descarte). */
+    suspend fun recuperar(listaId: Long, cancionId: String)
+    /** Olvida todos los descartes de la lista. Devuelve cuántos había. */
+    suspend fun olvidarDescartes(listaId: Long): Int
 }
 
 /** Transiciones elegidas por el usuario entre dos canciones concretas (sin ninguna, se usa el fundido de Ajustes). */
@@ -179,7 +197,7 @@ interface ReproductorControl {
      * automática de [TransicionAutomatica] en vez del fundido de Ajustes. Reproducir otra cosa lo desactiva.
      */
     fun fijarMezclaAutomatica(activa: Boolean)
-    /** Preescucha de una transición (editor de mezcla): por dónde va, de 0 a 1; null si no suena ninguna. */
+    /** Preescucha de una transición (editor de mezcla) o trozo de «Descubrir»: por dónde va, de 0 a 1; null si no suena nada. */
     val preescucha: StateFlow<Float?>
     /**
      * Suena solo el paso de `de` a `a` con la transición `t`: unos segundos antes, la mezcla y unos segundos después.
@@ -187,4 +205,16 @@ interface ReproductorControl {
      */
     fun preescuchar(de: Cancion, a: Cancion, t: Transicion)
     fun detenerPreescucha()
+    /**
+     * Suena un trozo de `cancion` desde `desdeMs` («Descubrir»), con [preescucha] como progreso. Como la preescucha,
+     * pausa lo que sonaba, que sigue con [detenerPreescucha]. Otra llamada cambia de trozo sin reanudar lo de antes.
+     */
+    fun escucharFragmento(cancion: Cancion, desdeMs: Long, duracionMs: Long = FRAGMENTO_MS)
+    /** Pausa o sigue el trozo que suena (tocar la tarjeta). */
+    fun pausarFragmento(pausa: Boolean)
+
+    companion object {
+        /** Lo que dura el trozo de cada tarjeta de «Descubrir». */
+        const val FRAGMENTO_MS = 30_000L
+    }
 }

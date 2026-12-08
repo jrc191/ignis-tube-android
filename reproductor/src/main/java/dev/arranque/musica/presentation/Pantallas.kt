@@ -103,6 +103,8 @@ private sealed interface Destino {
     data class EditorMezcla(val clave: String) : Destino
     /** Editor de la transición de la canción `de` a la canción `a` (ids). */
     data class EditorTransicion(val de: String, val a: String) : Destino
+    /** «Descubrir» para la lista `id`; `semilla`: la canción recién añadida desde la que empezar (o null). */
+    data class Descubrir(val id: Long, val semilla: String?) : Destino
 }
 
 private const val SEP = ""
@@ -127,6 +129,7 @@ private fun Destino.codigo(): String = when (this) {
     is Destino.AnadirALista -> "anadir$SEP$id"
     is Destino.EditorMezcla -> "mezcla$SEP$clave"
     is Destino.EditorTransicion -> "transicion$SEP$de$SEP$a"
+    is Destino.Descubrir -> "descubrir$SEP$id$SEP${semilla.orEmpty()}"
 }
 
 private fun decodificarDestino(t: String): Destino? {
@@ -151,6 +154,7 @@ private fun decodificarDestino(t: String): Destino? {
         "anadir" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.AnadirALista(it) }
         "mezcla" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.EditorMezcla(it) }
         "transicion" -> if (p.size >= 3) Destino.EditorTransicion(p[1], p[2]) else null
+        "descubrir" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.Descubrir(it, p.getOrNull(2)?.takeIf { s -> s.isNotEmpty() }) }
         else -> null
     }
 }
@@ -268,6 +272,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     var editando by remember { mutableStateOf<List<Cancion>?>(null) }
     var dialogoNuevaLista by remember { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
+    val pregunta = remember { SnackbarHostState() }
     val ambito = rememberCoroutineScope()
 
     // Sincroniza con las carpetas al abrir y cada pocos minutos mientras la pantalla está a la vista.
@@ -417,6 +422,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 is Destino.Album -> d.nombre; is Destino.Artista -> d.nombre; is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.nombre ?: d.nombre; is Destino.AnadirALista -> "Añadir canciones"
                                 is Destino.EditorMezcla -> "Editor de mezcla"
                                 is Destino.EditorTransicion -> "Transición"
+                                is Destino.Descubrir -> "Descubrir"
                                 is Destino.Mix -> mixes.firstOrNull { it.clave == d.clave }?.titulo ?: "Mix"
                                 Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
@@ -618,8 +624,14 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 if (cs != null) PantallaEditorMezcla(d.clave, cs, rep) { de, a -> abrir(Destino.EditorTransicion(de.id, a.id)) }
                                 else if (mixClave != null) EstadoVacio(Iconos.Aleatorio, "Mix no disponible", "Vuelve a Inicio para ver tus mixes.")
                             }
+                            is Destino.Descubrir -> listas.firstOrNull { it.id == d.id }?.let { l ->
+                                PantallaDescubrir(l.id, l.nombre, d.semilla, bib, rep) { volverDestino() }
+                            } ?: EstadoVacio(Iconos.ColaMusica, "Lista no disponible", "Puede que se haya eliminado.")
                             is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.let { l ->
-                                DetalleLista(l, bib, rep, { abrir(Destino.AnadirALista(l.id)) }, { abrir(Destino.EditorMezcla(dev.arranque.musica.domain.ClaveMezcla.lista(l.id))) }, { c, extra -> abrirOpciones(c, extra) }) { portada, extra, mezcla, cs ->
+                                DetalleLista(
+                                    l, bib, rep, { abrir(Destino.AnadirALista(l.id)) }, { abrir(Destino.Descubrir(l.id, null)) },
+                                    { abrir(Destino.EditorMezcla(dev.arranque.musica.domain.ClaveMezcla.lista(l.id))) }, { c, extra -> abrirOpciones(c, extra) },
+                                ) { portada, extra, mezcla, cs ->
                                     DetalleColeccion(
                                         titulo = l.nombre, subtitulo = "Lista", canciones = cs, rep = rep, numerar = false, alMenu = {}, enlace = null,
                                         extras = { c, i ->
@@ -697,7 +709,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 }
                                 pag == 2 -> PestanaBiblioteca(
                                     todas, listas, bib, automaticas, { destino = Destino.Mix(it.clave) }, { destino = Destino.Album(it) }, { abrir(Destino.Artista(it)) },
-                                    { destino = Destino.Lista(it.id, it.nombre) }, { dialogoNuevaLista = true },
+                                    { destino = Destino.Lista(it.id, it.nombre) }, { dialogoNuevaLista = true }, { abrir(Destino.Descubrir(it.id, null)) },
                                 )
                                 else -> PantallaAjustes(
                                     { abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) },
@@ -724,6 +736,17 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                     PantallaReproductorVivo(rep, onAnadir = { paraListas = listOf(it) }, onOpciones = { c, extra -> abrirOpciones(c, extra) })
                 }
             }
+            // La pregunta de «¿seguir añadiendo?» va por encima de todo: también se ve con el reproductor abierto.
+            SnackbarHost(
+                pregunta,
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(
+                    bottom = when {
+                        mostrar && estado.actual != null -> 140.dp
+                        estado.actual != null -> 150.dp   // encima del mini reproductor y la barra de pestañas
+                        else -> 88.dp
+                    },
+                ),
+            )
         }
     }
     }
@@ -738,14 +761,38 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
             alRestaurar = { bib.restaurarEtiquetas(cs.map { it.id }); seleccion = emptySet() },
         ) { editando = null }
     }
+    /**
+     * Tras añadir una canción a una lista (o crear una), pregunta si seguir llenándola con «Descubrir», empezando por
+     * canciones parecidas a esa.
+     */
+    fun preguntarDescubrir(texto: String, accion: String, listaId: Long, semilla: String?) {
+        ambito.launch {
+            pregunta.currentSnackbarData?.dismiss()
+            if (pregunta.showSnackbar(texto, accion, withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+                irA(Destino.Descubrir(listaId, semilla))
+            }
+        }
+    }
     paraListas?.let { cs ->
-        DialogoListas(cs, listas, bib, alNueva = { dialogoNuevaLista = true }, alCerrar = { paraListas = null; seleccion = emptySet() })
+        DialogoListas(
+            cs, listas, bib, alNueva = { dialogoNuevaLista = true }, alCerrar = { paraListas = null; seleccion = emptySet() },
+            alAnadida = { c, nuevas ->
+                val l = listas.firstOrNull { it.id == nuevas.singleOrNull() }
+                if (l != null) preguntarDescubrir("«${c.titulo}» añadida a «${l.nombre}»", "Seguir añadiendo", l.id, c.id)
+            },
+        )
     }
     if (dialogoNuevaLista) DialogoTexto("Nueva lista", "Nombre de la lista", "", { dialogoNuevaLista = false }) { nombre ->
         val cs = paraListas
-        bib.crearLista(nombre) { id -> if (cs != null && cs.size == 1) bib.fijarListas(cs[0].id, emptySet(), setOf(id)) else if (cs != null) bib.anadirVariasAListas(cs.map { it.id }, setOf(id)) }
+        val una = cs?.singleOrNull()
+        bib.crearLista(nombre) { id ->
+            if (una != null) bib.fijarListas(una.id, emptySet(), setOf(id)) else if (cs != null) bib.anadirVariasAListas(cs.map { it.id }, setOf(id))
+            // Con una sola canción (o ninguna), se ofrece seguir llenándola deslizando; desde esa canción, si la hay.
+            if (cs == null || una != null) {
+                preguntarDescubrir("Lista «$nombre» creada", if (una != null) "Seguir añadiendo" else "Llenarla deslizando", id, una?.id)
+            } else ambito.launch { snack.showSnackbar("Lista «$nombre» creada") }
+        }
         dialogoNuevaLista = false
-        ambito.launch { snack.showSnackbar("Lista «$nombre» creada") }
     }
 }
 
@@ -768,6 +815,7 @@ private fun AvisoSync(texto: String, alCerrar: () -> Unit) {
 private fun PestanaBiblioteca(
     todas: List<Cancion>, listas: List<ListaReproduccion>, bib: BibliotecaViewModel, automaticas: List<Mix>, alMix: (Mix) -> Unit,
     alAlbum: (String) -> Unit, alArtista: (String) -> Unit, alLista: (ListaReproduccion) -> Unit, alCrearLista: () -> Unit,
+    alDescubrir: (ListaReproduccion) -> Unit,
 ) {
     var seccion by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
@@ -794,7 +842,7 @@ private fun PestanaBiblioteca(
                 when (s) {
                     0 -> PestanaAlbumes(todas, bib, alAlbum)
                     1 -> PestanaArtistas(todas, alArtista)
-                    else -> PestanaListas(listas, alLista, alCrearLista, bib, automaticas, alMix)
+                    else -> PestanaListas(listas, alLista, alCrearLista, bib, automaticas, alMix, alDescubrir)
                 }
             }
         }
@@ -853,7 +901,7 @@ private fun PestanaArtistas(todas: List<Cancion>, alAbrir: (String) -> Unit) {
 @Composable
 private fun PestanaListas(
     listas: List<ListaReproduccion>, alAbrir: (ListaReproduccion) -> Unit, alCrear: () -> Unit, bib: BibliotecaViewModel,
-    automaticas: List<Mix> = emptyList(), alMix: (Mix) -> Unit = {},
+    automaticas: List<Mix> = emptyList(), alMix: (Mix) -> Unit = {}, alDescubrir: (ListaReproduccion) -> Unit = {},
 ) {
     var renombrar by remember { mutableStateOf<ListaReproduccion?>(null) }
     var borrar by remember { mutableStateOf<ListaReproduccion?>(null) }
@@ -908,6 +956,10 @@ private fun PestanaListas(
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Iconos.Mas3, "Opciones de ${l.nombre}", tint = Paleta.TextoSec) }
                         DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Descubrir canciones") }, onClick = { menu = false; alDescubrir(l) },
+                                leadingIcon = { Icon(Iconos.Descubrir, null) },
+                            )
                             DropdownMenuItem(text = { Text("Renombrar") }, onClick = { menu = false; renombrar = l })
                             DropdownMenuItem(text = { Text("Eliminar") }, onClick = { menu = false; borrar = l })
                         }
@@ -1246,7 +1298,11 @@ private fun DialogoEtiquetas(
 }
 
 @Composable
-private fun DialogoListas(canciones: List<Cancion>, listas: List<ListaReproduccion>, bib: BibliotecaViewModel, alNueva: () -> Unit, alCerrar: () -> Unit) {
+private fun DialogoListas(
+    canciones: List<Cancion>, listas: List<ListaReproduccion>, bib: BibliotecaViewModel, alNueva: () -> Unit, alCerrar: () -> Unit,
+    /** Una sola canción añadida a listas en las que no estaba (`nuevas`). */
+    alAnadida: (Cancion, Set<Long>) -> Unit = { _, _ -> },
+) {
     val una = canciones.singleOrNull()
     val actuales by remember(una?.id) { if (una != null) bib.listasDeCancion(una.id) else kotlinx.coroutines.flow.flowOf(emptySet()) }.collectAsState(null)
     val base = actuales
@@ -1290,6 +1346,7 @@ private fun DialogoListas(canciones: List<Cancion>, listas: List<ListaReproducci
                 enabled = una == null || base != null, onClick = {
                     if (una != null) bib.fijarListas(una.id, base ?: emptySet(), marcadas) else bib.anadirVariasAListas(canciones.map { it.id }, marcadas)
                     alCerrar()
+                    if (una != null) (marcadas - (base ?: emptySet())).takeIf { it.isNotEmpty() }?.let { alAnadida(una, it) }
                 }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario),
             ) { Text("Guardar", fontWeight = FontWeight.Bold) }
         },

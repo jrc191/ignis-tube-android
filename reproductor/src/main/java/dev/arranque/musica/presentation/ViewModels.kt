@@ -11,6 +11,9 @@ import dev.arranque.musica.data.LrcLib
 import dev.arranque.musica.data.RepositorioSqlite
 import dev.arranque.musica.domain.BibliotecaRepositorio
 import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.Decision
+import dev.arranque.musica.domain.Descubridor
+import dev.arranque.musica.domain.Sugerencia
 import dev.arranque.musica.domain.DetectorDuplicados
 import dev.arranque.musica.domain.GrupoDuplicados
 import dev.arranque.musica.domain.BuscarLetraEnLinea
@@ -30,6 +33,7 @@ import dev.arranque.musica.domain.ReproducirCanciones
 import dev.arranque.musica.domain.ReproductorControl
 import dev.arranque.musica.domain.SincronizarBiblioteca
 import dev.arranque.musica.player.MotorMusica
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,12 +45,15 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Composición manual de dependencias (sin framework): el dominio solo ve interfaces. */
 class ContenedorMusica private constructor(private val contexto: Context) {
@@ -67,6 +74,7 @@ class ContenedorMusica private constructor(private val contexto: Context) {
     /** Una tanda de análisis ahora (si la batería no está baja), tras añadir canciones. */
     fun analizarNuevas() = dev.arranque.musica.trabajo.AnalisisBiblioteca.analizarNuevas(contexto)
     val mezclas: dev.arranque.musica.domain.MezclasRepositorio = repo
+    val descartes: dev.arranque.musica.domain.DescartesRepositorio = repo
     val mezclaDeLista = dev.arranque.musica.domain.MezclaDeLista(mezclas, analisis)
 
     /** Ondas por bandas ya calculadas para el editor de transiciones (por canción y tramo): decodificar cuesta un par de segundos. */
@@ -301,6 +309,155 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
         aviso.value = Aviso(if (n == 0) "No hay archivos faltantes" else "$n canciones quitadas")
     }
     fun limpiarBiblioteca() = viewModelScope.launch { c.biblioteca.limpiarBiblioteca(); aviso.value = Aviso("Biblioteca vaciada") }
+
+    // ---------- Descubrir: llenar una lista deslizando tarjetas ----------
+
+    /**
+     * Lo que enseña «Descubrir»: la tarjeta de arriba (`actual`, null si ya no queda nada que sugerir) y la de detrás.
+     * `cargando` mientras se prepara la primera.
+     */
+    data class EstadoDescubrir(
+        val listaId: Long,
+        val actual: Sugerencia? = null,
+        val detras: Sugerencia? = null,
+        val anadidas: Int = 0,
+        val hayDeshacer: Boolean = false,
+        /** Cuántas hay descartadas para esta lista (de antes y de ahora): se ofrece olvidarlas cuando no queda nada. */
+        val descartadas: Int = 0,
+        val cargando: Boolean = true,
+    )
+
+    val descubrir = MutableStateFlow<EstadoDescubrir?>(null)
+    private var descubridor: Descubridor? = null
+    private var semillaDescubrir: String? = null
+    /** Añadidas antes de olvidar los descartes (el recomendador empieza de nuevo, el contador no). */
+    private var anadidasAntes = 0
+    private val turnoDescubrir = kotlinx.coroutines.sync.Mutex()
+    private var trozo: kotlinx.coroutines.Job? = null
+
+    /**
+     * Abre «Descubrir» para la lista. `semillaId`: la canción recién añadida desde «Añadir a listas», que marca por
+     * dónde empezar.
+     */
+    fun abrirDescubrir(listaId: Long, semillaId: String?) {
+        if (descubrir.value?.listaId == listaId && descubridor != null) { sonarActual(); return }
+        descubrir.value = EstadoDescubrir(listaId)
+        semillaDescubrir = semillaId
+        anadidasAntes = 0
+        prepararDescubrir(listaId)
+    }
+
+    private fun prepararDescubrir(listaId: Long) = viewModelScope.launch {
+        turnoDescubrir.withLock {
+            try {
+                val todas = c.biblioteca.canciones.first()
+                val enLista = c.listas.cancionesDe(listaId).first()
+                val descartadas = c.descartes.descartadas(listaId)
+                val analisis = c.analisis.todosGuardados()
+                val escuchas = c.estadisticas.escuchas.first().mapValues { it.value.veces }
+                val semilla = semillaDescubrir?.let { id -> todas.firstOrNull { it.id == id } }
+                val (d, actual, detras) = withContext(Dispatchers.Default) {
+                    val nuevo = Descubridor(todas, enLista, descartadas, analisis, escuchas, semilla)
+                    val a = nuevo.siguiente()
+                    Triple(nuevo, a, a?.let { nuevo.siguiente(setOf(it.cancion.id)) })
+                }
+                if (descubrir.value?.listaId != listaId) return@withLock
+                descubridor = d
+                descubrir.value = EstadoDescubrir(listaId, actual, detras, anadidasAntes, false, descartadas.size, cargando = false)
+                sonarActual()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                descubrir.value = EstadoDescubrir(listaId, cargando = false)
+            }
+        }
+    }
+
+    /** Derecha: a la lista; izquierda: descartada para esta lista; arriba: saltada (vuelve más tarde). */
+    fun decidirDescubrir(decision: Decision) = viewModelScope.launch {
+        turnoDescubrir.withLock {
+            val e = descubrir.value ?: return@withLock
+            val d = descubridor ?: return@withLock
+            val s = e.actual ?: return@withLock
+            d.decidir(s, decision)
+            // La de detrás pasa delante al momento; la nueva de detrás se elige ya con esta decisión en cuenta.
+            descubrir.value = e.copy(
+                actual = e.detras, detras = null, anadidas = anadidasAntes + d.anadidas, hayDeshacer = true,
+                descartadas = e.descartadas + if (decision == Decision.DESCARTADA) 1 else 0,
+            )
+            sonarActual()
+            when (decision) {
+                Decision.ANADIDA -> c.listas.anadir(e.listaId, s.cancion.id)
+                Decision.DESCARTADA -> c.descartes.descartar(e.listaId, s.cancion.id)
+                Decision.SALTADA -> Unit
+            }
+            val actual = descubrir.value?.actual ?: withContext(Dispatchers.Default) { d.siguiente() }
+            val detras = actual?.let { a -> withContext(Dispatchers.Default) { d.siguiente(setOf(a.cancion.id)) } }
+            val cambio = descubrir.value?.actual?.cancion?.id != actual?.cancion?.id
+            descubrir.value = descubrir.value?.copy(actual = actual, detras = detras)
+            if (cambio) sonarActual()
+        }
+    }
+
+    /** Vuelve a la tarjeta anterior y deshace lo que se hizo con ella (la quita de la lista o la recupera). */
+    fun deshacerDescubrir() = viewModelScope.launch {
+        turnoDescubrir.withLock {
+            val e = descubrir.value ?: return@withLock
+            val d = descubridor ?: return@withLock
+            val (s, decision) = d.deshacer() ?: return@withLock
+            when (decision) {
+                Decision.ANADIDA -> c.listas.quitar(e.listaId, s.cancion.id)
+                Decision.DESCARTADA -> c.descartes.recuperar(e.listaId, s.cancion.id)
+                Decision.SALTADA -> Unit
+            }
+            descubrir.value = e.copy(
+                actual = s, detras = e.actual ?: e.detras, anadidas = anadidasAntes + d.anadidas, hayDeshacer = d.hayDeshacer,
+                descartadas = e.descartadas - if (decision == Decision.DESCARTADA) 1 else 0,
+            )
+            sonarActual()
+        }
+    }
+
+    /** Vuelven a salir las descartadas de esta lista (cuando ya no queda nada que sugerir). */
+    fun olvidarDescartes() = viewModelScope.launch {
+        val e = descubrir.value ?: return@launch
+        c.descartes.olvidarDescartes(e.listaId)
+        anadidasAntes = e.anadidas
+        descubridor = null
+        descubrir.value = EstadoDescubrir(e.listaId, anadidas = anadidasAntes)
+        prepararDescubrir(e.listaId)
+    }
+
+    /**
+     * Suena el estribillo de la tarjeta de arriba (o, si aún no se sabe, se espera un poco y si no, desde un tercio de
+     * la canción). El de la de detrás se va calculando para que la siguiente suene al momento.
+     */
+    private fun sonarActual() {
+        trozo?.cancel()
+        val e = descubrir.value ?: return
+        val s = e.actual
+        if (s == null) { c.reproductor.pausarFragmento(true); return }
+        trozo = viewModelScope.launch {
+            val desde = try {
+                kotlinx.coroutines.withTimeoutOrNull(2_500) { c.analisis.estribillo(s.cancion) }
+            } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { null }
+                ?: if (s.cancion.duracionMs > 60_000) s.cancion.duracionMs * 3 / 10 else 0L
+            c.reproductor.escucharFragmento(s.cancion, desde)
+        }
+        // Fuera de `trozo`: si se cancela al pasar de tarjeta, el cálculo sigue y queda guardado.
+        e.detras?.let { siguiente -> viewModelScope.launch { try { c.analisis.estribillo(siguiente.cancion) } catch (_: Exception) {} } }
+    }
+
+    /** Tocar la tarjeta: para o sigue el trozo que suena (también al salir de la app y volver). */
+    fun pausarDescubrir(pausa: Boolean) = c.reproductor.pausarFragmento(pausa)
+
+    /** Al salir de «Descubrir»: se calla el trozo y sigue lo que sonaba antes, si sonaba algo. */
+    fun cerrarDescubrir() {
+        trozo?.cancel()
+        descubridor = null
+        descubrir.value = null
+        c.reproductor.detenerPreescucha()
+    }
 
 }
 

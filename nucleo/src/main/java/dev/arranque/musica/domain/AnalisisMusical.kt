@@ -141,6 +141,41 @@ object AnalisisMusical {
         }
     }
 
+    // ---------- Estribillo ----------
+
+    /**
+     * Dónde empieza la parte más intensa de la canción, casi siempre el estribillo (ms desde el principio del tramo, que
+     * debe ser la canción entera): la primera ventana de 15 s que suena casi tan fuerte como la que más (el último
+     * estribillo suele ser algo más fuerte que el primero, y se prefiere el primero), llevada al salto de energía con
+     * que entra. null si dura menos de 30 s.
+     */
+    fun estribillo(m: FloatArray, fs: Int): Long? {
+        val e = niveles(m, fs)
+        val n = e.size
+        if (n < 60) return null
+        val acum = DoubleArray(n + 1)
+        for (i in 0 until n) acum[i + 1] = acum[i] + e[i]
+        fun media(desde: Int, hasta: Int) = (acum[hasta] - acum[desde]) / (hasta - desde)
+        val ventana = 30
+        val primero = minOf(16, n / 10)   // no en los primeros segundos
+        val ultimo = n - ventana
+        if (ultimo < primero) return null
+        var maximo = 0.0
+        for (i in primero..ultimo) maximo = maxOf(maximo, media(i, i + ventana))
+        if (maximo <= 0.0) return null
+        val inicio = (primero..ultimo).first { media(it, it + ventana) >= maximo * CASI_LO_MAS_FUERTE }
+        // La entrada: el mayor salto entre los 2 s de después y los 2 s de antes, cerca del principio de la ventana.
+        var entrada = inicio
+        var salto = Double.NEGATIVE_INFINITY
+        for (k in maxOf(4, inicio - 8)..minOf(n - 4, inicio + ventana / 2)) {
+            val d = media(k, k + 4) - media(k - 4, k)
+            if (d > salto) { salto = d; entrada = k }
+        }
+        return entrada * 500L
+    }
+
+    private const val CASI_LO_MAS_FUERTE = 0.85
+
     /** Bloques de medio segundo seguidos por encima del umbral para que cuente como «ya suena con fuerza» (2 s). */
     private const val SEGUIDOS = 4
     /** «Con fuerza» = al menos el 55 % del nivel del centro de la canción (unos −5 dB). */

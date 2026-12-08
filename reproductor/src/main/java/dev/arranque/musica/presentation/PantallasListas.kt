@@ -65,7 +65,7 @@ fun MiniaturaLista(l: ListaReproduccion, tamano: Dp = 44.dp) {
 @Composable
 fun DetalleLista(
     lista: ListaReproduccion, bib: BibliotecaViewModel, rep: ReproductorViewModel,
-    alAnadir: () -> Unit, alEditarMezcla: () -> Unit, abrir: (Cancion, List<Accion>) -> Unit,
+    alAnadir: () -> Unit, alDescubrir: () -> Unit, alEditarMezcla: () -> Unit, abrir: (Cancion, List<Accion>) -> Unit,
     contenido: @Composable (
         portada: @Composable () -> Unit, extra: @Composable ColumnScope.() -> Unit, mezcla: @Composable ColumnScope.() -> Unit, canciones: List<Cancion>,
     ) -> Unit,
@@ -92,8 +92,11 @@ fun DetalleLista(
                 OutlinedButton(onClick = alAnadir) { Icon(Iconos.ListaMas, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Añadir canciones") }
                 OutlinedButton(onClick = { editar = true }) { Icon(Iconos.Editar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Editar") }
             }
+            // Tarjetas con canciones parecidas a las de la lista: a la derecha se añaden, a la izquierda se descartan.
+            Spacer(Modifier.height(8.dp))
+            FilledTonalButton(onClick = alDescubrir) { Icon(Iconos.Descubrir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Descubrir canciones") }
             if (canciones.isNotEmpty()) TextButton(onClick = { exportar.launch(lista.nombre.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".m3u") }) { Text("Exportar como .m3u", color = Paleta.Secundario, fontSize = 13.sp) }
-            if (canciones.isEmpty()) Text("La lista está vacía. Pulsa «Añadir canciones» para elegir varias de golpe.", Modifier.padding(top = 10.dp), color = Paleta.TextoSec, fontSize = 13.sp, textAlign = TextAlign.Center)
+            if (canciones.isEmpty()) Text("La lista está vacía. Pulsa «Añadir canciones» para elegir varias de golpe, o «Descubrir canciones» para ir decidiendo una a una.", Modifier.padding(top = 10.dp), color = Paleta.TextoSec, fontSize = 13.sp, textAlign = TextAlign.Center)
         },
         { MezclaDeLaColeccion(dev.arranque.musica.domain.ClaveMezcla.lista(id), canciones, rep, alEditarMezcla) },
         canciones,
