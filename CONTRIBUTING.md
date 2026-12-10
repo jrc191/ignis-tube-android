@@ -2,7 +2,8 @@
 
 ## Ramas
 
-- `main` es siempre publicable: solo entra por pull request y con la CI en verde.
+- `main` es siempre publicable y está protegida: solo entra por pull request, con la CI en verde, por squash o rebase
+  (historial lineal). No admite push directo ni force push. La rama se borra sola al fusionar.
 - Cada tarea va en su rama, con el mismo tipo que sus commits:
 
   | Rama | Para |
@@ -11,6 +12,7 @@
   | `fix/descripcion-corta` | Un error |
   | `perf/…`, `refactor/…` | Rendimiento o reorganizar código sin cambiar lo que hace |
   | `docs/…`, `chore/…`, `ci/…`, `build/…` | Documentación, mantenimiento, CI o compilación |
+  | `release/vX` | Una versión (la crea `scripts/nueva-version.sh`) |
 
 - Cada push a cualquier rama compila un **APK de prueba** (Actions → CI → artefactos `IgnisMusica-prueba-N-optimizada`,
   para juzgar la fluidez, y `…-depuracion`), que se instala junto a la app de siempre sin tocar sus datos. El pull
@@ -65,13 +67,24 @@ y 99 en la final), así que siempre crece.
 
 ## Publicar una versión
 
-1. Comprueba que «Sin publicar» del CHANGELOG está al día y que la CI de `main` está en verde.
-2. Actions → **Publicar versión** → *Run workflow* sobre `main` → escribe la versión (`0.2.0-beta.1`).
+Como `main` solo cambia por pull request, una versión también es un PR:
 
-El workflow sube `versionName` y `versionCode`, cierra «Sin publicar» con la fecha, pasa las pruebas, compila el APK
-firmado (y comprueba que no lleva la clave de depuración), hace el commit `chore(release): versión X`, crea la
-etiqueta `vX`, y publica la release de GitHub con el APK, su SHA-256 y las notas sacadas del CHANGELOG (las versiones
-con `-beta`/`-rc` salen como *pre-release*).
+1. Comprueba que «Sin publicar» del CHANGELOG está al día.
+2. Desde Git Bash, con [GitHub CLI](https://cli.github.com) y la sesión iniciada:
+
+   ```bash
+   scripts/nueva-version.sh 0.3.0-beta.1
+   ```
+
+   Crea la rama `release/v0.3.0-beta.1`, sube `versionName` y `versionCode`, cierra «Sin publicar» con la fecha,
+   actualiza la insignia del README, hace el commit `chore(release): versión 0.3.0-beta.1` y abre el PR con las notas.
+3. Cuando la CI del PR esté en verde, fusiónalo.
+
+Al entrar en `main`, el workflow **Publicar versión** ve que `versionName` aún no tiene etiqueta: pasa las pruebas,
+compila los APK firmados (y comprueba que no llevan la clave de depuración), crea la etiqueta `vX` y publica la release
+de GitHub con los APK, sus SHA-256 y las notas del CHANGELOG (las versiones con `-beta`/`-rc` salen como
+*pre-release*). Con cualquier otro push a `main` no hace nada. Si una publicación falla, se reintenta desde Actions →
+Publicar versión → *Run workflow*.
 
 ### Secretos de firma (una sola vez)
 

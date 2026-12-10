@@ -271,7 +271,7 @@ publicación: `-PporAbi`.
 3. Sube `versionCode` y `versionName` en [`reproductor/build.gradle.kts`](reproductor/build.gradle.kts) y ejecuta
    `.\publicar.bat`. Deja el APK y su SHA-256 en `dist\`.
 
-Lo normal es publicar desde GitHub Actions (workflow «Publicar versión»): sube la versión, cierra el CHANGELOG,
+Lo normal es publicar con un pull request de versión (`scripts/nueva-version.sh`): al fusionarlo, GitHub Actions
 firma, etiqueta y crea la release. Los pasos y los secretos están en [CONTRIBUTING.md](CONTRIBUTING.md#publicar-una-versión).
 
 </details>
