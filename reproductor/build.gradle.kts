@@ -81,7 +81,7 @@ android {
 
 dependencies {
     // Compose (interfaz), Media3 (motor y sesion multimedia) y decodificadores FFmpeg.
-    val composeBom = platform("androidx.compose:compose-bom:2025.10.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
@@ -96,5 +96,5 @@ dependencies {
     // Servidor HTTP pequeño para compartir la biblioteca con la tele en la red de casa.
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     // Análisis de la biblioteca en segundo plano, solo mientras el móvil carga.
-    implementation("androidx.work:work-runtime-ktx:2.10.1")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 }
