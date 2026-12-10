@@ -6,7 +6,10 @@ plugins {
 
 android {
     namespace = "dev.arranque.musica.motor"
-    compileSdk = 37
+    // 37.1: lo pide Compose 1.13 (BOM 2026.12). Solo afecta a la compilación, no a los móviles (targetSdk y minSdk aparte).
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         minSdk = 26
