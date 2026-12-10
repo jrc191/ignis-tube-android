@@ -4,11 +4,22 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 10
     commit-message:
       prefix: build
       include: scope
+    # Lo que tiene que ir a la par sale en un solo PR. Cada dependencia entra en el primer grupo que encaja,
+    # así que media3 va antes que androidx.
     groups:
+      # NextLib se publica para una versión concreta de Media3 (1.11.1-0.19.0 → Media3 1.11.1).
+      media3:
+        patterns: ['androidx.media3*', 'io.github.anilbeesetti*']
+      # Los plugins de Kotlin (jvm, compose, serialization) tienen que ser de la misma versión.
+      kotlin:
+        patterns: ['org.jetbrains.kotlin*']
+      # La app y las bibliotecas usan la misma versión de AGP.
+      agp:
+        patterns: ['com.android.application', 'com.android.library', 'com.android.tools.build*']
       androidx:
         patterns: ['androidx.*']
   - package-ecosystem: github-actions
