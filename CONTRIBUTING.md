@@ -44,7 +44,10 @@ Qué se ha hecho y por qué: la descripción de la tarea, en las líneas que hag
   `copia`, `readme`, `release`.
 - Un cambio incompatible (base de datos sin migración, copia de seguridad o contrato con la tele que rompe) lleva `!`:
   `feat(tele)!: contrato de red v2`.
-- Asunto de 100 caracteres como mucho. Sin líneas `Co-Authored-By`.
+- Asunto de 100 caracteres como mucho. Sin líneas `Co-Authored-By` de ningún tipo.
+- **Los PR de Dependabot u otros bots se fusionan con rebase, no con squash**: al hacer squash de un commit de otro
+  autor, GitHub añade por su cuenta `Co-authored-by: …` al mensaje, y la CI de `main` lo rechaza. Con rebase entra el
+  commit tal cual. Los tuyos, como prefieras.
 
 La CI rechaza los commits que no siguen el formato. Para que te avise antes, activa el hook una vez por clon:
 
