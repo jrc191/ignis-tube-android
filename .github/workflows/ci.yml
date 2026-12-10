@@ -1,0 +1,80 @@
+# Integración continua: formato de los commits, pruebas del dominio y APK de prueba de cada rama.
+# El APK de prueba se instala junto a la app de siempre (otro identificador): no toca la biblioteca ni las estadísticas.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commits:
+    name: Formato de los commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Conventional Commits
+        env:
+          EVENTO: ${{ github.event_name }}
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+          CABEZA_PR: ${{ github.event.pull_request.head.sha }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          if [ "$EVENTO" = pull_request ]; then
+            rango="$BASE_PR..$CABEZA_PR"
+          elif [ -n "$ANTES" ] && ! [[ "$ANTES" =~ ^0+$ ]] && git cat-file -e "$ANTES" 2>/dev/null; then
+            rango="$ANTES..$GITHUB_SHA"
+          elif [ "$GITHUB_REF_NAME" != main ]; then
+            rango="origin/main..$GITHUB_SHA"   # rama nueva: lo que no está en main
+          else
+            rango="$GITHUB_SHA~1..$GITHUB_SHA"
+          fi
+          bash scripts/validar-commits.sh "$rango"
+
+  apk:
+    name: Pruebas y APK de prueba
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Pruebas del dominio
+        run: bash ./gradlew :nucleo:test --stacktrace
+      - name: Compilar (depuración)
+        run: bash ./gradlew :reproductor:assembleDebug -Pprueba --stacktrace
+      # La de depuración siempre va más lenta: para juzgar la fluidez, la optimizada (R8, como la publicada).
+      # Las dos usan la misma clave de prueba, así que una se instala encima de la otra.
+      - name: Compilar (optimizada)
+        run: bash ./gradlew :reproductor:assembleRelease -Pprueba --stacktrace
+      - name: Informe de pruebas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informe-pruebas
+          path: nucleo/build/reports/tests/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          # Las ramas feat/… llevan barra, que no vale en el nombre de un artefacto: va el número de ejecución.
+          name: IgnisMusica-prueba-${{ github.run_number }}
+          path: |
+            reproductor/build/outputs/apk/debug/*.apk
+            reproductor/build/outputs/apk/release/*.apk
+          retention-days: 14
