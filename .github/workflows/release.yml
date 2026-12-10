@@ -85,8 +85,15 @@ jobs:
         run: |
           apk=reproductor/build/outputs/apk/release/reproductor-release.apk
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          certs=$("$apksigner" verify --print-certs "$apk")
-          echo "$certs" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          echo "apksigner: $apksigner"
+          # verify sale con error si el APK no está firmado o la firma no vale. El texto de
+          # --print-certs cambia entre versiones de build-tools, así que no se depende de él.
+          if ! certs=$("$apksigner" verify --print-certs "$apk" 2>&1); then
+            echo "$certs"
+            echo "::error::La firma del APK no es válida."
+            exit 1
+          fi
+          echo "$certs"
           if echo "$certs" | grep -q 'CN=Android Debug'; then
             echo "::error::El APK está firmado con una clave de depuración."
             exit 1
