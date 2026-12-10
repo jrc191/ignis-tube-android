@@ -92,7 +92,7 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.1.0")
     // Dominio y motor compartidos con la app de la tele.
     implementation(project(":motor"))
-    implementation("androidx.media3:media3-session:1.8.0")
+    implementation("androidx.media3:media3-session:1.11.1")
     // Servidor HTTP pequeño para compartir la biblioteca con la tele en la red de casa.
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     // Análisis de la biblioteca en segundo plano, solo mientras el móvil carga.
