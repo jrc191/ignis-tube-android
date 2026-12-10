@@ -1,0 +1,124 @@
+# Publica una versión: sube la versión, cierra el CHANGELOG, compila el APK firmado, etiqueta y crea la release.
+# Se lanza a mano desde Actions → «Publicar versión» → Run workflow, sobre main.
+# Necesita los secretos de firma (ver CONTRIBUTING.md): sin ellos falla antes de tocar nada.
+name: Publicar versión
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión sin la v (p. ej. 0.2.0-beta.1, 0.2.0-rc.1 o 0.2.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar-version
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: github.ref == 'refs/heads/main'
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Comprobar los secretos de firma
+        env:
+          KS: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SP: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KA: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KP: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          for s in KS SP KA KP; do
+            if [ -z "${!s}" ]; then
+              echo "::error::Faltan secretos de firma (SIGNING_*). Mira CONTRIBUTING.md → Publicar una versión."
+              exit 1
+            fi
+          done
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Preparar versión y CHANGELOG
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          bash scripts/preparar-version.sh "$VERSION"
+          git --no-pager diff --stat
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Pruebas del dominio
+        run: bash ./gradlew :nucleo:test --stacktrace
+
+      - name: Clave de firma
+        env:
+          KS: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SP: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KA: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KP: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          umask 077
+          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/publicacion.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/publicacion.jks"
+            echo "storePassword=$SP"
+            echo "keyAlias=$KA"
+            echo "keyPassword=$KP"
+          } > keystore.properties
+
+      - name: Compilar el APK firmado
+        run: bash ./gradlew :reproductor:assembleRelease --stacktrace
+
+      - name: Comprobar la firma
+        run: |
+          apk=reproductor/build/outputs/apk/release/reproductor-release.apk
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          certs=$("$apksigner" verify --print-certs "$apk")
+          echo "$certs" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          if echo "$certs" | grep -q 'CN=Android Debug'; then
+            echo "::error::El APK está firmado con una clave de depuración."
+            exit 1
+          fi
+
+      - name: Empaquetar
+        run: |
+          mkdir -p dist
+          apk="dist/IgnisMusica-v$VERSION-arm64.apk"
+          cp reproductor/build/outputs/apk/release/reproductor-release.apk "$apk"
+          (cd dist && sha256sum "$(basename "$apk")" > "$(basename "$apk").sha256")
+          bash scripts/notas-version.sh "$VERSION" > "$RUNNER_TEMP/notas.md"
+          cat "$RUNNER_TEMP/notas.md"
+
+      - name: Commit, etiqueta y push
+        run: |
+          git add CHANGELOG.md reproductor/build.gradle.kts
+          git commit -m "chore(release): versión $VERSION"
+          git tag -a "v$VERSION" -m "Ignis Música $VERSION"
+          git push origin HEAD:main "v$VERSION"
+
+      - name: Crear la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previa=()
+          [[ "$VERSION" == *-* ]] && previa=(--prerelease)
+          gh release create "v$VERSION" dist/* \
+            --title "Ignis Música $VERSION" \
+            --notes-file "$RUNNER_TEMP/notas.md" \
+            --verify-tag "${previa[@]}"
+
+      - name: Borrar la clave
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/publicacion.jks"
