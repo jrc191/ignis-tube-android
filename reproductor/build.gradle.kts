@@ -19,8 +19,8 @@ android {
         applicationId = "dev.arranque.musica"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-beta.1"
+        versionCode = 20001
+        versionName = "0.2.0-beta.1"
         // El movil es arm64: se omiten las librerias nativas de otras arquitecturas (FFmpeg pesa mucho).
         if (!project.hasProperty("abiTodas")) ndk { abiFilters += "arm64-v8a" }
         // APK de prueba (-Pprueba, lo compila GitHub Actions): se instala junto a la app de siempre sin tocar sus datos.

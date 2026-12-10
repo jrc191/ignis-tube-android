@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.2.0-beta.1] - 2026-12-10
+
 ### Añadido
 - **Descubrir canciones** para una lista, con tarjetas: a la derecha (o ♥) se añade, a la izquierda (o ✕) se descarta
   y hacia arriba se salta (vuelve a salir más tarde), con botón para deshacer y contador de añadidas. Cada tarjeta
@@ -123,5 +125,6 @@ Primera versión pública.
 - Temas claro, oscuro, AMOLED, color dinámico y acento según la portada.
 - Copia de seguridad en JSON que fusiona al restaurar, e importación y exportación de listas `.m3u`.
 
-[Sin publicar]: https://github.com/jrc191/ignis-music-android/compare/v0.1.0-beta.1...HEAD
+[Sin publicar]: https://github.com/jrc191/ignis-music-android/compare/v0.2.0-beta.1...HEAD
+[0.2.0-beta.1]: https://github.com/jrc191/ignis-music-android/compare/v0.1.0-beta.1...v0.2.0-beta.1
 [0.1.0-beta.1]: https://github.com/jrc191/ignis-music-android/releases/tag/v0.1.0-beta.1
