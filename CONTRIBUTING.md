@@ -12,8 +12,9 @@
   | `perf/…`, `refactor/…` | Rendimiento o reorganizar código sin cambiar lo que hace |
   | `docs/…`, `chore/…`, `ci/…`, `build/…` | Documentación, mantenimiento, CI o compilación |
 
-- Cada push a cualquier rama compila un **APK de prueba** (Actions → CI → artefacto `IgnisMusica-prueba-N`), que se
-  instala junto a la app de siempre sin tocar sus datos.
+- Cada push a cualquier rama compila un **APK de prueba** (Actions → CI → artefactos `IgnisMusica-prueba-N-optimizada`,
+  para juzgar la fluidez, y `…-depuracion`), que se instala junto a la app de siempre sin tocar sus datos. El pull
+  request muestra los checks de ese push: no se vuelve a compilar al abrirlo.
 
 ## Commits
 
