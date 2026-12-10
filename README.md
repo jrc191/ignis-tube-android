@@ -265,6 +265,9 @@ Por defecto solo se empaquetan las librerías nativas de **arm64** (FFmpeg pesa 
 3. Sube `versionCode` y `versionName` en [`reproductor/build.gradle.kts`](reproductor/build.gradle.kts) y ejecuta
    `.\publicar.bat`. Deja el APK y su SHA-256 en `dist\`.
 
+Lo normal es publicar desde GitHub Actions (workflow «Publicar versión»): sube la versión, cierra el CHANGELOG,
+firma, etiqueta y crea la release. Los pasos y los secretos están en [CONTRIBUTING.md](CONTRIBUTING.md#publicar-una-versión).
+
 </details>
 
 ## Privacidad
@@ -298,7 +301,7 @@ Los cambios de cada versión están en el [CHANGELOG](CHANGELOG.md).
 
 Las incidencias y sugerencias son bienvenidas: usa las [plantillas](https://github.com/jrc191/ignis-music-android/issues/new/choose).
 Para un cambio grande, abre antes una incidencia para comentarlo. El código, los comentarios y los mensajes de commit
-están en español.
+están en español. Ramas, formato de los commits (`feat`, `fix`, `chore`…), CHANGELOG y publicación: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licencia
 
