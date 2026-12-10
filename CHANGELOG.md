@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.3.0-beta.1] - 2026-12-10
+
 ### Añadido
 
 - APK también para móviles de 32 bits (`armv7`), para x86 y x86_64 (emuladores, Chromebooks y tabletas Intel/AMD) y
@@ -130,6 +132,7 @@ Primera versión pública.
 - Temas claro, oscuro, AMOLED, color dinámico y acento según la portada.
 - Copia de seguridad en JSON que fusiona al restaurar, e importación y exportación de listas `.m3u`.
 
-[Sin publicar]: https://github.com/jrc191/ignis-music-android/compare/v0.2.0-beta.1...HEAD
+[Sin publicar]: https://github.com/jrc191/ignis-music-android/compare/v0.3.0-beta.1...HEAD
+[0.3.0-beta.1]: https://github.com/jrc191/ignis-music-android/compare/v0.2.0-beta.1...v0.3.0-beta.1
 [0.2.0-beta.1]: https://github.com/jrc191/ignis-music-android/compare/v0.1.0-beta.1...v0.2.0-beta.1
 [0.1.0-beta.1]: https://github.com/jrc191/ignis-music-android/releases/tag/v0.1.0-beta.1

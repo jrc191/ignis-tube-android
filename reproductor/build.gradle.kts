@@ -22,8 +22,8 @@ android {
         applicationId = "dev.arranque.musica"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20001
-        versionName = "0.2.0-beta.1"
+        versionCode = 30001
+        versionName = "0.3.0-beta.1"
         // Para compilar rápido en local solo se empaqueta arm64 (FFmpeg pesa mucho). -PabiTodas mete las cuatro
         // arquitecturas en un solo APK y -PporAbi (lo usa la publicación) saca un APK por arquitectura más el universal.
         if (!project.hasProperty("abiTodas") && !project.hasProperty("porAbi")) ndk { abiFilters += "arm64-v8a" }
