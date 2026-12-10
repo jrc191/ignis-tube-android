@@ -42,6 +42,10 @@ sed -i -E \
   -e "s/^([[:space:]]*versionName = )\"[^\"]*\"/\1\"$VERSION\"/" \
   -e "s/^([[:space:]]*versionCode = )[0-9]+/\1$CODIGO/" "$GRADLE"
 
+# Insignia de versión del README. Es fija porque shields.io no ve las releases de un repo privado.
+# En las insignias de shields.io un guion se escribe doble.
+sed -i -E "s#(img\.shields\.io/badge/versi%C3%B3n-)[^)]*-76F265#\1${VERSION//-/--}-76F265#" README.md
+
 # ---- CHANGELOG ----
 CL=CHANGELOG.md
 FECHA=$(date +%F)
@@ -52,7 +56,7 @@ if [ -z "$pendiente" ]; then
   generado=$(bash scripts/notas-commits.sh "${ANTERIOR:+$ANTERIOR..}HEAD")
   if [ -z "$generado" ]; then
     echo "No hay nada que publicar: «Sin publicar» está vacía y no hay commits feat/fix/perf/refactor." >&2
-    git checkout -- "$GRADLE"
+    git checkout -- "$GRADLE" README.md
     exit 1
   fi
 else

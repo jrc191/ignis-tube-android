@@ -7,7 +7,7 @@
 **Reproductor de música local para Android, pensado para quien tiene su biblioteca en archivos y la cuida.**
 Sin cuentas, sin anuncios, sin telemetría. Tu biblioteca y lo que escuchas se quedan en tu móvil.
 
-[![Versión](https://img.shields.io/github/v/release/jrc191/ignis-music-android?include_prereleases&label=versi%C3%B3n&color=76F265)](https://github.com/jrc191/ignis-music-android/releases)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.2.0--beta.1-76F265)](https://github.com/jrc191/ignis-music-android/releases)
 [![Licencia: GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-blue)](LICENSE)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)

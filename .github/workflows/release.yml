@@ -134,7 +134,7 @@ jobs:
 
       - name: Commit, etiqueta y push
         run: |
-          git add CHANGELOG.md reproductor/build.gradle.kts
+          git add CHANGELOG.md README.md reproductor/build.gradle.kts
           git commit -m "chore(release): versión $VERSION"
           git tag -a "v$VERSION" -m "Ignis Música $VERSION"
           git push origin HEAD:main "v$VERSION"
