@@ -13,7 +13,7 @@ Sin cuentas, sin anuncios, sin telemetría. Tu biblioteca y lo que escuchas se q
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
 ![Media3](https://img.shields.io/badge/motor-Media3%20%2B%20FFmpeg-0E1116)
 
-[Descargar](#descargar) · [Funciones](#funciones) · [Arquitectura](#arquitectura) · [Compilar](#compilar) · [Privacidad](#privacidad) · [Hoja de ruta](#hoja-de-ruta)
+[Descargar](#descargar) · [Funciones](#funciones) · [Arquitectura](#arquitectura) · [Compilar](#compilar) · [Privacidad](#privacidad) · [Hoja de ruta](#hoja-de-ruta) · [Wiki](https://github.com/jrc191/ignis-music-android/wiki)
 
 </div>
 
@@ -164,6 +164,8 @@ La interfaz se adapta: barra de navegación lateral y el reproductor a dos colum
 4. En la app, pulsa **Añadir carpeta** y elige dónde guardas tu música. El primer escaneo tarda según el tamaño de la biblioteca.
 
 **Requisitos:** Android 8.0 (API 26) o superior, con procesador ARM (64 o 32 bits) o x86.
+
+Guías de uso, preguntas frecuentes y qué APK elegir: en la [wiki](https://github.com/jrc191/ignis-music-android/wiki).
 
 ## Arquitectura
 
