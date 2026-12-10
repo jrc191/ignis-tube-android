@@ -78,34 +78,58 @@ jobs:
             echo "keyPassword=$KP"
           } > keystore.properties
 
-      - name: Compilar el APK firmado
-        run: bash ./gradlew :reproductor:assembleRelease --stacktrace
+      - name: Compilar los APK firmados
+        # -PporAbi: un APK por arquitectura (arm64, armv7, x86_64, x86) y uno universal.
+        run: bash ./gradlew :reproductor:assembleRelease -PporAbi --stacktrace
 
       - name: Comprobar la firma
         run: |
-          apk=reproductor/build/outputs/apk/release/reproductor-release.apk
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           echo "apksigner: $apksigner"
-          # verify sale con error si el APK no está firmado o la firma no vale. El texto de
-          # --print-certs cambia entre versiones de build-tools, así que no se depende de él.
-          if ! certs=$("$apksigner" verify --print-certs "$apk" 2>&1); then
-            echo "$certs"
-            echo "::error::La firma del APK no es válida."
+          apks=(reproductor/build/outputs/apk/release/reproductor-*-release.apk)
+          if [ "${#apks[@]}" -ne 5 ] || [ ! -f "${apks[0]}" ]; then
+            ls -la reproductor/build/outputs/apk/release/
+            echo "::error::Se esperaban 5 APK (4 arquitecturas y el universal)."
             exit 1
           fi
-          echo "$certs"
-          if echo "$certs" | grep -q 'CN=Android Debug'; then
-            echo "::error::El APK está firmado con una clave de depuración."
-            exit 1
-          fi
+          for apk in "${apks[@]}"; do
+            echo "== $apk"
+            # verify sale con error si el APK no está firmado o la firma no vale. El texto de
+            # --print-certs cambia entre versiones de build-tools, así que no se depende de él.
+            if ! certs=$("$apksigner" verify --print-certs "$apk" 2>&1); then
+              echo "$certs"
+              echo "::error::La firma de $apk no es válida."
+              exit 1
+            fi
+            echo "$certs" | grep 'certificate DN' || echo "$certs"
+            if echo "$certs" | grep -q 'CN=Android Debug'; then
+              echo "::error::$apk está firmado con una clave de depuración."
+              exit 1
+            fi
+          done
 
       - name: Empaquetar
         run: |
           mkdir -p dist
-          apk="dist/IgnisMusica-v$VERSION-arm64.apk"
-          cp reproductor/build/outputs/apk/release/reproductor-release.apk "$apk"
-          (cd dist && sha256sum "$(basename "$apk")" > "$(basename "$apk").sha256")
-          bash scripts/notas-version.sh "$VERSION" > "$RUNNER_TEMP/notas.md"
+          declare -A NOMBRE=([arm64-v8a]=arm64 [armeabi-v7a]=armv7 [x86_64]=x86_64 [x86]=x86 [universal]=universal)
+          for abi in "${!NOMBRE[@]}"; do
+            apk="IgnisMusica-v$VERSION-${NOMBRE[$abi]}.apk"
+            cp "reproductor/build/outputs/apk/release/reproductor-$abi-release.apk" "dist/$apk"
+            (cd dist && sha256sum "$apk" > "$apk.sha256")
+          done
+          ls -la dist
+          {
+            bash scripts/notas-version.sh "$VERSION"
+            echo
+            echo '### Qué APK descargar'
+            echo
+            echo '| APK | Para |'
+            echo '|---|---|'
+            echo '| `arm64` | Casi todos los móviles desde 2017 (Pixel, Samsung, Xiaomi…). Si dudas, este. |'
+            echo '| `armv7` | Móviles antiguos o muy básicos de 32 bits. |'
+            echo '| `x86_64` / `x86` | Emuladores, Chromebooks y tabletas con procesador Intel o AMD. |'
+            echo '| `universal` | Funciona en todos, pero pesa unas tres veces más. |'
+          } > "$RUNNER_TEMP/notas.md"
           cat "$RUNNER_TEMP/notas.md"
 
       - name: Commit, etiqueta y push

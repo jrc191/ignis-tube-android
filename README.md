@@ -155,12 +155,15 @@ La interfaz se adapta: barra de navegación lateral y el reproductor a dos colum
 > Ignis Música está en **beta pública**. Es estable en el día a día, pero se ha probado en pocos dispositivos.
 > Si algo falla, [abre una incidencia](https://github.com/jrc191/ignis-music-android/issues/new/choose).
 
-1. Ve a [**Releases**](https://github.com/jrc191/ignis-music-android/releases) y descarga `IgnisMusica-v….-arm64.apk`.
+1. Ve a [**Releases**](https://github.com/jrc191/ignis-music-android/releases) y descarga el APK de tu procesador:
+   `arm64` para casi cualquier móvil desde 2017 (si dudas, este), `armv7` para móviles antiguos de 32 bits,
+   `x86_64` o `x86` para emuladores, Chromebooks y tabletas Intel/AMD, o `universal`, que vale para todos pero pesa
+   unas tres veces más.
 2. (Opcional) Comprueba la huella: `certutil -hashfile IgnisMusica-….apk SHA256` debe coincidir con el `.sha256` publicado.
 3. Ábrelo en el móvil y permite *instalar apps de origen desconocido* para tu navegador o gestor de archivos.
 4. En la app, pulsa **Añadir carpeta** y elige dónde guardas tu música. El primer escaneo tarda según el tamaño de la biblioteca.
 
-**Requisitos:** Android 8.0 (API 26) o superior, procesador de 64 bits (arm64-v8a). Prácticamente cualquier móvil desde 2017.
+**Requisitos:** Android 8.0 (API 26) o superior, con procesador ARM (64 o 32 bits) o x86.
 
 ## Arquitectura
 
@@ -241,7 +244,8 @@ cd ignis-music-android
 O ábrelo en Android Studio y ejecuta el módulo `reproductor`. En Linux/macOS: `./gradlew :reproductor:assembleDebug`.
 
 Por defecto solo se empaquetan las librerías nativas de **arm64** (FFmpeg pesa mucho). Para un APK universal:
-`./gradlew :reproductor:assembleDebug -PabiTodas`.
+`./gradlew :reproductor:assembleDebug -PabiTodas`; para un APK por arquitectura más el universal, como en la
+publicación: `-PporAbi`.
 
 <details>
 <summary><b>Publicar una versión firmada</b></summary>

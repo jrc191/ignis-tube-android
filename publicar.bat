@@ -23,7 +23,7 @@ set "SDK_BARRAS=%ANDROID_HOME:\=/%"
 > local.properties echo sdk.dir=%SDK_BARRAS%
 
 echo Compilando la versión release firmada...
-call gradlew.bat :reproductor:assembleRelease --stacktrace > "%LOG%" 2>&1
+call gradlew.bat :reproductor:assembleRelease -PporAbi --stacktrace > "%LOG%" 2>&1
 if errorlevel 1 (
   echo FALLO. Mira publicar.log
   exit /b 1
@@ -32,7 +32,18 @@ for /f "tokens=2 delims==" %%v in ('findstr /r /c:"versionName *=" reproductor\b
 set "VER=%VER: =%"
 set "VER=%VER:"=%"
 if not exist dist mkdir dist
-set "APK=dist\IgnisMusica-v%VER%-arm64.apk"
-copy /y "reproductor\build\outputs\apk\release\reproductor-release.apk" "%APK%" >nul
+rem Un APK por arquitectura y el universal, con los mismos nombres que la publicación de GitHub.
+for %%p in ("arm64-v8a arm64" "armeabi-v7a armv7" "x86_64 x86_64" "x86 x86" "universal universal") do (
+  call :copiar %%~p || exit /b 1
+)
+echo OK: APK en %RAIZ%dist
+exit /b 0
+
+:copiar
+set "APK=dist\IgnisMusica-v%VER%-%2.apk"
+copy /y "reproductor\build\outputs\apk\release\reproductor-%1-release.apk" "%APK%" >nul || (
+  echo FALLO: falta el APK de %1
+  exit /b 1
+)
 certutil -hashfile "%APK%" SHA256 | findstr /v ":" > "%APK%.sha256"
-echo OK: %RAIZ%%APK%
+exit /b 0

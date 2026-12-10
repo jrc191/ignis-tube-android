@@ -6,6 +6,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Añadido
+
+- APK también para móviles de 32 bits (`armv7`), para x86 y x86_64 (emuladores, Chromebooks y tabletas Intel/AMD) y
+  uno `universal` que vale para todos. El de siempre, para casi cualquier móvil, sigue siendo el `arm64`.
+
 ## [0.2.0-beta.1] - 2026-12-10
 
 ### Añadido

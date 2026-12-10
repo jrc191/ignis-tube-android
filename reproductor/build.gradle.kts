@@ -21,12 +21,24 @@ android {
         targetSdk = 35
         versionCode = 20001
         versionName = "0.2.0-beta.1"
-        // El movil es arm64: se omiten las librerias nativas de otras arquitecturas (FFmpeg pesa mucho).
-        if (!project.hasProperty("abiTodas")) ndk { abiFilters += "arm64-v8a" }
+        // Para compilar rápido en local solo se empaqueta arm64 (FFmpeg pesa mucho). -PabiTodas mete las cuatro
+        // arquitecturas en un solo APK y -PporAbi (lo usa la publicación) saca un APK por arquitectura más el universal.
+        if (!project.hasProperty("abiTodas") && !project.hasProperty("porAbi")) ndk { abiFilters += "arm64-v8a" }
         // APK de prueba (-Pprueba, lo compila GitHub Actions): se instala junto a la app de siempre sin tocar sus datos.
         if (project.hasProperty("prueba")) {
             applicationIdSuffix = ".prueba"
             versionNameSuffix = "-prueba"
+        }
+    }
+
+    // Un APK por arquitectura (cada uno lleva solo su FFmpeg) y uno universal con todas. Mismo versionCode en todos:
+    // se instalan desde GitHub, no desde Play, y así cualquiera se actualiza encima de otro.
+    if (project.hasProperty("porAbi")) splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            isUniversalApk = true
         }
     }
 
