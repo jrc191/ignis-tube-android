@@ -65,12 +65,12 @@ jobs:
         run: bash ./gradlew :reproductor:assembleRelease -Pprueba --stacktrace
       - name: Informe de pruebas
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: informe-pruebas
           path: nucleo/build/reports/tests/
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           # Las ramas feat/… llevan barra, que no vale en el nombre de un artefacto: va el número de ejecución.
           name: IgnisMusica-prueba-${{ github.run_number }}
