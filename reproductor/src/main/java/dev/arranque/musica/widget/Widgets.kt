@@ -103,7 +103,11 @@ object ActualizadorWidgets {
     )
 
     fun estilo(contexto: Context): EstiloWidget =
-        EstiloWidget.entries.firstOrNull { it.name == contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("estilo", null) } ?: EstiloWidget.SOLIDO
+        EstiloWidget.entries.firstOrNull { it.name == preferencias(contexto).getString("estilo", null) } ?: EstiloWidget.SOLIDO
+
+    /** Preferencias de los widgets (estilo y lo último que sonó). El servicio de medios escucha aquí el estilo. */
+    fun preferencias(contexto: Context): android.content.SharedPreferences =
+        contexto.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Cambia el aspecto de los widgets y los repinta. */
     fun fijarEstilo(contexto: Context, estilo: EstiloWidget) {

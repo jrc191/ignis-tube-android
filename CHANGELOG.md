@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Añadido
+- La sesión multimedia comparte el estilo de los widgets (sólido, cristal o cristal con portada): Ignis Island lo usa
+  para dibujar su tarjeta igual que los widgets.
+
 ## [0.3.0-beta.1] - 2026-12-10
 
 ### Añadido
