@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
@@ -132,6 +133,42 @@ private fun PestanasCompletas(iconos: List<ImageVector>, titulos: List<String>, 
                 ) {
                     Icon(ic, null, Modifier.size(24.dp), tint = tinte)
                     Text(titulos[i], fontSize = 10.sp, color = tinte, fontWeight = if (activa) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Barra lateral de Cristal (en horizontal): la misma píldora de vidrio que la barra de abajo, pero en vertical y
+ * flotando a la izquierda, con la pestaña activa en una píldora más oscura que sube y baja.
+ */
+@Composable
+fun RielCristal(iconos: List<ImageVector>, titulos: List<String>, seleccionada: Int?, alElegir: (Int) -> Unit) {
+    val alto = 64.dp
+    Box(
+        Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
+            .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.width(80.dp).vidrio(RoundedCornerShape(40.dp)).padding(4.dp)) {
+            val y by animateDpAsState(alto * (seleccionada ?: 0), Animacion.MARCA_PESTANAS.spec(androidx.compose.animation.core.tween(ms(260), easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "pastilla-riel")
+            val alfa by androidx.compose.animation.core.animateFloatAsState(if (seleccionada != null) 1f else 0f, label = "pastilla-riel-alfa")
+            Box(
+                Modifier.offset(y = y).fillMaxWidth().height(alto).clip(RoundedCornerShape(36.dp))
+                    .background(Filo.copy(alpha = (if (Paleta.datos.oscuro) 0.14f else 0.08f) * alfa)),
+            )
+            Column(Modifier.selectableGroup()) {
+                iconos.forEachIndexed { i, ic ->
+                    val activa = i == seleccionada
+                    val tinte by animateColorAsState(if (activa) Paleta.Primario else Paleta.Texto, label = "tinte-riel")
+                    Column(
+                        Modifier.fillMaxWidth().height(alto).clip(RoundedCornerShape(36.dp)).selectable(activa, role = Role.Tab) { alElegir(i) },
+                        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(ic, null, Modifier.size(24.dp), tint = tinte)
+                        Text(titulos[i], fontSize = 10.sp, color = tinte, fontWeight = if (activa) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                    }
                 }
             }
         }

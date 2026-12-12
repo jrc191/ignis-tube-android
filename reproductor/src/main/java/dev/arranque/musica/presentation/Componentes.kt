@@ -320,10 +320,14 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
         }
     }
     Column(
-        Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()
+        Modifier.padding(horizontal = if (esCristal) 20.dp else 12.dp, vertical = 6.dp).fillMaxWidth()
             .graphicsLayer { translationY = desY.value }
-            .clip(RoundedCornerShape(16.dp)).background(Paleta.Elevada.copy(alpha = 0.88f))
-            .border(1.dp, Paleta.Borde.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            // En Cristal, del mismo vidrio que la barra de pestañas; en Material, la tarjeta elevada de siempre.
+            .then(
+                if (esCristal) Modifier.vidrio(RoundedCornerShape(24.dp))
+                else Modifier.clip(RoundedCornerShape(16.dp)).background(Paleta.Elevada.copy(alpha = 0.88f))
+                    .border(1.dp, Paleta.Borde.copy(alpha = 0.6f), RoundedCornerShape(16.dp)),
+            )
             .clickable { rep.abrirReproductor(true) }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
@@ -472,8 +476,10 @@ fun BarraSuperior(titulo: String, alAtras: (() -> Unit)? = null, acciones: @Comp
 private fun BarraSuperiorCristal(titulo: String, alAtras: (() -> Unit)?, acciones: @Composable RowScope.() -> Unit) {
     val pildora = Modifier.clip(CircleShape).background(Paleta.Superficie)
     if (alAtras == null) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().height(68.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(titulo, Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, overflow = TextOverflow.Ellipsis, letterSpacing = (-0.5).sp)
+        // En horizontal, algo más baja para no comerse media pantalla.
+        val apaisado = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        Row(Modifier.fillMaxWidth().statusBarsPadding().height(if (apaisado) 56.dp else 68.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(titulo, Modifier.weight(1f), fontSize = if (apaisado) 28.sp else 34.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, overflow = TextOverflow.Ellipsis, letterSpacing = (-0.5).sp)
             Row(pildora, verticalAlignment = Alignment.CenterVertically, content = acciones)
         }
     } else {

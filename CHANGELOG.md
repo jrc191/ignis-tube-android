@@ -23,6 +23,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   ajustes en tarjetas agrupadas, selector de tema segmentado e interruptores verdes. Con «Transparencia del vidrio» se
   elige cuánto se ve lo de detrás (el desenfoque necesita Android 12 o posterior). Al bajar por una lista, la barra
   se pliega en dos círculos (la pestaña actual y la búsqueda) y vuelve a abrirse al subir o al tocarla.
+  En horizontal, la barra lateral es la misma píldora de vidrio en vertical, y el mini reproductor también es de
+  vidrio.
 - **Color de acento** a elegir en Ajustes → Apariencia, en los dos estilos: el predeterminado o uno de siete colores.
 
 ### Corregido

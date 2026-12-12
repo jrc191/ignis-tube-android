@@ -407,7 +407,10 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
           Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             // La barra lateral conserva el indicador de Material: una marca que subiera y bajara con el dedo iría en
             // otra dirección que la pantalla, que se desliza de lado.
-            if (horizontal) NavigationRail(
+            if (horizontal && esCristal) RielCristal(
+                iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == 3) && !enSeleccion },
+            ) { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() }
+            else if (horizontal) NavigationRail(
                 containerColor = Paleta.Superficie.copy(alpha = 0.86f), windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical),
             ) {
                 Spacer(Modifier.weight(1f))
