@@ -29,6 +29,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Corregido
 
+- Al abrir la búsqueda sale el teclado directamente, y el texto de ayuda del campo ya no se corta en dos líneas.
 - Colores que no eran los de la app: los avisos de abajo («Deshacer», «Lista creada»…) salían en lavanda y morado, y
   algunos botones («Aleatorio», «Descubrir canciones», «Reproducir mezclada») y barras de progreso, en gris morado.
   Ahora usan los colores del tema, también con el color dinámico o el de la canción.
