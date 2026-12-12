@@ -6,6 +6,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Añadido
+
+- En el reproductor, al pulsar el nombre del artista se abre su página. Si la canción es de varios artistas, se
+  elige a cuál ir.
+
 ## [0.3.0-beta.1] - 2026-12-10
 
 ### Añadido

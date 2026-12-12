@@ -363,6 +363,15 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         add(Accion("Información del archivo", Iconos.Info) { info = c })
     }
     fun abrirOpciones(c: Cancion, extra: List<Accion> = emptyList()) { opciones = c to accionesDe(c, extra) }
+    // Desde el reproductor, pulsar el artista lleva a su página; si la canción tiene varios, se elige cuál.
+    fun irAlArtistaDe(c: Cancion) {
+        val artistas = c.artistas.take(4)
+        when (artistas.size) {
+            0 -> Unit
+            1 -> irA(Destino.Artista(artistas[0]))
+            else -> opciones = c to artistas.map { a -> Accion("Ir al artista: $a", Iconos.Persona) { irA(Destino.Artista(a)) } }
+        }
+    }
 
     val enSeleccion = seleccion.isNotEmpty()
     // Al deslizar entre pestañas, la barra y el título muestran la que ocupa más de media pantalla.
@@ -733,7 +742,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 exit = slideOutVertically(tween(ms(200), easing = suavizado)) { it / 3 } + fadeOut(tween(ms(140))),
             ) {
                 CompositionLocalProvider(LocalVisibilidadAnimada provides this) {
-                    PantallaReproductorVivo(rep, onAnadir = { paraListas = listOf(it) }, onOpciones = { c, extra -> abrirOpciones(c, extra) })
+                    PantallaReproductorVivo(rep, onAnadir = { paraListas = listOf(it) }, onOpciones = { c, extra -> abrirOpciones(c, extra) }, onArtista = { irAlArtistaDe(it) })
                 }
             }
             // La pregunta de «¿seguir añadiendo?» va por encima de todo: también se ve con el reproductor abierto.
@@ -1483,10 +1492,10 @@ private fun MiniReproductorVivo(rep: ReproductorViewModel) {
 }
 
 @Composable
-private fun PantallaReproductorVivo(rep: ReproductorViewModel, onAnadir: (Cancion) -> Unit, onOpciones: (Cancion, List<Accion>) -> Unit) {
+private fun PantallaReproductorVivo(rep: ReproductorViewModel, onAnadir: (Cancion) -> Unit, onOpciones: (Cancion, List<Accion>) -> Unit, onArtista: (Cancion) -> Unit) {
     // Sin la posición: solo la barra de progreso y la letra la leen (ver `rep.posicion`), no toda la pantalla y la cola.
     val e by rep.estadoSinPosicion.collectAsState()
-    PantallaReproductor(e, rep, onAnadir, onOpciones)
+    PantallaReproductor(e, rep, onAnadir, onOpciones, onArtista)
 }
 
 /** Estadísticas del periodo elegido; solo se calculan mientras esta pantalla está abierta. */

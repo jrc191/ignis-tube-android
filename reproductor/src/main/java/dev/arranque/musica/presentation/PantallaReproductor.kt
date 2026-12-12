@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -77,7 +78,7 @@ private enum class SubVista { PRINCIPAL, COLA, EQ }
  * anchos, volumen, selector de salida y letra en la propia pantalla. Cola y ecualizador son subpantallas.
  */
 @Composable
-fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadir: (Cancion) -> Unit, onOpciones: (Cancion, List<Accion>) -> Unit) {
+fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadir: (Cancion) -> Unit, onOpciones: (Cancion, List<Accion>) -> Unit, onArtista: (Cancion) -> Unit = {}) {
     val c = e.actual ?: return
     val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     var sub by rememberSaveable { mutableStateOf(SubVista.PRINCIPAL) }
@@ -224,7 +225,7 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
             when (subActual) {
                 SubVista.PRINCIPAL -> Principal(
                     c, e, rep, letraVisible, barraVisible, horizontal, compartirPortada = !cerrandoPorGesto,
-                    alCerrar = { rep.abrirReproductor(false) }, alCola = { sub = SubVista.COLA },
+                    alCerrar = { rep.abrirReproductor(false) }, alCola = { sub = SubVista.COLA }, alArtista = { onArtista(c) },
                     alMenu = {
                         onOpciones(
                             c,
@@ -293,7 +294,7 @@ private fun BackHandlerSub(activo: Boolean, alAtras: () -> Unit) = androidx.acti
 @Composable
 private fun Principal(
     c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, barraVisible: Boolean, horizontal: Boolean, compartirPortada: Boolean,
-    alCerrar: () -> Unit, alCola: () -> Unit, alMenu: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit,
+    alCerrar: () -> Unit, alCola: () -> Unit, alArtista: () -> Unit, alMenu: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit,
     alBuscarLetra: () -> Unit, alEscribirLetra: () -> Unit,
 ) {
     if (horizontal) {
@@ -329,7 +330,7 @@ private fun Principal(
                         IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
                     }
                 }
-                Text(c.artista, Modifier.fillMaxWidth().padding(horizontal = 24.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 14.sp, color = Paleta.TextoSec, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+                Text(c.artista, Modifier.fillMaxWidth().padding(horizontal = 24.dp).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 14.sp, color = Paleta.TextoSec, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
                 }
                 Barra(e, rep, e.infoAudio)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -385,14 +386,14 @@ private fun Principal(
             }
             }
         }
-        ControlesPrincipal(c, e, rep, letraVisible, alLetra, alSalida)
+        ControlesPrincipal(c, e, rep, letraVisible, alArtista, alLetra, alSalida)
     }
 }
 
 /** Título, barra de progreso, botones, volumen y accesos: igual en vertical y en horizontal (allí más compacto). */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, alLetra: () -> Unit, alSalida: () -> Unit) {
+private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, alArtista: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit) {
     Column(Modifier.padding(horizontal = 20.dp)) {
         val favs by rep.favoritos.collectAsState()
         val favorita = c.id in favs
@@ -400,7 +401,7 @@ private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: Reproducto
             TextoCambiante(c, Modifier.weight(1f)) { cc ->
                 Column {
                     Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
-                    Text(cc.artista, fontSize = 17.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cc.artista, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 17.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             BotonFavorito(favorita, Paleta.TextoSec) { rep.alternarFavorito(c.id) }
