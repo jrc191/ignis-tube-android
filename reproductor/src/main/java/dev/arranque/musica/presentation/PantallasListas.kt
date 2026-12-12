@@ -131,7 +131,7 @@ fun ColumnScope.MezclaDeLaColeccion(clave: String, canciones: List<Cancion>, rep
             if (total == 0) "Preparando la mezcla…" else "Analizando tempo y tonalidad: $hechas de $total (solo la primera vez)",
             Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Paleta.Secundario,
         )
-        LinearProgressIndicator(progress = { if (total == 0) 0f else hechas / total.toFloat() }, modifier = Modifier.fillMaxWidth(0.8f).padding(top = 4.dp))
+        LinearProgressIndicator(progress = { if (total == 0) 0f else hechas / total.toFloat() }, modifier = Modifier.fillMaxWidth(0.8f).padding(top = 4.dp), color = Paleta.Primario, trackColor = Paleta.Borde)
     }
     if (preparando == null) mensaje?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Paleta.Secundario) }
 }

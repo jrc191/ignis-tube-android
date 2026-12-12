@@ -239,7 +239,7 @@ private fun BandasParametricas(a: AjustesAudio, rep: ReproductorViewModel) {
                 Text("Banda ${i + 1}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Box {
                     ChipFiltro(b.tipo.etiqueta + " ▾", true) { menuTipo = true }
-                    DropdownMenu(menuTipo, { menuTipo = false }) {
+                    DropdownMenu(menuTipo, { menuTipo = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
                         TipoBanda.entries.forEach { t -> DropdownMenuItem(text = { Text(t.etiqueta, color = if (t == b.tipo) Paleta.Primario else Paleta.Texto) }, onClick = { cambiar(b.copy(tipo = t)); menuTipo = false }) }
                     }
                 }

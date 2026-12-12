@@ -16,10 +16,12 @@ class ServicioMusica : MediaSessionService() {
             Intent(this, dev.arranque.musica.presentation.MusicaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        // Canal de notificación con nombre en español (el predeterminado de Media3 sale en inglés).
+        // Canal de notificación con nombre en español (el predeterminado de Media3 sale en inglés) e icono de la app.
         setMediaNotificationProvider(
             androidx.media3.session.DefaultMediaNotificationProvider.Builder(this)
-                .setChannelId("reproduccion").setChannelName(dev.arranque.musica.R.string.canal_reproduccion).build(),
+                .setChannelId("reproduccion").setChannelName(dev.arranque.musica.R.string.canal_reproduccion).build()
+                // Icono propio (la nota de Ignis) en vez del genérico de Media3.
+                .also { it.setSmallIcon(dev.arranque.musica.R.drawable.ic_notificacion) },
         )
         sesion = MediaSession.Builder(this, MotorMusica.obtener(this).player).setSessionActivity(abrir).build()
     }

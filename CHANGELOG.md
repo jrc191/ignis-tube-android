@@ -11,6 +11,18 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - En el reproductor, al pulsar el nombre del artista se abre su página. Si la canción es de varios artistas, se
   elige a cuál ir.
 
+### Corregido
+
+- Colores que no eran los de la app: los avisos de abajo («Deshacer», «Lista creada»…) salían en lavanda y morado, y
+  algunos botones («Aleatorio», «Descubrir canciones», «Reproducir mezclada») y barras de progreso, en gris morado.
+  Ahora usan los colores del tema, también con el color dinámico o el de la canción.
+- Hojas inferiores, menús desplegables y avisos con el mismo fondo y esquinas redondeadas en toda la app.
+- La notificación de reproducción lleva el icono de Ignis en lugar del genérico, y la de «Compartir con la tele», el
+  color de la app.
+- El icono se adapta a los iconos temáticos de Android 13 o posterior.
+- Al abrir la app con el tema claro o AMOLED ya no se ve un destello de otro color.
+- El mini controlador flotante sigue el tema claro u oscuro de la app.
+
 ## [0.3.0-beta.1] - 2026-12-10
 
 ### Añadido

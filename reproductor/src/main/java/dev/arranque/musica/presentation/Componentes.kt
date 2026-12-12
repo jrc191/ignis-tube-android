@@ -500,3 +500,24 @@ fun DeslizadorVertical(valor: Float, rango: ClosedFloatingPointRange<Float>, alC
             },
     )
 }
+
+/** Forma y fondo de las hojas, menús y avisos: los mismos en toda la app (redondeados y sobre `Paleta.Elevada`). */
+object Flotantes {
+    val FormaMenu = RoundedCornerShape(16.dp)
+    val FormaAviso = RoundedCornerShape(16.dp)
+    val Fondo: Color get() = Paleta.Elevada
+}
+
+/** Zona de avisos inferiores con el aspecto de la app: tarjeta redondeada elevada, texto del tema y acción en el acento. */
+@Composable
+fun AvisosInferiores(estado: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(estado, modifier) { datos ->
+        Snackbar(
+            datos,
+            Modifier.border(1.dp, Paleta.Borde.copy(alpha = 0.6f), Flotantes.FormaAviso),
+            shape = Flotantes.FormaAviso,
+            containerColor = Flotantes.Fondo, contentColor = Paleta.Texto,
+            actionColor = Paleta.Primario, actionContentColor = Paleta.Primario, dismissActionContentColor = Paleta.TextoSec,
+        )
+    }
+}

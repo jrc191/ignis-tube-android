@@ -16,6 +16,14 @@ class MusicaActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Ajustes.iniciar(this)
+        // Fondo de la ventana con el lienzo del tema elegido en la app: sin destellos de otro color al girar o volver.
+        val oscuro = when (Ajustes.tema) {
+            ModoTema.OSCURO -> true
+            ModoTema.CLARO -> false
+            ModoTema.SISTEMA -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        val lienzo = when { !oscuro -> 0xFFF6F8FB; Ajustes.amoled -> 0xFF000000; else -> 0xFF0E1116 }.toInt()
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(lienzo))
         // Análisis de tempo, tonalidad y final del sonido mientras carga (si no está ya programado, se programa).
         dev.arranque.musica.trabajo.AnalisisBiblioteca.programar(this, Ajustes.analisisAlCargar)
         if (Ajustes.analisisAlCargar) dev.arranque.musica.trabajo.AnalisisBiblioteca.alActualizar(this)

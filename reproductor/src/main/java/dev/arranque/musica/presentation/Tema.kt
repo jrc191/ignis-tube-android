@@ -108,20 +108,26 @@ private fun paletaDinamica(esquema: androidx.compose.material3.ColorScheme, oscu
     esquema.primaryContainer, esquema.secondaryContainer, esquema.primaryContainer, esquema.surfaceContainerHighest,
 )
 
-private fun esquemaMaterial(d: DatosPaleta) =
-    if (d.oscuro) darkColorScheme(
-        primary = d.primario, onPrimary = d.sobrePrimario, secondary = d.secundario, onSecondary = d.sobrePrimario,
-        primaryContainer = d.contenedorPrimario, onPrimaryContainer = d.secundario,
-        background = d.lienzo, onBackground = d.texto, surface = d.superficie, onSurface = d.texto,
-        surfaceVariant = d.elevada, onSurfaceVariant = d.textoSec, surfaceContainer = d.superficie, surfaceContainerHigh = d.elevada,
-        outline = d.borde, outlineVariant = d.borde, error = d.error,
-    ) else lightColorScheme(
-        primary = d.primario, onPrimary = d.sobrePrimario, secondary = d.secundario, onSecondary = d.sobrePrimario,
-        primaryContainer = d.contenedorPrimario, onPrimaryContainer = d.secundario,
-        background = d.lienzo, onBackground = d.texto, surface = d.superficie, onSurface = d.texto,
-        surfaceVariant = d.elevada, onSurfaceVariant = d.textoSec, surfaceContainer = d.superficie, surfaceContainerHigh = d.elevada,
-        outline = d.borde, outlineVariant = d.borde, error = d.error,
-    )
+/**
+ * Esquema de Material sacado entero de la paleta. Todos los colores van definidos: los que se dejan sin dar se quedan
+ * con los de serie de Material 3 (morados), y los usan componentes como los avisos inferiores, los botones tonales o
+ * la parte vacía de las barras de progreso.
+ */
+private fun esquemaMaterial(d: DatosPaleta) = (if (d.oscuro) darkColorScheme() else lightColorScheme()).copy(
+    primary = d.primario, onPrimary = d.sobrePrimario, primaryContainer = d.contenedorPrimario, onPrimaryContainer = d.secundario,
+    inversePrimary = d.primario,
+    secondary = d.secundario, onSecondary = d.sobrePrimario, secondaryContainer = d.tonal, onSecondaryContainer = d.secundario,
+    tertiary = d.secundario, onTertiary = d.sobrePrimario, tertiaryContainer = d.contenedorPrimario, onTertiaryContainer = d.secundario,
+    background = d.lienzo, onBackground = d.texto, surface = d.superficie, onSurface = d.texto,
+    surfaceVariant = d.elevada, onSurfaceVariant = d.textoSec, surfaceTint = d.primario,
+    // Los avisos inferiores (Snackbar) usan los colores «inversos»: aquí, una tarjeta elevada con la acción en el acento.
+    inverseSurface = d.elevada, inverseOnSurface = d.texto,
+    error = d.error, errorContainer = d.errorFondo, onErrorContainer = d.error,
+    outline = d.borde, outlineVariant = d.borde,
+    surfaceBright = d.elevada, surfaceDim = d.lienzo,
+    surfaceContainerLowest = d.lienzo, surfaceContainerLow = d.superficie, surfaceContainer = d.superficie,
+    surfaceContainerHigh = d.elevada, surfaceContainerHighest = d.neutro,
+)
 
 /** Fuentes del diseño (Manrope para títulos, Inter para texto), ambas con licencia OFL e incluidas en la app. */
 @OptIn(ExperimentalTextApi::class)

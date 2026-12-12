@@ -93,7 +93,7 @@ fun PantallaEditorTransicion(de: Cancion, a: Cancion, rep: ReproductorViewModel,
     // Primero se lee lo guardado (null = automática) para empezar el editor con ello.
     val cargada by produceState<Pair<Boolean, Transicion?>>(false to null, de.id, a.id) { value = true to rep.transicionEntre(de.id, a.id) }
     if (!cargada.first) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Paleta.Primario) }
         return
     }
     EditorTransicion(de, a, cargada.second, rep, alTerminar)
@@ -493,7 +493,7 @@ private fun SelectorDuracion(duracionMs: Long, bpm: Float?, activo: Boolean, alE
     val actual = opciones.firstOrNull { abs(it.second - duracionMs) < 50 }?.first ?: "${(duracionMs / 100) / 10.0} s".replace(".0 s", " s")
     Box {
         OutlinedButton(onClick = { abierto = true }, enabled = activo) { Text(if (activo) "$actual  ▾" else "Sin mezcla") }
-        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
+        DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
             opciones.forEach { (texto, ms) ->
                 DropdownMenuItem(text = { Text(texto + if (compas != null) "  (${"%.1f".format(ms / 1000.0)} s)" else "") }, onClick = { abierto = false; alElegir(ms) })
             }
@@ -505,7 +505,7 @@ private fun SelectorDuracion(duracionMs: Long, bpm: Float?, activo: Boolean, alE
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HojaCarril(c: Carril, actual: CarrilMezcla, alElegir: (PresetCarril) -> Unit, alPersonalizar: () -> Unit, alCerrar: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = alCerrar, containerColor = Paleta.Superficie) {
+    ModalBottomSheet(onDismissRequest = alCerrar, containerColor = Flotantes.Fondo) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = 4.dp, height = 22.dp).clip(RoundedCornerShape(2.dp)).background(c.color()))
             Spacer(Modifier.width(12.dp))

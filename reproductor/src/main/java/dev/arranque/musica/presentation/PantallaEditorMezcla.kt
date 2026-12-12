@@ -97,7 +97,7 @@ fun PantallaEditorMezcla(clave: String, canciones: List<Cancion>, rep: Reproduct
                         if (total == 0) "Preparando…" else "Analizando tempo y tonalidad: $hechas de $total (solo la primera vez)",
                         Modifier.padding(top = 10.dp, bottom = 4.dp), fontSize = 12.sp, color = Paleta.Secundario,
                     )
-                    LinearProgressIndicator(progress = { if (total == 0) 0f else hechas / total.toFloat() }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(progress = { if (total == 0) 0f else hechas / total.toFloat() }, modifier = Modifier.fillMaxWidth(), color = Paleta.Primario, trackColor = Paleta.Borde)
                 }
                 if (preparando == null) mensaje?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Paleta.Secundario) }
                 if (canciones.size < 2) Text("Hacen falta al menos dos canciones en la lista para mezclar.", Modifier.padding(top = 10.dp), fontSize = 13.sp, color = Paleta.TextoSec)

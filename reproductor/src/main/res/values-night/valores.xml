@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ventana de arranque con el sistema en modo oscuro: el lienzo oscuro de la app. -->
+    <style name="Tema" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/lienzo_arranque</item>
+        <item name="android:statusBarColor">@color/lienzo_arranque</item>
+        <item name="android:navigationBarColor">@color/lienzo_arranque</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <color name="lienzo_arranque">#0E1116</color>
+</resources>

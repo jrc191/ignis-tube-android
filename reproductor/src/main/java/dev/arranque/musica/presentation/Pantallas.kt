@@ -416,7 +416,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 Modifier.weight(1f),
                 contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Vertical),
                 containerColor = Paleta.Lienzo,
-                snackbarHost = { SnackbarHost(snack) },
+                snackbarHost = { AvisosInferiores(snack) },
                 topBar = {
                     Crossfade(
                         targetState = BarraClave(enSeleccion, destino, buscando, pestanaVista),
@@ -686,7 +686,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                             var menuOrden by remember { mutableStateOf(false) }
                                             Box {
                                                 ChipFiltro("Ordenar: ${orden.etiqueta} ▾", true, Iconos.Orden) { menuOrden = true }
-                                                DropdownMenu(menuOrden, { menuOrden = false }) {
+                                                DropdownMenu(menuOrden, { menuOrden = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
                                                     Orden.entries.forEach { o ->
                                                         DropdownMenuItem(
                                                             text = { Text(o.etiqueta, color = if (o == orden) Paleta.Primario else Paleta.Texto) },
@@ -700,7 +700,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                             var menuVista by remember { mutableStateOf(false) }
                                             Box {
                                                 ChipFiltro("Vista: ${vista.etiqueta} ▾", true, Iconos.Cuadricula) { menuVista = true }
-                                                DropdownMenu(menuVista, { menuVista = false }) {
+                                                DropdownMenu(menuVista, { menuVista = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
                                                     VistaCanciones.entries.forEach { v ->
                                                         DropdownMenuItem(
                                                             text = { Text(v.etiqueta, color = if (v == vista) Paleta.Primario else Paleta.Texto) },
@@ -746,7 +746,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 }
             }
             // La pregunta de «¿seguir añadiendo?» va por encima de todo: también se ve con el reproductor abierto.
-            SnackbarHost(
+            AvisosInferiores(
                 pregunta,
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(
                     bottom = when {
@@ -964,7 +964,7 @@ private fun PestanaListas(
                     }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Iconos.Mas3, "Opciones de ${l.nombre}", tint = Paleta.TextoSec) }
-                        DropdownMenu(menu, { menu = false }) {
+                        DropdownMenu(menu, { menu = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
                             DropdownMenuItem(
                                 text = { Text("Descubrir canciones") }, onClick = { menu = false; alDescubrir(l) },
                                 leadingIcon = { Icon(Iconos.Descubrir, null) },
@@ -1199,7 +1199,7 @@ private fun PantallaCarpetas(bib: BibliotecaViewModel) {
 private fun HojaOpciones(c: Cancion, acciones: List<Accion>, alCerrar: () -> Unit) {
     val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     ModalBottomSheet(
-        onDismissRequest = alCerrar, containerColor = Paleta.Elevada, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = alCerrar, containerColor = Flotantes.Fondo, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         // En horizontal la hoja usa todo el ancho en vez de quedarse en una columna estrecha.
         sheetMaxWidth = if (horizontal) androidx.compose.ui.unit.Dp.Unspecified else BottomSheetDefaults.SheetMaxWidth,
     ) {

@@ -147,6 +147,7 @@ class ServicioCompartir : Service() {
 
     private fun notificacion(texto: String) = NotificationCompat.Builder(this, CANAL)
         .setSmallIcon(R.drawable.ic_compartir)
+        .setColor(0xFF76F265.toInt())   // acento de la app en el icono y las acciones
         .setContentTitle("Compartiendo con la tele")
         .setContentText(texto)
         .setOngoing(true)
