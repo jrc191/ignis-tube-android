@@ -18,6 +18,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   Letra.
 - **Parar al quitar la app de recientes** (Ajustes → Sonido, apagado por defecto): al deslizar Ignis fuera de la lista
   de apps recientes, la música se para.
+- **Estilo Cristal** (Ajustes → Apariencia → Estilo de la aplicación), una alternativa a Material: fondo negro puro (o
+  gris claro en tema claro), títulos grandes, barra de pestañas flotante de vidrio desenfocado, botones redondos,
+  ajustes en tarjetas agrupadas, selector de tema segmentado e interruptores verdes. Con «Transparencia del vidrio» se
+  elige cuánto se ve lo de detrás (el desenfoque necesita Android 12 o posterior).
+- **Color de acento** a elegir en Ajustes → Apariencia, en los dos estilos: el predeterminado o uno de siete colores.
 
 ### Corregido
 

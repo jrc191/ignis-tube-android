@@ -2,6 +2,8 @@
 
 package dev.arranque.musica.presentation
 
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -393,7 +395,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     // La capa de transición compartida permite que la portada viaje del mini reproductor al reproductor completo.
     androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize()) {
     val sonandoAhora by rep.reproduciendo.collectAsState()
-    CompositionLocalProvider(LocalTransicionCompartida provides this@SharedTransitionLayout, LocalReproduciendo provides sonandoAhora) {
+    // Lo que pasa por detrás de la barra de pestañas de vidrio (estilo Cristal).
+    val vidrio = rememberHazeState()
+    CompositionLocalProvider(LocalTransicionCompartida provides this@SharedTransitionLayout, LocalReproduciendo provides sonandoAhora, LocalVidrio provides vidrio) {
     Surface(Modifier.fillMaxSize(), color = Paleta.Lienzo) {
         Box(Modifier.fillMaxSize()) {
           Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -445,8 +449,12 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             OutlinedTextField(
                                 busqueda, { bib.busqueda.value = it }, Modifier.weight(1f), singleLine = true,
                                 placeholder = { Text("Buscar canciones, artistas, álbumes") },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Paleta.Superficie, unfocusedContainerColor = Paleta.Superficie, unfocusedBorderColor = Paleta.Borde, focusedBorderColor = Paleta.Primario),
+                                // En Cristal, campo en píldora y sin borde, como la barra de búsqueda de iOS.
+                                shape = if (esCristal) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Paleta.Superficie, unfocusedContainerColor = Paleta.Superficie,
+                                    unfocusedBorderColor = if (esCristal) Color.Transparent else Paleta.Borde, focusedBorderColor = if (esCristal) Color.Transparent else Paleta.Primario,
+                                ),
                                 trailingIcon = { if (busqueda.isNotEmpty()) IconButton(onClick = { bib.busqueda.value = "" }) { Icon(Iconos.Cerrar, "Borrar texto") } },
                             )
                         }
@@ -477,7 +485,10 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         AnimatedVisibility(estado.actual != null, enter = expandVertically(tween(ms(200), easing = suavizado)) + fadeIn(tween(ms(150))), exit = shrinkVertically(tween(ms(160))) + fadeOut(tween(ms(100)))) {
                             MiniReproductorVivo(rep)
                         }
-                        if (!horizontal) NavigationBar(
+                        if (!horizontal && esCristal) BarraPestanasCristal(
+                            iconosPestana, titulosPestana, pestanaVista.takeIf { destino == null || it == 3 },
+                        ) { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = "" }
+                        else if (!horizontal) NavigationBar(
                             Modifier.background(Paleta.Superficie.copy(alpha = 0.86f))
                                 .then(marca.barra(posicionMarca, { marcaVisible }, 64.dp) { Paleta.ContenedorPrimario }),
                             containerColor = Color.Transparent,
@@ -494,7 +505,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 },
             ) { m ->
                 CompositionLocalProvider(LocalRellenoInferior provides m.calculateBottomPadding()) {
-                Column(Modifier.padding(top = m.calculateTopPadding()).fillMaxSize()) {
+                Column(Modifier.padding(top = m.calculateTopPadding()).fillMaxSize().then(if (esCristal) Modifier.hazeSource(vidrio) else Modifier)) {
                     // Avisos superiores: con la animación activa aparecen y se van plegándose, sin empujar la lista de golpe.
                     val bAnim = Animacion.BANNERS
                     val bEntra = expandVertically(bAnim.specFinita(tween(ms(200)))) + fadeIn(bAnim.specFinita(tween(ms(160))))
@@ -1188,7 +1199,7 @@ private fun PantallaCarpetas(bib: BibliotecaViewModel) {
                     Text("Ignorar audios menores de 30 s", fontWeight = FontWeight.SemiBold)
                     Text("Omite notas de voz, ringtones y fragmentos breves", fontSize = 12.sp, color = Paleta.TextoSec)
                 }
-                Switch(ignorar, bib::ignorarCortas, colors = SwitchDefaults.colors(checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario))
+                Switch(ignorar, bib::ignorarCortas, colors = coloresInterruptor())
             }
         }
     }

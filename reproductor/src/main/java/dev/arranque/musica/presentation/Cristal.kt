@@ -1,0 +1,148 @@
+package dev.arranque.musica.presentation
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
+
+/**
+ * Piezas del estilo Cristal (Ajustes → Apariencia → Estilo de la aplicación): vidrio desenfocado, barra de pestañas
+ * flotante, control segmentado e interruptores verdes. En Material no se usan, o se dibujan como superficies normales.
+ */
+
+/** Contenido que se ve borroso detrás del vidrio. Lo da la pantalla principal; `null` donde no hay nada que difuminar. */
+val LocalVidrio = staticCompositionLocalOf<HazeState?> { null }
+
+/** Verde de los interruptores encendidos, como en iOS. */
+private val VerdeInterruptor = Color(0xFF34C759)
+
+/** Color del filo del vidrio y de las separaciones finas: blanco tenue en oscuro, negro tenue en claro. */
+private val Filo: Color get() = if (Paleta.datos.oscuro) Color.White else Color.Black
+
+/**
+ * Vidrio: desenfoca lo que pasa por detrás y lo tiñe con la superficie del tema. Cuanto más alta la «Transparencia del
+ * vidrio», menos tinte y más se ve el fondo. Sin fuente de desenfoque (o antes de Android 12) queda un tinte casi opaco.
+ */
+@Composable
+fun Modifier.vidrio(forma: Shape): Modifier {
+    val estado = LocalVidrio.current
+    // El bloque lee estado de Compose: Haze lo vuelve a resolver solo cuando cambian el ajuste o el tema.
+    val estilo = remember {
+        HazeBlurStyle {
+            val t = Ajustes.transparenciaVidrio
+            blurRadius(28.dp)
+            noiseFactor(0.03f)
+            colorEffects(listOf(HazeColorEffect.tint(Paleta.Superficie.copy(alpha = (0.9f - 0.65f * t).coerceIn(0.2f, 0.95f)))))
+            fallbackColorEffect(HazeColorEffect.tint(Paleta.Superficie.copy(alpha = 0.96f)))
+        }
+    }
+    val base = clip(forma)
+    val conFondo = if (estado != null) base.hazeBlur(HazeInput.Sources(estado), estilo) else base.background(Paleta.Superficie.copy(alpha = 0.96f))
+    return conFondo.border(0.5.dp, Filo.copy(alpha = 0.12f), forma)
+}
+
+/**
+ * Barra de pestañas de Cristal: una píldora de vidrio que flota sobre el contenido. La pestaña activa va dentro de una
+ * píldora más oscura que se desliza de una a otra, con el icono y el texto en el color de acento.
+ */
+@Composable
+fun BarraPestanasCristal(iconos: List<ImageVector>, titulos: List<String>, seleccionada: Int?, alElegir: (Int) -> Unit) {
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(62.dp).vidrio(CircleShape).padding(4.dp)) {
+            val ancho = maxWidth / iconos.size.coerceAtLeast(1)
+            val x by animateDpAsState(ancho * (seleccionada ?: 0), Animacion.MARCA_PESTANAS.spec(androidx.compose.animation.core.tween(ms(260), easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "pastilla")
+            val alfa by androidx.compose.animation.core.animateFloatAsState(if (seleccionada != null) 1f else 0f, label = "pastilla-alfa")
+            Box(
+                Modifier.offset(x = x).width(ancho).fillMaxHeight().clip(CircleShape)
+                    .background(Filo.copy(alpha = (if (Paleta.datos.oscuro) 0.14f else 0.08f) * alfa)),
+            )
+            Row(Modifier.fillMaxSize().selectableGroup()) {
+                iconos.forEachIndexed { i, ic ->
+                    val activa = i == seleccionada
+                    val tinte by animateColorAsState(if (activa) Paleta.Primario else Paleta.Texto, label = "tinte-pestana")
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(activa, role = Role.Tab) { alElegir(i) },
+                        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(ic, null, Modifier.size(24.dp), tint = tinte)
+                        Text(titulos[i], fontSize = 10.sp, color = tinte, fontWeight = if (activa) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Botón redondo de Cristal (atrás, cerrar, acciones de la barra superior). */
+@Composable
+fun BotonRedondo(icono: ImageVector, descripcion: String, tamano: Dp = 44.dp, alPulsar: () -> Unit) {
+    Box(
+        Modifier.size(tamano).clip(CircleShape).background(Paleta.Superficie)
+            .clickable(role = Role.Button, onClickLabel = descripcion, onClick = alPulsar),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icono, descripcion, Modifier.size(22.dp), tint = Paleta.Texto) }
+}
+
+/** Control segmentado (Sistema / Claro / Oscuro…): la opción elegida va en una píldora clara que se desliza. */
+@Composable
+fun <T> SelectorSegmentado(opciones: List<Pair<T, String>>, elegida: T, modifier: Modifier = Modifier, alElegir: (T) -> Unit) {
+    BoxWithConstraints(modifier.fillMaxWidth().height(36.dp).clip(CircleShape).background(Paleta.Elevada).padding(2.dp)) {
+        val ancho = maxWidth / opciones.size.coerceAtLeast(1)
+        val indice = opciones.indexOfFirst { it.first == elegida }.coerceAtLeast(0)
+        val x by animateDpAsState(ancho * indice, Animacion.AJUSTES_TEMA.spec(androidx.compose.animation.core.tween(ms(220), easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "segmento")
+        Box(
+            Modifier.offset(x = x).width(ancho).fillMaxHeight().clip(CircleShape)
+                .background(if (Paleta.datos.oscuro) Color(0xFF636366) else Color.White),
+        )
+        Row(Modifier.fillMaxSize().selectableGroup()) {
+            opciones.forEach { (valor, texto) ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(valor == elegida, role = Role.RadioButton) { alElegir(valor) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(texto, fontSize = 13.sp, fontWeight = if (valor == elegida) FontWeight.SemiBold else FontWeight.Normal, color = Paleta.Texto) }
+            }
+        }
+    }
+}
+
+/** Colores de los interruptores de toda la app: verdes y sin borde en Cristal, con el acento en Material. */
+@Composable
+fun coloresInterruptor(): SwitchColors =
+    if (esCristal) SwitchDefaults.colors(
+        checkedTrackColor = VerdeInterruptor, checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent,
+        uncheckedTrackColor = Paleta.Elevada, uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent,
+    ) else SwitchDefaults.colors(checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario)
+
+/** Separación fina bajo una fila de una tarjeta de Cristal, que empieza donde empieza el texto (no bajo el icono). */
+fun Modifier.separacionCristal(desde: Dp): Modifier = drawBehind {
+    val y = size.height - 0.5.dp.toPx()
+    drawLine(Filo.copy(alpha = 0.16f), Offset(desde.toPx(), y), Offset(size.width, y), 0.5.dp.toPx())
+}

@@ -9,6 +9,15 @@ import androidx.compose.runtime.setValue
 enum class ModoTema { SISTEMA, CLARO, OSCURO }
 
 /**
+ * Estilo de toda la interfaz. MATERIAL es el de siempre; CRISTAL, el alternativo: fondo negro (o gris claro), títulos
+ * grandes, barra de pestañas flotante de vidrio y ajustes en tarjetas agrupadas.
+ */
+enum class EstiloApp(val etiqueta: String, val descripcion: String) {
+    MATERIAL("Material", "El aspecto de siempre de Ignis, con Material 3"),
+    CRISTAL("Cristal", "Títulos grandes, barra de pestañas flotante de vidrio y ajustes en tarjetas"),
+}
+
+/**
  * Ajustes de la app. Cada propiedad es estado de Compose guardado en SharedPreferences, así que la interfaz
  * se redibuja sola al cambiarla. Se inicia una vez desde la actividad.
  */
@@ -44,6 +53,9 @@ object Ajustes {
         animacionesApagadas = prefs.getStringSet("animaciones_apagadas", emptySet()).orEmpty()
             .mapNotNull { n -> Animacion.entries.firstOrNull { it.name == n } }.toSet()
         pararAlQuitar = prefs.getBoolean("parar_al_quitar", false)
+        estilo = EstiloApp.entries.firstOrNull { it.name == prefs.getString("estilo", "") } ?: EstiloApp.MATERIAL
+        acento = prefs.getInt("acento", -1)
+        transparenciaVidrio = prefs.getFloat("transparencia_vidrio", 0.6f)
         letraPorPalabras = prefs.getBoolean("letra_palabras", true)
         letraFuera = prefs.getBoolean("letra_fuera", true)
         vistaCanciones = VistaCanciones.entries.firstOrNull { it.name == prefs.getString("vista_canciones", "") } ?: VistaCanciones.LISTA
@@ -86,6 +98,15 @@ object Ajustes {
     /** Al quitar la app de recientes, la música se para y el servicio se cierra (si no, sigue sonando). */
     var pararAlQuitar by mutableStateOf(false); private set
     fun fijarPararAlQuitar(v: Boolean) { pararAlQuitar = v; prefs.edit().putBoolean("parar_al_quitar", v).apply() }
+
+    var estilo by mutableStateOf(EstiloApp.MATERIAL); private set
+    fun fijarEstilo(v: EstiloApp) { estilo = v; prefs.edit().putString("estilo", v.name).apply() }
+    /** Color de acento elegido (índice en [Acentos.lista]); -1 = el del estilo (verde en Material, azul en Cristal). */
+    var acento by mutableStateOf(-1); private set
+    fun fijarAcento(v: Int) { acento = v; prefs.edit().putInt("acento", v).apply() }
+    /** Vidrio del estilo Cristal: 0 = muy tintado (opaco), 1 = muy claro (se ve más lo de detrás). */
+    var transparenciaVidrio by mutableStateOf(0.6f); private set
+    fun fijarTransparenciaVidrio(v: Float) { transparenciaVidrio = v.coerceIn(0f, 1f); prefs.edit().putFloat("transparencia_vidrio", transparenciaVidrio).apply() }
 
     /** Resalta la letra palabra a palabra cuando el LRC trae tiempos por palabra. */
     var letraPorPalabras by mutableStateOf(true); private set

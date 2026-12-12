@@ -62,7 +62,7 @@ internal fun VistaEcualizador(rep: ReproductorViewModel) {
             Icon(Iconos.Ecualizador, null, tint = Paleta.Primario)
             Spacer(Modifier.width(10.dp))
             Text("Ecualizador", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Switch(a.activo, { v -> rep.cambiarAudio { it.copy(activo = v) } }, colors = SwitchDefaults.colors(checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario))
+            Switch(a.activo, { v -> rep.cambiarAudio { it.copy(activo = v) } }, colors = coloresInterruptor())
         }
         // Sencillo: presets y tres deslizadores. Pro: todas las bandas, Q, tipos de filtro y ajustes de sonido.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -289,7 +289,7 @@ private fun FilaInterruptorSimple(titulo: String, detalle: String, valor: Boolea
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(titulo, fontSize = 15.sp); Text(detalle, fontSize = 12.sp, color = Paleta.TextoSec) }
         Spacer(Modifier.width(8.dp))
-        Switch(valor, alCambiar, colors = SwitchDefaults.colors(checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario))
+        Switch(valor, alCambiar, colors = coloresInterruptor())
     }
 }
 

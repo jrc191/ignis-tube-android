@@ -77,6 +77,34 @@ private val paletaClara = DatosPaleta(
     Color(0xFFDDF5D8), Color(0xFFD3E8CE), Color(0xFFC4E6BC), Color(0xFFE1E6EE),
 )
 
+/** Estilo Cristal: negro puro y grises de iOS en oscuro; gris claro y blanco en claro. Acento azul por defecto. */
+private val paletaCristalOscura = DatosPaleta(
+    true, Color(0xFF000000), Color(0xFF1C1C1E), Color(0xFF2C2C2E), Color(0xFF38383A),
+    Color(0xFF0A84FF), Color(0xFF409CFF), Color(0xFFFFFFFF),
+    Color(0xFFFFFFFF), Color(0xFF98989F), Color(0xFFFF453A), Color(0xFF2A1416), Color(0xFFD70015),
+    Color(0xFF0A2A4D), Color(0xFF1C2A3A), Color(0xFF103A66), Color(0xFF3A3A3C),
+)
+private val paletaCristalClara = DatosPaleta(
+    false, Color(0xFFF2F2F7), Color(0xFFFFFFFF), Color(0xFFE5E5EA), Color(0xFFC6C6C8),
+    Color(0xFF007AFF), Color(0xFF0062CC), Color(0xFFFFFFFF),
+    Color(0xFF000000), Color(0xFF6C6C70), Color(0xFFFF3B30), Color(0xFFFDECEA), Color(0xFFD70015),
+    Color(0xFFD6E8FF), Color(0xFFE1ECFA), Color(0xFFCFE2FF), Color(0xFFE5E5EA),
+)
+
+/** El estilo Cristal está activo (Ajustes → Apariencia). */
+val esCristal: Boolean get() = Ajustes.estilo == EstiloApp.CRISTAL
+
+/** Colores de acento que se pueden elegir en Ajustes → Apariencia (además del propio de cada estilo). */
+object Acentos {
+    val lista: List<Pair<String, Color>> = listOf(
+        "Rojo" to Color(0xFFFF453A), "Naranja" to Color(0xFFFF9F0A), "Verde" to Color(0xFF30D158), "Cian" to Color(0xFF64D2FF),
+        "Azul" to Color(0xFF0A84FF), "Morado" to Color(0xFFBF5AF2), "Rosa" to Color(0xFFFF375F),
+    )
+    /** El acento propio del estilo, para pintar la opción «Predeterminado». */
+    val delEstilo: Color get() = if (esCristal) Color(0xFF0A84FF) else Color(0xFF76F265)
+    val elegido: Color? get() = lista.getOrNull(Ajustes.acento)?.second
+}
+
 /**
  * Colores activos. Cada propiedad lee el tema actual (estado de Compose), así que cambiar de tema
  * redibuja toda la interfaz sin tocar el resto del código.
@@ -138,7 +166,8 @@ private fun familia(recurso: Int) = FontFamily(
 )
 private val ManropeReal = familia(R.font.manrope)
 private val InterReal = familia(R.font.inter)
-val Manrope: FontFamily get() = if (Ajustes.fuenteSistema) FontFamily.Default else ManropeReal
+// En Cristal los títulos van también en Inter, más cerca de la fuente del sistema de iOS.
+val Manrope: FontFamily get() = if (Ajustes.fuenteSistema) FontFamily.Default else if (esCristal) InterReal else ManropeReal
 val Inter: FontFamily get() = if (Ajustes.fuenteSistema) FontFamily.Default else InterReal
 
 private fun tipografia(): Typography = Typography().let { t ->
@@ -183,14 +212,17 @@ object ColorPortada {
 
 private fun hsv(h: Float, s: Float, v: Float) = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
 
-/** Paleta con el acento de la canción: cambia solo los colores de énfasis, el fondo y el texto siguen siendo los del tema. */
-private fun paletaConAcento(b: DatosPaleta, acento: Color): DatosPaleta {
+/**
+ * Paleta con otro acento (el de la canción o el elegido): cambia solo los colores de énfasis, el fondo y el texto siguen
+ * siendo los del tema. En Cristal el texto sobre el acento va en blanco, como en iOS.
+ */
+private fun paletaConAcento(b: DatosPaleta, acento: Color, textoBlanco: Boolean = false): DatosPaleta {
     val h = FloatArray(3)
     android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (acento.red * 255).toInt(), (acento.green * 255).toInt(), (acento.blue * 255).toInt()), h)
     val s = h[1].coerceIn(0.5f, 0.9f)
     return if (b.oscuro) DatosPaleta(
         true, b.lienzo, b.superficie, b.elevada, b.borde,
-        hsv(h[0], s, 0.95f), hsv(h[0], s * 0.65f, 1f), b.lienzo,
+        hsv(h[0], s, 0.95f), hsv(h[0], s * 0.65f, 1f), if (textoBlanco) Color.White else b.lienzo,
         b.texto, b.textoSec, b.error, b.errorFondo, b.errorFuerte,
         hsv(h[0], 0.65f, 0.22f), hsv(h[0], 0.45f, 0.27f), hsv(h[0], 0.55f, 0.31f), b.neutro,
     ) else DatosPaleta(
@@ -207,14 +239,18 @@ fun TemaMusica(acento: Color? = null, contenido: @Composable () -> Unit) {
     val sistemaOscuro = androidx.compose.foundation.isSystemInDarkTheme()
     val oscuro = when (Ajustes.tema) { ModoTema.OSCURO -> true; ModoTema.CLARO -> false; ModoTema.SISTEMA -> sistemaOscuro }
     val dinamico = Ajustes.colorDinamico && android.os.Build.VERSION.SDK_INT >= 31
+    val cristal = esCristal
     val datos0 = when {
+        cristal -> if (oscuro) paletaCristalOscura else paletaCristalClara
         dinamico -> paletaDinamica(if (oscuro) androidx.compose.material3.dynamicDarkColorScheme(ctx) else androidx.compose.material3.dynamicLightColorScheme(ctx), oscuro)
         !oscuro -> paletaClara
         Ajustes.amoled -> paletaAmoled
         else -> paletaOscura
     }
     // Al cambiar entre claro, oscuro, AMOLED o acento de canción, los colores se funden en una sola pasada (sin doble animación).
-    val datos = paletaAnimada(if (acento != null) paletaConAcento(datos0, acento) else datos0)
+    // El de la canción manda; si no, el elegido en Apariencia; si no, el propio del estilo (o el dinámico).
+    val acentoFinal = acento ?: Acentos.elegido
+    val datos = paletaAnimada(if (acentoFinal != null) paletaConAcento(datos0, acentoFinal, textoBlanco = cristal) else datos0)
     Paleta.datos = datos
     // Iconos de la barra de estado y de navegación legibles sobre el tema (claros en oscuro, oscuros en claro).
     val vista = androidx.compose.ui.platform.LocalView.current

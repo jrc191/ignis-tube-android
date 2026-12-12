@@ -455,11 +455,36 @@ fun AvisoError(texto: String, alSaltar: () -> Unit) {
 
 @Composable
 fun BarraSuperior(titulo: String, alAtras: (() -> Unit)? = null, acciones: @Composable RowScope.() -> Unit = {}) {
+    if (esCristal) return BarraSuperiorCristal(titulo, alAtras, acciones)
     Row(Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (alAtras != null) IconButton(onClick = alAtras) { Icon(Iconos.Atras, "Atrás") }
         else Spacer(Modifier.width(8.dp))
         Text(titulo, Modifier.weight(1f), fontSize = if (alAtras == null) 28.sp else 22.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, overflow = TextOverflow.Ellipsis)
         acciones()
+    }
+}
+
+/**
+ * Barra superior de Cristal. En las pestañas: título grande y en negrita a la izquierda y las acciones en una píldora.
+ * En las pantallas de detalle: botón redondo de atrás, título centrado y las acciones también en píldora.
+ */
+@Composable
+private fun BarraSuperiorCristal(titulo: String, alAtras: (() -> Unit)?, acciones: @Composable RowScope.() -> Unit) {
+    val pildora = Modifier.clip(CircleShape).background(Paleta.Superficie)
+    if (alAtras == null) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().height(68.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(titulo, Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, overflow = TextOverflow.Ellipsis, letterSpacing = (-0.5).sp)
+            Row(pildora, verticalAlignment = Alignment.CenterVertically, content = acciones)
+        }
+    } else {
+        Box(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 12.dp)) {
+            Box(Modifier.align(Alignment.CenterStart)) { BotonRedondo(Iconos.Atras, "Atrás", alPulsar = alAtras) }
+            Text(
+                titulo, Modifier.align(Alignment.Center).padding(horizontal = 64.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                fontFamily = Manrope, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            )
+            Row(Modifier.align(Alignment.CenterEnd).then(pildora), verticalAlignment = Alignment.CenterVertically, content = acciones)
+        }
     }
 }
 
@@ -503,8 +528,9 @@ fun DeslizadorVertical(valor: Float, rango: ClosedFloatingPointRange<Float>, alC
 
 /** Forma y fondo de las hojas, menús y avisos: los mismos en toda la app (redondeados y sobre `Paleta.Elevada`). */
 object Flotantes {
-    val FormaMenu = RoundedCornerShape(16.dp)
-    val FormaAviso = RoundedCornerShape(16.dp)
+    // En Cristal, más redondeadas, como las hojas y menús de iOS.
+    val FormaMenu: RoundedCornerShape get() = RoundedCornerShape(if (esCristal) 22.dp else 16.dp)
+    val FormaAviso: RoundedCornerShape get() = RoundedCornerShape(if (esCristal) 22.dp else 16.dp)
     val Fondo: Color get() = Paleta.Elevada
 }
 

@@ -22,36 +22,50 @@ import kotlinx.coroutines.launch
 
 @Composable
 private fun Seccion(texto: String) =
-    Text(texto, Modifier.padding(start = 8.dp, top = 18.dp, bottom = 6.dp), fontSize = 13.sp, color = Paleta.Secundario, fontWeight = FontWeight.SemiBold)
+    if (esCristal) Text(texto, Modifier.padding(start = 16.dp, top = 22.dp, bottom = 6.dp), fontSize = 15.sp, color = Paleta.TextoSec)
+    else Text(texto, Modifier.padding(start = 8.dp, top = 18.dp, bottom = 6.dp), fontSize = 13.sp, color = Paleta.Secundario, fontWeight = FontWeight.SemiBold)
 
+/**
+ * Tarjeta de ajustes. En Cristal, sin borde y más redondeada; las filas llevan una separación fina debajo y una tira del
+ * color de la tarjeta tapa la de la última, como en las listas agrupadas de iOS.
+ */
 @Composable
-private fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.() -> Unit) =
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Paleta.Superficie).border(1.dp, Paleta.Borde.copy(alpha = 0.5f), RoundedCornerShape(20.dp)), content = contenido)
+private fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.() -> Unit) {
+    if (esCristal) Box(modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Paleta.Superficie)) {
+        Column(Modifier.fillMaxWidth(), content = contenido)
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(Paleta.Superficie))
+    }
+    else Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Paleta.Superficie).border(1.dp, Paleta.Borde.copy(alpha = 0.5f), RoundedCornerShape(20.dp)), content = contenido)
+}
+
+/** Separación de Cristal bajo las filas con icono (empieza en el texto) y color de sus iconos (el acento). */
+private val separacion: Modifier get() = if (esCristal) Modifier.separacionCristal(56.dp) else Modifier
+private val tinteIcono get() = if (esCristal) Paleta.Primario else Paleta.TextoSec
 
 @Composable
 private fun FilaAjuste(icono: ImageVector, titulo: String, detalle: String?, alPulsar: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = alPulsar).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icono, null, tint = Paleta.TextoSec)
+    Row(Modifier.fillMaxWidth().then(separacion).clickable(onClick = alPulsar).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icono, null, tint = tinteIcono)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(titulo, fontSize = 16.sp)
             if (detalle != null) Text(detalle, fontSize = 13.sp, color = Paleta.TextoSec)
         }
-        Icon(Iconos.Chevron, null, Modifier.size(24.dp), tint = Paleta.TextoSec)
+        Icon(Iconos.Chevron, null, Modifier.size(if (esCristal) 20.dp else 24.dp), tint = Paleta.TextoSec)
     }
 }
 
 @Composable
 private fun FilaInterruptor(icono: ImageVector, titulo: String, detalle: String?, valor: Boolean, alCambiar: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { alCambiar(!valor) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icono, null, tint = Paleta.TextoSec)
+    Row(Modifier.fillMaxWidth().then(separacion).clickable { alCambiar(!valor) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icono, null, tint = tinteIcono)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(titulo, fontSize = 16.sp)
             if (detalle != null) Text(detalle, fontSize = 13.sp, color = Paleta.TextoSec)
         }
         Spacer(Modifier.width(8.dp))
-        Switch(valor, alCambiar, colors = SwitchDefaults.colors(checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario))
+        Switch(valor, alCambiar, colors = coloresInterruptor())
     }
 }
 
@@ -98,18 +112,73 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
 @Composable
 fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+        item { Seccion("Estilo de la aplicación") }
+        item {
+            Tarjeta {
+                EstiloApp.entries.forEach { e ->
+                    Row(
+                        Modifier.fillMaxWidth().then(separacion).clickable { Ajustes.fijarEstilo(e) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MuestraEstilo(e)
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(e.etiqueta, fontSize = 16.sp)
+                            Text(e.descripcion, fontSize = 13.sp, color = Paleta.TextoSec)
+                        }
+                        if (Ajustes.estilo == e) Icon(Iconos.Check, "Elegido", tint = Paleta.Primario)
+                    }
+                }
+            }
+        }
         item { Seccion("Tema") }
         item {
             Tarjeta {
-                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (esCristal) SelectorSegmentado(
+                    listOf(ModoTema.SISTEMA to "Sistema", ModoTema.CLARO to "Claro", ModoTema.OSCURO to "Oscuro"), Ajustes.tema,
+                    Modifier.padding(12.dp), Ajustes::fijarTema,
+                )
+                else Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChipFiltro("Sistema", Ajustes.tema == ModoTema.SISTEMA) { Ajustes.fijarTema(ModoTema.SISTEMA) }
                     ChipFiltro("Claro", Ajustes.tema == ModoTema.CLARO) { Ajustes.fijarTema(ModoTema.CLARO) }
                     ChipFiltro("Oscuro", Ajustes.tema == ModoTema.OSCURO) { Ajustes.fijarTema(ModoTema.OSCURO) }
                 }
-                FilaInterruptor(Iconos.Luna, "Oscuro AMOLED", "Fondo negro puro (en tema oscuro)", Ajustes.amoled, Ajustes::fijarAmoled)
+                // Cristal ya es negro puro en oscuro y usa sus propios colores: AMOLED y color dinámico no aplican.
+                if (!esCristal) FilaInterruptor(Iconos.Luna, "Oscuro AMOLED", "Fondo negro puro (en tema oscuro)", Ajustes.amoled, Ajustes::fijarAmoled)
                 FilaInterruptor(Iconos.Paleta, "Color según la canción", "El color de acento sigue la portada de lo que suena", Ajustes.colorSegunCancion, Ajustes::fijarColorSegunCancion)
-                if (android.os.Build.VERSION.SDK_INT >= 31)
+                if (!esCristal && android.os.Build.VERSION.SDK_INT >= 31)
                     FilaInterruptor(Iconos.Paleta, "Color dinámico", "Usar los colores de tu fondo de pantalla", Ajustes.colorDinamico, Ajustes::fijarColorDinamico)
+            }
+        }
+        item { Seccion("Color de acento") }
+        item {
+            Tarjeta {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CirculoAcento(Acentos.delEstilo, "Predeterminado", Ajustes.acento !in Acentos.lista.indices) { Ajustes.fijarAcento(-1) }
+                    Acentos.lista.forEachIndexed { i, (nombre, color) -> CirculoAcento(color, nombre, Ajustes.acento == i) { Ajustes.fijarAcento(i) } }
+                }
+                if (!esCristal && Ajustes.colorDinamico && android.os.Build.VERSION.SDK_INT >= 31 && Ajustes.acento !in Acentos.lista.indices)
+                    Text("Con el color dinámico, «Predeterminado» usa el de tu fondo de pantalla.", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), fontSize = 12.sp, color = Paleta.TextoSec)
+                if (Ajustes.colorSegunCancion)
+                    Text("En el reproductor manda el color de la portada («Color según la canción»).", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), fontSize = 12.sp, color = Paleta.TextoSec)
+            }
+        }
+        if (esCristal) {
+            item { Seccion("Vidrio") }
+            item {
+                Tarjeta {
+                    FilaDeslizador(
+                        "Transparencia del vidrio", "${(Ajustes.transparenciaVidrio * 100).roundToInt()} %", Ajustes.transparenciaVidrio, 0f..1f, 9,
+                        { Ajustes.fijarTransparenciaVidrio((it * 10).roundToInt() / 10f) }, { Ajustes.fijarTransparenciaVidrio(0.6f) },
+                    )
+                    Text(
+                        "Cuánto se ve lo que pasa por detrás de la barra de pestañas. El desenfoque necesita Android 12 o posterior.",
+                        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), fontSize = 12.sp, color = Paleta.TextoSec,
+                    )
+                }
             }
         }
         item { Seccion("Texto y aspecto") }
@@ -161,6 +230,37 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
             }
         }
     }
+}
+
+/** Miniatura de cada estilo: Material con su barra de siempre; Cristal, negro con la píldora flotante. */
+@Composable
+private fun MuestraEstilo(e: EstiloApp) {
+    val cristal = e == EstiloApp.CRISTAL
+    val fondo = if (cristal) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color(0xFF121412)
+    val acento = if (cristal) androidx.compose.ui.graphics.Color(0xFF0A84FF) else androidx.compose.ui.graphics.Color(0xFF76F265)
+    Box(Modifier.size(width = 40.dp, height = 56.dp).clip(RoundedCornerShape(8.dp)).background(fondo).border(1.dp, Paleta.Borde, RoundedCornerShape(8.dp))) {
+        // Título: grande en Cristal, normal en Material.
+        Box(Modifier.padding(start = 5.dp, top = 6.dp).size(width = if (cristal) 20.dp else 14.dp, height = if (cristal) 5.dp else 3.dp).clip(RoundedCornerShape(2.dp)).background(androidx.compose.ui.graphics.Color.White))
+        if (cristal) Box(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp, start = 4.dp, end = 4.dp).fillMaxWidth().height(9.dp)
+                .clip(RoundedCornerShape(50)).background(androidx.compose.ui.graphics.Color(0xFF2C2C2E)),
+        ) { Box(Modifier.padding(2.dp).size(width = 9.dp, height = 5.dp).clip(RoundedCornerShape(50)).background(acento)) }
+        else Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(10.dp).background(androidx.compose.ui.graphics.Color(0xFF1E211E))) {
+            Box(Modifier.padding(start = 6.dp, top = 3.dp).size(4.dp).clip(RoundedCornerShape(50)).background(acento))
+        }
+    }
+}
+
+/** Círculo de un color de acento; el elegido lleva un anillo alrededor. */
+@Composable
+private fun CirculoAcento(color: androidx.compose.ui.graphics.Color, nombre: String, elegido: Boolean, alPulsar: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(RoundedCornerShape(50))
+            .then(if (elegido) Modifier.border(2.dp, color, RoundedCornerShape(50)) else Modifier)
+            .clickable(onClickLabel = "Acento $nombre", role = androidx.compose.ui.semantics.Role.RadioButton, onClick = alPulsar)
+            .padding(if (elegido) 5.dp else 2.dp).clip(RoundedCornerShape(50)).background(color),
+        contentAlignment = Alignment.Center,
+    ) { if (elegido) Icon(Iconos.Check, "$nombre, elegido", Modifier.size(18.dp), tint = androidx.compose.ui.graphics.Color.White) }
 }
 
 /** Ajustes → Apariencia → Animaciones: interruptor general, velocidad y cada animación por apartados. */
@@ -224,7 +324,7 @@ private fun FilaInterruptorSimple(titulo: String, detalle: String, valor: Boolea
             Text(detalle, fontSize = 12.sp, color = Paleta.TextoSec)
         }
         Spacer(Modifier.width(8.dp))
-        Switch(valor, alCambiar, enabled = habilitado, colors = SwitchDefaults.colors(checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario))
+        Switch(valor, alCambiar, enabled = habilitado, colors = coloresInterruptor())
     }
 }
 
