@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -72,32 +73,82 @@ fun Modifier.vidrio(forma: Shape): Modifier {
 /**
  * Barra de pestañas de Cristal: una píldora de vidrio que flota sobre el contenido. La pestaña activa va dentro de una
  * píldora más oscura que se desliza de una a otra, con el icono y el texto en el color de acento.
+ *
+ * Plegada (al bajar por una lista) la píldora se encoge hasta un círculo con el icono de la pestaña actual, a la
+ * izquierda, y a la derecha aparece otro con la lupa. Tocar el círculo la vuelve a abrir.
  */
 @Composable
-fun BarraPestanasCristal(iconos: List<ImageVector>, titulos: List<String>, seleccionada: Int?, alElegir: (Int) -> Unit) {
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(62.dp).vidrio(CircleShape).padding(4.dp)) {
-            val ancho = maxWidth / iconos.size.coerceAtLeast(1)
-            val x by animateDpAsState(ancho * (seleccionada ?: 0), Animacion.MARCA_PESTANAS.spec(androidx.compose.animation.core.tween(ms(260), easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "pastilla")
-            val alfa by androidx.compose.animation.core.animateFloatAsState(if (seleccionada != null) 1f else 0f, label = "pastilla-alfa")
-            Box(
-                Modifier.offset(x = x).width(ancho).fillMaxHeight().clip(CircleShape)
-                    .background(Filo.copy(alpha = (if (Paleta.datos.oscuro) 0.14f else 0.08f) * alfa)),
+fun BarraPestanasCristal(
+    iconos: List<ImageVector>, titulos: List<String>, seleccionada: Int?, actual: Int, plegada: Boolean,
+    alDesplegar: () -> Unit, alBuscar: (() -> Unit)?, alElegir: (Int) -> Unit,
+) {
+    val p by androidx.compose.animation.core.animateFloatAsState(
+        if (plegada) 1f else 0f,
+        Animacion.MARCA_PESTANAS.spec(androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 420f)),
+        label = "barra-plegada",
+    )
+    val circulo = 62.dp
+    BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 8.dp).height(circulo)) {
+        val completo = maxWidth
+        // La píldora se encoge hacia la izquierda; su contenido sigue midiendo lo de siempre y el vidrio lo recorta.
+        Box(Modifier.width(androidx.compose.ui.unit.lerp(completo, circulo, p.coerceIn(0f, 1f))).fillMaxHeight().vidrio(CircleShape)) {
+            if (p < 0.999f) PestanasCompletas(
+                iconos, titulos, seleccionada, alElegir,
+                Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(completo).fillMaxHeight()
+                    .graphicsLayer { alpha = (1f - p * 1.6f).coerceIn(0f, 1f) },
             )
-            Row(Modifier.fillMaxSize().selectableGroup()) {
-                iconos.forEachIndexed { i, ic ->
-                    val activa = i == seleccionada
-                    val tinte by animateColorAsState(if (activa) Paleta.Primario else Paleta.Texto, label = "tinte-pestana")
-                    Column(
-                        Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(activa, role = Role.Tab) { alElegir(i) },
-                        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(ic, null, Modifier.size(24.dp), tint = tinte)
-                        Text(titulos[i], fontSize = 10.sp, color = tinte, fontWeight = if (activa) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
-                    }
+            if (p > 0.001f) Box(
+                Modifier.size(circulo).graphicsLayer { alpha = ((p - 0.35f) / 0.65f).coerceIn(0f, 1f) }
+                    .clickable(role = Role.Button, onClickLabel = "Mostrar las pestañas", onClick = alDesplegar),
+                contentAlignment = Alignment.Center,
+            ) { Icon(iconos[actual.coerceIn(0, iconos.lastIndex)], titulos[actual.coerceIn(0, titulos.lastIndex)], Modifier.size(26.dp), tint = Paleta.Primario) }
+        }
+        if (alBuscar != null && p > 0.001f) Box(
+            Modifier.align(Alignment.CenterEnd).size(circulo)
+                .graphicsLayer { alpha = p.coerceIn(0f, 1f); val e = 0.6f + 0.4f * p; scaleX = e; scaleY = e }
+                .vidrio(CircleShape).clickable(role = Role.Button, onClickLabel = "Buscar", onClick = alBuscar),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Iconos.Buscar, "Buscar", Modifier.size(26.dp), tint = Paleta.Primario) }
+    }
+}
+
+@Composable
+private fun PestanasCompletas(iconos: List<ImageVector>, titulos: List<String>, seleccionada: Int?, alElegir: (Int) -> Unit, modifier: Modifier) {
+    BoxWithConstraints(modifier.padding(4.dp)) {
+        val ancho = maxWidth / iconos.size.coerceAtLeast(1)
+        val x by animateDpAsState(ancho * (seleccionada ?: 0), Animacion.MARCA_PESTANAS.spec(androidx.compose.animation.core.tween(ms(260), easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "pastilla")
+        val alfa by androidx.compose.animation.core.animateFloatAsState(if (seleccionada != null) 1f else 0f, label = "pastilla-alfa")
+        Box(
+            Modifier.offset(x = x).width(ancho).fillMaxHeight().clip(CircleShape)
+                .background(Filo.copy(alpha = (if (Paleta.datos.oscuro) 0.14f else 0.08f) * alfa)),
+        )
+        Row(Modifier.fillMaxSize().selectableGroup()) {
+            iconos.forEachIndexed { i, ic ->
+                val activa = i == seleccionada
+                val tinte by animateColorAsState(if (activa) Paleta.Primario else Paleta.Texto, label = "tinte-pestana")
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(activa, role = Role.Tab) { alElegir(i) },
+                    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(ic, null, Modifier.size(24.dp), tint = tinte)
+                    Text(titulos[i], fontSize = 10.sp, color = tinte, fontWeight = if (activa) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
                 }
             }
         }
+    }
+}
+
+/**
+ * Pliega la barra de Cristal al bajar por cualquier lista de la pantalla y la despliega al subir. Solo mira el
+ * desplazamiento vertical, así que deslizar entre pestañas o por un carrusel no la mueve.
+ */
+class PlegadoBarra : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+    var plegada by mutableStateOf(false)
+    override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+        if (kotlin.math.abs(available.y) > kotlin.math.abs(available.x)) {
+            if (available.y < -6f) plegada = true else if (available.y > 6f) plegada = false
+        }
+        return Offset.Zero
     }
 }
 

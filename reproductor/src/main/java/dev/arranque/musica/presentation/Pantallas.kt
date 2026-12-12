@@ -3,6 +3,7 @@
 package dev.arranque.musica.presentation
 
 import dev.chrisbanes.haze.hazeSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import dev.chrisbanes.haze.rememberHazeState
 import android.content.Intent
 import android.net.Uri
@@ -397,6 +398,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     val sonandoAhora by rep.reproduciendo.collectAsState()
     // Lo que pasa por detrás de la barra de pestañas de vidrio (estilo Cristal).
     val vidrio = rememberHazeState()
+    // Barra de Cristal plegada al bajar por una lista; se vuelve a abrir al cambiar de pantalla, pestaña o búsqueda.
+    val plegado = remember { PlegadoBarra() }
+    LaunchedEffect(pestanaVista, destino, buscando) { plegado.plegada = false }
     CompositionLocalProvider(LocalTransicionCompartida provides this@SharedTransitionLayout, LocalReproduciendo provides sonandoAhora, LocalVidrio provides vidrio) {
     Surface(Modifier.fillMaxSize(), color = Paleta.Lienzo) {
         Box(Modifier.fillMaxSize()) {
@@ -486,7 +490,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             MiniReproductorVivo(rep)
                         }
                         if (!horizontal && esCristal) BarraPestanasCristal(
-                            iconosPestana, titulosPestana, pestanaVista.takeIf { destino == null || it == 3 },
+                            iconosPestana, titulosPestana, pestanaVista.takeIf { destino == null || it == 3 }, pestanaVista, plegado.plegada,
+                            alDesplegar = { plegado.plegada = false },
+                            alBuscar = if (destino == null && pestanaVista != 3) ({ buscando = true }) else null,
                         ) { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = "" }
                         else if (!horizontal) NavigationBar(
                             Modifier.background(Paleta.Superficie.copy(alpha = 0.86f))
@@ -505,7 +511,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 },
             ) { m ->
                 CompositionLocalProvider(LocalRellenoInferior provides m.calculateBottomPadding()) {
-                Column(Modifier.padding(top = m.calculateTopPadding()).fillMaxSize().then(if (esCristal) Modifier.hazeSource(vidrio) else Modifier)) {
+                Column(Modifier.padding(top = m.calculateTopPadding()).fillMaxSize().then(if (esCristal) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
                     // Avisos superiores: con la animación activa aparecen y se van plegándose, sin empujar la lista de golpe.
                     val bAnim = Animacion.BANNERS
                     val bEntra = expandVertically(bAnim.specFinita(tween(ms(200)))) + fadeIn(bAnim.specFinita(tween(ms(160))))
