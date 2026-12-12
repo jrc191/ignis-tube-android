@@ -64,7 +64,7 @@ class ContenedorMusica private constructor(private val contexto: Context) {
     val reproductor: ReproductorControl = MotorMusica.obtener(contexto)
     val sincronizar = SincronizarBiblioteca(biblioteca)
     val cargarLetra = CargarLetra(biblioteca)
-    val buscarLetraEnLinea = BuscarLetraEnLinea(biblioteca, dev.arranque.musica.data.LetrasEnCadena(listOf(LrcLib(), dev.arranque.musica.data.LyricsOvh())))
+    val buscarLetraEnLinea = BuscarLetraEnLinea(biblioteca, dev.arranque.musica.data.LetrasEnCadena(listOf(LrcLib(), dev.arranque.musica.data.NetEase(), dev.arranque.musica.data.LyricsOvh())))
     val guardarLetra = GuardarLetraPropia(biblioteca)
     val reproducir = ReproducirCanciones(reproductor)
     val gestionarListas = GestionarListas(listas)

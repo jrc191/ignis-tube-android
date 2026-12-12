@@ -82,7 +82,7 @@ no tener que fiarte de nadie para ello.
 ### Letras
 
 - Letras sincronizadas desde `.lrc` junto al archivo o desde las etiquetas.
-- Búsqueda en línea en [LRCLIB](https://lrclib.net) (sincronizadas) y, si no la tiene, en [lyrics.ovh](https://lyrics.ovh).
+- Búsqueda en línea en [LRCLIB](https://lrclib.net), [NetEase Cloud Music](https://music.163.com) y [lyrics.ovh](https://lyrics.ovh), quedándose con la primera sincronizada.
   Solo se envían artista y título, y solo la primera vez que suena cada canción. Se puede apagar en Ajustes → Letras.
 - Tamaño del texto ajustable; la línea actual se sigue sola.
 
@@ -194,7 +194,7 @@ flowchart LR
     subgraph DATA["data"]
         SQL[RepositorioSqlite] --> DB[(SQLite)]
         SAF[EscanerSaf + EtiquetasAudio]
-        NET[LrcLib · lyrics.ovh · fotos]
+        NET[LrcLib · NetEase · lyrics.ovh · fotos]
         BK[CopiaSeguridad]
     end
     subgraph PL["player · Media3 (módulo motor)"]
@@ -280,7 +280,7 @@ firma, etiqueta y crea la release. Los pasos y los secretos están en [CONTRIBUT
 
 | Permiso | Para qué |
 |---|---|
-| `INTERNET` | Letras (LRCLIB, lyrics.ovh) y fotos de artistas ([Deezer](https://developers.deezer.com/api)). Se envían solo el artista y el título. Las dos opciones vienen activadas y se apagan en Ajustes. |
+| `INTERNET` | Letras (LRCLIB, NetEase, lyrics.ovh) y fotos de artistas ([Deezer](https://developers.deezer.com/api)). Se envían solo el artista y el título. Las dos opciones vienen activadas y se apagan en Ajustes. |
 | `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK` | Seguir sonando con la pantalla apagada. |
 | `POST_NOTIFICATIONS` | La notificación con los controles. |
 | `MODIFY_AUDIO_SETTINGS` | Pedir la salida USB bit-perfect (Android 14+). |

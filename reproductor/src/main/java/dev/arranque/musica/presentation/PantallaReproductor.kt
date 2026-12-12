@@ -822,7 +822,7 @@ private fun DialogoBuscarLetra(c: Cancion, rep: ReproductorViewModel, alEscribir
                 ) { Text(if (buscando) "Buscando…" else "Buscar automáticamente", fontWeight = FontWeight.Bold) }
                 if (buscando) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Paleta.Primario, trackColor = Paleta.Borde)
                 mensaje?.let { Text(it, color = Paleta.Error, fontSize = 13.sp) }
-                Text("Se prueba primero lrclib.net (título, artista, álbum y duración) y, si no la tiene, lyrics.ovh (artista y título): al pulsar el botón o, con la búsqueda automática activada, la primera vez que suena la canción.", fontSize = 11.sp, color = Paleta.TextoSec)
+                Text("Se prueba lrclib.net (título, artista, álbum y duración), NetEase Cloud Music y lyrics.ovh (artista y título), y se usa la primera sincronizada: al pulsar el botón o, con la búsqueda automática activada, la primera vez que suena la canción.", fontSize = 11.sp, color = Paleta.TextoSec)
                 HorizontalDivider(color = Paleta.Borde)
                 Text("Genius no permite descargar letras sin licencia: se abre en el navegador para que la leas o copies.", fontSize = 11.sp, color = Paleta.TextoSec)
                 OutlinedButton(onClick = { abrir("https://genius.com/search?q=$consulta") }, Modifier.fillMaxWidth()) { Text("Abrir en Genius") }

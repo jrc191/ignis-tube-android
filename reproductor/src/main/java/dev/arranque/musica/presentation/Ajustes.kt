@@ -58,6 +58,7 @@ object Ajustes {
         transparenciaVidrio = prefs.getFloat("transparencia_vidrio", 0.6f)
         letraPorPalabras = prefs.getBoolean("letra_palabras", true)
         letraFuera = prefs.getBoolean("letra_fuera", true)
+        letraNetease = prefs.getBoolean("letra_netease", true)
         vistaCanciones = VistaCanciones.entries.firstOrNull { it.name == prefs.getString("vista_canciones", "") } ?: VistaCanciones.LISTA
     }
 
@@ -114,6 +115,9 @@ object Ajustes {
     /** Muestra el verso que suena en la notificación y en el widget grande. */
     var letraFuera by mutableStateOf(true); private set
     fun fijarLetraFuera(v: Boolean) { letraFuera = v; prefs.edit().putBoolean("letra_fuera", v).apply() }
+    /** Si LRCLIB no tiene la letra sincronizada, se prueba también en NetEase Cloud Music (solo título, artista y duración). */
+    var letraNetease by mutableStateOf(true); private set
+    fun fijarLetraNetease(v: Boolean) { letraNetease = v; prefs.edit().putBoolean("letra_netease", v).apply() }
 
     fun fijarTema(v: ModoTema) { tema = v; prefs.edit().putString("tema", v.name).apply() }
     fun fijarAmoled(v: Boolean) { amoled = v; prefs.edit().putBoolean("amoled", v).apply() }

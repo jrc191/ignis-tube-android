@@ -8,6 +8,7 @@ import dev.arranque.musica.data.BaseMusica
 import dev.arranque.musica.data.RepositorioSqlite
 import dev.arranque.musica.domain.BibliotecaRepositorio
 import dev.arranque.musica.domain.Letra
+import dev.arranque.musica.domain.trozoQueSuena
 import dev.arranque.musica.presentation.Ajustes
 import dev.arranque.musica.presentation.ContenedorMusica
 import dev.arranque.musica.widget.ActualizadorWidgets
@@ -57,6 +58,8 @@ class PlayerConLetra(player: Player) : ForwardingPlayer(player) {
  * grande. Solo trabaja mientras suena y con la opción encendida; la letra se lee de la biblioteca al cambiar de canción.
  */
 object LetraFuera {
+    /** Lo que cabe en una línea de la notificación en un móvil normal (con los «…» de los trozos). */
+    private const val MAX_CARACTERES = 34
     private var repo: BibliotecaRepositorio? = null
     private var cancionId: String? = null
     private var letra: Letra? = null
@@ -87,8 +90,9 @@ object LetraFuera {
                 }
                 val l = letra
                 if (l == null || !l.sincronizada || !motor.player.isPlaying) { if (l == null || !l.sincronizada) publicar(app, null); continue }
-                val i = l.indiceEn(motor.player.currentPosition + Ajustes.letraDesfaseMs)
-                publicar(app, l.lineas.getOrNull(i)?.texto?.takeIf { it.isNotBlank() })
+                // Los versos largos no caben en una línea de la notificación: se enseña el trozo que se está cantando.
+                val pos = motor.player.currentPosition + Ajustes.letraDesfaseMs
+                publicar(app, l.trozoQueSuena(l.indiceEn(pos), pos, MAX_CARACTERES))
             }
         }
     }

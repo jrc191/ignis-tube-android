@@ -26,6 +26,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   En horizontal, la barra lateral es la misma píldora de vidrio en vertical, y el mini reproductor también es de
   vidrio.
 - **Color de acento** a elegir en Ajustes → Apariencia, en los dos estilos: el predeterminado o uno de siete colores.
+- **NetEase Cloud Music como fuente de letras** de respaldo: si LRCLIB no tiene la letra con tiempos, se busca ahí
+  (mucha música latina y urbana sincronizada) antes de lyrics.ovh. Se envían solo el título y el artista, y se apaga en
+  Ajustes → Letra.
+
+### Cambiado
+
+- Los versos largos ya no se cortan con «…» en la notificación, la pantalla de bloqueo y el widget: se parten en trozos
+  que caben y va saliendo el que se está cantando (palabra a palabra si el LRC trae esos tiempos).
+- La búsqueda de letras se queda con la primera fuente que la tenga sincronizada; si ninguna, con el texto sin tiempos.
 
 ### Corregido
 

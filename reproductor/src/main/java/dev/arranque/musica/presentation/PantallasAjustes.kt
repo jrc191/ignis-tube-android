@@ -448,7 +448,8 @@ fun PantallaAjustesLetra() {
                     Ajustes.letraDesfaseMs / 1000f, -5f..5f, 99, { Ajustes.fijarLetraDesfase((it * 10).roundToInt() * 100L) }, { Ajustes.fijarLetraDesfase(0) },
                 )
                 Text("Adelanta o retrasa la letra sincronizada, por ejemplo si el audio Bluetooth llega tarde.", Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp), fontSize = 12.sp, color = Paleta.TextoSec)
-                FilaInterruptor(Iconos.Letra, "Buscar letras automáticamente", "La primera vez que suena cada canción se busca su letra en LRCLIB y, si falla, en lyrics.ovh (se envían título y artista; LRCLIB también álbum y duración)", Ajustes.letraAutomatica, Ajustes::fijarLetraAutomatica)
+                FilaInterruptor(Iconos.Letra, "Buscar letras automáticamente", "La primera vez que suena cada canción se busca su letra en LRCLIB, NetEase y lyrics.ovh (se envían título y artista; LRCLIB también álbum y duración)", Ajustes.letraAutomatica, Ajustes::fijarLetraAutomatica)
+                FilaInterruptor(Iconos.Buscar, "Buscar también en NetEase", "Si LRCLIB no tiene la letra con tiempos, se prueba en NetEase Cloud Music, que tiene mucha música latina y urbana sincronizada (se envían título y artista)", Ajustes.letraNetease, Ajustes::fijarLetraNetease)
                 FilaInterruptor(Iconos.Sol, "Mantener la pantalla encendida", "Mientras se ven las letras, incluso en pausa", Ajustes.pantallaEncendidaLetra, Ajustes::fijarPantallaEncendidaLetra)
                 FilaInterruptor(Iconos.Letra, "Palabra a palabra", "Si la letra trae el tiempo de cada palabra (LRC mejorado), se iluminan una a una mientras se cantan", Ajustes.letraPorPalabras, Ajustes::fijarLetraPorPalabras)
                 FilaInterruptor(Iconos.ColaMusica, "Letra en la notificación y el widget", "El verso que suena sale en la notificación (y en los controles de la pantalla de bloqueo) y en el widget grande, en lugar del álbum", Ajustes.letraFuera, Ajustes::fijarLetraFuera)
@@ -456,7 +457,7 @@ fun PantallaAjustesLetra() {
         }
         item {
             Text(
-                "La búsqueda de letras prueba LRCLIB y, si no la tiene, lyrics.ovh: sola la primera vez que suena cada canción (se puede desactivar arriba) o cuando pulsas «Buscar». Genius y la búsqueda web se abren en el navegador.",
+                "La búsqueda de letras prueba LRCLIB, NetEase (si está activado) y lyrics.ovh, y se queda con la primera sincronizada: sola la primera vez que suena cada canción (se puede desactivar arriba) o cuando pulsas «Buscar». Genius y la búsqueda web se abren en el navegador.",
                 Modifier.padding(16.dp), fontSize = 12.sp, color = Paleta.TextoSec,
             )
         }
