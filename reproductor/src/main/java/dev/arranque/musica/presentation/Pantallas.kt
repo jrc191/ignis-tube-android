@@ -3,6 +3,7 @@
 package dev.arranque.musica.presentation
 
 import dev.chrisbanes.haze.hazeSource
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import dev.chrisbanes.haze.rememberHazeState
 import android.content.Intent
@@ -453,9 +454,20 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         )
                         k.buscando -> Row(Modifier.statusBarsPadding().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { buscando = false; bib.busqueda.value = "" }) { Icon(Iconos.Atras, "Cerrar búsqueda") }
+                            // Al abrir la búsqueda, el cursor va al campo y sale el teclado sin tener que tocarlo.
+                            val foco = remember { androidx.compose.ui.focus.FocusRequester() }
+                            val teclado = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+                            LaunchedEffect(Unit) {
+                                kotlinx.coroutines.delay(60)   // tras el primer fotograma, ya colocado
+                                runCatching { foco.requestFocus() }
+                                teclado?.show()
+                            }
                             OutlinedTextField(
-                                busqueda, { bib.busqueda.value = it }, Modifier.weight(1f), singleLine = true,
-                                placeholder = { Text("Buscar canciones, artistas, álbumes") },
+                                busqueda, { bib.busqueda.value = it }, Modifier.weight(1f).focusRequester(foco), singleLine = true,
+                                placeholder = { Text("Canciones, artistas, álbumes", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                leadingIcon = { Icon(Iconos.Buscar, null, tint = Paleta.TextoSec) },
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { teclado?.hide() }),
                                 // En Cristal, campo en píldora y sin borde, como la barra de búsqueda de iOS.
                                 shape = if (esCristal) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
