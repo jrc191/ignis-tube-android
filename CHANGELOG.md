@@ -10,6 +10,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - En el reproductor, al pulsar el nombre del artista se abre su página. Si la canción es de varios artistas, se
   elige a cuál ir.
+- **Letra en la notificación y en el widget**: el verso que suena sale en la notificación, en los controles de la
+  pantalla de bloqueo (y en el coche por Bluetooth) en lugar del artista, y en el widget grande. Se apaga en Ajustes →
+  Letra.
+- **Letra palabra a palabra**: si la letra trae el tiempo de cada palabra (LRC mejorado, `<mm:ss.xx>`), en el verso que
+  suena se iluminan una a una mientras se cantan. Antes esas marcas salían tal cual en el texto. Se apaga en Ajustes →
+  Letra.
+- **Parar al quitar la app de recientes** (Ajustes → Sonido, apagado por defecto): al deslizar Ignis fuera de la lista
+  de apps recientes, la música se para.
 
 ### Corregido
 

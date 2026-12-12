@@ -23,18 +23,28 @@ class ServicioMusica : MediaSessionService() {
                 // Icono propio (la nota de Ignis) en vez del genérico de Media3.
                 .also { it.setSmallIcon(dev.arranque.musica.R.drawable.ic_notificacion) },
         )
-        sesion = MediaSession.Builder(this, MotorMusica.obtener(this).player).setSessionActivity(abrir).build()
+        // La sesión ve el reproductor con el verso de la letra en el lugar del artista (si está activado).
+        val conLetra = PlayerConLetra(MotorMusica.obtener(this).player).also { PlayerConLetra.actual = it }
+        sesion = MediaSession.Builder(this, conLetra).setSessionActivity(abrir).build()
     }
 
     override fun onGetSession(controlInfo: MediaSession.ControllerInfo): MediaSession? = sesion
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Si no suena nada, el servicio no tiene motivo para seguir vivo.
+        // Si no suena nada, el servicio no tiene motivo para seguir vivo. Con «Parar al quitar la app de recientes»
+        // (Ajustes → Sonido), tampoco si suena: se pausa y se cierra.
+        dev.arranque.musica.presentation.Ajustes.iniciar(this)
         val p = sesion?.player
+        if (dev.arranque.musica.presentation.Ajustes.pararAlQuitar && p != null && p.playWhenReady) {
+            p.pause()
+            stopSelf()
+            return
+        }
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
     }
 
     override fun onDestroy() {
+        PlayerConLetra.actual = null
         sesion?.run { release() }
         sesion = null
         super.onDestroy()

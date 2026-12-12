@@ -37,10 +37,24 @@ data class ListaReproduccion(val id: Long, val nombre: String, val canciones: In
     val portadaUri: String? = null, val portadaCancionId: String? = null,
 )
 
-data class LineaLetra(val ms: Long, val texto: String)
+/** Palabra con su momento de entrada, para la letra palabra a palabra (LRC mejorado: `<mm:ss.xx>palabra`). */
+data class PalabraLetra(val ms: Long, val texto: String)
+
+/** Verso de una letra. `palabras` solo se rellena si el LRC trae tiempos por palabra; si no, está vacía. */
+data class LineaLetra(val ms: Long, val texto: String, val palabras: List<PalabraLetra> = emptyList())
 
 /** Letra de una canción; `sincronizada` es falso si no tiene tiempos. */
 class Letra(val lineas: List<LineaLetra>, val sincronizada: Boolean) {
+    /** Trae tiempos por palabra (en algún verso): se puede resaltar palabra a palabra. */
+    val porPalabras: Boolean = sincronizada && lineas.any { it.palabras.isNotEmpty() }
+
+    /** Cuántas palabras del verso `linea` han empezado ya en `posicionMs` (0 si aún ninguna o el verso no tiene). */
+    fun palabrasSonadas(linea: LineaLetra, posicionMs: Long): Int {
+        var n = 0
+        for (p in linea.palabras) if (p.ms <= posicionMs) n++ else break
+        return n
+    }
+
     /** Índice de la línea que suena en `posicionMs` (-1 antes de la primera). */
     fun indiceEn(posicionMs: Long): Int {
         if (!sincronizada || lineas.isEmpty()) return -1

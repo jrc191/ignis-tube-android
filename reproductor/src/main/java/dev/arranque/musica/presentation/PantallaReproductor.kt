@@ -621,8 +621,22 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
                     when { !l.sincronizada -> Paleta.Texto; sonando -> Paleta.Texto; else -> Paleta.TextoSec.copy(alpha = 0.55f) }, anim.spec(tween(ms(260))), label = "verso",
                 )
                 val escalaVerso by androidx.compose.animation.core.animateFloatAsState(if (!l.sincronizada || sonando || !anim.activa) 1f else 0.95f, anim.spec(tween(ms(260))), label = "verso-escala")
+                // Palabra a palabra (si el LRC trae tiempos por palabra): en el verso que suena, lo ya cantado va en el
+                // color del texto y lo que falta, atenuado. La posición solo se lee aquí, en ese verso.
+                val porPalabras = sonando && linea.palabras.isNotEmpty() && Ajustes.letraPorPalabras
+                val textoVerso = if (porPalabras) {
+                    val sonadas by remember(linea, desfase) { derivedStateOf { l.palabrasSonadas(linea, posicion.value + desfase) } }
+                    val apagado = Paleta.TextoSec.copy(alpha = 0.55f)
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        linea.palabras.forEachIndexed { k, p ->
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (k < sonadas) Paleta.Texto else apagado))
+                            append(p.texto)
+                            pop()
+                        }
+                    }
+                } else androidx.compose.ui.text.AnnotatedString(linea.texto.ifEmpty { "• • •" })
                 Text(
-                    linea.texto.ifEmpty { "• • •" },
+                    textoVerso,
                     Modifier.fillMaxWidth().clickable(enabled = l.sincronizada) { rep.buscar((linea.ms - desfase).coerceAtLeast(0)) }.padding(vertical = 10.dp)
                         .graphicsLayer { scaleX = escalaVerso; scaleY = escalaVerso; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) },
                     color = colorVerso,

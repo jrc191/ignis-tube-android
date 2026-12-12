@@ -43,6 +43,9 @@ object Ajustes {
         vibracion = prefs.getBoolean("vibracion", true)
         animacionesApagadas = prefs.getStringSet("animaciones_apagadas", emptySet()).orEmpty()
             .mapNotNull { n -> Animacion.entries.firstOrNull { it.name == n } }.toSet()
+        pararAlQuitar = prefs.getBoolean("parar_al_quitar", false)
+        letraPorPalabras = prefs.getBoolean("letra_palabras", true)
+        letraFuera = prefs.getBoolean("letra_fuera", true)
         vistaCanciones = VistaCanciones.entries.firstOrNull { it.name == prefs.getString("vista_canciones", "") } ?: VistaCanciones.LISTA
     }
 
@@ -79,6 +82,17 @@ object Ajustes {
     var vibracion by mutableStateOf(true); private set
     /** Animaciones opcionales que el usuario ha apagado una a una. */
     var animacionesApagadas by mutableStateOf<Set<Animacion>>(emptySet()); private set
+
+    /** Al quitar la app de recientes, la música se para y el servicio se cierra (si no, sigue sonando). */
+    var pararAlQuitar by mutableStateOf(false); private set
+    fun fijarPararAlQuitar(v: Boolean) { pararAlQuitar = v; prefs.edit().putBoolean("parar_al_quitar", v).apply() }
+
+    /** Resalta la letra palabra a palabra cuando el LRC trae tiempos por palabra. */
+    var letraPorPalabras by mutableStateOf(true); private set
+    fun fijarLetraPorPalabras(v: Boolean) { letraPorPalabras = v; prefs.edit().putBoolean("letra_palabras", v).apply() }
+    /** Muestra el verso que suena en la notificación y en el widget grande. */
+    var letraFuera by mutableStateOf(true); private set
+    fun fijarLetraFuera(v: Boolean) { letraFuera = v; prefs.edit().putBoolean("letra_fuera", v).apply() }
 
     fun fijarTema(v: ModoTema) { tema = v; prefs.edit().putString("tema", v.name).apply() }
     fun fijarAmoled(v: Boolean) { amoled = v; prefs.edit().putBoolean("amoled", v).apply() }

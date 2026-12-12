@@ -350,6 +350,8 @@ fun PantallaAjustesLetra() {
                 Text("Adelanta o retrasa la letra sincronizada, por ejemplo si el audio Bluetooth llega tarde.", Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp), fontSize = 12.sp, color = Paleta.TextoSec)
                 FilaInterruptor(Iconos.Letra, "Buscar letras automáticamente", "La primera vez que suena cada canción se busca su letra en LRCLIB y, si falla, en lyrics.ovh (se envían título y artista; LRCLIB también álbum y duración)", Ajustes.letraAutomatica, Ajustes::fijarLetraAutomatica)
                 FilaInterruptor(Iconos.Sol, "Mantener la pantalla encendida", "Mientras se ven las letras, incluso en pausa", Ajustes.pantallaEncendidaLetra, Ajustes::fijarPantallaEncendidaLetra)
+                FilaInterruptor(Iconos.Letra, "Palabra a palabra", "Si la letra trae el tiempo de cada palabra (LRC mejorado), se iluminan una a una mientras se cantan", Ajustes.letraPorPalabras, Ajustes::fijarLetraPorPalabras)
+                FilaInterruptor(Iconos.ColaMusica, "Letra en la notificación y el widget", "El verso que suena sale en la notificación (y en los controles de la pantalla de bloqueo) y en el widget grande, en lugar del álbum", Ajustes.letraFuera, Ajustes::fijarLetraFuera)
             }
         }
         item {
@@ -422,6 +424,11 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
                 FilaInterruptor(Iconos.Repetir, "Bucle A-B", "Muestra «Bucle A-B» en el menú del reproductor para repetir un pasaje", Ajustes.mostrarBucle) { v ->
                     Ajustes.fijarMostrarBucle(v); if (!v) rep.quitarBucle()
                 }
+                FilaInterruptor(
+                    Iconos.Cerrar, "Parar al quitar la app de recientes",
+                    "Al deslizar Ignis fuera de la lista de apps recientes, la música se para. Apagado, sigue sonando con la notificación",
+                    Ajustes.pararAlQuitar,
+                ) { v -> Ajustes.fijarPararAlQuitar(v) }
             }
         }
         if (android.os.Build.VERSION.SDK_INT >= 34) {

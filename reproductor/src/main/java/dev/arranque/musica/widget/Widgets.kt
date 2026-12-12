@@ -169,7 +169,7 @@ object ActualizadorWidgets {
                     v.setOnClickPendingIntent(R.id.w_play, orden(app, ReceptorControlWidget.ACCION_ALTERNAR, 2, f.hayCola))
                     v.setOnClickPendingIntent(R.id.w_siguiente, orden(app, ReceptorControlWidget.ACCION_SIGUIENTE, 3, f.hayCola))
                     if (layout == R.layout.w_grande) {
-                        v.setTextViewText(R.id.w_artista, listOfNotNull(f.artista, f.album?.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { "Toca para elegir música" })
+                        v.setTextViewText(R.id.w_artista, lineaGrande(f))
                         v.setTextViewText(R.id.w_info, f.info ?: "")
                         v.setImageViewResource(R.id.w_aleatorio, if (f.aleatorio) R.drawable.w_shuffle_on else R.drawable.w_shuffle)
                         v.setImageViewResource(R.id.w_repetir, when (f.repetir) { Repetir.NO -> R.drawable.w_repeat; Repetir.TODO -> R.drawable.w_repeat_on; Repetir.UNA -> R.drawable.w_repeat_one_on })
@@ -193,6 +193,23 @@ object ActualizadorWidgets {
                 // Un widget que no se pinta no debe cerrar la app.
             }
         }
+    }
+
+    /** Verso de la letra que suena (Ajustes → Letra); null = se ve el artista y el álbum. */
+    @Volatile private var verso: String? = null
+
+    private fun lineaGrande(f: Foto): String =
+        verso ?: listOfNotNull(f.artista, f.album?.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { "Toca para elegir música" }
+
+    /** Cambia el verso del widget grande sin repintar lo demás. */
+    fun fijarVerso(contexto: Context, nuevo: String?) {
+        if (nuevo == verso) return
+        verso = nuevo
+        val app = contexto.applicationContext
+        val lista = ids(app)[R.layout.w_grande] ?: return
+        val v = RemoteViews(app.packageName, R.layout.w_grande)
+        v.setTextViewText(R.id.w_artista, lineaGrande(tomar(app)))
+        try { AppWidgetManager.getInstance(app).partiallyUpdateAppWidget(lista, v) } catch (_: Exception) {}
     }
 
     /** Solo la barra y el tiempo (sin tocar la portada): barato, se repite mientras suena. */
