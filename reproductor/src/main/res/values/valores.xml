@@ -5,6 +5,7 @@
     <string name="widget_barra">Controles de reproducción en una fila</string>
     <string name="widget_grande">Portada grande con controles de reproducción</string>
     <color name="icono_fondo">#14181F</color>
+    <color name="icono_fondo_prueba">#3A2A05</color>
     <!-- Ventana de arranque: sigue el modo claro/oscuro del sistema (el tema por defecto de la app). Al abrir,
          MusicaActivity la ajusta al tema elegido en la app (claro, oscuro o AMOLED). La versión oscura está en values-night. -->
     <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">

@@ -28,7 +28,13 @@ android {
         // arquitecturas en un solo APK y -PporAbi (lo usa la publicación) saca un APK por arquitectura más el universal.
         if (!project.hasProperty("abiTodas") && !project.hasProperty("porAbi")) ndk { abiFilters += "arm64-v8a" }
         // APK de prueba (-Pprueba, lo compila GitHub Actions): se instala junto a la app de siempre sin tocar sus datos.
-        if (project.hasProperty("prueba")) {
+        // Nombre e icono propios para no confundirla con la de siempre en el cajón de apps (ver AndroidManifest.xml).
+        val prueba = project.hasProperty("prueba")
+        manifestPlaceholders["nombreApp"] = if (prueba) "Ignis Prueba" else "@string/app_name"
+        manifestPlaceholders["iconoApp"] = if (prueba) "@mipmap/ic_launcher_prueba" else "@mipmap/ic_launcher"
+        manifestPlaceholders["widgetBarra"] = if (prueba) "Ignis Prueba · barra" else "Ignis Música · barra"
+        manifestPlaceholders["widgetGrande"] = if (prueba) "Ignis Prueba · grande" else "Ignis Música · grande"
+        if (prueba) {
             applicationIdSuffix = ".prueba"
             versionNameSuffix = "-prueba"
         }
