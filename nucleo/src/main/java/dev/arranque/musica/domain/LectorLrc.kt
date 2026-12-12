@@ -28,12 +28,19 @@ object LectorLrc {
             // Una marca sin texto detrás (la del final del verso) no es una palabra.
             if (trozo.isNotBlank()) palabras += PalabraLetra(aMs(m.groupValues[1], m.groupValues[2], m.groupValues[3]), trozo)
         }
-        // Espacios normalizados: uno entre palabras, ninguno al principio ni al final del verso.
-        val limpias = palabras.mapIndexed { i, p ->
-            val t = p.texto.replace(Regex("\\s+"), " ")
-            p.copy(texto = if (i == 0) t.trimStart() else t).let { if (i == palabras.lastIndex) it.copy(texto = it.texto.trimEnd()) else it }
-        }.filter { it.texto.isNotEmpty() }
-        return limpias.joinToString("") { it.texto } to limpias
+        // Espacios normalizados: uno entre palabras (aunque vengan a los dos lados de la marca), ninguno al principio ni
+        // al final del verso.
+        val limpias = ArrayList<PalabraLetra>()
+        var finConEspacio = true
+        for (p in palabras) {
+            var t = p.texto.replace(Regex("\\s+"), " ")
+            if (finConEspacio) t = t.trimStart()
+            if (t.isEmpty()) continue
+            limpias += p.copy(texto = t)
+            finConEspacio = t.endsWith(' ')
+        }
+        if (limpias.isNotEmpty()) limpias[limpias.lastIndex] = limpias.last().let { it.copy(texto = it.texto.trimEnd()) }
+        return limpias.joinToString("") { it.texto } to limpias.filter { it.texto.isNotEmpty() }
     }
     private const val MAX_LINEAS = 5000
 
