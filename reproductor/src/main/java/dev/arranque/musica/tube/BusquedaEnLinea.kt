@@ -61,8 +61,9 @@ fun rememberBusquedaEnLinea(consulta: String, reintento: Int = 0): BusquedaEnLin
 }
 
 /**
- * Sección «En YouTube Music» de la búsqueda. `resumen`: en «Todo» solo las primeras. Al pulsar una canción suena la
- * lista de resultados desde ella. Sin menú: las acciones del menú (etiquetas, listas, ocultar) son de la biblioteca.
+ * Canciones de YouTube Music de una búsqueda. `resumen`: en «Todo» solo las primeras. Al pulsar una canción suena la
+ * lista de resultados desde ella; `alMenu` abre sus acciones (cola, artista, compartir). `cabecera`: el rótulo «En
+ * YouTube Music», que sobra en Explorar.
  */
 fun LazyListScope.resultadosEnLinea(
     estado: BusquedaEnLinea,
@@ -70,10 +71,12 @@ fun LazyListScope.resultadosEnLinea(
     actual: String?,
     reproducir: (List<Cancion>, Int) -> Unit,
     reintentar: () -> Unit,
+    alMenu: ((Cancion) -> Unit)? = null,
+    cabecera: Boolean = true,
 ) {
     if (estado == BusquedaEnLinea.Inactiva) return
     val canciones = (estado as? BusquedaEnLinea.Lista)?.canciones.orEmpty()
-    item(key = "cab-youtube") {
+    if (cabecera) item(key = "cab-youtube") {
         Text(
             if (estado is BusquedaEnLinea.Lista) "EN YOUTUBE MUSIC (${canciones.size})" else "EN YOUTUBE MUSIC",
             Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -97,7 +100,7 @@ fun LazyListScope.resultadosEnLinea(
                 Text("Nada en YouTube Music.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Paleta.TextoSec, fontSize = 14.sp)
             }
             itemsIndexed(canciones.take(if (resumen) 6 else canciones.size), key = { _, c -> "yt-" + c.id }) { i, c ->
-                FilaCancion(c, c.id == actual, { reproducir(canciones, i) }, null)
+                FilaCancion(c, c.id == actual, { reproducir(canciones, i) }, alMenu?.let { { it(c) } })
             }
         }
         BusquedaEnLinea.Inactiva -> Unit

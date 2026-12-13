@@ -11,6 +11,9 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Pestaña Explorar**: buscador de YouTube Music en la barra de pestañas, con las búsquedas recientes. Las canciones de
+  YouTube tienen menú (a continuación, a la cola, en una cola nueva, buscar más del artista y compartir el enlace), y
+  pulsar el artista en el reproductor lleva a Explorar con su nombre buscado.
 - **Todo lo de Ignis Música 0.4.0-beta.1**: estilo cristal con barra de pestañas de vidrio, desenfoque en los bordes,
   hojas y diálogos de cristal, fondo animado, widget de tira, varias colas, marcadores, explorar por carpetas,
   ecualizador por salida, refuerzo de graves y espacializador, historial por días y avisos de versiones nuevas.

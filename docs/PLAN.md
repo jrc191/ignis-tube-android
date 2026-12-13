@@ -63,9 +63,10 @@ Estimación (una persona): F0–F2, 3–5 semanas; hasta F4, 8–12.
 ## Estado
 
 - [x] F0 · Base
-- [ ] F1 · Reproducir sin cuenta: hecho buscar, reproducir y portadas. Falta probar en móviles reales, la portada en
-  la notificación y la caché en disco. Las sugerencias al escribir pasan a F2.
-- [ ] F2 · Catálogo
+- [ ] F1 · Reproducir sin cuenta: hecho buscar, reproducir y portadas; probado en un móvil (suena, con letras). Falta
+  la portada en la notificación y la caché en disco. Las sugerencias al escribir pasan a F2.
+- [ ] F2 · Catálogo: hecha la pestaña Explorar (buscador, recientes, menú de las canciones de YouTube). Falta su
+  contenido (inicio de YouTube Music), la radio y las páginas de álbum, artista y lista.
 - [ ] F3 · Cuenta
 - [ ] F4 · Sin conexión
 - [ ] F5 · Extras

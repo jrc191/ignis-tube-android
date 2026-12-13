@@ -250,8 +250,13 @@ private class MarcaPestanas(n: Int) {
         }
 }
 
-private val titulosPestana = listOf("Inicio", "Canciones", "Biblioteca", "Ajustes")
-private val iconosPestana get() = listOf(Iconos.Inicio, Iconos.Nota, Iconos.Biblioteca, Iconos.Ajustes)
+// Ignis Tube: Explorar (YouTube Music) en segundo lugar. Las demás se nombran por su constante, no por su número.
+private const val PESTANA_EXPLORAR = 1
+private const val PESTANA_CANCIONES = 2
+private const val PESTANA_BIBLIOTECA = 3
+private const val PESTANA_AJUSTES = 4
+private val titulosPestana = listOf("Inicio", "Explorar", "Canciones", "Biblioteca", "Ajustes")
+private val iconosPestana get() = listOf(Iconos.Inicio, dev.arranque.musica.tube.IconosTube.Explorar, Iconos.Nota, Iconos.Biblioteca, Iconos.Ajustes)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -279,6 +284,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     // Pantallas por las que se ha pasado: atrás (botón o gesto) vuelve a la anterior, sea Ajustes, Estadísticas o un artista.
     val pila = rememberSaveable(saver = SaverPila) { mutableStateListOf<Destino>() }
     var buscando by rememberSaveable { mutableStateOf(false) }
+    // Lo escrito en Explorar: vive aquí para que «Buscar más de…» lleve allí el nombre de un artista.
+    var consultaExplorar by rememberSaveable { mutableStateOf("") }
     var seleccion by remember { mutableStateOf<Set<String>>(emptySet()) }
     var opciones by remember { mutableStateOf<Pair<Cancion, List<Accion>>?>(null) }
     var paraListas by remember { mutableStateOf<List<Cancion>?>(null) }
@@ -364,7 +371,31 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     // El mini controlador flotante solo se ofrece en la versión por APK (no si la app viene de Google Play).
     val alOverlay: (() -> Unit)? = if (dev.arranque.musica.overlay.Distribucion.overlayPermitido(ctx)) ({ abrir(Destino.AjustesOverlay) }) else null
     fun irA(d: Destino) { rep.abrirReproductor(false); buscando = false; bib.busqueda.value = ""; abrir(d) }
-    fun accionesDe(c: Cancion, extra: List<Accion> = emptyList()): List<Accion> = buildList {
+    /** Lleva a Explorar con `consulta` ya buscada (desde el menú de una canción de YouTube o el reproductor). */
+    fun explorar(consulta: String) {
+        elegirPestana(PESTANA_EXPLORAR)   // antes de cerrar lo de encima: así salta sin recorrer las pestañas
+        rep.abrirReproductor(false); buscando = false; bib.busqueda.value = ""; destino = null; pila.clear()
+        consultaExplorar = consulta
+    }
+    // Canciones de YouTube Music: no están en la biblioteca, así que sin etiquetas, listas ni álbum local.
+    fun accionesEnLinea(c: Cancion, extra: List<Accion>): List<Accion> = buildList {
+        add(Accion("Reproducir a continuación", Iconos.Siguiente) { rep.alCola(c, true) })
+        add(Accion("Añadir a la cola", Iconos.ColaMusica) { rep.alCola(c, false) })
+        if (Colas.estado.caben) add(Accion("Reproducir en una cola nueva", Iconos.ColaNueva) { rep.reproducirEnColaNueva(listOf(c), 0) })
+        val artistas = c.artistas.take(4)
+        artistas.forEach { a -> add(Accion("Buscar más de $a", Iconos.Persona) { explorar(a) }) }
+        addAll(extra)
+        dev.arranque.musica.domain.UriEnLinea.videoId(c.uri)?.let { id ->
+            add(Accion("Compartir enlace", Iconos.Compartir) {
+                val texto = "${c.titulo} · ${c.artista}\nhttps://music.youtube.com/watch?v=$id"
+                runCatching {
+                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto), null)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            })
+        }
+    }
+    fun accionesDe(c: Cancion, extra: List<Accion> = emptyList()): List<Accion> = if (c.origen == dev.arranque.musica.domain.Origen.YOUTUBE) accionesEnLinea(c, extra) else buildList {
         add(Accion("Reproducir a continuación", Iconos.Siguiente) { rep.alCola(c, true) })
         add(Accion("Añadir a la cola", Iconos.ColaMusica) { rep.alCola(c, false) })
         if (Colas.estado.caben) add(Accion("Reproducir en una cola nueva", Iconos.ColaNueva) { rep.reproducirEnColaNueva(listOf(c), 0) })
@@ -381,10 +412,13 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     // Desde el reproductor, pulsar el artista lleva a su página; si la canción tiene varios, se elige cuál.
     fun irAlArtistaDe(c: Cancion) {
         val artistas = c.artistas.take(4)
+        // Si viene de YouTube Music, su artista no está en la biblioteca: se busca en Explorar.
+        val enLinea = c.origen == dev.arranque.musica.domain.Origen.YOUTUBE
+        fun ir(a: String) = if (enLinea) explorar(a) else irA(Destino.Artista(a))
         when (artistas.size) {
             0 -> Unit
-            1 -> irA(Destino.Artista(artistas[0]))
-            else -> opciones = c to artistas.map { a -> Accion("Ir al artista: $a", Iconos.Persona) { irA(Destino.Artista(a)) } }
+            1 -> ir(artistas[0])
+            else -> opciones = c to artistas.map { a -> Accion(if (enLinea) "Buscar más de $a" else "Ir al artista: $a", Iconos.Persona) { ir(a) } }
         }
     }
 
@@ -399,7 +433,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         else pestanaVista.toFloat()
     }
     val marcaVisible by androidx.compose.animation.core.animateFloatAsState(
-        if (destino == null || pestanaVista == 3) 1f else 0f, Animacion.MARCA_PESTANAS.spec(tween(ms(150))), label = "marca-pestana",
+        if (destino == null || pestanaVista == PESTANA_AJUSTES) 1f else 0f, Animacion.MARCA_PESTANAS.spec(tween(ms(150))), label = "marca-pestana",
     )
     val buscandoAhora = buscando && busquedaAplicada.isNotBlank()
     // En horizontal la barra de pestañas pasa a un lateral: la altura es lo que falta.
@@ -420,7 +454,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
             // La barra lateral conserva el indicador de Material: una marca que subiera y bajara con el dedo iría en
             // otra dirección que la pantalla, que se desliza de lado.
             if (horizontal && esCristal) RielCristal(
-                iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == 3) && !enSeleccion },
+                iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == PESTANA_AJUSTES) && !enSeleccion },
             ) { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() }
             else if (horizontal) NavigationRail(
                 containerColor = Paleta.Superficie.copy(alpha = 0.86f), windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical),
@@ -428,7 +462,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 Spacer(Modifier.weight(1f))
                 iconosPestana.forEachIndexed { i, ic ->
                     NavigationRailItem(
-                        selected = pestanaVista == i && (destino == null || i == 3) && !enSeleccion, onClick = { elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() },
+                        selected = pestanaVista == i && (destino == null || i == PESTANA_AJUSTES) && !enSeleccion, onClick = { elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() },
                         icon = { Icon(ic, null) }, label = { Text(titulosPestana[i], fontSize = 11.sp) },
                         colors = NavigationRailItemDefaults.colors(selectedIconColor = Paleta.Primario, selectedTextColor = Paleta.Primario, indicatorColor = Paleta.ContenedorPrimario),
                     )
@@ -489,7 +523,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 trailingIcon = { if (busqueda.isNotEmpty()) IconButton(onClick = { bib.busqueda.value = "" }) { Icon(Iconos.Cerrar, "Borrar texto") } },
                             )
                         }
-                        k.pestana == 3 -> BarraSuperior(titulosPestana[k.pestana])
+                        k.pestana == PESTANA_AJUSTES || k.pestana == PESTANA_EXPLORAR -> BarraSuperior(titulosPestana[k.pestana])
                         else -> BarraSuperior(titulosPestana[k.pestana]) {
                             IconButton(onClick = { buscando = true }) { Icon(Iconos.Buscar, "Buscar") }
                         }
@@ -517,9 +551,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             MiniReproductorVivo(rep)
                         }
                         if (!horizontal && esCristal) BarraPestanasCristal(
-                            iconosPestana, titulosPestana, pestanaVista.takeIf { destino == null || it == 3 }, pestanaVista, plegado.plegada,
+                            iconosPestana, titulosPestana, pestanaVista.takeIf { destino == null || it == PESTANA_AJUSTES }, pestanaVista, plegado.plegada,
                             alDesplegar = { plegado.plegada = false },
-                            alBuscar = if (destino == null && pestanaVista != 3) ({ buscando = true }) else null,
+                            alBuscar = if (destino == null && pestanaVista != PESTANA_AJUSTES && pestanaVista != PESTANA_EXPLORAR) ({ buscando = true }) else null,
                         ) { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = "" }
                         else if (!horizontal) NavigationBar(
                             Modifier.background(Paleta.Superficie.copy(alpha = 0.86f))
@@ -528,7 +562,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         ) {
                             iconosPestana.forEachIndexed { i, ic ->
                                 NavigationBarItem(
-                                    selected = pestanaVista == i && (destino == null || i == 3), onClick = { elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = "" },
+                                    selected = pestanaVista == i && (destino == null || i == PESTANA_AJUSTES), onClick = { elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = "" },
                                     icon = { Icon(ic, null, marca.icono(i)) }, label = { Text(titulosPestana[i], fontSize = 11.sp) },
                                     colors = NavigationBarItemDefaults.colors(selectedIconColor = Paleta.Primario, selectedTextColor = Paleta.Primario, indicatorColor = Color.Transparent),
                                 )
@@ -709,7 +743,10 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     todas, mixes, resumen, estado, rep, { destino = Destino.Mix(it.clave) },
                                     { destino = Destino.Ecualizador }, { destino = Destino.Estadisticas }, { destino = Destino.Carpetas }, { destino = Destino.Historial },
                                 )
-                                pag == 1 -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)
+                                pag == PESTANA_EXPLORAR -> dev.arranque.musica.tube.PantallaExplorar(
+                                    consultaExplorar, { consultaExplorar = it }, estado.actual?.id, { l, i -> rep.reproducir(l, i) },
+                                ) { abrirOpciones(it) }
+                                pag == PESTANA_CANCIONES -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)
                                     Column(Modifier.fillMaxSize()) {
                                     Box(Modifier.weight(1f)) { EstadoVacio(Iconos.CarpetaMas, "Tu biblioteca está vacía", "Elige la carpeta donde tienes tu música. Se mantendrá sincronizada sola.", "Elegir carpeta") { destino = Destino.Carpetas } }
                                     Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).border(1.dp, Paleta.Borde, RoundedCornerShape(16.dp)).padding(16.dp)) {
@@ -757,7 +794,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     if (canciones.isEmpty()) EstadoVacio(Iconos.Nota, "Sin canciones", "Ninguna canción cumple el filtro actual.")
                                     else ContenidoCanciones(vista, canciones, orden == Orden.NOMBRE, rep, seleccion, { seleccion = it }, { abrirOpciones(it) })
                                 }
-                                pag == 2 -> PestanaBiblioteca(
+                                pag == PESTANA_BIBLIOTECA -> PestanaBiblioteca(
                                     todas, listas, bib, automaticas, { destino = Destino.Mix(it.clave) }, { destino = Destino.Album(it) }, { abrir(Destino.Artista(it)) },
                                     { destino = Destino.Lista(it.id, it.nombre) }, { dialogoNuevaLista = true }, { abrir(Destino.Descubrir(it.id, null)) },
                                     rep, { destino = Destino.Carpeta(it) }, { abrirOpciones(it) },
@@ -1575,7 +1612,7 @@ private fun PantallaBusqueda(
                 }
             }
             if (tipo == 0 || tipo == 4) {
-                resultadosEnLinea(enLinea, resumen = tipo == 0, actual = actual, reproducir = { l, i -> rep.reproducir(l, i) }, reintentar = { reintentoEnLinea++ })
+                resultadosEnLinea(enLinea, resumen = tipo == 0, actual = actual, reproducir = { l, i -> rep.reproducir(l, i) }, reintentar = { reintentoEnLinea++ }, alMenu = alMenu)
             }
         }
     }
