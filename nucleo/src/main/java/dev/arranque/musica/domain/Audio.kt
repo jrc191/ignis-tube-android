@@ -24,10 +24,11 @@ enum class TipoSalida(val etiqueta: String) {
     ALTAVOZ("Altavoz del móvil"), CABLE("Auriculares con cable"), BLUETOOTH("Bluetooth"), USB("USB"),
 }
 
-/** La parte del sonido que cambia con la salida: ecualizador, preamplificación, balance y mono. */
+/** La parte del sonido que cambia con la salida: ecualizador, preamplificación, balance, mono y efectos. */
 data class PerfilEq(
     val activo: Boolean, val bandas: List<BandaParam>, val preampDb: Float, val preampAuto: Boolean,
     val balance: Float, val mono: Boolean, val preset: String,
+    val graves: Float = 0f, val espacio: Float = 0f, val crossfeed: Boolean = false,
 )
 
 /**
@@ -66,12 +67,19 @@ data class AjustesAudio(
     val perfilesSalida: Map<TipoSalida, PerfilEq> = emptyMap(),
     /** Salida por la que suena ahora. */
     val salidaActual: TipoSalida = TipoSalida.ALTAVOZ,
+    /** Refuerzo de graves (dB, 0 a [Efectos.MAX_GRAVES]): estante bajo en ~100 Hz, independiente del ecualizador. */
+    val graves: Float = 0f,
+    /** Espacializador: ensanchado estéreo (0 = como viene, 1 = lo más abierto). */
+    val espacio: Float = 0f,
+    /** Cruce de canales para auriculares: algo de cada lado pasa al otro, como al escuchar con altavoces. */
+    val crossfeed: Boolean = false,
 ) {
     /** El ecualizador en uso, para guardarlo con su salida. */
-    fun perfil(): PerfilEq = PerfilEq(activo, bandas, preampDb, preampAuto, balance, mono, preset)
+    fun perfil(): PerfilEq = PerfilEq(activo, bandas, preampDb, preampAuto, balance, mono, preset, graves, espacio, crossfeed)
 
     fun conPerfil(p: PerfilEq): AjustesAudio =
-        copy(activo = p.activo, bandas = p.bandas, preampDb = p.preampDb, preampAuto = p.preampAuto, balance = p.balance, mono = p.mono, preset = p.preset)
+        copy(activo = p.activo, bandas = p.bandas, preampDb = p.preampDb, preampAuto = p.preampAuto, balance = p.balance, mono = p.mono, preset = p.preset,
+            graves = p.graves, espacio = p.espacio, crossfeed = p.crossfeed)
 
     /**
      * El sonido pasa a salir por `nueva`. Con el ecualizador por salida, el de la salida anterior se guarda con ella y
@@ -86,6 +94,31 @@ data class AjustesAudio(
 
     /** Preamplificación realmente aplicada (la elegida menos el margen que pide el ecualizador, si es automática). */
     val preampEfectivoDb: Float get() = preampDb - if (preampAuto) max(0.0, Dsp.picoDb(bandas)).toFloat() else 0f
+}
+
+/** Límites y cálculos de los efectos rápidos (graves, espacio y crossfeed). */
+object Efectos {
+    const val MAX_GRAVES = 12f
+    const val GRAVES_HZ = 100
+    /** Cuánto se abre la parte lateral (S) del estéreo con el espacio al máximo. */
+    const val ANCHO_MAX = 1.5
+    /** Nivel con el que el crossfeed pasa cada canal al otro (≈ -10 dB) y su corte (Hz). */
+    const val CRUCE = 0.32
+    const val CRUCE_HZ = 700.0
+
+    /** Margen que se resta para que el refuerzo de graves no sature: la mitad de lo que sube. */
+    fun margenGravesDb(graves: Float): Float = -graves.coerceIn(0f, MAX_GRAVES) / 2f
+
+    /**
+     * Ensanchado estéreo por medio/lateral: el lateral se multiplica y el total se compensa para no subir el nivel.
+     * Devuelve el par (izquierda, derecha).
+     */
+    fun ensanchar(l: Double, r: Double, espacio: Float): Pair<Double, Double> {
+        val m = (l + r) * 0.5
+        val s = (l - r) * 0.5 * (1.0 + espacio.coerceIn(0f, 1f) * ANCHO_MAX)
+        val k = 1.0 / (1.0 + espacio.coerceIn(0f, 1f) * 0.35)
+        return (m + s) * k to (m - s) * k
+    }
 }
 
 object PresetsEq {

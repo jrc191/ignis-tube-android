@@ -18,6 +18,7 @@ object AudioJson {
     fun escribir(a: AjustesAudio): String = JSONObject()
         .put("activo", a.activo).put("preamp", a.preampDb.toDouble()).put("auto", a.preampAuto).put("balance", a.balance.toDouble())
         .put("mono", a.mono).put("limitador", a.limitador).put("preset", a.preset).put("norm", a.normalizacion.name).put("fundido", a.fundidoSeg).put("silencios", a.saltarSilencios).put("bitperfect", a.bitPerfectUsb).put("suave", a.apagadoSuave).put("recordar", a.recordarPosicion).put("silencioFinal", a.quitarSilencioFinal).put("igualarTempo", a.igualarTempo).put("bandas", bandas(a.bandas))
+        .put("graves", a.graves.toDouble()).put("espacio", a.espacio.toDouble()).put("crossfeed", a.crossfeed)
         .put("usuario", JSONArray().also { u -> a.presetsUsuario.forEach { u.put(JSONObject().put("nombre", it.nombre).put("preamp", it.preampDb.toDouble()).put("bandas", bandas(it.bandas))) } })
         .put("porSalida", a.eqPorSalida).put("salida", a.salidaActual.name)
         .put("perfiles", JSONObject().also { o -> a.perfilesSalida.forEach { (s, p) -> o.put(s.name, perfil(p)) } })
@@ -26,12 +27,17 @@ object AudioJson {
     private fun perfil(p: PerfilEq) = JSONObject()
         .put("activo", p.activo).put("preamp", p.preampDb.toDouble()).put("auto", p.preampAuto).put("balance", p.balance.toDouble())
         .put("mono", p.mono).put("preset", p.preset).put("bandas", bandas(p.bandas))
+        .put("graves", p.graves.toDouble()).put("espacio", p.espacio.toDouble()).put("crossfeed", p.crossfeed)
 
     private fun leerPerfil(o: JSONObject) = PerfilEq(
         o.optBoolean("activo", false), leerBandas(o.optJSONArray("bandas")).ifEmpty { PresetsEq.bandasBase() },
         o.optDouble("preamp", 0.0).toFloat().coerceIn(-12f, 12f), o.optBoolean("auto", true),
         o.optDouble("balance", 0.0).toFloat().coerceIn(-1f, 1f), o.optBoolean("mono", false), o.optString("preset", PresetsEq.PLANO),
+        graves(o), espacio(o), o.optBoolean("crossfeed", false),
     )
+
+    private fun graves(o: JSONObject) = o.optDouble("graves", 0.0).toFloat().coerceIn(0f, dev.arranque.musica.domain.Efectos.MAX_GRAVES)
+    private fun espacio(o: JSONObject) = o.optDouble("espacio", 0.0).toFloat().coerceIn(0f, 1f)
 
     private fun leerBandas(a: JSONArray?): List<BandaParam> {
         if (a == null) return emptyList()
@@ -70,6 +76,7 @@ object AudioJson {
                     TipoSalida.entries.mapNotNull { s -> p.optJSONObject(s.name)?.let { s to leerPerfil(it) } }.toMap()
                 } ?: emptyMap(),
                 salidaActual = TipoSalida.entries.firstOrNull { it.name == o.optString("salida") } ?: TipoSalida.ALTAVOZ,
+                graves = graves(o), espacio = espacio(o), crossfeed = o.optBoolean("crossfeed", false),
             )
         } catch (_: Exception) {
             AjustesAudio()

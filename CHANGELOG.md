@@ -39,6 +39,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   reproducir un bloque entero o empezar desde cualquier canción.
 - **Favorito y repetir en la notificación y la pantalla de bloqueo**: el corazón marca o quita la canción de
   favoritas sin abrir la app, y el botón de repetir pasa por «no», «todo» y «una». Los iconos siguen el estado real.
+- **Efectos de sonido** (Ecualizador → «Efectos»): refuerzo de graves de hasta +12 dB que deja margen para no
+  saturar, «Espacio» para abrir el estéreo y «Crossfeed» para auriculares (cada lado oye algo del otro, como con
+  altavoces). Funcionan con el ecualizador apagado y se guardan con cada salida.
 
 ### Cambiado
 

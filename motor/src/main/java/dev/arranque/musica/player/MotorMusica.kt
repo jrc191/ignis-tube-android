@@ -952,7 +952,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val frecuencia = player.audioFormat?.sampleRate ?: 0
         val consegui = BitPerfectUsb.aplicar(contexto, a.bitPerfectUsb, salidaFijada, frecuencia)
         // Con ecualizador, balance, mono o normalización el audio ya no sale intacto: no se anuncia como bit-perfect.
-        val intacto = !a.activo && a.balance == 0f && !a.mono && (normalizacionDb == null || normalizacionDb == 0f)
+        val intacto = !a.activo && a.balance == 0f && !a.mono && a.graves == 0f && a.espacio == 0f && !a.crossfeed && (normalizacionDb == null || normalizacionDb == 0f)
         bitPerfectActivo = a.bitPerfectUsb && consegui && intacto
         publicar()
     }

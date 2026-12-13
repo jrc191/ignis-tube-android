@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.arranque.musica.domain.AjustesAudio
+import dev.arranque.musica.domain.Efectos
 import dev.arranque.musica.domain.BandaParam
 import dev.arranque.musica.domain.Dsp
 import dev.arranque.musica.domain.PresetUsuario
@@ -154,6 +155,7 @@ internal fun VistaEcualizador(rep: ReproductorViewModel) {
         }
         }
         }
+        TarjetaEfectos(a, rep)
         Spacer(Modifier.height(16.dp + LocalRellenoInferior.current))
     }
     if (guardando) DialogoTexto("Guardar preset", "Nombre", "", { guardando = false }) { nombre ->
@@ -282,6 +284,35 @@ private fun FilaValor(titulo: String, valorTexto: String, valor: Float, rango: C
             Text(valorTexto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Deslizador(valor.coerceIn(rango.start, rango.endInclusive), alCambiar, valueRange = rango, colors = colorDeslizador())
+    }
+}
+
+/** Efectos rápidos, al margen del ecualizador: refuerzo de graves, espacializador y crossfeed. */
+@Composable
+private fun TarjetaEfectos(a: AjustesAudio, rep: ReproductorViewModel) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).padding(14.dp)) {
+        Text("Efectos", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(
+            "Funcionan aunque el ecualizador esté apagado y se guardan con cada salida si usas el ecualizador por salida.",
+            fontSize = 12.sp, color = Paleta.TextoSec,
+        )
+        Spacer(Modifier.height(6.dp))
+        FilaValor(
+            "Refuerzo de graves", if (a.graves < 0.1f) "Apagado" else textoDb(a.graves),
+            a.graves, 0f..Efectos.MAX_GRAVES,
+            { v -> rep.cambiarAudio { it.copy(graves = if (v < 0.25f) 0f else (v * 2).roundToInt() / 2f) } },
+        )
+        FilaValor(
+            "Espacio", if (a.espacio < 0.01f) "Como viene" else "${(a.espacio * 100).roundToInt()} %",
+            a.espacio, 0f..1f,
+            { v -> rep.cambiarAudio { it.copy(espacio = if (v < 0.03f) 0f else (v * 20).roundToInt() / 20f) } },
+        )
+        FilaInterruptorSimple(
+            "Crossfeed", "Para auriculares: pasa algo de cada lado al otro, como con altavoces. Cansa menos el oído", a.crossfeed,
+        ) { v -> rep.cambiarAudio { it.copy(crossfeed = v) } }
+        if (a.mono && (a.espacio > 0f || a.crossfeed)) {
+            Text("Con «Mono» activado, el espacio y el crossfeed no tienen efecto.", fontSize = 12.sp, color = Paleta.TextoSec)
+        }
     }
 }
 
