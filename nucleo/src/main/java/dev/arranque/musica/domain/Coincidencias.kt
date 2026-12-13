@@ -1,0 +1,54 @@
+package dev.arranque.musica.domain
+
+import java.text.Normalizer
+import kotlin.math.abs
+
+/**
+ * Nombres de artistas y títulos comparables entre la biblioteca y el catálogo en línea, que los escriben distinto:
+ * «Rosalía» y «ROSALIA», «Despechá (feat. X)» y «Despechá».
+ */
+object NombresMusica {
+    private val marcas = Regex("\\p{M}+")
+    /** «feat.», «ft.» o «featuring» como palabra suelta, y todo lo que va detrás. */
+    private val colaboracion = Regex("""\s(?:feat\.?|ft\.?|featuring)\s.*$""")
+    /** Un paréntesis o corchete que empieza por «feat.»/«ft.»/«with»: «(feat. X)», «[ft. X]». */
+    private val parentesisColaboracion = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s[^)\]]*[)\]]""")
+    private val signos = Regex("[^\\p{L}\\p{N}]+")
+
+    /** Minúsculas, sin acentos ni signos, sin colaboraciones («feat. …») y con un solo espacio entre palabras. */
+    fun normalizar(texto: String): String {
+        var t = Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD).replace(marcas, "")
+        t = t.replace(parentesisColaboracion, " ")
+        t = " $t ".replace(colaboracion, " ")
+        return t.replace(signos, " ").trim()
+    }
+
+    /** ¿Es el mismo artista? Compara los nombres normalizados (un nombre vacío no coincide con nada). */
+    fun mismoArtista(a: String, b: String): Boolean {
+        val na = normalizar(a)
+        return na.isNotEmpty() && na == normalizar(b)
+    }
+}
+
+/** Canciones del catálogo en línea que ya están en la biblioteca, para no enseñarlas dos veces. */
+object CoincidenciasEnLinea {
+    /** Diferencia de duración que aún cuenta como la misma grabación (los catálogos redondean distinto). */
+    const val MARGEN_MS = 3_000L
+
+    /**
+     * Misma canción: mismo título normalizado, algún artista en común y duración a ±[MARGEN_MS]. Si una de las dos no
+     * tiene duración (0), basta con título y artista.
+     */
+    fun mismaCancion(local: Cancion, enLinea: Cancion): Boolean {
+        val titulo = NombresMusica.normalizar(local.titulo)
+        if (titulo.isEmpty() || titulo != NombresMusica.normalizar(enLinea.titulo)) return false
+        val artistasLocal = local.artistas.map(NombresMusica::normalizar).filter { it.isNotEmpty() }.toSet()
+        if (enLinea.artistas.none { NombresMusica.normalizar(it) in artistasLocal }) return false
+        if (local.duracionMs <= 0 || enLinea.duracionMs <= 0) return true
+        return abs(local.duracionMs - enLinea.duracionMs) <= MARGEN_MS
+    }
+
+    /** Las de `enLinea` que no están ya en `locales`, en el mismo orden. */
+    fun sinDuplicados(locales: List<Cancion>, enLinea: List<Cancion>): List<Cancion> =
+        enLinea.filter { e -> locales.none { mismaCancion(it, e) } }
+}

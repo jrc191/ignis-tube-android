@@ -43,9 +43,29 @@ fun cancionEnLinea(videoId: String, titulo: String, artistas: List<String>, albu
 /** Lo que devuelve una búsqueda en el catálogo en línea. */
 data class ResultadosEnLinea(val canciones: List<Cancion>)
 
+/** Un álbum o single del catálogo en línea. `id` es el de su página (browseId); `miniatura`, una URL https. */
+data class AlbumEnLinea(val id: String, val titulo: String, val anio: Int?, val miniatura: String?)
+
+/** Una fila de álbumes de la página de un artista, con el título que le da el catálogo («Álbumes», «Sencillos»…). */
+data class SeccionAlbumes(val titulo: String, val albumes: List<AlbumEnLinea>)
+
+/** Lo que el catálogo en línea sabe de un artista: su foto, sus canciones populares y sus discos. */
+data class ArtistaEnLinea(
+    val id: String,
+    val nombre: String,
+    val foto: String?,
+    val populares: List<Cancion>,
+    val secciones: List<SeccionAlbumes>,
+)
+
 /** Catálogo en línea (YouTube Music). Lanza excepción si no hay red o el servicio falla. */
 interface CatalogoEnLinea {
     suspend fun buscar(consulta: String): ResultadosEnLinea
+    /**
+     * El artista cuyo nombre coincide con `nombre` (ver [NombresMusica.mismoArtista]), o null si el catálogo no tiene
+     * ninguno que coincida.
+     */
+    suspend fun artista(nombre: String): ArtistaEnLinea?
     /** Miniatura de la canción (URL https), si se conoce. */
     fun miniatura(videoId: String): String?
 }
