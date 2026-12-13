@@ -12,5 +12,8 @@ lo anterior está en su CHANGELOG.
 ### Añadido
 
 - Ignis Tube es una app aparte de Ignis Música: tiene su propio nombre y se instala junto a ella sin tocar sus datos.
+- **Buscar en YouTube Music**: la búsqueda enseña también canciones de YouTube Music (al final de «Todo» y en la
+  pestaña «YouTube»), sin cuenta. Al pulsar una suena con el reproductor de siempre (ecualizador, fundido, letras),
+  seguida del resto de resultados. Sus portadas son las miniaturas de YouTube.
 
 [Sin publicar]: https://github.com/jrc191/ignis-tube-android/compare/main...HEAD

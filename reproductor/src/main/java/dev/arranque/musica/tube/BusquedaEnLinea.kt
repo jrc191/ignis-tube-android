@@ -1,0 +1,105 @@
+package dev.arranque.musica.tube
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.enlinea.YouTubeMusic
+import dev.arranque.musica.presentation.FilaCancion
+import dev.arranque.musica.presentation.Paleta
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/** Estado de la búsqueda en YouTube Music para lo que se ha escrito. */
+sealed interface BusquedaEnLinea {
+    /** Nada que buscar (menos de dos letras). */
+    data object Inactiva : BusquedaEnLinea
+    data object Cargando : BusquedaEnLinea
+    data class Lista(val canciones: List<Cancion>) : BusquedaEnLinea
+    data object Fallo : BusquedaEnLinea
+}
+
+/** Busca en YouTube Music medio segundo después de la última letra; `reintento` vuelve a pedirlo tras un fallo. */
+@Composable
+fun rememberBusquedaEnLinea(consulta: String, reintento: Int = 0): BusquedaEnLinea {
+    val estado by produceState<BusquedaEnLinea>(BusquedaEnLinea.Inactiva, consulta, reintento) {
+        val q = consulta.trim()
+        if (q.length < 2) {
+            value = BusquedaEnLinea.Inactiva
+            return@produceState
+        }
+        delay(500)
+        value = BusquedaEnLinea.Cargando
+        value = try {
+            BusquedaEnLinea.Lista(withContext(Dispatchers.IO) { YouTubeMusic.buscar(q).canciones })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            BusquedaEnLinea.Fallo
+        }
+    }
+    return estado
+}
+
+/**
+ * Sección «En YouTube Music» de la búsqueda. `resumen`: en «Todo» solo las primeras. Al pulsar una canción suena la
+ * lista de resultados desde ella. Sin menú: las acciones del menú (etiquetas, listas, ocultar) son de la biblioteca.
+ */
+fun LazyListScope.resultadosEnLinea(
+    estado: BusquedaEnLinea,
+    resumen: Boolean,
+    actual: String?,
+    reproducir: (List<Cancion>, Int) -> Unit,
+    reintentar: () -> Unit,
+) {
+    if (estado == BusquedaEnLinea.Inactiva) return
+    val canciones = (estado as? BusquedaEnLinea.Lista)?.canciones.orEmpty()
+    item(key = "cab-youtube") {
+        Text(
+            if (estado is BusquedaEnLinea.Lista) "EN YOUTUBE MUSIC (${canciones.size})" else "EN YOUTUBE MUSIC",
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        )
+    }
+    when (estado) {
+        BusquedaEnLinea.Cargando -> item(key = "yt-cargando") {
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center) {
+                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            }
+        }
+        BusquedaEnLinea.Fallo -> item(key = "yt-fallo") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("No se pudo buscar en YouTube Music. ¿Hay conexión?", Modifier.weight(1f), color = Paleta.TextoSec, fontSize = 14.sp)
+                Spacer(Modifier.width(8.dp))
+                TextButton(reintentar) { Text("Reintentar") }
+            }
+        }
+        is BusquedaEnLinea.Lista -> {
+            if (canciones.isEmpty()) item(key = "yt-vacio") {
+                Text("Nada en YouTube Music.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Paleta.TextoSec, fontSize = 14.sp)
+            }
+            itemsIndexed(canciones.take(if (resumen) 6 else canciones.size), key = { _, c -> "yt-" + c.id }) { i, c ->
+                FilaCancion(c, c.id == actual, { reproducir(canciones, i) }, null)
+            }
+        }
+        BusquedaEnLinea.Inactiva -> Unit
+    }
+}

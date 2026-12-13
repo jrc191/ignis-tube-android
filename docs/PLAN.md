@@ -63,7 +63,8 @@ Estimación (una persona): F0–F2, 3–5 semanas; hasta F4, 8–12.
 ## Estado
 
 - [x] F0 · Base
-- [ ] F1 · Reproducir sin cuenta
+- [ ] F1 · Reproducir sin cuenta: hecho buscar, reproducir y portadas. Falta probar en móviles reales, la portada en
+  la notificación y la caché en disco. Las sugerencias al escribir pasan a F2.
 - [ ] F2 · Catálogo
 - [ ] F3 · Cuenta
 - [ ] F4 · Sin conexión

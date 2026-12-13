@@ -1,0 +1,58 @@
+package dev.arranque.musica.tube
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import dev.arranque.musica.domain.UriEnLinea
+import dev.arranque.musica.enlinea.YouTubeMusic
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Portadas de las canciones de YouTube Music: su miniatura, descargada y recortada en cuadrado. */
+object MiniaturasEnLinea {
+    private const val MAX_BYTES = 2 * 1024 * 1024
+
+    /** Miniatura de `yt://<videoId>` reducida a unos `maxLado` píxeles, o null si no hay red o no existe. */
+    fun cargar(uri: String, maxLado: Int): Bitmap? {
+        val id = UriEnLinea.videoId(uri) ?: return null
+        val url = YouTubeMusic.miniatura(id) ?: return null
+        val bytes = descargar(url) ?: return null
+        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        // Las de i.ytimg.com son 4:3 con franjas negras arriba y abajo (vídeo 16:9): se recorta solo la imagen.
+        val lado = minOf(b.width, b.height, if ("i.ytimg.com" in url) b.width * 9 / 16 else Int.MAX_VALUE)
+        val cuadrada = Bitmap.createBitmap(b, (b.width - lado) / 2, (b.height - lado) / 2, lado, lado)
+        return if (lado > maxLado) Bitmap.createScaledBitmap(cuadrada, maxLado, maxLado, true) else cuadrada
+    }
+
+    private fun descargar(url: String): ByteArray? {
+        if (!url.startsWith("https://")) return null
+        return try {
+            val con = URL(url).openConnection() as HttpURLConnection
+            con.connectTimeout = 10_000
+            con.readTimeout = 15_000
+            try {
+                if (con.responseCode != 200 || con.contentLengthLong > MAX_BYTES) return null
+                con.inputStream.use { entrada ->
+                    val bytes = entrada.readNBytesCompat(MAX_BYTES + 1)
+                    bytes.takeIf { it.size <= MAX_BYTES }
+                }
+            } finally {
+                con.disconnect()
+            }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    /** `readNBytes` es de Android 13; esto vale desde Android 8. */
+    private fun java.io.InputStream.readNBytesCompat(n: Int): ByteArray {
+        val salida = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        while (salida.size() < n) {
+            val leidos = read(buf, 0, minOf(buf.size, n - salida.size()))
+            if (leidos < 0) break
+            salida.write(buf, 0, leidos)
+        }
+        return salida.toByteArray()
+    }
+}

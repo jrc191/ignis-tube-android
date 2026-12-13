@@ -52,6 +52,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import dev.arranque.musica.tube.resultadosEnLinea
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1398,7 +1399,10 @@ private fun PantallaBusqueda(
     val todosAlbumes = remember(todas) { todas.groupBy { it.album }.entries.sortedWith { x, y -> String.CASE_INSENSITIVE_ORDER.compare(x.key, y.key) } }
     val artistas = remember(todosArtistas, q) { todosArtistas.filter { it.nombre.contains(q, true) } }
     val albumes = remember(todosAlbumes, q) { todosAlbumes.filter { it.key.contains(q, true) } }
-    val vacio = canciones.isEmpty() && artistas.isEmpty() && albumes.isEmpty()
+    // Ignis Tube: también se busca en YouTube Music (pestaña «YouTube» y sección al final de «Todo»).
+    var reintentoEnLinea by remember { mutableIntStateOf(0) }
+    val enLinea = dev.arranque.musica.tube.rememberBusquedaEnLinea(q, reintentoEnLinea)
+    val vacio = canciones.isEmpty() && artistas.isEmpty() && albumes.isEmpty() && q.length < 2
     val anim = Animacion.BUSQUEDA
     // Fundido entre «sin resultados» y la lista; dentro, las filas se recolocan al filtrar.
     Crossfade(vacio, animationSpec = anim.specFinita(tween(ms(180))), label = "busqueda-vacia") { sinNada ->
@@ -1407,7 +1411,7 @@ private fun PantallaBusqueda(
     val actual by rep.actualId.collectAsState()
     Column(Modifier.fillMaxSize()) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Todo", "Canciones (${canciones.size})", "Artistas (${artistas.size})", "Álbumes (${albumes.size})").forEachIndexed { i, t ->
+            listOf("Todo", "Canciones (${canciones.size})", "Artistas (${artistas.size})", "Álbumes (${albumes.size})", "YouTube").forEachIndexed { i, t ->
                 item { ChipFiltro(t, tipo == i) { tipo = i } }
             }
         }
@@ -1466,6 +1470,9 @@ private fun PantallaBusqueda(
                         Column { Text(e.key, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${e.value.firstOrNull()?.artista ?: ""} · ${e.value.size} pistas", fontSize = 12.sp, color = Paleta.TextoSec) }
                     }
                 }
+            }
+            if (tipo == 0 || tipo == 4) {
+                resultadosEnLinea(enLinea, resumen = tipo == 0, actual = actual, reproducir = { l, i -> rep.reproducir(l, i) }, reintentar = { reintentoEnLinea++ })
             }
         }
     }

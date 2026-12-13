@@ -21,6 +21,8 @@ class AppMusica : Application() {
     override fun onCreate() {
         super.onCreate()
         MotorMusica.integraciones = IntegracionesMovil
+        // Ignis Tube: las canciones yt:// las resuelve YouTube Music.
+        dev.arranque.musica.player.FuentesEnLinea.resolutor = dev.arranque.musica.enlinea.YouTubeMusic
     }
 }
 
