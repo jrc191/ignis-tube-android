@@ -81,6 +81,8 @@ data class EstadoReproductor(
     val temporizadorRestanteMs: Long = 0,
     /** El temporizador está en «fin de la pista actual». */
     val temporizadorFinPista: Boolean = false,
+    /** Canciones que quedan, contando la que suena, con el temporizador por canciones (0 = no está puesto). */
+    val temporizadorCanciones: Int = 0,
     val error: String? = null,
     /** Formato real que suena, p. ej. «FLAC · 44,1 kHz · 1011 kbps». */
     val infoAudio: String? = null,

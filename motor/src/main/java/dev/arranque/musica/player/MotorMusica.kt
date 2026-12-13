@@ -146,6 +146,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             if (!esLaEntrante) { cortarMezcla(); llegoPorMezcla = null }
             sinMezclaPara = null
             pedirFinesDeSonido()
+            contarCancionTemporizador(reason)
             // Pistas largas (audiolibros, sesiones): se retoman donde se dejaron.
             val id = item?.mediaId ?: return
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || !_audio.value.recordarPosicion) return
@@ -167,6 +168,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             // El temporizador «fin de la pista» ya se cumplió: se desactiva solo.
             if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && finPista) {
                 finPista = false
+                porCanciones = false
                 player.pauseAtEndOfMediaItems = false
                 publicar()
             }
@@ -242,6 +244,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
                 velocidad = player.playbackParameters.speed,
                 puntoA = puntoA, puntoB = puntoB, normalizacionDb = normalizacionDb,
                 temporizadorFinPista = finPista,
+                temporizadorCanciones = if (finPista && cancionesTemporizador == 0 && porCanciones) 1 else cancionesTemporizador,
                 posicionMs = player.currentPosition.coerceAtLeast(0),
                 duracionMs = dur,
                 aleatorio = player.shuffleModeEnabled,
@@ -401,8 +404,38 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
 
     private fun restanteTemporizador() = if (finTemporizadorMs == 0L) 0L else (finTemporizadorMs - System.currentTimeMillis()).coerceAtLeast(0)
 
+    /** Canciones que faltan con el temporizador por canciones, contando la que suena; 0 = apagado. */
+    private var cancionesTemporizador = 0
+    /** El «fin de la pista» actual lo puso el temporizador por canciones (para enseñarlo como «la última»). */
+    private var porCanciones = false
+
+    override fun temporizadorCanciones(canciones: Int) {
+        temporizador(0)
+        when {
+            canciones <= 0 -> return
+            // Con una sola, es «al acabar esta canción».
+            canciones == 1 -> { temporizador(-1); porCanciones = true; publicar() }
+            else -> { cancionesTemporizador = canciones; publicar() }
+        }
+    }
+
+    /** Cada cambio a otra canción (sola, al saltar o por la mezcla) descuenta una; con la última se para al acabarla. */
+    private fun contarCancionTemporizador(motivo: Int) {
+        if (cancionesTemporizador <= 0 || motivo == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
+        cancionesTemporizador--
+        if (cancionesTemporizador <= 1) {
+            cancionesTemporizador = 0
+            finPista = true
+            porCanciones = true
+            player.pauseAtEndOfMediaItems = true
+        }
+        publicar()
+    }
+
     override fun temporizador(minutos: Int) {
         tareaTemporizador?.cancel()
+        cancionesTemporizador = 0
+        porCanciones = false
         factorTemporizador = 1f; aplicarVolumen()
         finPista = minutos == -1
         player.pauseAtEndOfMediaItems = finPista

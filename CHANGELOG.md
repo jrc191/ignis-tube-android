@@ -6,6 +6,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Añadido
+
+- **Temporizador por canciones**: además de por tiempo o al acabar la canción, ahora se puede parar la música al
+  acabar 2, 3, 5 o 10 canciones, contando la que suena. El temporizador muestra cuántas quedan.
+
 ## [0.4.0-beta.1] - 2026-12-13
 
 ### Añadido

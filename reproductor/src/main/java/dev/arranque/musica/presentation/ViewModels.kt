@@ -747,5 +747,6 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         when (estado.value.repetir) { Repetir.NO -> Repetir.TODO; Repetir.TODO -> Repetir.UNA; Repetir.UNA -> Repetir.NO }
     )
     fun temporizador(min: Int) = c.reproductor.temporizador(min)
+    fun temporizadorCanciones(n: Int) = c.reproductor.temporizadorCanciones(n)
     fun refrescar() = c.reproductor.refrescarPosicion()
 }

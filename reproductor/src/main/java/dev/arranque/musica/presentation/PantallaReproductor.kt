@@ -266,7 +266,10 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
 
     if (dialogoVelocidad) DialogoVelocidad(e.velocidad, rep::fijarVelocidad) { dialogoVelocidad = false }
     if (dialogoSalida) HojaSalida(e.salidaId, rep::fijarSalida) { dialogoSalida = false }
-    if (dialogoTemporizador) DialogoTemporizador(e.temporizadorRestanteMs, e.temporizadorFinPista, { rep.temporizador(it); dialogoTemporizador = false }) { dialogoTemporizador = false }
+    if (dialogoTemporizador) DialogoTemporizador(
+        e.temporizadorRestanteMs, e.temporizadorFinPista, e.temporizadorCanciones,
+        { rep.temporizador(it); dialogoTemporizador = false }, { rep.temporizadorCanciones(it); dialogoTemporizador = false },
+    ) { dialogoTemporizador = false }
     if (dialogoBuscarLetra) DialogoBuscarLetra(c, rep, alEscribir = { dialogoBuscarLetra = false; dialogoEscribirLetra = true }) { dialogoBuscarLetra = false }
     if (dialogoTransicion) {
         val siguiente = e.cola.getOrNull(e.indice + 1)
@@ -778,23 +781,31 @@ private fun HojaTransicion(de: Cancion, a: Cancion, rep: ReproductorViewModel, a
 }
 
 @Composable
-private fun DialogoTemporizador(restanteMs: Long, finPista: Boolean, alElegir: (Int) -> Unit, alCerrar: () -> Unit) {
-    val activo = restanteMs > 0 || finPista
+private fun DialogoTemporizador(restanteMs: Long, finPista: Boolean, canciones: Int, alElegir: (Int) -> Unit, alCanciones: (Int) -> Unit, alCerrar: () -> Unit) {
+    val activo = restanteMs > 0 || finPista || canciones > 0
+    val estado = when {
+        restanteMs > 0 -> " · ${formatearTiempo(restanteMs)} restante"
+        canciones > 1 -> " · quedan $canciones canciones"
+        canciones == 1 -> " · al acabar esta canción"
+        else -> ""
+    }
     AlertDialog(
         onDismissRequest = alCerrar, containerColor = Paleta.Elevada,
-        title = { Text("Temporizador" + if (restanteMs > 0) " · ${formatearTiempo(restanteMs)} restante" else "") },
+        title = { Text("Temporizador$estado") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 @Composable
-                fun opcion(texto: String, valor: Int, marcada: Boolean = false) {
-                    Row(Modifier.fillMaxWidth().clickable { alElegir(valor) }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                fun opcion(texto: String, valor: Int, marcada: Boolean = false, porCanciones: Boolean = false) {
+                    Row(Modifier.fillMaxWidth().clickable { if (porCanciones) alCanciones(valor) else alElegir(valor) }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(texto, Modifier.weight(1f), fontSize = 16.sp, color = if (marcada) Paleta.Primario else Paleta.Texto)
                         if (marcada) Icon(Iconos.Check, "Activo", tint = Paleta.Primario)
                     }
                 }
                 opcion("Desactivado", 0, !activo)
                 listOf(15 to "15 minutos", 30 to "30 minutos", 45 to "45 minutos", 60 to "1 hora", 90 to "1,5 horas").forEach { (m, t) -> opcion(t, m) }
-                opcion("Fin de la pista actual", -1, finPista)
+                opcion("Fin de la pista actual", -1, finPista && canciones <= 1)
+                // Por canciones: cuenta la que suena; al llegar a la última, para al acabarla.
+                listOf(2, 3, 5, 10).forEach { n -> opcion("Al acabar $n canciones", n, porCanciones = true, marcada = canciones == n) }
             }
         },
         confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
