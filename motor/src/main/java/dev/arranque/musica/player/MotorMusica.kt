@@ -14,6 +14,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import dev.arranque.musica.data.AudioJson
@@ -103,6 +104,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private val atributos = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
 
     val player: ExoPlayer = ExoPlayer.Builder(contexto, FabricaConProcesador(contexto, procesador).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(FabricaDatos(contexto)))
         .setAudioAttributes(atributos, true)
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -563,6 +565,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             !bitPerfectActivo && puntoB < 0 && player.currentMediaItem?.mediaId != sinMezclaPara
 
     private fun crearSaliente(): ExoPlayer = saliente ?: ExoPlayer.Builder(contexto, FabricaConProcesador(contexto, procesadorSaliente).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
+        .setMediaSourceFactory(DefaultMediaSourceFactory(FabricaDatos(contexto)))
         .setAudioAttributes(atributos, false)   // el foco de audio solo lo pide `player`: si no, se pausarían el uno al otro
         .build()
         .also { s ->
@@ -734,6 +737,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private var seguirTrasPreescucha = false
     private fun crearPreescucha(proc: ProcesadorAudio): ExoPlayer =
         ExoPlayer.Builder(contexto, FabricaConProcesador(contexto, proc).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(FabricaDatos(contexto)))
             .setAudioAttributes(atributos, false)   // sin pedir el foco: `player` ya está en pausa
             .build()
             .also { it.setPreferredAudioDevice(dispositivoFijado) }
