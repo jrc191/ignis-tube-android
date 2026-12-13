@@ -1,138 +1,16 @@
 # Changelog
 
-Todos los cambios relevantes de Ignis Música para Android.
+Todos los cambios relevantes de Ignis Tube para Android.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
+Ignis Tube parte de [Ignis Música 0.3.0-beta.1](https://github.com/jrc191/ignis-music-android/blob/main/CHANGELOG.md):
+lo anterior está en su CHANGELOG.
+
 ## [Sin publicar]
 
-## [0.3.0-beta.1] - 2026-12-10
-
 ### Añadido
 
-- APK también para móviles de 32 bits (`armv7`), para x86 y x86_64 (emuladores, Chromebooks y tabletas Intel/AMD) y
-  uno `universal` que vale para todos. El de siempre, para casi cualquier móvil, sigue siendo el `arm64`.
+- Ignis Tube es una app aparte de Ignis Música: tiene su propio nombre y se instala junto a ella sin tocar sus datos.
 
-## [0.2.0-beta.1] - 2026-12-10
-
-### Añadido
-- **Descubrir canciones** para una lista, con tarjetas: a la derecha (o ♥) se añade, a la izquierda (o ✕) se descarta
-  y hacia arriba se salta (vuelve a salir más tarde), con botón para deshacer y contador de añadidas. Cada tarjeta
-  lleva la portada difuminada de fondo y la nítida encima, como en el reproductor, y por qué sale («Más de…», «Porque
-  te va el…»). Mientras se ve, suena su estribillo, cuadrado con el compás: si la letra sincronizada lo marca o tiene
-  versos que se repiten, sale de ahí al momento; si no, es la parte más intensa de la canción. El análisis en segundo
-  plano lo deja buscado en toda la biblioteca, y la tarjeta de detrás se prepara mientras se ve la de delante. Lo que
-  sonaba antes sigue al salir. Las sugerencias parten de lo que ya tiene la lista y aprenden de cada
-  tarjeta: lo que se va añadiendo atrae más de ese artista y de ese género, y lo descartado resta; también cuentan el
-  álbum, la época y, con la canción analizada, el tempo y la tonalidad. Lo descartado no vuelve a salir para esa lista
-  (se puede volver a ver cuando ya no queda nada). Se abre desde la lista («Descubrir canciones»), desde su menú ⋮ y,
-  al añadir una canción a una lista o crear una, desde el aviso «Seguir añadiendo», que empieza por canciones
-  parecidas a esa.
-- Aspecto de los widgets (Ajustes → Apariencia → Widgets): sólido, cristal (transparente, con borde claro y brillo, se
-  ve el fondo de pantalla a través) o cristal con portada (esmerilado con la portada desenfocada de lo que suena, en
-  Android 12 o más). Los textos llevan una sombra suave para leerse sobre cualquier fondo.
-- **Mezcla de las listas**: «Reproducir mezclada» en cada lista, también en los mixes automáticos («Tus favoritas»,
-  «Mix de…»), toca sus canciones en el orden de una mezcla guardada (aparte del orden de la lista). La primera vez se
-  analiza y se ordena por tonalidad y tempo; después suena al momento, y las canciones nuevas entran donde mejor
-  encajan sin mover las colocadas a mano (si cambia más de la mitad, como en los mixes del día, se ordena de nuevo).
-- **Editor de mezcla**, como el de Spotify: el orden de la mezcla se cambia arrastrando y, entre cada pareja, se ve si
-  encajan y un chip abre su transición.
-- **Editor de transición** a pantalla completa, como el de Spotify: las dos canciones una encima de otra con sus ondas
-  por bandas (graves, medios, agudos), que se arrastran para elegir dónde se mezclan; duración en compases según el
-  tempo; estilos (fundido, cambio de graves, subida, corte) y tres carriles con sus presets y curvas editables con
-  puntos: volumen, EQ de graves y filtro (paso bajo o paso alto, nuevo en el motor de audio). «Escuchar» toca solo
-  ese paso, con cabezal. Los cambios se guardan solos (también al salir con atrás), con «Deshacer cambios».
-- **Transición automática inteligente** en las mezclas («Reproducir mezclada» y «Mezclar» en la cola): donde no se
-  eligió otra, según encajen tonalidad y tempo hace un cambio de graves largo (8 compases), un fundido medio o corto, o
-  un corte limpio si chocan; y si la canción acaba en silencio, la mezcla termina donde deja de sonar. Fuera de las
-  mezclas sigue el fundido de Ajustes. En el editor, «Automática» enseña lo que elige y por qué. Con el pulso
-  analizado, la mezcla empieza en un compás, al empezar el outro de la que se va, y la siguiente entra en su primer
-  compás.
-- **Tempo igualado en las mezclas** (Ajustes → Sonido, activado): mientras dos canciones suenan juntas van al mismo
-  tempo para que los golpes coincidan. La que entra arranca al tempo de la que se va y las dos se deslizan juntas hasta
-  el suyo, sin cambiar el tono; hasta un 8 % de diferencia (contando el doble o la mitad). Se aplica en las transiciones
-  elegidas y en las automáticas, también en la preescucha, y deja hacer mezclas largas con algo más de diferencia.
-- El análisis encuentra también el intro, el outro y dónde cae el «1» de cada compás. Tras actualizar, la biblioteca
-  se vuelve a analizar poco a poco en segundo plano; mientras tanto se usa lo de antes.
-- La copia de seguridad incluye la mezcla guardada de cada lista y de cada mix, las transiciones elegidas (estilo,
-  duración, puntos y curvas) y lo descartado en «Descubrir» para cada lista. Al restaurar no pisa las de este móvil. Las copias antiguas se siguen pudiendo restaurar.
-- Las canciones nuevas se analizan (tempo, tonalidad y final del sonido) nada más añadirlas, sin esperar a que el
-  móvil esté cargando.
-- Ajustes → «Compartir con la tele»: el móvil sirve su biblioteca en la red de casa para la futura app de Google TV.
-  Se empareja con un código de 6 dígitos, se anuncia en la red (NSD), mantiene el Wi-Fi despierto mientras comparte y
-  se para solo tras 30 minutos sin usarse. El audio va tal cual, sin recodificar.
-
-- **Tu año en música** y resumen del mes pasado en formato historias (desde Estadísticas), con fragmentos de audio y
-  una lista con tus canciones del periodo.
-- Gráficos en las estadísticas: barras de artistas, escucha mes a mes y mapa de calor por día y hora.
-- Ajustes → Apariencia → Animaciones: interruptor general, velocidad y un interruptor por cada animación.
-- Atrás predictivo: la pantalla sigue al dedo al deslizar desde un lateral y el gesto se puede cancelar. También
-  cierra el reproductor completo.
-- Deslizamiento entre las pestañas de la barra inferior (o lateral en horizontal).
-- El reproductor y el mini reproductor siguen al dedo al cerrarlos, abrirlos o cambiar de canción, y la cola se
-  reordena con animación.
-- El icono de reproducir se transforma en pausa (y al revés).
-- Vibración en los gestos (umbral de cierre y de cambio de canción, cola, índice alfabético), que se puede apagar en
-  Ajustes → Apariencia → Movimiento.
-- Burbuja con la letra junto al dedo en el índice alfabético.
-- Ajustes → Sonido → «Quitar el silencio del final»: pasa a la siguiente canción (o empieza la mezcla) en cuanto deja
-  de sonar. Cada canción se analiza una vez y el resultado se guarda; no funciona con APE, WavPack ni DSD.
-- «Mezclar» en la cola: analiza el tempo (BPM) y la tonalidad (rueda Camelot) de cada canción y reordena lo que
-  queda para que cada paso a la siguiente encaje, como en una sesión de DJ. Lo que suena no se interrumpe. El tempo y
-  la tonalidad de cada canción se ven en la cola.
-- Ajustes → Librería local → «Análisis para mezclar»: analiza toda la biblioteca solo mientras el móvil carga (unos
-  minutos cada vez), con el recuento de canciones analizadas y un botón para empezar ya.
-- Editor de transiciones (menú del reproductor → «Transición con la siguiente»): para cada pareja de canciones,
-  automática, fundido, cambio de graves (la siguiente entra sin graves y a mitad se intercambian) o corte, con su
-  duración (2–16 s). Muestra si las dos encajan en tonalidad y tempo.
-
-- Pruebas automáticas del dominio (curvas del fundido, rueda Camelot, orden para mezclar y análisis con audio
-  sintético) que se ejecutan en GitHub Actions junto al APK de prueba de cada rama.
-
-### Cambiado
-- Más fluidez: la versión publicada va optimizada con R8 (y pesa menos); el reproductor y el mini reproductor ya no se
-  redibujan enteros cuatro veces por segundo, solo la barra de progreso y el verso de la letra; y la búsqueda filtra
-  fuera del hilo principal, un momento después de dejar de escribir, sin reagrupar la biblioteca con cada letra.
-- El APK de prueba de cada rama incluye también la versión optimizada, que es la que sirve para juzgar la fluidez.
-- Al deslizar entre pestañas, la marca de la barra inferior acompaña al dedo en lugar de saltar al pasar la
-  mitad, y al tocar una pestaña lejana recorre el camino con la pantalla. Se apaga en Animaciones → «Marca de la pestaña».
-- Las ondas del editor de transición salen mucho antes: el audio se decodifica varias veces más rápido (también el
-  análisis y la búsqueda de estribillos), las ondas se guardan en el móvil (la segunda vez salen al momento, aunque se
-  cierre la app) y, mientras se mira el editor de mezcla, se van preparando las de todas sus transiciones.
-- El proyecto se divide en tres módulos: `nucleo` (dominio en Kotlin puro, con sus pruebas), `motor` (reproductor y
-  procesado de audio) y `reproductor` (la app). Preparación para la app de Google TV; la app funciona igual.
-
-- Al volver atrás, la pantalla que se va queda opaca por encima y encoge, en lugar de fundirse con la de debajo.
-- El fundido entre canciones ahora las mezcla: la siguiente empieza mientras la anterior se apaga, con curvas de
-  potencia constante. Si no se puede mezclar (repetir una, bucle A-B, fin de pista del temporizador, salida
-  bit-perfect), se queda el fundido de antes.
-
-### Corregido
-
-- En la vista de lista, las letras W–Z del índice alfabético quedaban tapadas por la barra inferior.
-- El año de las canciones con etiqueta ID3v2.4 (marco `TDRC`) no se leía.
-
-## [0.1.0-beta.1] - 2026-11-27
-
-Primera versión pública.
-
-### Añadido
-
-- Biblioteca por carpetas elegidas con el selector del sistema (SAF), con escaneo automático, 23 extensiones de audio
-  (incluidas APE, WavPack, DSD, TTA, TAK y Musepack mediante FFmpeg) y letras `.lrc` hermanas.
-- Vistas de canciones, álbumes, artistas y listas, en lista o cuadrícula, con filtros por formato.
-- Edición de etiquetas dentro de la app, canciones ocultas y detector de duplicados.
-- Motor Media3/ExoPlayer con procesador de audio propio: ecualizador sencillo y paramétrico (hasta 12 bandas),
-  ReplayGain por pista o álbum, limitador suave, mono, balance y preamplificación.
-- Gapless o fundido entre canciones, saltar silencios, velocidad 0,5×–2×, temporizador con apagado suave y salida USB
-  bit-perfect (Android 14+, experimental).
-- Letras sincronizadas desde archivo o en línea (LRCLIB, lyrics.ovh).
-- Inicio con «Seguir escuchando», mixes del día y listas automáticas; estadísticas de escucha e imagen resumen para compartir.
-- Widgets de una fila y grande; mini controlador flotante sobre apps de navegación.
-- Temas claro, oscuro, AMOLED, color dinámico y acento según la portada.
-- Copia de seguridad en JSON que fusiona al restaurar, e importación y exportación de listas `.m3u`.
-
-[Sin publicar]: https://github.com/jrc191/ignis-music-android/compare/v0.3.0-beta.1...HEAD
-[0.3.0-beta.1]: https://github.com/jrc191/ignis-music-android/compare/v0.2.0-beta.1...v0.3.0-beta.1
-[0.2.0-beta.1]: https://github.com/jrc191/ignis-music-android/compare/v0.1.0-beta.1...v0.2.0-beta.1
-[0.1.0-beta.1]: https://github.com/jrc191/ignis-music-android/releases/tag/v0.1.0-beta.1
+[Sin publicar]: https://github.com/jrc191/ignis-tube-android/compare/main...HEAD
