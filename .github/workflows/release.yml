@@ -2,7 +2,7 @@
 # La rama y el PR los prepara scripts/nueva-version.sh (ver CONTRIBUTING.md → Publicar una versión).
 #
 # En cada push a main lee versionName: si esa versión aún no tiene etiqueta y el CHANGELOG tiene su sección, compila
-# los APK firmados, crea la etiqueta vX y la release de GitHub. Si ya está etiquetada, no hace nada. No hace commits:
+# los APK firmados, crea la etiqueta vX y la release de GitHub. Si ya está etiquetada o es X.Y.Z-dev, no hace nada. No hace commits:
 # main está protegida y solo cambia por pull request. A mano (Run workflow) reintenta una publicación que falló.
 name: Publicar versión
 
@@ -33,7 +33,11 @@ jobs:
         run: |
           v=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' reproductor/build.gradle.kts)
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
+          if [[ "$v" == *-dev ]]; then
+            # Entre versiones main lleva X.Y.Z-dev: no hay nada que publicar hasta preparar la siguiente.
+            echo "$v es de desarrollo: nada que publicar."
+            echo "publicar=false" >> "$GITHUB_OUTPUT"
+          elif git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
             echo "v$v ya está publicada: nada que hacer."
             echo "publicar=false" >> "$GITHUB_OUTPUT"
           elif ! grep -q "^## \[$v\]" CHANGELOG.md; then
