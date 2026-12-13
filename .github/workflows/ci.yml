@@ -2,8 +2,8 @@
 # El APK de prueba se instala junto a la app de siempre (otro identificador): no toca la biblioteca ni las estadísticas.
 #
 # Velocidad: solo en push (un pull request usa los checks del push de su rama, así no se compila dos veces), los
-# dos APK en jobs paralelos y la caché de compilación de Gradle (gradle.properties) que guarda main y reutilizan las
-# ramas: lo que no ha cambiado no se vuelve a compilar.
+# dos APK en jobs paralelos y la caché de compilación de Gradle (gradle.properties). La guardan main y cada rama: una
+# rama nueva parte de la de main y sus siguientes pushes, de la suya. Lo que no ha cambiado no se vuelve a compilar.
 name: CI
 
 on:
@@ -52,7 +52,8 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          # Cada rama guarda también su caché: el segundo push de una rama reutiliza lo del primero.
+          cache-read-only: false
       - name: Pruebas del dominio y APK
         run: bash ./gradlew :nucleo:test :reproductor:assembleDebug -Pprueba --stacktrace
       - name: Informe de pruebas
@@ -83,7 +84,8 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          # Cada rama guarda también su caché: el segundo push de una rama reutiliza lo del primero.
+          cache-read-only: false
       # Sin lint (lintVital): en el APK de prueba solo retrasa. La publicación sí lo pasa.
       - name: Compilar
         run: bash ./gradlew :reproductor:assembleRelease -Pprueba -x lintVitalRelease --stacktrace
