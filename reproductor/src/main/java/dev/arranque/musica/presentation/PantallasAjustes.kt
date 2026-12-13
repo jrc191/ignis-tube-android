@@ -196,9 +196,14 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                         Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), fontSize = 12.sp, color = Paleta.TextoSec,
                     )
                     FilaInterruptor(
-                        Iconos.Desenfoque, "Bordes desenfocados",
-                        "Las listas se difuminan poco a poco al pasar bajo las barras de arriba y de abajo (Android 12+)",
-                        Ajustes.desenfoqueBordes, Ajustes::fijarDesenfoqueBordes,
+                        Iconos.Desenfoque, "Borde superior desenfocado",
+                        "Las listas se difuminan poco a poco al pasar bajo la barra de arriba (Android 12+)",
+                        Ajustes.desenfoqueArriba, Ajustes::fijarDesenfoqueArriba,
+                    )
+                    FilaInterruptor(
+                        Iconos.Desenfoque, "Borde inferior desenfocado",
+                        "Las listas se difuminan poco a poco al pasar bajo la barra de pestañas (Android 12+)",
+                        Ajustes.desenfoqueAbajo, Ajustes::fijarDesenfoqueAbajo,
                     )
                 }
             }

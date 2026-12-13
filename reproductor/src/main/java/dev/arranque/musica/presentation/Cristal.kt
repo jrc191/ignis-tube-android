@@ -75,12 +75,13 @@ fun Modifier.vidrio(forma: Shape): Modifier {
 /**
  * Desenfoque progresivo de los bordes (Cristal): una franja que difumina lo que pasa por detrás, nada en el lado que da
  * al contenido y del todo en el que da al borde de la pantalla. Solo con Android 12+ (antes Haze pintaría una franja
- * opaca) y con «Bordes desenfocados» activado; si no, no dibuja nada.
+ * opaca) y con el borde activado en Apariencia → Vidrio (arriba y abajo van por separado); si no, no dibuja nada.
  */
 @Composable
 fun Modifier.bordeDesenfocado(haciaArriba: Boolean): Modifier {
     val estado = LocalVidrio.current
-    if (estado == null || !esCristal || !Ajustes.desenfoqueBordes || android.os.Build.VERSION.SDK_INT < 31) return this
+    val activo = if (haciaArriba) Ajustes.desenfoqueArriba else Ajustes.desenfoqueAbajo
+    if (estado == null || !esCristal || !activo || android.os.Build.VERSION.SDK_INT < 31) return this
     val estilo = remember(haciaArriba) {
         HazeBlurStyle {
             blurRadius(22.dp)
