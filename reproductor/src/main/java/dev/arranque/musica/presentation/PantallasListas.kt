@@ -89,12 +89,12 @@ fun DetalleLista(
             if (lista.descripcion.isNotBlank()) Text(lista.descripcion, Modifier.padding(top = 6.dp), color = Paleta.TextoSec, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 5, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = alAnadir) { Icon(Iconos.ListaMas, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Añadir canciones") }
-                OutlinedButton(onClick = { editar = true }) { Icon(Iconos.Editar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Editar") }
+                BotonContorno(onClick = alAnadir) { Icon(Iconos.ListaMas, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Añadir canciones") }
+                BotonContorno(onClick = { editar = true }) { Icon(Iconos.Editar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Editar") }
             }
             // Tarjetas con canciones parecidas a las de la lista: a la derecha se añaden, a la izquierda se descartan.
             Spacer(Modifier.height(8.dp))
-            FilledTonalButton(onClick = alDescubrir) { Icon(Iconos.Descubrir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Descubrir canciones") }
+            BotonTonal(onClick = alDescubrir) { Icon(Iconos.Descubrir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Descubrir canciones") }
             if (canciones.isNotEmpty()) TextButton(onClick = { exportar.launch(lista.nombre.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".m3u") }) { Text("Exportar como .m3u", color = Paleta.Secundario, fontSize = 13.sp) }
             if (canciones.isEmpty()) Text("La lista está vacía. Pulsa «Añadir canciones» para elegir varias de golpe, o «Descubrir canciones» para ir decidiendo una a una.", Modifier.padding(top = 10.dp), color = Paleta.TextoSec, fontSize = 13.sp, textAlign = TextAlign.Center)
         },
@@ -121,17 +121,17 @@ fun ColumnScope.MezclaDeLaColeccion(clave: String, canciones: List<Cancion>, rep
     val mensaje by rep.mensajeMezcla.collectAsState()
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FilledTonalButton(onClick = { rep.reproducirMezclada(clave, canciones) }, enabled = preparando == null) {
+        BotonTonal(onClick = { rep.reproducirMezclada(clave, canciones) }, enabled = preparando == null) {
             Icon(Iconos.Orden, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir mezclada")
         }
-        OutlinedButton(onClick = alEditar) { Icon(Iconos.Editar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Editar mezcla") }
+        BotonContorno(onClick = alEditar) { Icon(Iconos.Editar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Editar mezcla") }
     }
     preparando?.let { (hechas, total) ->
         Text(
             if (total == 0) "Preparando la mezcla…" else "Analizando tempo y tonalidad: $hechas de $total (solo la primera vez)",
             Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Paleta.Secundario,
         )
-        LinearProgressIndicator(progress = { if (total == 0) 0f else hechas / total.toFloat() }, modifier = Modifier.fillMaxWidth(0.8f).padding(top = 4.dp))
+        BarraProgreso(progress = { if (total == 0) 0f else hechas / total.toFloat() }, modifier = Modifier.fillMaxWidth(0.8f).padding(top = 4.dp), color = Paleta.Primario, trackColor = Paleta.Borde)
     }
     if (preparando == null) mensaje?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Paleta.Secundario) }
 }
@@ -144,11 +144,11 @@ private fun DialogoEditarLista(
     var descripcion by remember { mutableStateOf(lista.descripcion) }
     DialogoFormulario("Editar lista", alCerrar, { alGuardar(nombre, descripcion) }, nombre.isNotBlank()) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(nombre, { nombre = it.take(80) }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(descripcion, { descripcion = it.take(300) }, label = { Text("Descripción") }, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
+                CampoTexto(nombre, { nombre = it.take(80) }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                CampoTexto(descripcion, { descripcion = it.take(300) }, label = { Text("Descripción") }, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
                 Text("Portada", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                OutlinedButton(onClick = alCambiarFoto, Modifier.fillMaxWidth()) { Text("Elegir una foto de la galería") }
-                OutlinedButton(onClick = alDeCancion, Modifier.fillMaxWidth()) { Text("Usar la portada de una canción de la lista") }
+                BotonContorno(onClick = alCambiarFoto, Modifier.fillMaxWidth()) { Text("Elegir una foto de la galería") }
+                BotonContorno(onClick = alDeCancion, Modifier.fillMaxWidth()) { Text("Usar la portada de una canción de la lista") }
                 if (lista.portada != null || lista.portadaCancionId != null) {
                     TextButton(onClick = alAutomatica, Modifier.fillMaxWidth()) { Text("Automática (la de la primera canción)", color = Paleta.Secundario) }
                 }
@@ -171,7 +171,7 @@ fun PantallaAnadirCanciones(listaId: Long, todas: List<Cancion>, bib: Biblioteca
         todas.filter { it.id !in ya && (t.isEmpty() || it.titulo.contains(t, true) || it.artista.contains(t, true) || it.album.contains(t, true)) }
     }
     Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
+        CampoTexto(
             q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, placeholder = { Text("Buscar canciones, artistas, álbumes") },
             shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Paleta.Superficie, unfocusedContainerColor = Paleta.Superficie, unfocusedBorderColor = Paleta.Borde, focusedBorderColor = Paleta.Primario),
@@ -205,7 +205,7 @@ fun PantallaAnadirCanciones(listaId: Long, todas: List<Cancion>, bib: Biblioteca
 @Composable
 private fun DialogoPortadaDeCancion(canciones: List<Cancion>, actual: String?, alElegir: (String) -> Unit, alCerrar: () -> Unit) {
     val opciones = remember(canciones) { canciones.distinctBy { it.album + "|" + it.carpeta } }
-    AlertDialog(
+    Dialogo(
         onDismissRequest = alCerrar, containerColor = Paleta.Elevada, title = { Text("Portada de la lista") },
         text = {
             if (opciones.isEmpty()) Text("La lista aún no tiene canciones. Añade alguna para poder usar su portada.", color = Paleta.TextoSec)

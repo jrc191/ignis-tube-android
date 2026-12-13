@@ -101,12 +101,28 @@ object OverlayNavegacion {
         val d = app.resources.displayMetrics.density
         fun px(v: Int) = (v * d).toInt()
         val opacidad = ConfigOverlay.opacidad(app)
+        // Mismos colores que el tema elegido en la app (claro u oscuro), no siempre oscuro.
+        val ajustes = dev.arranque.musica.presentation.Ajustes
+        val oscuro = when (ajustes.tema) {
+            dev.arranque.musica.presentation.ModoTema.OSCURO -> true
+            dev.arranque.musica.presentation.ModoTema.CLARO -> false
+            dev.arranque.musica.presentation.ModoTema.SISTEMA ->
+                (app.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        val colorFondo = when {
+            !oscuro -> Color.argb(205, 246, 248, 251)
+            ajustes.amoled -> Color.argb(190, 0, 0, 0)
+            else -> Color.argb(170, 14, 17, 22)
+        }
+        val colorTexto = if (oscuro) Color.argb(220, 238, 241, 246) else Color.argb(220, 16, 21, 28)
+        val colorAsa = if (oscuro) Color.argb(200, 238, 241, 246) else Color.argb(200, 16, 21, 28)
+        val colorIcono = if (oscuro) Color.rgb(238, 241, 246) else Color.rgb(16, 21, 28)
 
         // Cabecera mínima (portada y título de la canción que suena) encima de la fila de controles.
         val raiz = LinearLayout(app).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(10), px(6), px(10), px(4))
-            background = GradientDrawable().apply { cornerRadius = px(26).toFloat(); setColor(Color.argb(170, 14, 17, 22)) }
+            background = GradientDrawable().apply { cornerRadius = px(26).toFloat(); setColor(colorFondo) }
         }
         val cabecera = LinearLayout(app).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -121,7 +137,7 @@ object OverlayNavegacion {
                 iconoCancion = this
             })
             addView(TextView(app).apply {
-                textSize = 10f; setTextColor(Color.argb(220, 238, 241, 246))
+                textSize = 10f; setTextColor(colorTexto)
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = px(150)
                 setPadding(px(5), 0, 0, 0)
                 textoCancion = this
@@ -132,13 +148,13 @@ object OverlayNavegacion {
             gravity = Gravity.CENTER_VERTICAL
         }
         val asa = TextView(app).apply {
-            text = "⋮"; setTextColor(Color.argb(200, 238, 241, 246)); textSize = 22f; gravity = Gravity.CENTER
+            text = "⋮"; setTextColor(colorAsa); textSize = 22f; gravity = Gravity.CENTER
             minimumWidth = px(26); minimumHeight = px(44)
             contentDescription = "Mover el mini controlador"
         }
         fun boton(icono: Int, descripcion: String, lado: Int, fondo: Int? = null, alPulsar: () -> Unit) = ImageButton(app).apply {
             setImageResource(icono); contentDescription = descripcion
-            if (fondo != null) setBackgroundResource(fondo) else background = null
+            if (fondo != null) setBackgroundResource(fondo) else { background = null; imageTintList = android.content.res.ColorStateList.valueOf(colorIcono) }
             layoutParams = LinearLayout.LayoutParams(px(lado), px(lado)).apply { marginStart = px(2) }
             setOnClickListener { alPulsar() }
             // Respuesta táctil: el botón se encoge un instante al pulsarlo (útil para confirmarlo de reojo mientras se conduce).

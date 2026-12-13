@@ -189,6 +189,8 @@ interface ReproductorControl {
     fun aleatorio(activo: Boolean)
     fun repetir(modo: Repetir)
     fun temporizador(minutos: Int)
+    /** Para la música al acabar `canciones` canciones, contando la que suena (1 = al acabar esta). 0 lo quita. */
+    fun temporizadorCanciones(canciones: Int)
     fun actualizarAudio(cambio: (AjustesAudio) -> AjustesAudio)
     fun fijarVelocidad(velocidad: Float)
     /** Marca el inicio (A), luego el fin (B) del bucle, y después lo quita. */

@@ -15,7 +15,8 @@
   | `release/vX` | Una versión (la crea `scripts/nueva-version.sh`) |
 
 - Cada push a cualquier rama compila un **APK de prueba** (Actions → CI → artefactos `IgnisTube-prueba-N-optimizada`,
-  para juzgar la fluidez, y `…-depuracion`), que se instala junto a la app de siempre sin tocar sus datos. El pull
+  para juzgar la fluidez, y `…-depuracion`), que se instala junto a la app de siempre sin tocar sus datos. Se llama
+  **«Tube Prueba»** y su icono va sobre fondo rojo con una insignia, para no confundirla con la de siempre. El pull
   request muestra los checks de ese push: no se vuelve a compilar al abrirlo.
 
 ## Commits

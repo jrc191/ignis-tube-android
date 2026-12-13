@@ -30,7 +30,14 @@ android {
         // arquitecturas en un solo APK y -PporAbi (lo usa la publicación) saca un APK por arquitectura más el universal.
         if (!project.hasProperty("abiTodas") && !project.hasProperty("porAbi")) ndk { abiFilters += "arm64-v8a" }
         // APK de prueba (-Pprueba, lo compila GitHub Actions): se instala junto a la app de siempre sin tocar sus datos.
-        if (project.hasProperty("prueba")) {
+        // Nombre e icono propios para no confundirla con la de siempre en el cajón de apps (ver AndroidManifest.xml).
+        val prueba = project.hasProperty("prueba")
+        manifestPlaceholders["nombreApp"] = if (prueba) "Tube Prueba" else "@string/app_name"
+        manifestPlaceholders["iconoApp"] = if (prueba) "@mipmap/ic_launcher_prueba" else "@mipmap/ic_launcher"
+        manifestPlaceholders["widgetBarra"] = if (prueba) "Tube Prueba · barra" else "Ignis Tube · barra"
+        manifestPlaceholders["widgetLinea"] = if (prueba) "Tube Prueba · tira" else "Ignis Tube · tira"
+        manifestPlaceholders["widgetGrande"] = if (prueba) "Tube Prueba · grande" else "Ignis Tube · grande"
+        if (prueba) {
             applicationIdSuffix = ".prueba"
             versionNameSuffix = "-prueba"
         }
@@ -89,6 +96,8 @@ dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     implementation("androidx.compose.material3:material3")
+    // Vidrio desenfocado del estilo Cristal (barra de pestañas y botones flotantes): desenfoca lo que hay detrás.
+    implementation("dev.chrisbanes.haze:haze-blur:2.2.0")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.activity:activity-compose:1.11.0")

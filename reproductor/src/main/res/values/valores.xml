@@ -3,11 +3,17 @@
     <string name="app_name">Ignis Tube</string>
     <string name="canal_reproduccion">Reproducción</string>
     <string name="widget_barra">Controles de reproducción en una fila</string>
+    <string name="widget_linea">Tira de una fila baja (4×1) con controles, de vidrio esmerilado en el estilo Cristal</string>
     <string name="widget_grande">Portada grande con controles de reproducción</string>
     <color name="icono_fondo">#14181F</color>
-    <style name="Tema" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0E1116</item>
-        <item name="android:statusBarColor">#0E1116</item>
-        <item name="android:navigationBarColor">#0E1116</item>
+    <color name="icono_fondo_prueba">#4A0E0E</color>
+    <!-- Ventana de arranque: sigue el modo claro/oscuro del sistema (el tema por defecto de la app). Al abrir,
+         MusicaActivity la ajusta al tema elegido en la app (claro, oscuro o AMOLED). La versión oscura está en values-night. -->
+    <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/lienzo_arranque</item>
+        <item name="android:statusBarColor">@color/lienzo_arranque</item>
+        <item name="android:navigationBarColor">@color/lienzo_arranque</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
+    <color name="lienzo_arranque">#F6F8FB</color>
 </resources>

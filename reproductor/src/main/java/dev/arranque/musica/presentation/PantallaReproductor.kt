@@ -42,7 +42,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -70,23 +74,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private enum class SubVista { PRINCIPAL, COLA, EQ }
+private enum class SubVista { PRINCIPAL, COLA, EQ, SINCRONIZAR }
 
 /**
  * Reproductor a pantalla completa, con la disposición del reproductor de Mornye: portada a sangre, botones
  * anchos, volumen, selector de salida y letra en la propia pantalla. Cola y ecualizador son subpantallas.
  */
 @Composable
-fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadir: (Cancion) -> Unit, onOpciones: (Cancion, List<Accion>) -> Unit) {
+fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadir: (Cancion) -> Unit, onOpciones: (Cancion, List<Accion>) -> Unit, onArtista: (Cancion) -> Unit = {}) {
     val c = e.actual ?: return
     val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     var sub by rememberSaveable { mutableStateOf(SubVista.PRINCIPAL) }
+    val letraActual by rep.letra.collectAsState()
     var letraVisible by rememberSaveable { mutableStateOf(false) }
     var dialogoSalida by remember { mutableStateOf(false) }
     var dialogoVelocidad by remember { mutableStateOf(false) }
     var dialogoTemporizador by remember { mutableStateOf(false) }
+    var dialogoMarcadores by remember { mutableStateOf(false) }
     var dialogoBuscarLetra by remember { mutableStateOf(false) }
-    var dialogoEscribirLetra by remember { mutableStateOf(false) }
+    var escribirLetra by rememberSaveable { mutableStateOf(false) }
     var dialogoTransicion by remember { mutableStateOf(false) }
     val tinte by androidx.compose.animation.animateColorAsState(colorDePortada(c.uri), Animacion.CAMBIO_CANCION.spec(tween(ms(450))), label = "tinte")
     val fondo = Brush.verticalGradient(listOf(Color(tinte.red * 0.4f + 0.05f, tinte.green * 0.4f + 0.06f, tinte.blue * 0.4f + 0.07f), Paleta.Lienzo), endY = 1600f)
@@ -224,13 +230,19 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
             when (subActual) {
                 SubVista.PRINCIPAL -> Principal(
                     c, e, rep, letraVisible, barraVisible, horizontal, compartirPortada = !cerrandoPorGesto,
-                    alCerrar = { rep.abrirReproductor(false) }, alCola = { sub = SubVista.COLA },
+                    alCerrar = { rep.abrirReproductor(false) }, alCola = { sub = SubVista.COLA }, alArtista = { onArtista(c) },
                     alMenu = {
                         onOpciones(
                             c,
                             listOfNotNull(
                                 Accion("Temporizador de apagado", Iconos.Reloj) { dialogoTemporizador = true },
-                                if (Ajustes.mostrarVelocidad) Accion("Velocidad de reproducción (${"%.2f".format(e.velocidad).trimEnd('0').trimEnd(',', '.')}×)", Iconos.Reloj) { dialogoVelocidad = true } else null,
+                                Accion("Añadir marcador en ${formatearTiempo(rep.posicion.value)}", Iconos.Marcador) {
+                                    val ms = rep.posicion.value
+                                    val nuevo = Marcadores.anadir(c.id, ms)
+                                    ambito.launch { snack.showSnackbar(if (nuevo) "Marcador en ${formatearTiempo(ms)}" else "Ya hay un marcador ahí", duration = SnackbarDuration.Short) }
+                                },
+                                Marcadores.de(c.id).size.takeIf { it > 0 }?.let { n -> Accion("Marcadores de esta canción ($n)", Iconos.Marcador) { dialogoMarcadores = true } },
+                                if (Ajustes.mostrarVelocidad) Accion("Velocidad de reproducción (${"%.2f".format(e.velocidad).trimEnd('0').trimEnd(',', '.')}×)", Iconos.Velocidad) { dialogoVelocidad = true } else null,
                                 if (Ajustes.mostrarBucle) Accion(
                                     when {
                                         e.puntoA < 0 -> "Bucle A-B: marcar el inicio"
@@ -242,11 +254,12 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                                 if (e.indice in 0 until e.cola.lastIndex) Accion("Transición con la siguiente", Iconos.Orden) { dialogoTransicion = true } else null,
                                 Accion("Ecualizador", Iconos.Ecualizador) { sub = SubVista.EQ },
                                 Accion("Buscar o escribir letra", Iconos.Letra) { dialogoBuscarLetra = true },
+                                letraActual?.let { l -> Accion(if (l.sincronizada) "Ajustar la sincronización de la letra" else "Sincronizar la letra", Iconos.Sincronizar) { escribirLetra = false; sub = SubVista.SINCRONIZAR } },
                             ),
                         )
                     },
                     alLetra = { letraVisible = !letraVisible }, alSalida = { dialogoSalida = true },
-                    alBuscarLetra = { dialogoBuscarLetra = true }, alEscribirLetra = { dialogoEscribirLetra = true },
+                    alBuscarLetra = { dialogoBuscarLetra = true }, alEscribirLetra = { escribirLetra = true; sub = SubVista.SINCRONIZAR },
                 )
                 SubVista.COLA -> Subpantalla("Cola de reproducción", { sub = SubVista.PRINCIPAL }, e, rep, horizontal) {
                     VistaCola(e, rep) { quitada, pos ->
@@ -257,32 +270,94 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                     }
                 }
                 SubVista.EQ -> Subpantalla("Ecualizador", { sub = SubVista.PRINCIPAL }, e, rep, horizontal) { VistaEcualizador(rep) }
+                SubVista.SINCRONIZAR -> EditorSincronizarLetra(e, letraActual, escribirLetra, rep, alSalir = { sub = SubVista.PRINCIPAL }) { texto ->
+                    rep.guardarLetra(texto); letraVisible = true; sub = SubVista.PRINCIPAL
+                }
             }
             }
-            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 140.dp))
+            AvisosInferiores(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 140.dp))
         }
     }
 
     if (dialogoVelocidad) DialogoVelocidad(e.velocidad, rep::fijarVelocidad) { dialogoVelocidad = false }
     if (dialogoSalida) HojaSalida(e.salidaId, rep::fijarSalida) { dialogoSalida = false }
-    if (dialogoTemporizador) DialogoTemporizador(e.temporizadorRestanteMs, e.temporizadorFinPista, { rep.temporizador(it); dialogoTemporizador = false }) { dialogoTemporizador = false }
-    if (dialogoBuscarLetra) DialogoBuscarLetra(c, rep, alEscribir = { dialogoBuscarLetra = false; dialogoEscribirLetra = true }) { dialogoBuscarLetra = false }
+    if (dialogoMarcadores) DialogoMarcadores(c.id, rep) { dialogoMarcadores = false }
+    if (dialogoTemporizador) DialogoTemporizador(
+        e.temporizadorRestanteMs, e.temporizadorFinPista, e.temporizadorCanciones,
+        { rep.temporizador(it); dialogoTemporizador = false }, { rep.temporizadorCanciones(it); dialogoTemporizador = false },
+    ) { dialogoTemporizador = false }
+    if (dialogoBuscarLetra) DialogoBuscarLetra(c, rep, alEscribir = { dialogoBuscarLetra = false; escribirLetra = true; sub = SubVista.SINCRONIZAR }) { dialogoBuscarLetra = false }
     if (dialogoTransicion) {
         val siguiente = e.cola.getOrNull(e.indice + 1)
         if (siguiente != null) HojaTransicion(c, siguiente, rep) { dialogoTransicion = false }
     }
-    if (dialogoEscribirLetra) DialogoEscribirLetra({ dialogoEscribirLetra = false }) { rep.guardarLetra(it); letraVisible = true; dialogoEscribirLetra = false }
 }
 
 /** Portada difuminada que ocupa toda la pantalla: da el efecto de cristal detrás de los controles. */
 @Composable
 private fun FondoDesenfocado(uri: String?, respaldo: Brush) {
     val nativo = android.os.Build.VERSION.SDK_INT >= 31
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().clipToBounds()) {
         if (Ajustes.desenfoque) {
-            PortadaLlena(uri, Modifier.fillMaxSize().then(if (nativo) Modifier.blur(56.dp) else Modifier), lado = 160, fundidoMs = 350)
+            val capa = if (Animacion.FONDO_REPRODUCTOR.activa) Modifier.fondoEnMovimiento(nativo) else if (nativo) Modifier.blur(56.dp) else Modifier
+            PortadaLlena(uri, Modifier.fillMaxSize().then(capa), lado = 160, fundidoMs = 350)
             Box(Modifier.fillMaxSize().background(Paleta.Lienzo.copy(alpha = if (nativo) 0.58f else 0.84f)))
         } else Box(Modifier.fillMaxSize().background(respaldo))
+    }
+}
+
+/**
+ * Fondo en movimiento: la portada difuminada deriva despacio (se desplaza, gira y vuelve, en un ciclo de medio minuto
+ * que cierra sin saltos). En Android 13+ además ondula con un sombreador AGSL antes de difuminarse, así que los colores
+ * de la portada fluyen como vistos a través de una lente de agua. El estado se lee dentro de la capa: solo se vuelve a
+ * dibujar, sin recomponer.
+ */
+@Composable
+private fun Modifier.fondoEnMovimiento(nativo: Boolean): Modifier {
+    val t = rememberInfiniteTransition(label = "fondo").bucle(0f, 1f, 30_000, "fondo-deriva", easing = androidx.compose.animation.core.LinearEasing)
+    val ondas = remember { if (android.os.Build.VERSION.SDK_INT >= 33) OndasFondo() else null }
+    return graphicsLayer {
+        val a = t.value * 2f * Math.PI.toFloat()
+        scaleX = 1.4f; scaleY = 1.4f
+        translationX = kotlin.math.sin(a) * size.width * 0.07f
+        translationY = kotlin.math.sin(2f * a + 1f) * size.height * 0.05f
+        rotationZ = kotlin.math.sin(a + 0.5f) * 6f
+        val radio = 56.dp.toPx()
+        renderEffect = when {
+            ondas != null && size.width > 0f -> ondas.efecto(size.width, size.height, t.value, radio)
+            nativo -> androidx.compose.ui.graphics.BlurEffect(radio, radio, androidx.compose.ui.graphics.TileMode.Clamp)
+            else -> null
+        }
+    }
+}
+
+/** Ondas del fondo (Android 13+): desplaza cada punto de la portada con dos senos lentos y luego la difumina. */
+@androidx.annotation.RequiresApi(33)
+private class OndasFondo {
+    private val sombreador = android.graphics.RuntimeShader(
+        """
+        uniform shader contenido;
+        uniform float2 tam;
+        uniform float t;
+        half4 main(float2 p) {
+            float2 uv = p / tam;
+            float fase = t * 6.2831853;
+            float2 d = float2(
+                sin(uv.y * 5.0 + fase) + 0.5 * sin(uv.x * 3.0 - fase),
+                cos(uv.x * 4.0 + fase) + 0.5 * cos(uv.y * 6.0 + fase)
+            ) * 0.035;
+            return contenido.eval(p + d * tam);
+        }
+        """.trimIndent(),
+    )
+
+    fun efecto(ancho: Float, alto: Float, t: Float, radio: Float): androidx.compose.ui.graphics.RenderEffect {
+        sombreador.setFloatUniform("tam", ancho, alto)
+        sombreador.setFloatUniform("t", t)
+        val ondas = android.graphics.RenderEffect.createRuntimeShaderEffect(sombreador, "contenido")
+        val difuminado = android.graphics.RenderEffect.createBlurEffect(radio, radio, android.graphics.Shader.TileMode.CLAMP)
+        // Primero las ondas (efecto interior) y después el desenfoque.
+        return android.graphics.RenderEffect.createChainEffect(difuminado, ondas).asComposeRenderEffect()
     }
 }
 
@@ -293,7 +368,7 @@ private fun BackHandlerSub(activo: Boolean, alAtras: () -> Unit) = androidx.acti
 @Composable
 private fun Principal(
     c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, barraVisible: Boolean, horizontal: Boolean, compartirPortada: Boolean,
-    alCerrar: () -> Unit, alCola: () -> Unit, alMenu: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit,
+    alCerrar: () -> Unit, alCola: () -> Unit, alArtista: () -> Unit, alMenu: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit,
     alBuscarLetra: () -> Unit, alEscribirLetra: () -> Unit,
 ) {
     if (horizontal) {
@@ -329,7 +404,7 @@ private fun Principal(
                         IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
                     }
                 }
-                Text(c.artista, Modifier.fillMaxWidth().padding(horizontal = 24.dp).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 14.sp, color = Paleta.TextoSec, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+                Text(c.artista, Modifier.fillMaxWidth().padding(horizontal = 24.dp).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 14.sp, color = Paleta.TextoSec, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
                 }
                 Barra(e, rep, e.infoAudio)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -385,14 +460,14 @@ private fun Principal(
             }
             }
         }
-        ControlesPrincipal(c, e, rep, letraVisible, alLetra, alSalida)
+        ControlesPrincipal(c, e, rep, letraVisible, alArtista, alLetra, alSalida)
     }
 }
 
 /** Título, barra de progreso, botones, volumen y accesos: igual en vertical y en horizontal (allí más compacto). */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, alLetra: () -> Unit, alSalida: () -> Unit) {
+private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, alArtista: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit) {
     Column(Modifier.padding(horizontal = 20.dp)) {
         val favs by rep.favoritos.collectAsState()
         val favorita = c.id in favs
@@ -400,7 +475,7 @@ private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: Reproducto
             TextoCambiante(c, Modifier.weight(1f)) { cc ->
                 Column {
                     Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
-                    Text(cc.artista, fontSize = 17.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cc.artista, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 17.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             BotonFavorito(favorita, Paleta.TextoSec) { rep.alternarFavorito(c.id) }
@@ -433,14 +508,14 @@ private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: Reproducto
 /** Título y artista que se funden (con un leve desplazamiento) al cambiar de canción. */
 @Composable
 private fun TextoCambiante(c: Cancion, modifier: Modifier, contenido: @Composable (Cancion) -> Unit) {
-    if (!Animacion.CAMBIO_CANCION.activa) { Box(modifier) { contenido(c) }; return }
+    if (!Animacion.CAMBIO_CANCION.activa) { Box(modifier.entradaDesenfocada(c.id)) { contenido(c) }; return }
     AnimatedContent(
         c, modifier, contentKey = { it.id }, label = "titulo-cancion",
         transitionSpec = {
             (fadeIn(tween(ms(220), delayMillis = ms(60))) + slideInVertically(tween(ms(220))) { it / 5 }) togetherWith
                 (fadeOut(tween(ms(120))) + slideOutVertically(tween(ms(120))) { -it / 6 })
         },
-    ) { contenido(it) }
+    ) { Box(Modifier.entradaDesenfocada(it.id)) { contenido(it) } }
 }
 
 /** Corazón de favorita: color animado y un rebote elástico breve al marcarla. */
@@ -466,7 +541,7 @@ private fun BotonFavorito(favorita: Boolean, colorApagado: Color, alPulsar: () -
 }
 
 @Composable
-private fun BotonAncho(modifier: Modifier, icono: androidx.compose.ui.graphics.vector.ImageVector, descripcion: String, principal: Boolean, alPulsar: () -> Unit, alto: androidx.compose.ui.unit.Dp = 56.dp) {
+internal fun BotonAncho(modifier: Modifier, icono: androidx.compose.ui.graphics.vector.ImageVector, descripcion: String, principal: Boolean, alPulsar: () -> Unit, alto: androidx.compose.ui.unit.Dp = 56.dp) {
     val a = Animacion.CONTROLES
     val interaccion = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     // El principal (reproducir/pausa) redondea algo más las esquinas cuando está en pausa.
@@ -520,7 +595,7 @@ private fun ControlVolumen(modifier: Modifier = Modifier.fillMaxWidth()) {
     LaunchedEffect(Unit) { while (true) { vol = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat(); delay(500) } }
     Row(modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Iconos.VolBajo, null, Modifier.size(22.dp), tint = Paleta.TextoSec)
-        Slider(
+        Deslizador(
             vol, { vol = it; audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.roundToInt(), 0) }, Modifier.weight(1f).semantics { contentDescription = "Volumen" },
             valueRange = 0f..max.toFloat(), colors = SliderDefaults.colors(thumbColor = Paleta.Secundario, activeTrackColor = Paleta.Secundario, inactiveTrackColor = Paleta.Borde),
         )
@@ -535,13 +610,21 @@ private fun Barra(e: EstadoReproductor, rep: ReproductorViewModel, centro: Strin
     val posicionMs by rep.posicion.collectAsState()
     val dur = e.duracionMs.coerceAtLeast(1)
     Column(Modifier.padding(top = 8.dp)) {
-        Slider(
+        Deslizador(
             value = arrastre ?: (posicionMs.toFloat() / dur).coerceIn(0f, 1f),
             onValueChange = { arrastre = it },
             onValueChangeFinished = { arrastre?.let { rep.buscar((it * dur).toLong()) }; arrastre = null },
             modifier = Modifier.semantics { contentDescription = "Posición de la canción" },
             colors = SliderDefaults.colors(thumbColor = Paleta.Secundario, activeTrackColor = Paleta.Secundario, inactiveTrackColor = Paleta.Borde),
         )
+        // Marcas de los marcadores bajo la barra (el carril del deslizador deja unos 10 dp a cada lado).
+        val marcas = e.actual?.id?.let { Marcadores.de(it) }.orEmpty()
+        if (marcas.isNotEmpty()) androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(6.dp).padding(horizontal = 10.dp)) {
+            for (m in marcas) {
+                val x = size.width * (m.toFloat() / dur).coerceIn(0f, 1f)
+                drawCircle(Paleta.Primario, 2.5.dp.toPx(), androidx.compose.ui.geometry.Offset(x, size.height / 2))
+            }
+        }
         val pos = arrastre?.let { (it * dur).toLong() } ?: posicionMs
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(formatearTiempo(pos), fontSize = 13.sp, color = Paleta.TextoSec)
@@ -593,11 +676,11 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
             if (buscando) {
                 Text("Buscando la letra…", color = Paleta.TextoSec, fontSize = 16.sp)
                 Spacer(Modifier.height(12.dp))
-                LinearProgressIndicator(Modifier.width(160.dp), color = Paleta.Primario)
+                BarraProgreso(Modifier.width(160.dp), color = Paleta.Primario, trackColor = Paleta.Borde)
             } else {
                 Text(if (sinLetra == c.id) "No se encontró la letra automáticamente" else "Este archivo no contiene letras", color = Paleta.TextoSec, fontSize = 16.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
-                FilledTonalButton(onClick = { rep.buscarLetraEnLinea() }, colors = ButtonDefaults.filledTonalButtonColors(containerColor = Paleta.Tonal, contentColor = Paleta.Secundario)) {
+                BotonTonal(onClick = { rep.buscarLetraEnLinea() }, colors = ButtonDefaults.filledTonalButtonColors(containerColor = Paleta.Tonal, contentColor = Paleta.Secundario)) {
                     Icon(Iconos.Refrescar, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (sinLetra == c.id) "Buscar de nuevo" else "Buscar en línea")
                 }
                 TextButton(onClick = alBuscar) { Text("Buscar o escribir a mano", color = Paleta.Secundario) }
@@ -611,7 +694,7 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
     val estadoLista = rememberLazyListState()
     LaunchedEffect(actual) { if (l.sincronizada && actual >= 0) estadoLista.animateScrollToItem((actual - 1).coerceAtLeast(0)) }
     Column(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = estadoLista, contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().entradaDesenfocada(l), state = estadoLista, contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp)) {
             itemsIndexed(l.lineas) { i, linea ->
                 val sonando = l.sincronizada && i == actual
                 // El verso que suena se ilumina y crece un poco (pivote a la izquierda); los demás se atenúan.
@@ -620,8 +703,22 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
                     when { !l.sincronizada -> Paleta.Texto; sonando -> Paleta.Texto; else -> Paleta.TextoSec.copy(alpha = 0.55f) }, anim.spec(tween(ms(260))), label = "verso",
                 )
                 val escalaVerso by androidx.compose.animation.core.animateFloatAsState(if (!l.sincronizada || sonando || !anim.activa) 1f else 0.95f, anim.spec(tween(ms(260))), label = "verso-escala")
+                // Palabra a palabra (si el LRC trae tiempos por palabra): en el verso que suena, lo ya cantado va en el
+                // color del texto y lo que falta, atenuado. La posición solo se lee aquí, en ese verso.
+                val porPalabras = sonando && linea.palabras.isNotEmpty() && Ajustes.letraPorPalabras
+                val textoVerso = if (porPalabras) {
+                    val sonadas by remember(linea, desfase) { derivedStateOf { l.palabrasSonadas(linea, posicion.value + desfase) } }
+                    val apagado = Paleta.TextoSec.copy(alpha = 0.55f)
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        linea.palabras.forEachIndexed { k, p ->
+                            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (k < sonadas) Paleta.Texto else apagado))
+                            append(p.texto)
+                            pop()
+                        }
+                    }
+                } else androidx.compose.ui.text.AnnotatedString(linea.texto.ifEmpty { "• • •" })
                 Text(
-                    linea.texto.ifEmpty { "• • •" },
+                    textoVerso,
                     Modifier.fillMaxWidth().clickable(enabled = l.sincronizada) { rep.buscar((linea.ms - desfase).coerceAtLeast(0)) }.padding(vertical = 10.dp)
                         .graphicsLayer { scaleX = escalaVerso; scaleY = escalaVerso; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) },
                     color = colorVerso,
@@ -649,7 +746,7 @@ private fun HojaSalida(seleccion: Int?, alElegir: (Int?) -> Unit, alCerrar: () -
         AudioDeviceInfo.TYPE_HDMI to "HDMI", AudioDeviceInfo.TYPE_LINE_ANALOG to "Salida de línea", AudioDeviceInfo.TYPE_HEARING_AID to "Audífono",
     )
     val dispositivos = remember { audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.type in tipos } }
-    ModalBottomSheet(onDismissRequest = alCerrar, containerColor = Paleta.Superficie) {
+    Hoja(onDismissRequest = alCerrar, containerColor = Flotantes.Fondo) {
         Text("Salida de audio", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         @Composable
         fun fila(titulo: String, detalle: String?, marcada: Boolean, alPulsar: () -> Unit) {
@@ -696,7 +793,7 @@ private fun HojaTransicion(de: Cancion, a: Cancion, rep: ReproductorViewModel, a
     var segundos by remember(guardada) {
         mutableFloatStateOf((guardada?.segundos ?: audio.fundidoSeg.takeIf { it > 0 } ?: 8).coerceIn(dev.arranque.musica.domain.Transicion.MIN_SEG, dev.arranque.musica.domain.Transicion.MAX_SEG).toFloat())
     }
-    ModalBottomSheet(onDismissRequest = alCerrar, containerColor = Paleta.Superficie) {
+    Hoja(onDismissRequest = alCerrar, containerColor = Flotantes.Fondo) {
         Column(Modifier.padding(horizontal = 24.dp)) {
             Text("Transición con la siguiente", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Text("${de.titulo}  →  ${a.titulo}", fontSize = 13.sp, color = Paleta.TextoSec, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -733,10 +830,11 @@ private fun HojaTransicion(de: Cancion, a: Cancion, rep: ReproductorViewModel, a
         if (estilo != null && estilo != dev.arranque.musica.domain.EstiloTransicion.CORTE) {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
                 Text("Duración: ${segundos.roundToInt()} s", fontSize = 14.sp)
-                Slider(
+                Deslizador(
                     segundos, { segundos = it },
                     valueRange = dev.arranque.musica.domain.Transicion.MIN_SEG.toFloat()..dev.arranque.musica.domain.Transicion.MAX_SEG.toFloat(),
                     steps = dev.arranque.musica.domain.Transicion.MAX_SEG - dev.arranque.musica.domain.Transicion.MIN_SEG - 1,
+                    colors = SliderDefaults.colors(thumbColor = Paleta.Primario, activeTrackColor = Paleta.Primario, inactiveTrackColor = Paleta.Borde),
                 )
             }
         }
@@ -761,24 +859,60 @@ private fun HojaTransicion(de: Cancion, a: Cancion, rep: ReproductorViewModel, a
     }
 }
 
+/** Lista de marcadores de la canción: tocar uno salta a ese punto; la papelera lo quita. */
 @Composable
-private fun DialogoTemporizador(restanteMs: Long, finPista: Boolean, alElegir: (Int) -> Unit, alCerrar: () -> Unit) {
-    val activo = restanteMs > 0 || finPista
-    AlertDialog(
+private fun DialogoMarcadores(cancionId: String, rep: ReproductorViewModel, alCerrar: () -> Unit) {
+    val lista = Marcadores.de(cancionId)
+    LaunchedEffect(lista.isEmpty()) { if (lista.isEmpty()) alCerrar() }
+    Dialogo(
         onDismissRequest = alCerrar, containerColor = Paleta.Elevada,
-        title = { Text("Temporizador" + if (restanteMs > 0) " · ${formatearTiempo(restanteMs)} restante" else "") },
+        title = { Text("Marcadores") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                lista.forEachIndexed { i, ms ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClickLabel = "Ir al marcador") { rep.buscar(ms); alCerrar() }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Iconos.Marcador, null, Modifier.size(20.dp), tint = Paleta.Primario)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Marcador ${i + 1}", Modifier.weight(1f), fontSize = 16.sp)
+                        Text(formatearTiempo(ms), fontSize = 15.sp, color = Paleta.TextoSec)
+                        IconButton(onClick = { Marcadores.quitar(cancionId, ms) }) { Icon(Iconos.Borrar, "Quitar el marcador ${i + 1}", tint = Paleta.TextoSec) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+    )
+}
+
+@Composable
+private fun DialogoTemporizador(restanteMs: Long, finPista: Boolean, canciones: Int, alElegir: (Int) -> Unit, alCanciones: (Int) -> Unit, alCerrar: () -> Unit) {
+    val activo = restanteMs > 0 || finPista || canciones > 0
+    val estado = when {
+        restanteMs > 0 -> " · ${formatearTiempo(restanteMs)} restante"
+        canciones > 1 -> " · quedan $canciones canciones"
+        canciones == 1 -> " · al acabar esta canción"
+        else -> ""
+    }
+    Dialogo(
+        onDismissRequest = alCerrar, containerColor = Paleta.Elevada,
+        title = { Text("Temporizador$estado") },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 @Composable
-                fun opcion(texto: String, valor: Int, marcada: Boolean = false) {
-                    Row(Modifier.fillMaxWidth().clickable { alElegir(valor) }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                fun opcion(texto: String, valor: Int, marcada: Boolean = false, porCanciones: Boolean = false) {
+                    Row(Modifier.fillMaxWidth().clickable { if (porCanciones) alCanciones(valor) else alElegir(valor) }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(texto, Modifier.weight(1f), fontSize = 16.sp, color = if (marcada) Paleta.Primario else Paleta.Texto)
                         if (marcada) Icon(Iconos.Check, "Activo", tint = Paleta.Primario)
                     }
                 }
                 opcion("Desactivado", 0, !activo)
                 listOf(15 to "15 minutos", 30 to "30 minutos", 45 to "45 minutos", 60 to "1 hora", 90 to "1,5 horas").forEach { (m, t) -> opcion(t, m) }
-                opcion("Fin de la pista actual", -1, finPista)
+                opcion("Fin de la pista actual", -1, finPista && canciones <= 1)
+                // Por canciones: cuenta la que suena; al llegar a la última, para al acabarla.
+                listOf(2, 3, 5, 10).forEach { n -> opcion("Al acabar $n canciones", n, porCanciones = true, marcada = canciones == n) }
             }
         },
         confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
@@ -795,7 +929,7 @@ private fun DialogoBuscarLetra(c: Cancion, rep: ReproductorViewModel, alEscribir
     LaunchedEffect(letra) { if (letra != null && mensaje == null && !buscando) { rep.descartarMensajeLetra() } }
     fun abrir(url: String) { try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
     val consulta = Uri.encode("${c.artista} ${c.titulo}")
-    AlertDialog(
+    Dialogo(
         onDismissRequest = { rep.descartarMensajeLetra(); alCerrar() }, containerColor = Paleta.Elevada, title = { Text("Buscar letra") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -804,34 +938,56 @@ private fun DialogoBuscarLetra(c: Cancion, rep: ReproductorViewModel, alEscribir
                     onClick = { rep.buscarLetraEnLinea() }, enabled = !buscando, modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario),
                 ) { Text(if (buscando) "Buscando…" else "Buscar automáticamente", fontWeight = FontWeight.Bold) }
-                if (buscando) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Paleta.Primario)
+                if (buscando) BarraProgreso(Modifier.fillMaxWidth(), color = Paleta.Primario, trackColor = Paleta.Borde)
                 mensaje?.let { Text(it, color = Paleta.Error, fontSize = 13.sp) }
-                Text("Se prueba primero lrclib.net (título, artista, álbum y duración) y, si no la tiene, lyrics.ovh (artista y título): al pulsar el botón o, con la búsqueda automática activada, la primera vez que suena la canción.", fontSize = 11.sp, color = Paleta.TextoSec)
+                Text("Se prueba lrclib.net (título, artista, álbum y duración), NetEase Cloud Music y lyrics.ovh (artista y título), y se usa la primera sincronizada: al pulsar el botón o, con la búsqueda automática activada, la primera vez que suena la canción.", fontSize = 11.sp, color = Paleta.TextoSec)
                 HorizontalDivider(color = Paleta.Borde)
                 Text("Genius no permite descargar letras sin licencia: se abre en el navegador para que la leas o copies.", fontSize = 11.sp, color = Paleta.TextoSec)
-                OutlinedButton(onClick = { abrir("https://genius.com/search?q=$consulta") }, Modifier.fillMaxWidth()) { Text("Abrir en Genius") }
-                OutlinedButton(onClick = { abrir("https://www.google.com/search?q=" + Uri.encode("letra ${c.artista} ${c.titulo}")) }, Modifier.fillMaxWidth()) { Text("Buscar la letra en la web") }
-                TextButton(onClick = alEscribir, Modifier.fillMaxWidth()) { Text("Escribir o pegar la letra", color = Paleta.Secundario) }
+                BotonContorno(onClick = { abrir("https://genius.com/search?q=$consulta") }, Modifier.fillMaxWidth()) { Text("Abrir en Genius") }
+                BotonContorno(onClick = { abrir("https://www.google.com/search?q=" + Uri.encode("letra ${c.artista} ${c.titulo}")) }, Modifier.fillMaxWidth()) { Text("Buscar la letra en la web") }
+                TextButton(onClick = alEscribir, Modifier.fillMaxWidth()) { Text("Escribir o pegar la letra y sincronizarla", color = Paleta.Secundario) }
             }
         },
         confirmButton = { TextButton(onClick = { rep.descartarMensajeLetra(); alCerrar() }) { Text("Cerrar") } },
     )
 }
 
+/**
+ * Las colas guardadas, en fila: tocar otra la pone a sonar donde se quedó; tocar la activa abre su menú (renombrar,
+ * borrar). «Nueva» empieza otra cola con la canción que suena, sin cortarla.
+ */
 @Composable
-private fun DialogoEscribirLetra(alCerrar: () -> Unit, alGuardar: (String) -> Unit) {
-    var texto by remember { mutableStateOf("") }
-    DialogoFormulario("Escribir letra", alCerrar, { alGuardar(texto) }, texto.isNotBlank()) { horizontal ->
-        if (!horizontal) {
-            Text("Pega la letra. Si lleva tiempos con el formato [mm:ss.xx] se mostrará sincronizada.", fontSize = 12.sp, color = Paleta.TextoSec)
-            Spacer(Modifier.height(8.dp))
+private fun SelectorColas(e: EstadoReproductor, rep: ReproductorViewModel) {
+    val v = Colas.estado
+    var menu by remember { mutableStateOf(false) }
+    var renombrando by remember { mutableStateOf(false) }
+    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(v.colas, key = { it.id }) { cola ->
+            val activa = cola.id == v.activa
+            val n = if (activa) e.cola.size else cola.ids.size
+            Box {
+                ChipFiltro("${cola.nombre} · $n", activa, if (activa) Iconos.ColaMusica else null) {
+                    if (activa) menu = true else rep.cambiarACola(cola.id)
+                }
+                if (activa) Menu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text("Renombrar") }, leadingIcon = { Icon(Iconos.Editar, null) }, onClick = { menu = false; renombrando = true })
+                    if (v.colas.size > 1) DropdownMenuItem(
+                        text = { Text("Borrar esta cola", color = Paleta.Error) }, leadingIcon = { Icon(Iconos.Borrar, null, tint = Paleta.Error) },
+                        onClick = { menu = false; rep.borrarCola(cola.id) },
+                    )
+                }
+            }
         }
-        // En horizontal el cuadro ocupa todo el hueco que deja el teclado, y la ayuda va dentro como texto de ejemplo.
-        OutlinedTextField(
-            texto, { texto = it.take(100_000) },
-            if (horizontal) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 320.dp),
-            minLines = if (horizontal) 1 else 6,
-            placeholder = { if (horizontal) Text("Pega la letra. Con tiempos [mm:ss.xx] se mostrará sincronizada.", fontSize = 13.sp) },
+        if (v.caben && e.actual != null) item(key = "nueva") { ChipFiltro("Nueva", false, Iconos.ColaNueva) { rep.colaNuevaDesdeActual() } }
+    }
+    if (renombrando) {
+        var nombre by remember { mutableStateOf(v.actual.nombre) }
+        Dialogo(
+            onDismissRequest = { renombrando = false }, containerColor = Flotantes.Fondo,
+            title = { Text("Renombrar la cola") },
+            text = { CampoTexto(nombre, { nombre = it.take(30) }, Modifier.fillMaxWidth(), singleLine = true) },
+            confirmButton = { TextButton(onClick = { rep.renombrarCola(v.activa, nombre); renombrando = false }, enabled = nombre.isNotBlank()) { Text("Guardar") } },
+            dismissButton = { TextButton(onClick = { renombrando = false }) { Text("Cancelar") } },
         )
     }
 }
@@ -846,23 +1002,24 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
     val mensaje by rep.mensajeCola.collectAsState()
     LaunchedEffect(e.cola.size) { rep.cargarAnalisisCola() }
     Column(Modifier.fillMaxSize()) {
+        SelectorColas(e, rep)
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("${e.cola.size} canciones · ${formatearDuracionLarga(e.cola.sumOf { it.duracionMs })} de audio local", fontSize = 12.sp, color = Paleta.TextoSec)
             }
             // Ordena lo que queda por tonalidad y tempo para que las mezclas suenen como las de un DJ.
-            OutlinedButton(onClick = rep::ordenarParaMezclar, enabled = ordenando == null && e.cola.size - e.indice > 2) {
+            BotonContorno(onClick = rep::ordenarParaMezclar, enabled = ordenando == null && e.cola.size - e.indice > 2) {
                 Icon(Iconos.Orden, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Mezclar")
             }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = rep::limpiarCola, enabled = e.cola.size > 1) { Icon(Iconos.Limpiar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Limpiar") }
+            BotonContorno(onClick = rep::limpiarCola, enabled = e.cola.size > 1) { Icon(Iconos.Limpiar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Limpiar") }
         }
         ordenando?.let { (hechas, total) ->
             Text(
                 if (total == 0) "Preparando…" else "Analizando tempo y tonalidad: $hechas de $total (solo la primera vez)",
                 Modifier.padding(bottom = 4.dp), fontSize = 12.sp, color = Paleta.Secundario,
             )
-            LinearProgressIndicator(progress = { if (total == 0) 0f else hechas / total.toFloat() }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp))
+            BarraProgreso(progress = { if (total == 0) 0f else hechas / total.toFloat() }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), color = Paleta.Primario, trackColor = Paleta.Borde)
         }
         if (ordenando == null) mensaje?.let { Text(it, Modifier.padding(bottom = 8.dp), fontSize = 12.sp, color = Paleta.Secundario) }
         val colaSize by rememberUpdatedState(e.cola.size)
@@ -926,12 +1083,12 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
 /** Velocidad de reproducción de 0,5× a 2×; el tono no cambia. Útil para audiolibros, podcasts o para estudiar un pasaje. */
 @Composable
 private fun DialogoVelocidad(velocidad: Float, alCambiar: (Float) -> Unit, alCerrar: () -> Unit) {
-    AlertDialog(
+    Dialogo(
         onDismissRequest = alCerrar, containerColor = Paleta.Elevada, title = { Text("Velocidad de reproducción") },
         text = {
             Column {
                 Text("${"%.2f".format(velocidad).trimEnd('0').trimEnd(',', '.')}×", fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope)
-                Slider(
+                Deslizador(
                     velocidad, alCambiar, valueRange = 0.5f..2f,
                     colors = SliderDefaults.colors(thumbColor = Paleta.Primario, activeTrackColor = Paleta.Primario, inactiveTrackColor = Paleta.Borde),
                 )

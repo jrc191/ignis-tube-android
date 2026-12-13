@@ -2,6 +2,7 @@ package dev.arranque.musica.presentation
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.arranque.musica.domain.AjustesAudio
+import dev.arranque.musica.domain.Efectos
 import dev.arranque.musica.domain.BandaParam
 import dev.arranque.musica.domain.Dsp
 import dev.arranque.musica.domain.PresetUsuario
@@ -62,7 +64,24 @@ internal fun VistaEcualizador(rep: ReproductorViewModel) {
             Icon(Iconos.Ecualizador, null, tint = Paleta.Primario)
             Spacer(Modifier.width(10.dp))
             Text("Ecualizador", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Switch(a.activo, { v -> rep.cambiarAudio { it.copy(activo = v) } }, colors = SwitchDefaults.colors(checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario))
+            Switch(a.activo, { v -> rep.cambiarAudio { it.copy(activo = v) } }, colors = coloresInterruptor())
+        }
+        // Ecualizador por salida: cada una (altavoz, cable, Bluetooth, USB) guarda el suyo y se cambia sola al conectar otra.
+        Row(
+            Modifier.clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).fillMaxWidth()
+                .clickable { rep.cambiarAudio { it.copy(eqPorSalida = !it.eqPorSalida) } }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Iconos.Auriculares, null, tint = Paleta.TextoSec)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Uno por cada salida", fontSize = 15.sp)
+                Text(
+                    if (real.eqPorSalida) "Estás ajustando el de: ${real.salidaActual.etiqueta}" else "El mismo para el altavoz, los auriculares y el Bluetooth",
+                    fontSize = 12.sp, color = Paleta.TextoSec,
+                )
+            }
+            Switch(real.eqPorSalida, { v -> rep.cambiarAudio { it.copy(eqPorSalida = v) } }, colors = coloresInterruptor())
         }
         // Sencillo: presets y tres deslizadores. Pro: todas las bandas, Q, tipos de filtro y ajustes de sonido.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -136,6 +155,7 @@ internal fun VistaEcualizador(rep: ReproductorViewModel) {
         }
         }
         }
+        TarjetaEfectos(a, rep)
         Spacer(Modifier.height(16.dp + LocalRellenoInferior.current))
     }
     if (guardando) DialogoTexto("Guardar preset", "Nombre", "", { guardando = false }) { nombre ->
@@ -162,7 +182,7 @@ private fun EcualizadorSencillo(a: AjustesAudio, rep: ReproductorViewModel) {
                     Column(Modifier.weight(1f)) { Text(titulo, fontWeight = FontWeight.SemiBold, fontSize = 16.sp); Text(detalle, fontSize = 12.sp, color = Paleta.TextoSec) }
                     Text(textoDb(media), fontSize = 14.sp, color = if (media != 0f) Paleta.Primario else Paleta.TextoSec, fontWeight = FontWeight.SemiBold)
                 }
-                Slider(
+                Deslizador(
                     media, { v ->
                         val nuevo = (v * 2).roundToInt() / 2f
                         rep.cambiarAudio { s ->
@@ -239,8 +259,8 @@ private fun BandasParametricas(a: AjustesAudio, rep: ReproductorViewModel) {
                 Text("Banda ${i + 1}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Box {
                     ChipFiltro(b.tipo.etiqueta + " ▾", true) { menuTipo = true }
-                    DropdownMenu(menuTipo, { menuTipo = false }) {
-                        TipoBanda.entries.forEach { t -> DropdownMenuItem(text = { Text(t.etiqueta, color = if (t == b.tipo) Paleta.Primario else Paleta.Texto) }, onClick = { cambiar(b.copy(tipo = t)); menuTipo = false }) }
+                    Menu(menuTipo, { menuTipo = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
+                        TipoBanda.entries.forEach { t -> OpcionMenu(t.etiqueta, t == b.tipo) { cambiar(b.copy(tipo = t)); menuTipo = false } }
                     }
                 }
                 IconButton(onClick = { rep.cambiarAudio { s -> s.conBandas(s.bandas.filterIndexed { k, _ -> k != i }) } }) { Icon(Iconos.Borrar, "Quitar la banda ${i + 1}", tint = Paleta.TextoSec) }
@@ -251,7 +271,7 @@ private fun BandasParametricas(a: AjustesAudio, rep: ReproductorViewModel) {
         }
     }
     }
-    if (a.bandas.size < PresetsEq.MAX_BANDAS) OutlinedButton(
+    if (a.bandas.size < PresetsEq.MAX_BANDAS) BotonContorno(
         onClick = { rep.cambiarAudio { s -> s.conBandas(s.bandas + BandaParam(1000)) } }, Modifier.fillMaxWidth(),
     ) { Icon(Iconos.Mas, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Añadir banda (${a.bandas.size}/${PresetsEq.MAX_BANDAS})") }
 }
@@ -263,7 +283,36 @@ private fun FilaValor(titulo: String, valorTexto: String, valor: Float, rango: C
             Text(titulo, Modifier.weight(1f), fontSize = 13.sp, color = Paleta.TextoSec)
             Text(valorTexto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
-        Slider(valor.coerceIn(rango.start, rango.endInclusive), alCambiar, valueRange = rango, colors = colorDeslizador())
+        Deslizador(valor.coerceIn(rango.start, rango.endInclusive), alCambiar, valueRange = rango, colors = colorDeslizador())
+    }
+}
+
+/** Efectos rápidos, al margen del ecualizador: refuerzo de graves, espacializador y crossfeed. */
+@Composable
+private fun TarjetaEfectos(a: AjustesAudio, rep: ReproductorViewModel) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).padding(14.dp)) {
+        Text("Efectos", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(
+            "Funcionan aunque el ecualizador esté apagado y se guardan con cada salida si usas el ecualizador por salida.",
+            fontSize = 12.sp, color = Paleta.TextoSec,
+        )
+        Spacer(Modifier.height(6.dp))
+        FilaValor(
+            "Refuerzo de graves", if (a.graves < 0.1f) "Apagado" else textoDb(a.graves),
+            a.graves, 0f..Efectos.MAX_GRAVES,
+            { v -> rep.cambiarAudio { it.copy(graves = if (v < 0.25f) 0f else (v * 2).roundToInt() / 2f) } },
+        )
+        FilaValor(
+            "Espacio", if (a.espacio < 0.01f) "Como viene" else "${(a.espacio * 100).roundToInt()} %",
+            a.espacio, 0f..1f,
+            { v -> rep.cambiarAudio { it.copy(espacio = if (v < 0.03f) 0f else (v * 20).roundToInt() / 20f) } },
+        )
+        FilaInterruptorSimple(
+            "Crossfeed", "Para auriculares: pasa algo de cada lado al otro, como con altavoces. Cansa menos el oído", a.crossfeed,
+        ) { v -> rep.cambiarAudio { it.copy(crossfeed = v) } }
+        if (a.mono && (a.espacio > 0f || a.crossfeed)) {
+            Text("Con «Mono» activado, el espacio y el crossfeed no tienen efecto.", fontSize = 12.sp, color = Paleta.TextoSec)
+        }
     }
 }
 
@@ -289,7 +338,7 @@ private fun FilaInterruptorSimple(titulo: String, detalle: String, valor: Boolea
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(titulo, fontSize = 15.sp); Text(detalle, fontSize = 12.sp, color = Paleta.TextoSec) }
         Spacer(Modifier.width(8.dp))
-        Switch(valor, alCambiar, colors = SwitchDefaults.colors(checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario))
+        Switch(valor, alCambiar, colors = coloresInterruptor())
     }
 }
 

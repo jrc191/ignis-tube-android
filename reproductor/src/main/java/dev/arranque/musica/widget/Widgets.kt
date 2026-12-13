@@ -32,6 +32,11 @@ class WidgetBarra : AppWidgetProvider() {
     override fun onUpdate(contexto: Context, gestor: AppWidgetManager, ids: IntArray) = ActualizadorWidgets.actualizar(contexto)
 }
 
+/** Widget 4×1: una tira baja con portada, título, artista y controles (sin barra de progreso, no cabe). */
+class WidgetLinea : AppWidgetProvider() {
+    override fun onUpdate(contexto: Context, gestor: AppWidgetManager, ids: IntArray) = ActualizadorWidgets.actualizar(contexto)
+}
+
 /** Widget grande: portada, datos del archivo, tiempo, aleatorio, repetir y saltos de ±10 s. */
 class WidgetGrande : AppWidgetProvider() {
     override fun onUpdate(contexto: Context, gestor: AppWidgetManager, ids: IntArray) = ActualizadorWidgets.actualizar(contexto)
@@ -102,8 +107,11 @@ object ActualizadorWidgets {
         R.id.w_s10, R.id.w_s11, R.id.w_s12, R.id.w_s13, R.id.w_s14, R.id.w_s15, R.id.w_s16, R.id.w_s17, R.id.w_s18, R.id.w_s19,
     )
 
+    /** El elegido en Ajustes; si aún no se ha elegido ninguno, el que pega con la app (vidrio esmerilado con Cristal). */
     fun estilo(contexto: Context): EstiloWidget =
-        EstiloWidget.entries.firstOrNull { it.name == contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("estilo", null) } ?: EstiloWidget.SOLIDO
+        EstiloWidget.entries.firstOrNull { it.name == contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("estilo", null) }
+            ?: if (contexto.getSharedPreferences("musica_ajustes", Context.MODE_PRIVATE).getString("estilo", null) == "CRISTAL") EstiloWidget.CRISTAL_PORTADA
+            else EstiloWidget.SOLIDO
 
     /** Cambia el aspecto de los widgets y los repinta. */
     fun fijarEstilo(contexto: Context, estilo: EstiloWidget) {
@@ -121,7 +129,12 @@ object ActualizadorWidgets {
         val g = AppWidgetManager.getInstance(contexto)
         val barra = g.getAppWidgetIds(ComponentName(contexto, WidgetBarra::class.java))
         val grande = g.getAppWidgetIds(ComponentName(contexto, WidgetGrande::class.java))
-        return buildMap { if (barra.isNotEmpty()) put(R.layout.w_barra, barra); if (grande.isNotEmpty()) put(R.layout.w_grande, grande) }
+        val linea = g.getAppWidgetIds(ComponentName(contexto, WidgetLinea::class.java))
+        return buildMap {
+            if (barra.isNotEmpty()) put(R.layout.w_barra, barra)
+            if (grande.isNotEmpty()) put(R.layout.w_grande, grande)
+            if (linea.isNotEmpty()) put(R.layout.w_linea, linea)
+        }
     }
 
     /** Lo que se ve en el widget en este instante; se toma en el hilo principal, que es el del reproductor. */
@@ -169,7 +182,7 @@ object ActualizadorWidgets {
                     v.setOnClickPendingIntent(R.id.w_play, orden(app, ReceptorControlWidget.ACCION_ALTERNAR, 2, f.hayCola))
                     v.setOnClickPendingIntent(R.id.w_siguiente, orden(app, ReceptorControlWidget.ACCION_SIGUIENTE, 3, f.hayCola))
                     if (layout == R.layout.w_grande) {
-                        v.setTextViewText(R.id.w_artista, listOfNotNull(f.artista, f.album?.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { "Toca para elegir música" })
+                        v.setTextViewText(R.id.w_artista, lineaGrande(f))
                         v.setTextViewText(R.id.w_info, f.info ?: "")
                         v.setImageViewResource(R.id.w_aleatorio, if (f.aleatorio) R.drawable.w_shuffle_on else R.drawable.w_shuffle)
                         v.setImageViewResource(R.id.w_repetir, when (f.repetir) { Repetir.NO -> R.drawable.w_repeat; Repetir.TODO -> R.drawable.w_repeat_on; Repetir.UNA -> R.drawable.w_repeat_one_on })
@@ -193,6 +206,23 @@ object ActualizadorWidgets {
                 // Un widget que no se pinta no debe cerrar la app.
             }
         }
+    }
+
+    /** Verso de la letra que suena (Ajustes → Letra); null = se ve el artista y el álbum. */
+    @Volatile private var verso: String? = null
+
+    private fun lineaGrande(f: Foto): String =
+        verso ?: listOfNotNull(f.artista, f.album?.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { "Toca para elegir música" }
+
+    /** Cambia el verso del widget grande sin repintar lo demás. */
+    fun fijarVerso(contexto: Context, nuevo: String?) {
+        if (nuevo == verso) return
+        verso = nuevo
+        val app = contexto.applicationContext
+        val lista = ids(app)[R.layout.w_grande] ?: return
+        val v = RemoteViews(app.packageName, R.layout.w_grande)
+        v.setTextViewText(R.id.w_artista, lineaGrande(tomar(app)))
+        try { AppWidgetManager.getInstance(app).partiallyUpdateAppWidget(lista, v) } catch (_: Exception) {}
     }
 
     /** Solo la barra y el tiempo (sin tocar la portada): barato, se repite mientras suena. */

@@ -8,6 +8,21 @@ import androidx.compose.runtime.setValue
 
 enum class ModoTema { SISTEMA, CLARO, OSCURO }
 
+/** Lo que puede hacer el botón de los auriculares con 1, 2 o 3 pulsaciones. */
+enum class PulsacionAuriculares(val etiqueta: String) {
+    ALTERNAR("Reproducir / pausa"), SIGUIENTE("Siguiente"), ANTERIOR("Anterior"),
+    ADELANTAR("Adelantar 10 s"), ATRASAR("Atrasar 10 s"), NADA("Nada"),
+}
+
+/**
+ * Estilo de toda la interfaz. MATERIAL es el de siempre; CRISTAL, el alternativo: fondo negro (o gris claro), títulos
+ * grandes, barra de pestañas flotante de vidrio y ajustes en tarjetas agrupadas.
+ */
+enum class EstiloApp(val etiqueta: String, val descripcion: String) {
+    MATERIAL("Material", "El aspecto de siempre de Ignis, con Material 3"),
+    CRISTAL("Cristal", "Títulos grandes, barra de pestañas flotante de vidrio y ajustes en tarjetas"),
+}
+
 /**
  * Ajustes de la app. Cada propiedad es estado de Compose guardado en SharedPreferences, así que la interfaz
  * se redibuja sola al cambiarla. Se inicia una vez desde la actividad.
@@ -18,6 +33,8 @@ object Ajustes {
     fun iniciar(contexto: Context) {
         if (::prefs.isInitialized) return
         prefs = contexto.applicationContext.getSharedPreferences("musica_ajustes", Context.MODE_PRIVATE)
+        Marcadores.iniciar(contexto)
+        Colas.iniciar(contexto)
         tema = ModoTema.entries.firstOrNull { it.name == prefs.getString("tema", "") } ?: ModoTema.SISTEMA
         amoled = prefs.getBoolean("amoled", false)
         colorDinamico = prefs.getBoolean("color_dinamico", false)
@@ -25,6 +42,10 @@ object Ajustes {
         velocidadAnim = prefs.getFloat("velocidad_anim", 1f)
         fuenteSistema = prefs.getBoolean("fuente_sistema", false)
         desenfoque = prefs.getBoolean("desenfoque", true)
+        // Antes había un solo interruptor para los dos bordes: si se apagó, los dos empiezan apagados.
+        val ambos = prefs.getBoolean("desenfoque_bordes", true)
+        desenfoqueArriba = prefs.getBoolean("desenfoque_borde_arriba", ambos)
+        desenfoqueAbajo = prefs.getBoolean("desenfoque_borde_abajo", ambos)
         seguirEscuchando = prefs.getBoolean("seguir_escuchando", true)
         mixesEnInicio = prefs.getBoolean("mixes_inicio", true)
         escaneoAutomatico = prefs.getBoolean("escaneo_auto", true)
@@ -43,6 +64,20 @@ object Ajustes {
         vibracion = prefs.getBoolean("vibracion", true)
         animacionesApagadas = prefs.getStringSet("animaciones_apagadas", emptySet()).orEmpty()
             .mapNotNull { n -> Animacion.entries.firstOrNull { it.name == n } }.toSet()
+        pararAlQuitar = prefs.getBoolean("parar_al_quitar", false)
+        estilo = EstiloApp.entries.firstOrNull { it.name == prefs.getString("estilo", "") } ?: EstiloApp.MATERIAL
+        acento = prefs.getInt("acento", -1)
+        transparenciaVidrio = prefs.getFloat("transparencia_vidrio", 0.6f)
+        letraPorPalabras = prefs.getBoolean("letra_palabras", true)
+        letraFuera = prefs.getBoolean("letra_fuera", true)
+        letraNetease = prefs.getBoolean("letra_netease", true)
+        botonAuriculares = prefs.getBoolean("boton_auriculares", true)
+        avisarVersiones = prefs.getBoolean("avisar_versiones", false)
+        versionOmitida = prefs.getString("version_omitida", null)
+        ultimaComprobacionVersiones = prefs.getLong("ultima_comprobacion_versiones", 0L)
+        accionesAuriculares = (1..3).map { n ->
+            PulsacionAuriculares.entries.firstOrNull { it.name == prefs.getString("auriculares_$n", "") } ?: porDefectoAuriculares[n - 1]
+        }
         vistaCanciones = VistaCanciones.entries.firstOrNull { it.name == prefs.getString("vista_canciones", "") } ?: VistaCanciones.LISTA
     }
 
@@ -80,6 +115,48 @@ object Ajustes {
     /** Animaciones opcionales que el usuario ha apagado una a una. */
     var animacionesApagadas by mutableStateOf<Set<Animacion>>(emptySet()); private set
 
+    /** Al quitar la app de recientes, la música se para y el servicio se cierra (si no, sigue sonando). */
+    var pararAlQuitar by mutableStateOf(false); private set
+    fun fijarPararAlQuitar(v: Boolean) { pararAlQuitar = v; prefs.edit().putBoolean("parar_al_quitar", v).apply() }
+
+    var estilo by mutableStateOf(EstiloApp.MATERIAL); private set
+    fun fijarEstilo(v: EstiloApp) { estilo = v; prefs.edit().putString("estilo", v.name).apply() }
+    /** Color de acento elegido (índice en [Acentos.lista]); -1 = el del estilo (verde en Material, azul en Cristal). */
+    var acento by mutableStateOf(-1); private set
+    fun fijarAcento(v: Int) { acento = v; prefs.edit().putInt("acento", v).apply() }
+    /** Vidrio del estilo Cristal: 0 = muy tintado (opaco), 1 = muy claro (se ve más lo de detrás). */
+    var transparenciaVidrio by mutableStateOf(0.6f); private set
+    fun fijarTransparenciaVidrio(v: Float) { transparenciaVidrio = v.coerceIn(0f, 1f); prefs.edit().putFloat("transparencia_vidrio", transparenciaVidrio).apply() }
+
+    /** Resalta la letra palabra a palabra cuando el LRC trae tiempos por palabra. */
+    var letraPorPalabras by mutableStateOf(true); private set
+    fun fijarLetraPorPalabras(v: Boolean) { letraPorPalabras = v; prefs.edit().putBoolean("letra_palabras", v).apply() }
+    /** Muestra el verso que suena en la notificación y en el widget grande. */
+    var letraFuera by mutableStateOf(true); private set
+    fun fijarLetraFuera(v: Boolean) { letraFuera = v; prefs.edit().putBoolean("letra_fuera", v).apply() }
+    /** Si LRCLIB no tiene la letra sincronizada, se prueba también en NetEase Cloud Music (solo título, artista y duración). */
+    var letraNetease by mutableStateOf(true); private set
+
+    /** El botón de los auriculares cuenta pulsaciones (1, 2 o 3) y hace lo elegido para cada una. */
+    var botonAuriculares by mutableStateOf(true); private set
+    fun fijarBotonAuriculares(v: Boolean) { botonAuriculares = v; prefs.edit().putBoolean("boton_auriculares", v).apply() }
+
+    /** Avisar de nuevas versiones (consulta las publicadas en GitHub una vez al día). Apagado de serie: sin conexiones que no se pidan. */
+    var avisarVersiones by mutableStateOf(false); private set
+    fun fijarAvisarVersiones(v: Boolean) { avisarVersiones = v; prefs.edit().putBoolean("avisar_versiones", v).apply() }
+    var versionOmitida by mutableStateOf<String?>(null); private set
+    fun fijarVersionOmitida(v: String?) { versionOmitida = v; prefs.edit().putString("version_omitida", v).apply() }
+    var ultimaComprobacionVersiones by mutableStateOf(0L); private set
+    fun fijarUltimaComprobacionVersiones(v: Long) { ultimaComprobacionVersiones = v; prefs.edit().putLong("ultima_comprobacion_versiones", v).apply() }
+    private val porDefectoAuriculares = listOf(PulsacionAuriculares.ALTERNAR, PulsacionAuriculares.SIGUIENTE, PulsacionAuriculares.ANTERIOR)
+    var accionesAuriculares by mutableStateOf(porDefectoAuriculares); private set
+    fun accionAuriculares(pulsaciones: Int): PulsacionAuriculares = accionesAuriculares.getOrElse(pulsaciones - 1) { PulsacionAuriculares.NADA }
+    fun fijarAccionAuriculares(pulsaciones: Int, a: PulsacionAuriculares) {
+        accionesAuriculares = accionesAuriculares.toMutableList().also { it[pulsaciones - 1] = a }
+        prefs.edit().putString("auriculares_$pulsaciones", a.name).apply()
+    }
+    fun fijarLetraNetease(v: Boolean) { letraNetease = v; prefs.edit().putBoolean("letra_netease", v).apply() }
+
     fun fijarTema(v: ModoTema) { tema = v; prefs.edit().putString("tema", v.name).apply() }
     fun fijarAmoled(v: Boolean) { amoled = v; prefs.edit().putBoolean("amoled", v).apply() }
     fun fijarColorDinamico(v: Boolean) { colorDinamico = v; prefs.edit().putBoolean("color_dinamico", v).apply() }
@@ -87,6 +164,12 @@ object Ajustes {
     fun fijarVelocidadAnim(v: Float) { velocidadAnim = v.coerceIn(0.5f, 2f); prefs.edit().putFloat("velocidad_anim", velocidadAnim).apply() }
     fun fijarFuenteSistema(v: Boolean) { fuenteSistema = v; prefs.edit().putBoolean("fuente_sistema", v).apply() }
     fun fijarDesenfoque(v: Boolean) { desenfoque = v; prefs.edit().putBoolean("desenfoque", v).apply() }
+    /** Cristal: el contenido se difumina poco a poco al pasar bajo la barra superior (Android 12+). */
+    var desenfoqueArriba by mutableStateOf(true); private set
+    fun fijarDesenfoqueArriba(v: Boolean) { desenfoqueArriba = v; prefs.edit().putBoolean("desenfoque_borde_arriba", v).apply() }
+    /** Cristal: el contenido se difumina poco a poco al pasar bajo la barra de pestañas (Android 12+). */
+    var desenfoqueAbajo by mutableStateOf(true); private set
+    fun fijarDesenfoqueAbajo(v: Boolean) { desenfoqueAbajo = v; prefs.edit().putBoolean("desenfoque_borde_abajo", v).apply() }
     fun fijarSeguirEscuchando(v: Boolean) { seguirEscuchando = v; prefs.edit().putBoolean("seguir_escuchando", v).apply() }
     fun fijarMixesEnInicio(v: Boolean) { mixesEnInicio = v; prefs.edit().putBoolean("mixes_inicio", v).apply() }
     fun fijarEscaneoAutomatico(v: Boolean) { escaneoAutomatico = v; prefs.edit().putBoolean("escaneo_auto", v).apply() }

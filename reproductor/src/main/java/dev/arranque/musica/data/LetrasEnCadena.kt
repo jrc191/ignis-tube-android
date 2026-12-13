@@ -21,24 +21,35 @@ class LyricsOvh : LetrasEnLinea {
     }
 }
 
+/** La letra trae marcas de tiempo LRC (`[mm:ss…]`). */
+internal fun esSincronizada(letra: String): Boolean = Regex("""(?m)^\s*\[\d{1,3}:\d{1,2}""").containsMatchIn(letra)
+
 /**
- * Prueba varias fuentes en orden y se queda con la primera que tenga la letra. Si una falla (sin red, servicio caído) sigue con
- * la siguiente. Devuelve null solo si alguna respondió que no la tiene; si todas fallaron, lanza el error para poder reintentar.
+ * Prueba varias fuentes en orden. Se queda con la primera letra sincronizada; si una fuente solo tiene el texto, lo
+ * guarda y sigue buscando una con tiempos, y si ninguna la tiene, devuelve ese texto. Si una falla (sin red, servicio
+ * caído) sigue con la siguiente. Devuelve null solo si alguna respondió que no la tiene; si todas fallaron, lanza el
+ * error para poder reintentar.
  */
 class LetrasEnCadena(private val fuentes: List<LetrasEnLinea>) : LetrasEnLinea {
     override suspend fun buscar(cancion: Cancion): String? {
         var respondio = false
         var ultimoError: Exception? = null
+        var soloTexto: String? = null
         for (f in fuentes) {
             try {
-                f.buscar(cancion)?.let { return it }
+                val letra = f.buscar(cancion)
                 respondio = true
+                if (letra != null) {
+                    if (esSincronizada(letra)) return letra
+                    if (soloTexto == null) soloTexto = letra
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 ultimoError = e
             }
         }
+        if (soloTexto != null) return soloTexto
         if (!respondio && ultimoError != null) throw ultimoError
         return null
     }

@@ -16,6 +16,15 @@ class MusicaActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Ajustes.iniciar(this)
+        // Fondo de la ventana con el lienzo del tema elegido en la app: sin destellos de otro color al girar o volver.
+        val oscuro = when (Ajustes.tema) {
+            ModoTema.OSCURO -> true
+            ModoTema.CLARO -> false
+            ModoTema.SISTEMA -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        val cristal = Ajustes.estilo == EstiloApp.CRISTAL
+        val lienzo = when { !oscuro -> if (cristal) 0xFFF2F2F7 else 0xFFF6F8FB; Ajustes.amoled || cristal -> 0xFF000000; else -> 0xFF0E1116 }.toInt()
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(lienzo))
         // Análisis de tempo, tonalidad y final del sonido mientras carga (si no está ya programado, se programa).
         dev.arranque.musica.trabajo.AnalisisBiblioteca.programar(this, Ajustes.analisisAlCargar)
         if (Ajustes.analisisAlCargar) dev.arranque.musica.trabajo.AnalisisBiblioteca.alActualizar(this)
@@ -34,7 +43,11 @@ class MusicaActivity : ComponentActivity() {
             LaunchedEffect(uri, Ajustes.colorSegunCancion) {
                 acento = if (!Ajustes.colorSegunCancion) null else uri?.let { ColorPortada.deUri(ctx, it) } ?: acento.takeIf { uri != null }
             }
-            TemaMusica(acento) { MusicaApp(bib, rep, alSalir = { finish() }) }
+            LaunchedEffect(Unit) { Actualizaciones.alAbrir(ctx) }
+            TemaMusica(acento) {
+                MusicaApp(bib, rep, alSalir = { finish() })
+                AvisoActualizacion()
+            }
         }
     }
 }

@@ -27,6 +27,7 @@ import dev.arranque.musica.domain.EstiloTransicion
 import dev.arranque.musica.domain.Transicion
 import dev.arranque.musica.domain.Normalizacion
 import dev.arranque.musica.domain.Repetir
+import dev.arranque.musica.domain.TipoSalida
 import dev.arranque.musica.domain.ReproductorControl
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import kotlinx.coroutines.CoroutineScope
@@ -148,6 +149,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             if (!esLaEntrante) { cortarMezcla(); llegoPorMezcla = null }
             sinMezclaPara = null
             pedirFinesDeSonido()
+            contarCancionTemporizador(reason)
             // Pistas largas (audiolibros, sesiones): se retoman donde se dejaron.
             val id = item?.mediaId ?: return
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT || !_audio.value.recordarPosicion) return
@@ -169,6 +171,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             // El temporizador «fin de la pista» ya se cumplió: se desactiva solo.
             if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && finPista) {
                 finPista = false
+                porCanciones = false
                 player.pauseAtEndOfMediaItems = false
                 publicar()
             }
@@ -188,6 +191,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         player.skipSilenceEnabled = _audio.value.saltarSilencios
         player.playbackParameters = PlaybackParameters(prefs.getFloat("velocidad", 1f).coerceIn(0.5f, 2f), 1f)
         publicar()
+        vigilarSalida()
         // Lo que la app engancha (en el móvil: mini controlador flotante y widgets).
         integraciones?.alCrear(contexto, this, ambito)
         // Barras de progreso (widgets): mientras suena, cada 5 s (el tiempo en cifras avanza por su cuenta).
@@ -244,6 +248,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
                 velocidad = player.playbackParameters.speed,
                 puntoA = puntoA, puntoB = puntoB, normalizacionDb = normalizacionDb,
                 temporizadorFinPista = finPista,
+                temporizadorCanciones = if (finPista && cancionesTemporizador == 0 && porCanciones) 1 else cancionesTemporizador,
                 posicionMs = player.currentPosition.coerceAtLeast(0),
                 duracionMs = dur,
                 aleatorio = player.shuffleModeEnabled,
@@ -277,6 +282,37 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         return partes.joinToString(" · ")
     }
 
+    // ---------- Ecualizador por salida ----------
+
+    /** Sigue qué salida de audio está activa (altavoz, cable, Bluetooth, USB) para el ecualizador por salida. */
+    private fun vigilarSalida() {
+        val audio = contexto.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        audio.registerAudioDeviceCallback(object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(nuevos: Array<out android.media.AudioDeviceInfo>?) = revisarSalida()
+            override fun onAudioDevicesRemoved(quitados: Array<out android.media.AudioDeviceInfo>?) = revisarSalida()
+        }, android.os.Handler(android.os.Looper.getMainLooper()))
+        revisarSalida()
+    }
+
+    /** Salida por la que sale el sonido: la fijada a mano o, si no, la que Android elige (USB, Bluetooth, cable, altavoz). */
+    private fun salidaActiva(): TipoSalida {
+        val audio = contexto.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val salidas = dispositivoFijado?.let { listOf(it) } ?: audio.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).toList()
+        val tipos = salidas.map { it.type }.toSet()
+        fun hay(vararg t: Int) = t.any { it in tipos }
+        return when {
+            hay(android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET, android.media.AudioDeviceInfo.TYPE_USB_ACCESSORY) -> TipoSalida.USB
+            hay(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLE_HEADSET, android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER, android.media.AudioDeviceInfo.TYPE_HEARING_AID) -> TipoSalida.BLUETOOTH
+            hay(android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_LINE_ANALOG) -> TipoSalida.CABLE
+            else -> TipoSalida.ALTAVOZ
+        }
+    }
+
+    private fun revisarSalida() {
+        val nueva = salidaActiva()
+        if (nueva != _audio.value.salidaActual) actualizarAudio { it.cambiarSalida(nueva) }
+    }
+
     override fun fijarSalida(id: Int?) {
         val audio = contexto.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
         val dispositivo = id?.let { i -> audio.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.id == i } }
@@ -285,6 +321,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         player.setPreferredAudioDevice(dispositivo)
         saliente?.setPreferredAudioDevice(dispositivo)
         aplicarBitPerfect()
+        revisarSalida()
         publicar()
     }
 
@@ -403,8 +440,38 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
 
     private fun restanteTemporizador() = if (finTemporizadorMs == 0L) 0L else (finTemporizadorMs - System.currentTimeMillis()).coerceAtLeast(0)
 
+    /** Canciones que faltan con el temporizador por canciones, contando la que suena; 0 = apagado. */
+    private var cancionesTemporizador = 0
+    /** El «fin de la pista» actual lo puso el temporizador por canciones (para enseñarlo como «la última»). */
+    private var porCanciones = false
+
+    override fun temporizadorCanciones(canciones: Int) {
+        temporizador(0)
+        when {
+            canciones <= 0 -> return
+            // Con una sola, es «al acabar esta canción».
+            canciones == 1 -> { temporizador(-1); porCanciones = true; publicar() }
+            else -> { cancionesTemporizador = canciones; publicar() }
+        }
+    }
+
+    /** Cada cambio a otra canción (sola, al saltar o por la mezcla) descuenta una; con la última se para al acabarla. */
+    private fun contarCancionTemporizador(motivo: Int) {
+        if (cancionesTemporizador <= 0 || motivo == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return
+        cancionesTemporizador--
+        if (cancionesTemporizador <= 1) {
+            cancionesTemporizador = 0
+            finPista = true
+            porCanciones = true
+            player.pauseAtEndOfMediaItems = true
+        }
+        publicar()
+    }
+
     override fun temporizador(minutos: Int) {
         tareaTemporizador?.cancel()
+        cancionesTemporizador = 0
+        porCanciones = false
         factorTemporizador = 1f; aplicarVolumen()
         finPista = minutos == -1
         player.pauseAtEndOfMediaItems = finPista
@@ -889,7 +956,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val frecuencia = player.audioFormat?.sampleRate ?: 0
         val consegui = BitPerfectUsb.aplicar(contexto, a.bitPerfectUsb, salidaFijada, frecuencia)
         // Con ecualizador, balance, mono o normalización el audio ya no sale intacto: no se anuncia como bit-perfect.
-        val intacto = !a.activo && a.balance == 0f && !a.mono && (normalizacionDb == null || normalizacionDb == 0f)
+        val intacto = !a.activo && a.balance == 0f && !a.mono && a.graves == 0f && a.espacio == 0f && !a.crossfeed && (normalizacionDb == null || normalizacionDb == 0f)
         bitPerfectActivo = a.bitPerfectUsb && consegui && intacto
         publicar()
     }

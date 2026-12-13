@@ -51,7 +51,7 @@ private fun saludo(): String {
 @Composable
 fun PantallaInicio(
     todas: List<Cancion>, mixes: List<Mix>, resumen: ResumenEscucha, estado: EstadoReproductor, rep: ReproductorViewModel,
-    alMix: (Mix) -> Unit, alEcualizador: () -> Unit, alEstadisticas: () -> Unit, alCarpetas: () -> Unit,
+    alMix: (Mix) -> Unit, alEcualizador: () -> Unit, alEstadisticas: () -> Unit, alCarpetas: () -> Unit, alHistorial: () -> Unit = {},
 ) {
     if (todas.isEmpty()) {
         EstadoVacio(Iconos.CarpetaMas, "Tu biblioteca está vacía", "Elige la carpeta donde tienes tu música. Se mantendrá sincronizada sola.", "Elegir carpeta", alCarpetas)
@@ -97,8 +97,9 @@ fun PantallaInicio(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Acceso(Modifier.weight(1f), Iconos.Estadisticas, "Estadísticas de escucha", false, alEstadisticas)
-                    Acceso(Modifier.weight(1f), Iconos.Carpeta, "Librería local", false, alCarpetas)
+                    Acceso(Modifier.weight(1f), Iconos.Historial, "Historial", false, alHistorial)
                 }
+                Acceso(Modifier.fillMaxWidth(), Iconos.Carpeta, "Librería local", false, alCarpetas)
             }
         }
 
@@ -145,7 +146,7 @@ private fun ProgresoActual(rep: ReproductorViewModel) {
     val e by rep.estado.collectAsState()
     if (e.duracionMs <= 0) return
     Spacer(Modifier.height(8.dp))
-    LinearProgressIndicator(
+    BarraProgreso(
         progress = { (e.posicionMs.toFloat() / e.duracionMs).coerceIn(0f, 1f) },
         Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = Paleta.Primario, trackColor = Paleta.Borde,
     )
@@ -174,7 +175,7 @@ private fun Acceso(modifier: Modifier, icono: ImageVector, texto: String, destac
 fun PantallaEstadisticas(
     r: ResumenEscucha, alBorrar: () -> Unit, alArtista: (String) -> Unit = {},
     periodo: dev.arranque.musica.domain.Periodo = dev.arranque.musica.domain.Periodo.TODO, alPeriodo: (dev.arranque.musica.domain.Periodo) -> Unit = {},
-    x: dev.arranque.musica.domain.Recap? = null, alRecap: (dev.arranque.musica.domain.Rango) -> Unit = {},
+    x: dev.arranque.musica.domain.Recap? = null, alHistorial: () -> Unit = {}, alRecap: (dev.arranque.musica.domain.Rango) -> Unit = {},
 ) {
     if (r.reproducciones == 0 && periodo == dev.arranque.musica.domain.Periodo.TODO) {
         EstadoVacio(Iconos.Estadisticas, "Aún no hay estadísticas", "Se irán llenando según escuches música. Los datos no salen de tu móvil.")
@@ -194,6 +195,7 @@ fun PantallaEstadisticas(
             }
         }
         item { BannerRecap(alRecap) }
+        item { Acceso(Modifier.fillMaxWidth(), Iconos.Historial, "Historial: lo que has escuchado día a día", false, alHistorial) }
         if (r.reproducciones == 0) {
             item { Text("Aún no hay escuchas en este periodo. El historial por días empieza a contar desde que instalaste esta versión.", color = Paleta.TextoSec, fontSize = 14.sp) }
             return@LazyColumn
@@ -220,7 +222,7 @@ fun PantallaEstadisticas(
             }
         }
         item {
-            OutlinedButton(
+            BotonContorno(
                 onClick = {
                     generando = true
                     ambito.launch {
@@ -261,10 +263,10 @@ fun PantallaEstadisticas(
         }
         if (x != null && !x.vacio) estadisticasAmpliadas(x, alArtista)
         item {
-            OutlinedButton(onClick = { confirmar = true }, Modifier.fillMaxWidth().padding(top = 16.dp)) { Text("Borrar historial", color = Paleta.Error) }
+            BotonContorno(onClick = { confirmar = true }, Modifier.fillMaxWidth().padding(top = 16.dp)) { Text("Borrar historial", color = Paleta.Error) }
         }
     }
-    if (confirmar) AlertDialog(
+    if (confirmar) Dialogo(
         onDismissRequest = { confirmar = false }, containerColor = Paleta.Elevada, title = { Text("¿Borrar el historial de escucha?") },
         text = { Text("Se pierden las estadísticas. Tu música y tus listas no se tocan.") },
         confirmButton = { TextButton(onClick = { alBorrar(); confirmar = false }) { Text("Borrar", color = Paleta.Error) } },
@@ -294,7 +296,7 @@ private fun BannerRecap(alRecap: (dev.arranque.musica.domain.Rango) -> Unit) {
                 onClick = { alRecap(dev.arranque.musica.domain.Rango.anio(anio, hoy)) },
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1B1B1F)),
             ) { Text("Ver mi año") }
-            OutlinedButton(
+            BotonContorno(
                 onClick = { alRecap(dev.arranque.musica.domain.Rango.mes(mesPasado, hoy)) },
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
             ) { Text("Tu ${dev.arranque.musica.domain.nombreMes(mesPasado.monthValue)}", color = Color.White) }

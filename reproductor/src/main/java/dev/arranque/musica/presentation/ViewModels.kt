@@ -64,7 +64,7 @@ class ContenedorMusica private constructor(private val contexto: Context) {
     val reproductor: ReproductorControl = MotorMusica.obtener(contexto)
     val sincronizar = SincronizarBiblioteca(biblioteca)
     val cargarLetra = CargarLetra(biblioteca)
-    val buscarLetraEnLinea = BuscarLetraEnLinea(biblioteca, dev.arranque.musica.data.LetrasEnCadena(listOf(LrcLib(), dev.arranque.musica.data.LyricsOvh())))
+    val buscarLetraEnLinea = BuscarLetraEnLinea(biblioteca, dev.arranque.musica.data.LetrasEnCadena(listOf(LrcLib(), dev.arranque.musica.data.NetEase(), dev.arranque.musica.data.LyricsOvh())))
     val guardarLetra = GuardarLetraPropia(biblioteca)
     val reproducir = ReproducirCanciones(reproductor)
     val gestionarListas = GestionarListas(listas)
@@ -202,6 +202,11 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
         else dev.arranque.musica.domain.Rango.ultimosDias(p.dias, hoy)
         dev.arranque.musica.domain.CalculadoraRecap.calcular(f, ids, rango)
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** El historial de escucha agrupado por días («Hoy», «Ayer», «Esta semana»…), para la pantalla Historial. */
+    val historialAgrupado: StateFlow<List<dev.arranque.musica.domain.GrupoHistorial>> = combine(historial, porId) { f, ids ->
+        dev.arranque.musica.domain.HistorialPorDias.agrupar(f, ids)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** Tramo de «Tu año en música» (o de un mes) que se está viendo en formato historias. */
     val rangoRecap = MutableStateFlow(dev.arranque.musica.domain.Rango.anio(java.time.LocalDate.now().year))
@@ -606,6 +611,63 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     fun moverEnCola(desde: Int, hasta: Int) = c.reproductor.moverEnCola(desde, hasta)
     fun limpiarCola() = c.reproductor.limpiarCola()
 
+    // ---------- Varias colas ----------
+
+    /** Apunta en la cola activa lo que tiene ahora el reproductor (canciones, la que suena y por dónde va). */
+    private fun guardarColaActual() {
+        val e = estado.value
+        Colas.cambiar(Colas.estado.guardarActual(e.cola.map { it.id }, e.indice, e.posicionMs))
+    }
+
+    /** Guarda la cola que suena y empieza otra con estas canciones. */
+    fun reproducirEnColaNueva(lista: List<Cancion>, indice: Int) {
+        if (lista.isEmpty() || !Colas.estado.caben) return
+        guardarColaActual()
+        Colas.cambiar(Colas.estado.nueva())
+        reproducir(lista, indice)
+    }
+
+    /** Cola nueva que empieza con la canción que suena, sin cortarla: a partir de ahí se le añade lo que se quiera. */
+    fun colaNuevaDesdeActual() {
+        val e = estado.value
+        val actual = e.actual ?: return
+        if (!Colas.estado.caben) return
+        val pos = e.posicionMs
+        guardarColaActual()
+        Colas.cambiar(Colas.estado.nueva())
+        reproducir(listOf(actual), 0)
+        buscar(pos)
+    }
+
+    /** Guarda la cola que suena y pone a sonar la elegida donde se quedó. */
+    fun cambiarACola(id: Long) {
+        val v = Colas.estado
+        if (id == v.activa || v.colas.none { it.id == id }) return
+        guardarColaActual()
+        val destino = Colas.estado.activar(id)
+        Colas.cambiar(destino)
+        viewModelScope.launch {
+            val biblioteca = c.biblioteca.canciones.first().associateBy { it.id }
+            val (canciones, i) = dev.arranque.musica.domain.VariasColas.resolver(destino.actual, biblioteca)
+            if (canciones.isEmpty()) { c.reproductor.limpiarCola(); return@launch }
+            reproducir(canciones, i)
+            if (canciones[i].id == destino.actual.ids.getOrNull(destino.actual.indice)) buscar(destino.actual.posicionMs)
+        }
+    }
+
+    /** Borra una cola; si era la que suena, pasa a la de al lado. */
+    fun borrarCola(id: Long) {
+        val v = Colas.estado
+        if (v.colas.size <= 1) return
+        if (id == v.activa) {
+            val siguiente = v.borrar(id).activa
+            cambiarACola(siguiente)
+        }
+        Colas.cambiar(Colas.estado.borrar(id))
+    }
+
+    fun renombrarCola(id: Long, nombre: String) = Colas.cambiar(Colas.estado.renombrar(id, nombre))
+
     /** «Ordenar para mezclar»: progreso (hechas, total) mientras analiza; null si no está en marcha. */
     val ordenando = MutableStateFlow<Pair<Int, Int>?>(null)
     /** Tempo y tonalidad ya conocidos de canciones de la cola (se ven junto a cada una). */
@@ -747,5 +809,6 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         when (estado.value.repetir) { Repetir.NO -> Repetir.TODO; Repetir.TODO -> Repetir.UNA; Repetir.UNA -> Repetir.NO }
     )
     fun temporizador(min: Int) = c.reproductor.temporizador(min)
+    fun temporizadorCanciones(n: Int) = c.reproductor.temporizadorCanciones(n)
     fun refrescar() = c.reproductor.refrescarPosicion()
 }

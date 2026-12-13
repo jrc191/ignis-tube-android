@@ -8,6 +8,7 @@ import androidx.media3.session.MediaSessionService
 /** Servicio de medios: da la notificación multimedia, el control desde auriculares/pantalla de bloqueo y mantiene el audio vivo. */
 class ServicioMusica : MediaSessionService() {
     private var sesion: MediaSession? = null
+    private var botones: BotonesSistema? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -16,23 +17,51 @@ class ServicioMusica : MediaSessionService() {
             Intent(this, dev.arranque.musica.presentation.MusicaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        // Canal de notificación con nombre en español (el predeterminado de Media3 sale en inglés).
+        // Canal de notificación con nombre en español (el predeterminado de Media3 sale en inglés) e icono de la app.
         setMediaNotificationProvider(
             androidx.media3.session.DefaultMediaNotificationProvider.Builder(this)
-                .setChannelId("reproduccion").setChannelName(dev.arranque.musica.R.string.canal_reproduccion).build(),
+                .setChannelId("reproduccion").setChannelName(dev.arranque.musica.R.string.canal_reproduccion).build()
+                // Icono propio (la nota de Ignis) en vez del genérico de Media3.
+                .also { it.setSmallIcon(dev.arranque.musica.R.drawable.ic_notificacion) },
         )
-        sesion = MediaSession.Builder(this, MotorMusica.obtener(this).player).setSessionActivity(abrir).build()
+        // La sesión ve el reproductor con el verso de la letra en el lugar del artista (si está activado).
+        val conLetra = PlayerConLetra(MotorMusica.obtener(this).player).also { PlayerConLetra.actual = it }
+        // El botón de los auriculares cuenta pulsaciones (Ajustes → Sonido); la notificación y los demás mandos, no.
+        dev.arranque.musica.presentation.Ajustes.iniciar(this)
+        val boton = BotonAuriculares(MotorMusica.obtener(this))
+        // Favorito y repetir en la notificación y la pantalla de bloqueo.
+        val propios = BotonesSistema(dev.arranque.musica.presentation.ContenedorMusica.obtener(this), MotorMusica.obtener(this)).also { botones = it }
+        val alPulsar = object : MediaSession.Callback {
+            override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+                propios.alConectar(session)
+            override fun onCustomCommand(
+                session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: androidx.media3.session.SessionCommand, args: android.os.Bundle,
+            ): com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.SessionResult> = propios.alOrden(customCommand)
+            override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean =
+                if (session.isMediaNotificationController(controllerInfo)) false else boton.alPulsar(intent)
+        }
+        sesion = MediaSession.Builder(this, conLetra).setSessionActivity(abrir).setCallback(alPulsar).build().also { propios.enganchar(it) }
     }
 
     override fun onGetSession(controlInfo: MediaSession.ControllerInfo): MediaSession? = sesion
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Si no suena nada, el servicio no tiene motivo para seguir vivo.
+        // Si no suena nada, el servicio no tiene motivo para seguir vivo. Con «Parar al quitar la app de recientes»
+        // (Ajustes → Sonido), tampoco si suena: se pausa y se cierra.
+        dev.arranque.musica.presentation.Ajustes.iniciar(this)
         val p = sesion?.player
+        if (dev.arranque.musica.presentation.Ajustes.pararAlQuitar && p != null && p.playWhenReady) {
+            p.pause()
+            stopSelf()
+            return
+        }
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
     }
 
     override fun onDestroy() {
+        PlayerConLetra.actual = null
+        botones?.soltar()
+        botones = null
         sesion?.run { release() }
         sesion = null
         super.onDestroy()

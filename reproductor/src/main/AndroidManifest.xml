@@ -39,8 +39,8 @@
         android:name=".presentation.AppMusica"
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
-        android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:icon="${iconoApp}"
+        android:label="${nombreApp}"
         android:supportsRtl="true"
         android:theme="@style/Tema">
 
@@ -56,11 +56,15 @@
         </activity>
 
         <!-- Widgets de la pantalla de inicio para controlar la reproducción. -->
-        <receiver android:name=".widget.WidgetBarra" android:exported="true" android:label="Ignis Tube · barra">
+        <receiver android:name=".widget.WidgetBarra" android:exported="true" android:label="${widgetBarra}">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_barra" />
         </receiver>
-        <receiver android:name=".widget.WidgetGrande" android:exported="true" android:label="Ignis Tube · grande">
+        <receiver android:name=".widget.WidgetLinea" android:exported="true" android:label="${widgetLinea}">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_linea" />
+        </receiver>
+        <receiver android:name=".widget.WidgetGrande" android:exported="true" android:label="${widgetGrande}">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_grande" />
         </receiver>

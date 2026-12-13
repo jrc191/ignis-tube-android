@@ -42,6 +42,8 @@ private object IntegracionesMovil : IntegracionesMotor {
     override fun alCrear(contexto: Context, motor: MotorMusica, ambito: CoroutineScope) {
         // Mini controlador flotante (apagado salvo que el usuario lo active y dé permiso).
         OverlayNavegacion.iniciar(contexto, motor, ambito)
+        // Verso de la letra en la notificación y el widget grande (Ajustes → Letra).
+        dev.arranque.musica.player.LetraFuera.iniciar(contexto, motor, ambito)
     }
 
     override fun alAvanzar(contexto: Context) = ActualizadorWidgets.progreso(contexto)

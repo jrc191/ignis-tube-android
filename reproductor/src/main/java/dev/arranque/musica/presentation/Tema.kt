@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.arranque.musica.data.EtiquetasAudio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -77,6 +78,34 @@ private val paletaClara = DatosPaleta(
     Color(0xFFDDF5D8), Color(0xFFD3E8CE), Color(0xFFC4E6BC), Color(0xFFE1E6EE),
 )
 
+/** Estilo Cristal: negro puro y grises de iOS en oscuro; gris claro y blanco en claro. Acento azul por defecto. */
+private val paletaCristalOscura = DatosPaleta(
+    true, Color(0xFF000000), Color(0xFF1C1C1E), Color(0xFF2C2C2E), Color(0xFF38383A),
+    Color(0xFF0A84FF), Color(0xFF409CFF), Color(0xFFFFFFFF),
+    Color(0xFFFFFFFF), Color(0xFF98989F), Color(0xFFFF453A), Color(0xFF2A1416), Color(0xFFD70015),
+    Color(0xFF0A2A4D), Color(0xFF1C2A3A), Color(0xFF103A66), Color(0xFF3A3A3C),
+)
+private val paletaCristalClara = DatosPaleta(
+    false, Color(0xFFF2F2F7), Color(0xFFFFFFFF), Color(0xFFE5E5EA), Color(0xFFC6C6C8),
+    Color(0xFF007AFF), Color(0xFF0062CC), Color(0xFFFFFFFF),
+    Color(0xFF000000), Color(0xFF6C6C70), Color(0xFFFF3B30), Color(0xFFFDECEA), Color(0xFFD70015),
+    Color(0xFFD6E8FF), Color(0xFFE1ECFA), Color(0xFFCFE2FF), Color(0xFFE5E5EA),
+)
+
+/** El estilo Cristal está activo (Ajustes → Apariencia). */
+val esCristal: Boolean get() = Ajustes.estilo == EstiloApp.CRISTAL
+
+/** Colores de acento que se pueden elegir en Ajustes → Apariencia (además del propio de cada estilo). */
+object Acentos {
+    val lista: List<Pair<String, Color>> = listOf(
+        "Rojo" to Color(0xFFFF453A), "Naranja" to Color(0xFFFF9F0A), "Verde" to Color(0xFF30D158), "Cian" to Color(0xFF64D2FF),
+        "Azul" to Color(0xFF0A84FF), "Morado" to Color(0xFFBF5AF2), "Rosa" to Color(0xFFFF375F),
+    )
+    /** El acento propio del estilo, para pintar la opción «Predeterminado». */
+    val delEstilo: Color get() = if (esCristal) Color(0xFF0A84FF) else Color(0xFF76F265)
+    val elegido: Color? get() = lista.getOrNull(Ajustes.acento)?.second
+}
+
 /**
  * Colores activos. Cada propiedad lee el tema actual (estado de Compose), así que cambiar de tema
  * redibuja toda la interfaz sin tocar el resto del código.
@@ -108,20 +137,26 @@ private fun paletaDinamica(esquema: androidx.compose.material3.ColorScheme, oscu
     esquema.primaryContainer, esquema.secondaryContainer, esquema.primaryContainer, esquema.surfaceContainerHighest,
 )
 
-private fun esquemaMaterial(d: DatosPaleta) =
-    if (d.oscuro) darkColorScheme(
-        primary = d.primario, onPrimary = d.sobrePrimario, secondary = d.secundario, onSecondary = d.sobrePrimario,
-        primaryContainer = d.contenedorPrimario, onPrimaryContainer = d.secundario,
-        background = d.lienzo, onBackground = d.texto, surface = d.superficie, onSurface = d.texto,
-        surfaceVariant = d.elevada, onSurfaceVariant = d.textoSec, surfaceContainer = d.superficie, surfaceContainerHigh = d.elevada,
-        outline = d.borde, outlineVariant = d.borde, error = d.error,
-    ) else lightColorScheme(
-        primary = d.primario, onPrimary = d.sobrePrimario, secondary = d.secundario, onSecondary = d.sobrePrimario,
-        primaryContainer = d.contenedorPrimario, onPrimaryContainer = d.secundario,
-        background = d.lienzo, onBackground = d.texto, surface = d.superficie, onSurface = d.texto,
-        surfaceVariant = d.elevada, onSurfaceVariant = d.textoSec, surfaceContainer = d.superficie, surfaceContainerHigh = d.elevada,
-        outline = d.borde, outlineVariant = d.borde, error = d.error,
-    )
+/**
+ * Esquema de Material sacado entero de la paleta. Todos los colores van definidos: los que se dejan sin dar se quedan
+ * con los de serie de Material 3 (morados), y los usan componentes como los avisos inferiores, los botones tonales o
+ * la parte vacía de las barras de progreso.
+ */
+private fun esquemaMaterial(d: DatosPaleta) = (if (d.oscuro) darkColorScheme() else lightColorScheme()).copy(
+    primary = d.primario, onPrimary = d.sobrePrimario, primaryContainer = d.contenedorPrimario, onPrimaryContainer = d.secundario,
+    inversePrimary = d.primario,
+    secondary = d.secundario, onSecondary = d.sobrePrimario, secondaryContainer = d.tonal, onSecondaryContainer = d.secundario,
+    tertiary = d.secundario, onTertiary = d.sobrePrimario, tertiaryContainer = d.contenedorPrimario, onTertiaryContainer = d.secundario,
+    background = d.lienzo, onBackground = d.texto, surface = d.superficie, onSurface = d.texto,
+    surfaceVariant = d.elevada, onSurfaceVariant = d.textoSec, surfaceTint = d.primario,
+    // Los avisos inferiores (Snackbar) usan los colores «inversos»: aquí, una tarjeta elevada con la acción en el acento.
+    inverseSurface = d.elevada, inverseOnSurface = d.texto,
+    error = d.error, errorContainer = d.errorFondo, onErrorContainer = d.error,
+    outline = d.borde, outlineVariant = d.borde,
+    surfaceBright = d.elevada, surfaceDim = d.lienzo,
+    surfaceContainerLowest = d.lienzo, surfaceContainerLow = d.superficie, surfaceContainer = d.superficie,
+    surfaceContainerHigh = d.elevada, surfaceContainerHighest = d.neutro,
+)
 
 /** Fuentes del diseño (Manrope para títulos, Inter para texto), ambas con licencia OFL e incluidas en la app. */
 @OptIn(ExperimentalTextApi::class)
@@ -132,10 +167,22 @@ private fun familia(recurso: Int) = FontFamily(
 )
 private val ManropeReal = familia(R.font.manrope)
 private val InterReal = familia(R.font.inter)
-val Manrope: FontFamily get() = if (Ajustes.fuenteSistema) FontFamily.Default else ManropeReal
+// En Cristal los títulos van también en Inter, más cerca de la fuente del sistema de iOS.
+val Manrope: FontFamily get() = if (Ajustes.fuenteSistema) FontFamily.Default else if (esCristal) InterReal else ManropeReal
 val Inter: FontFamily get() = if (Ajustes.fuenteSistema) FontFamily.Default else InterReal
 
-private fun tipografia(): Typography = Typography().let { t ->
+/**
+ * Tipografía de la app. Material trae un espaciado entre letras pensado para Roboto (0,5 sp en el texto normal), que
+ * con Inter deja las palabras sueltas y cuesta leer; en Cristal se ajusta como el texto de iOS: algo más apretado.
+ */
+private fun tipografia(): Typography = Typography().let { base ->
+    val t = if (!esCristal) base else base.copy(
+        titleLarge = base.titleLarge.copy(letterSpacing = (-0.3).sp), titleMedium = base.titleMedium.copy(letterSpacing = (-0.2).sp),
+        titleSmall = base.titleSmall.copy(letterSpacing = (-0.1).sp), bodyLarge = base.bodyLarge.copy(letterSpacing = (-0.2).sp),
+        bodyMedium = base.bodyMedium.copy(letterSpacing = (-0.1).sp), bodySmall = base.bodySmall.copy(letterSpacing = 0.sp),
+        labelLarge = base.labelLarge.copy(letterSpacing = 0.sp), labelMedium = base.labelMedium.copy(letterSpacing = 0.sp),
+        labelSmall = base.labelSmall.copy(letterSpacing = 0.sp),
+    )
     t.copy(
         displayLarge = t.displayLarge.copy(fontFamily = Manrope), displayMedium = t.displayMedium.copy(fontFamily = Manrope),
         displaySmall = t.displaySmall.copy(fontFamily = Manrope), headlineLarge = t.headlineLarge.copy(fontFamily = Manrope),
@@ -177,14 +224,17 @@ object ColorPortada {
 
 private fun hsv(h: Float, s: Float, v: Float) = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
 
-/** Paleta con el acento de la canción: cambia solo los colores de énfasis, el fondo y el texto siguen siendo los del tema. */
-private fun paletaConAcento(b: DatosPaleta, acento: Color): DatosPaleta {
+/**
+ * Paleta con otro acento (el de la canción o el elegido): cambia solo los colores de énfasis, el fondo y el texto siguen
+ * siendo los del tema. En Cristal el texto sobre el acento va en blanco, como en iOS.
+ */
+private fun paletaConAcento(b: DatosPaleta, acento: Color, textoBlanco: Boolean = false): DatosPaleta {
     val h = FloatArray(3)
     android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (acento.red * 255).toInt(), (acento.green * 255).toInt(), (acento.blue * 255).toInt()), h)
     val s = h[1].coerceIn(0.5f, 0.9f)
     return if (b.oscuro) DatosPaleta(
         true, b.lienzo, b.superficie, b.elevada, b.borde,
-        hsv(h[0], s, 0.95f), hsv(h[0], s * 0.65f, 1f), b.lienzo,
+        hsv(h[0], s, 0.95f), hsv(h[0], s * 0.65f, 1f), if (textoBlanco) Color.White else b.lienzo,
         b.texto, b.textoSec, b.error, b.errorFondo, b.errorFuerte,
         hsv(h[0], 0.65f, 0.22f), hsv(h[0], 0.45f, 0.27f), hsv(h[0], 0.55f, 0.31f), b.neutro,
     ) else DatosPaleta(
@@ -201,14 +251,18 @@ fun TemaMusica(acento: Color? = null, contenido: @Composable () -> Unit) {
     val sistemaOscuro = androidx.compose.foundation.isSystemInDarkTheme()
     val oscuro = when (Ajustes.tema) { ModoTema.OSCURO -> true; ModoTema.CLARO -> false; ModoTema.SISTEMA -> sistemaOscuro }
     val dinamico = Ajustes.colorDinamico && android.os.Build.VERSION.SDK_INT >= 31
+    val cristal = esCristal
     val datos0 = when {
+        cristal -> if (oscuro) paletaCristalOscura else paletaCristalClara
         dinamico -> paletaDinamica(if (oscuro) androidx.compose.material3.dynamicDarkColorScheme(ctx) else androidx.compose.material3.dynamicLightColorScheme(ctx), oscuro)
         !oscuro -> paletaClara
         Ajustes.amoled -> paletaAmoled
         else -> paletaOscura
     }
     // Al cambiar entre claro, oscuro, AMOLED o acento de canción, los colores se funden en una sola pasada (sin doble animación).
-    val datos = paletaAnimada(if (acento != null) paletaConAcento(datos0, acento) else datos0)
+    // El de la canción manda; si no, el elegido en Apariencia; si no, el propio del estilo (o el dinámico).
+    val acentoFinal = acento ?: Acentos.elegido
+    val datos = paletaAnimada(if (acentoFinal != null) paletaConAcento(datos0, acentoFinal, textoBlanco = cristal) else datos0)
     Paleta.datos = datos
     // Iconos de la barra de estado y de navegación legibles sobre el tema (claros en oscuro, oscuros en claro).
     val vista = androidx.compose.ui.platform.LocalView.current
@@ -257,6 +311,10 @@ object Iconos {
     val ColaMusica = v("queue_music", "M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z")
     val Letra = v("lyrics", "M4 4h16v2H4zm0 4h16v2H4zm0 4h10v2H4zm0 4h16v2H4z")
     val Ecualizador = v("tune", "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z")
+    val Velocidad = v("speed", "M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44zm-9.79 6.84a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z")
+    val Sincronizar = v("av_timer", "M11 17c0 .55.45 1 1 1s1-.45 1-1-.45-1-1-1-1 .45-1 1zm0-14v4h2V5.08c3.39.49 6 3.39 6 6.92 0 3.87-3.13 7-7 7s-7-3.13-7-7c0-1.68.59-3.22 1.58-4.42L12 13l1.41-1.41-6.8-6.8v.02C4.42 6.45 3 9.05 3 12c0 4.97 4.02 9 9 9 4.97 0 9-4.03 9-9s-4.03-9-9-9h-1zm7 9c0-.55-.45-1-1-1s-1 .45-1 1 .45 1 1 1 1-.45 1-1zM6 12c0 .55.45 1 1 1s1-.45 1-1-.45-1-1-1-1 .45-1 1z")
+    val ColaNueva = v("library_add", "M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4h-2v-4H9V9h4V5h2v4h4v2z")
+    val Historial = v("history", "M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z")
     val Reloj = v("timer", "M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z")
     val Mas = v("add", "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z")
     val ListaMas = v("playlist_add", "M14 10H2v2h12v-2zm0-4H2v2h12V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM2 16h8v-2H2v2z")
@@ -296,6 +354,8 @@ object Iconos {
     val Disco = v("album", "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z")
     val Persona = v("person", "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z")
     val Info = v("info", "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z")
+    val Marcador = v("bookmark", "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z")
+    val Auriculares = v("headphones", "M12 1c-4.97 0-9 4.03-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2c0-3.87 3.13-7 7-7s7 3.13 7 7v2h-4v8h3c1.66 0 3-1.34 3-3v-7c0-4.97-4.03-9-9-9z")
     val Check = v("check", "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z")
     val Vibracion = v("vibration", "M0 15h2V9H0v6zm3 2h2V7H3v10zm19-8v6h2V9h-2zm-3 8h2V7h-2v10zM16.5 3h-9C6.67 3 6 3.67 6 4.5v15c0 .83.67 1.5 1.5 1.5h9c.83 0 1.5-.67 1.5-1.5v-15c0-.83-.67-1.5-1.5-1.5zM16 19H8V5h8v14z")
     val Arrastrar = v("drag_handle", "M20 9H4v2h16V9zM4 15h16v-2H4v2z")
