@@ -34,6 +34,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   sonar donde se quedó, con su canción y su posición; tocar la activa permite renombrarla o borrarla. «Nueva» empieza
   otra cola con la canción que suena, sin cortarla, y el menú de cada canción tiene «Reproducir en una cola nueva».
 
+- **Historial por días** (Inicio → «Historial», o desde Estadísticas): lo que has escuchado agrupado en «Hoy»,
+  «Ayer», «Esta semana», «Este mes» y «Antes», con la hora a la que sonó cada canción y cuántas veces. Se puede
+  reproducir un bloque entero o empezar desde cualquier canción.
+
 ### Cambiado
 
 - **Estilo Cristal más coherente en toda la app**: diálogos y hojas de vidrio (desenfocan lo que queda detrás en

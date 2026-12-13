@@ -203,6 +203,11 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
         dev.arranque.musica.domain.CalculadoraRecap.calcular(f, ids, rango)
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    /** El historial de escucha agrupado por días («Hoy», «Ayer», «Esta semana»…), para la pantalla Historial. */
+    val historialAgrupado: StateFlow<List<dev.arranque.musica.domain.GrupoHistorial>> = combine(historial, porId) { f, ids ->
+        dev.arranque.musica.domain.HistorialPorDias.agrupar(f, ids)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     /** Tramo de «Tu año en música» (o de un mes) que se está viendo en formato historias. */
     val rangoRecap = MutableStateFlow(dev.arranque.musica.domain.Rango.anio(java.time.LocalDate.now().year))
     val recap: StateFlow<dev.arranque.musica.domain.Recap?> = combine(historial, porId, rangoRecap) { f, ids, r ->

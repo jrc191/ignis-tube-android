@@ -51,7 +51,7 @@ private fun saludo(): String {
 @Composable
 fun PantallaInicio(
     todas: List<Cancion>, mixes: List<Mix>, resumen: ResumenEscucha, estado: EstadoReproductor, rep: ReproductorViewModel,
-    alMix: (Mix) -> Unit, alEcualizador: () -> Unit, alEstadisticas: () -> Unit, alCarpetas: () -> Unit,
+    alMix: (Mix) -> Unit, alEcualizador: () -> Unit, alEstadisticas: () -> Unit, alCarpetas: () -> Unit, alHistorial: () -> Unit = {},
 ) {
     if (todas.isEmpty()) {
         EstadoVacio(Iconos.CarpetaMas, "Tu biblioteca está vacía", "Elige la carpeta donde tienes tu música. Se mantendrá sincronizada sola.", "Elegir carpeta", alCarpetas)
@@ -97,8 +97,9 @@ fun PantallaInicio(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Acceso(Modifier.weight(1f), Iconos.Estadisticas, "Estadísticas de escucha", false, alEstadisticas)
-                    Acceso(Modifier.weight(1f), Iconos.Carpeta, "Librería local", false, alCarpetas)
+                    Acceso(Modifier.weight(1f), Iconos.Historial, "Historial", false, alHistorial)
                 }
+                Acceso(Modifier.fillMaxWidth(), Iconos.Carpeta, "Librería local", false, alCarpetas)
             }
         }
 
@@ -174,7 +175,7 @@ private fun Acceso(modifier: Modifier, icono: ImageVector, texto: String, destac
 fun PantallaEstadisticas(
     r: ResumenEscucha, alBorrar: () -> Unit, alArtista: (String) -> Unit = {},
     periodo: dev.arranque.musica.domain.Periodo = dev.arranque.musica.domain.Periodo.TODO, alPeriodo: (dev.arranque.musica.domain.Periodo) -> Unit = {},
-    x: dev.arranque.musica.domain.Recap? = null, alRecap: (dev.arranque.musica.domain.Rango) -> Unit = {},
+    x: dev.arranque.musica.domain.Recap? = null, alHistorial: () -> Unit = {}, alRecap: (dev.arranque.musica.domain.Rango) -> Unit = {},
 ) {
     if (r.reproducciones == 0 && periodo == dev.arranque.musica.domain.Periodo.TODO) {
         EstadoVacio(Iconos.Estadisticas, "Aún no hay estadísticas", "Se irán llenando según escuches música. Los datos no salen de tu móvil.")
@@ -194,6 +195,7 @@ fun PantallaEstadisticas(
             }
         }
         item { BannerRecap(alRecap) }
+        item { Acceso(Modifier.fillMaxWidth(), Iconos.Historial, "Historial: lo que has escuchado día a día", false, alHistorial) }
         if (r.reproducciones == 0) {
             item { Text("Aún no hay escuchas en este periodo. El historial por días empieza a contar desde que instalaste esta versión.", color = Paleta.TextoSec, fontSize = 14.sp) }
             return@LazyColumn

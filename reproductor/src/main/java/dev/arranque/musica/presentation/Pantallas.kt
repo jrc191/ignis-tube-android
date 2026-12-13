@@ -95,6 +95,7 @@ private sealed interface Destino {
     data class Mix(val clave: String) : Destino
     data object Ecualizador : Destino
     data object Estadisticas : Destino
+    data object Historial : Destino
     data object Ajustes : Destino
     data object AjustesApariencia : Destino
     data object AjustesLibreria : Destino
@@ -124,6 +125,7 @@ private fun Destino.codigo(): String = when (this) {
     is Destino.Carpeta -> "carpeta$SEP${ruta.raiz}$SEP${ruta.partes.joinToString("/")}"
     Destino.Ecualizador -> "eq"
     Destino.Estadisticas -> "estadisticas"
+    Destino.Historial -> "historial"
     Destino.Ajustes -> "ajustes"
     Destino.AjustesApariencia -> "apariencia"
     Destino.AjustesLibreria -> "libreria"
@@ -152,6 +154,7 @@ private fun decodificarDestino(t: String): Destino? {
         }
         "eq" -> Destino.Ecualizador
         "estadisticas" -> Destino.Estadisticas
+        "historial" -> Destino.Historial
         "ajustes" -> Destino.Ajustes
         "apariencia" -> Destino.AjustesApariencia
         "libreria" -> Destino.AjustesLibreria
@@ -453,7 +456,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 is Destino.Descubrir -> "Descubrir"
                                 is Destino.Mix -> mixes.firstOrNull { it.clave == d.clave }?.titulo ?: "Mix"
                                 is Destino.Carpeta -> d.ruta.nombre
-                                Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"
+                                Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"; Destino.Historial -> "Historial"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
                                 Destino.AjustesLibreria -> "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.AjustesTele -> "Compartir con la tele"; Destino.Duplicados -> "Duplicados"
                                 else -> "Carpetas de música"
@@ -621,7 +624,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             Destino.Carpetas -> PantallaCarpetas(bib)
                             is Destino.Carpeta -> DetalleCarpeta(d.ruta, todas, rep, { abrir(Destino.Carpeta(it)) }) { abrirOpciones(it) }
                             Destino.Ecualizador -> Box(Modifier.padding(horizontal = 16.dp)) { VistaEcualizador(rep) }
-                            Destino.Estadisticas -> EstadisticasVivas(bib) { abrir(Destino.Artista(it)) }
+                            Destino.Estadisticas -> EstadisticasVivas(bib, { abrir(Destino.Historial) }) { abrir(Destino.Artista(it)) }
+                            Destino.Historial -> PantallaHistorial(bib, rep) { abrirOpciones(it) }
                             Destino.Ajustes -> PantallaAjustes({ abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) }, { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, { abrir(Destino.AjustesTele) }, alOverlay)
                             Destino.AjustesApariencia -> PantallaApariencia { abrir(Destino.AjustesAnimaciones) }
                             Destino.AjustesLibreria -> PantallaAjustesLibreria(bib, { abrir(Destino.Carpetas) }, { abrir(Destino.Duplicados) })
@@ -701,7 +705,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             ) else HorizontalPager(paginas, Modifier.fillMaxSize(), userScrollEnabled = !enSeleccion, key = { it }) { pag -> when {
                                 pag == 0 -> PantallaInicio(
                                     todas, mixes, resumen, estado, rep, { destino = Destino.Mix(it.clave) },
-                                    { destino = Destino.Ecualizador }, { destino = Destino.Estadisticas }, { destino = Destino.Carpetas },
+                                    { destino = Destino.Ecualizador }, { destino = Destino.Estadisticas }, { destino = Destino.Carpetas }, { destino = Destino.Historial },
                                 )
                                 pag == 1 -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)
                                     Column(Modifier.fillMaxSize()) {
@@ -1586,7 +1590,7 @@ private fun PantallaReproductorVivo(rep: ReproductorViewModel, onAnadir: (Cancio
 
 /** Estadísticas del periodo elegido; solo se calculan mientras esta pantalla está abierta. */
 @Composable
-private fun EstadisticasVivas(bib: BibliotecaViewModel, alArtista: (String) -> Unit) {
+private fun EstadisticasVivas(bib: BibliotecaViewModel, alHistorial: () -> Unit, alArtista: (String) -> Unit) {
     val r by bib.resumenPeriodo.collectAsState()
     val periodo by bib.periodo.collectAsState()
     val ampliadas by bib.recapPeriodo.collectAsState()
@@ -1599,7 +1603,7 @@ private fun EstadisticasVivas(bib: BibliotecaViewModel, alArtista: (String) -> U
             else fadeIn(tween(ms(200), delayMillis = ms(60))) togetherWith fadeOut(tween(ms(120)))
         },
     ) { (p, rr, xx) ->
-        PantallaEstadisticas(rr, bib::borrarEstadisticas, alArtista, p, { bib.periodo.value = it }, xx) { rango ->
+        PantallaEstadisticas(rr, bib::borrarEstadisticas, alArtista, p, { bib.periodo.value = it }, xx, alHistorial = alHistorial) { rango ->
             bib.rangoRecap.value = rango
             recapAbierto = true
         }
