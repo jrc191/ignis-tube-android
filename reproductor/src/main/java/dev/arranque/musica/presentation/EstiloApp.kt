@@ -3,9 +3,24 @@ package dev.arranque.musica.presentation
 import android.os.Build
 import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
@@ -259,7 +274,6 @@ fun CampoTexto(
 }
 
 /** Deslizador. En Cristal, pista fina y redondeada con el punto blanco, como en iOS. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Deslizador(
     value: Float,
@@ -278,25 +292,64 @@ fun Deslizador(
         )
         return
     }
-    val activo = colors.activeTrackColor.takeIf { it != Color.Unspecified } ?: Paleta.Primario
-    val coloresCristal = SliderDefaults.colors(
-        thumbColor = Color.White, activeTrackColor = activo, inactiveTrackColor = FiloApp.copy(alpha = 0.16f),
-        activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent,
-        disabledActiveTrackColor = FiloApp.copy(alpha = 0.25f), disabledInactiveTrackColor = FiloApp.copy(alpha = 0.10f),
-    )
-    val interaccion = remember { MutableInteractionSource() }
-    Slider(
-        value = value, onValueChange = onValueChange, modifier = modifier, enabled = enabled,
-        onValueChangeFinished = onValueChangeFinished, colors = coloresCristal, interactionSource = interaccion, steps = steps,
-        thumb = { Box(Modifier.size(24.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(Color.White)) },
-        track = { estado ->
-            SliderDefaults.Track(
-                sliderState = estado, modifier = Modifier.height(5.dp), enabled = enabled, colors = coloresCristal,
-                drawStopIndicator = null, drawTick = { _, _ -> }, thumbTrackGapSize = 0.dp,
-            )
-        },
-        valueRange = valueRange,
-    )
+    val activo = colors.activeTrackColor.takeIf { it != Color.Unspecified && it.alpha > 0f } ?: Paleta.Primario
+    DeslizadorCristal(value, onValueChange, modifier, enabled, valueRange, steps, onValueChangeFinished, activo)
+}
+
+/**
+ * Deslizador de Cristal dibujado a mano (el de Material no deja cambiar el grosor de la pista en esta versión): pista
+ * de 5 dp redondeada y punto blanco con sombra. Se toca o se arrastra; con `steps`, el valor salta de paso en paso.
+ */
+@Composable
+private fun DeslizadorCristal(
+    value: Float, onValueChange: (Float) -> Unit, modifier: Modifier, enabled: Boolean,
+    valueRange: ClosedFloatingPointRange<Float>, steps: Int, onValueChangeFinished: (() -> Unit)?, activo: Color,
+) {
+    val cambiar by rememberUpdatedState(onValueChange)
+    val terminar by rememberUpdatedState(onValueChangeFinished)
+    val inicio = valueRange.start
+    val rango = valueRange.endInclusive - valueRange.start
+    val fraccion = if (rango > 0f) ((value - inicio) / rango).coerceIn(0f, 1f) else 0f
+    val radio = 12.dp
+    val pista = FiloApp.copy(alpha = 0.16f)
+    val relleno = if (enabled) activo else FiloApp.copy(alpha = 0.25f)
+    fun valorEn(x: Float, ancho: Float, r: Float): Float {
+        var f = if (ancho > 2 * r) ((x - r) / (ancho - 2 * r)).coerceIn(0f, 1f) else 0f
+        if (steps > 0) f = kotlin.math.round(f * (steps + 1)) / (steps + 1)
+        return inicio + f * rango
+    }
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(40.dp)
+            .pointerInput(enabled, valueRange, steps) {
+                if (!enabled) return@pointerInput
+                detectTapGestures { o -> cambiar(valorEn(o.x, size.width.toFloat(), radio.toPx())); terminar?.invoke() }
+            }
+            .pointerInput(enabled, valueRange, steps) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> cambiar(valorEn(o.x, size.width.toFloat(), radio.toPx())) },
+                    onDragEnd = { terminar?.invoke() }, onDragCancel = { terminar?.invoke() },
+                ) { cambio, _ -> cambio.consume(); cambiar(valorEn(cambio.position.x, size.width.toFloat(), radio.toPx())) }
+            }
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(value, valueRange, steps)
+                if (enabled) setProgress { v -> cambiar(v.coerceIn(valueRange)); terminar?.invoke(); true }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val ancho = maxWidth
+        Canvas(Modifier.fillMaxWidth().height(5.dp)) {
+            val r = radio.toPx()
+            val y = size.height / 2
+            val x = r + (size.width - 2 * r) * fraccion
+            drawLine(pista, Offset(r, y), Offset(size.width - r, y), size.height, StrokeCap.Round)
+            if (fraccion > 0f) drawLine(relleno, Offset(r, y), Offset(x, y), size.height, StrokeCap.Round)
+        }
+        Box(
+            Modifier.offset(x = (ancho - radio * 2) * fraccion).size(radio * 2).shadow(3.dp, CircleShape)
+                .clip(CircleShape).background(if (enabled) Color.White else Color.White.copy(alpha = 0.7f)),
+        )
+    }
 }
 
 /** Barra de progreso indeterminada. En Cristal, redondeada y con la pista translúcida. */
