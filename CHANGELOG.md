@@ -13,6 +13,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Marcadores dentro de una canción**: desde el menú del reproductor, «Añadir marcador» guarda el punto que suena y
   «Marcadores de esta canción» los lista para saltar a cualquiera o quitarlo. Se ven como puntos bajo la barra de
   progreso. Útil en sesiones de DJ, podcasts y audiolibros.
+- **Botón de los auriculares con varias pulsaciones** (Ajustes → Sonido): una, dos o tres pulsaciones seguidas del
+  botón de los auriculares, con cable o Bluetooth, hacen lo que elijas: reproducir o pausar, siguiente, anterior,
+  adelantar o atrasar 10 s, o nada. Por defecto, pausa, siguiente y anterior.
 
 ## [0.4.0-beta.1] - 2026-12-13
 

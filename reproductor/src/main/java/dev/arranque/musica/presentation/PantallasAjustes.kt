@@ -313,6 +313,25 @@ private fun AparecePlegado(visible: Boolean, contenido: @Composable () -> Unit) 
     ) { contenido() }
 }
 
+/** Fila con un valor elegido de una lista: al tocarla se despliega un menú con las opciones. */
+@Composable
+private fun <T> FilaEleccion(titulo: String, valor: String, opciones: List<Pair<T, String>>, alElegir: (T) -> Unit) {
+    var abierto by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().then(separacion).clickable { abierto = true }.padding(start = 56.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(titulo, Modifier.weight(1f), fontSize = 16.sp)
+            Text(valor, fontSize = 14.sp, color = Paleta.Primario)
+            Icon(Iconos.Abajo, null, Modifier.size(20.dp), tint = Paleta.TextoSec)
+        }
+        DropdownMenu(abierto, { abierto = false }, Modifier.align(Alignment.TopEnd), shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
+            opciones.forEach { (v, t) -> DropdownMenuItem({ Text(t) }, { alElegir(v); abierto = false }) }
+        }
+    }
+}
+
 @Composable
 private fun FilaInterruptorSimple(titulo: String, detalle: String, valor: Boolean, habilitado: Boolean, alCambiar: (Boolean) -> Unit) {
     Row(
@@ -530,6 +549,25 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
                     "Al deslizar Ignis fuera de la lista de apps recientes, la música se para. Apagado, sigue sonando con la notificación",
                     Ajustes.pararAlQuitar,
                 ) { v -> Ajustes.fijarPararAlQuitar(v) }
+            }
+        }
+        item { Seccion("Botón de los auriculares") }
+        item {
+            Tarjeta {
+                FilaInterruptor(
+                    Iconos.Auriculares, "Varias pulsaciones",
+                    "Cuenta las pulsaciones seguidas del botón de los auriculares (con cable o Bluetooth) y hace lo que elijas abajo. Apagado, el botón solo pausa y reanuda",
+                    Ajustes.botonAuriculares, Ajustes::fijarBotonAuriculares,
+                )
+                AparecePlegado(Ajustes.botonAuriculares) {
+                    Column {
+                        listOf(1 to "Una pulsación", 2 to "Dos pulsaciones", 3 to "Tres pulsaciones").forEach { (n, titulo) ->
+                            FilaEleccion(titulo, Ajustes.accionAuriculares(n).etiqueta, PulsacionAuriculares.entries.map { it to it.etiqueta }) {
+                                Ajustes.fijarAccionAuriculares(n, it)
+                            }
+                        }
+                    }
+                }
             }
         }
         if (android.os.Build.VERSION.SDK_INT >= 34) {

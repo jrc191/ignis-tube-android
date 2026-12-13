@@ -8,6 +8,12 @@ import androidx.compose.runtime.setValue
 
 enum class ModoTema { SISTEMA, CLARO, OSCURO }
 
+/** Lo que puede hacer el botón de los auriculares con 1, 2 o 3 pulsaciones. */
+enum class PulsacionAuriculares(val etiqueta: String) {
+    ALTERNAR("Reproducir / pausa"), SIGUIENTE("Siguiente"), ANTERIOR("Anterior"),
+    ADELANTAR("Adelantar 10 s"), ATRASAR("Atrasar 10 s"), NADA("Nada"),
+}
+
 /**
  * Estilo de toda la interfaz. MATERIAL es el de siempre; CRISTAL, el alternativo: fondo negro (o gris claro), títulos
  * grandes, barra de pestañas flotante de vidrio y ajustes en tarjetas agrupadas.
@@ -60,6 +66,10 @@ object Ajustes {
         letraPorPalabras = prefs.getBoolean("letra_palabras", true)
         letraFuera = prefs.getBoolean("letra_fuera", true)
         letraNetease = prefs.getBoolean("letra_netease", true)
+        botonAuriculares = prefs.getBoolean("boton_auriculares", true)
+        accionesAuriculares = (1..3).map { n ->
+            PulsacionAuriculares.entries.firstOrNull { it.name == prefs.getString("auriculares_$n", "") } ?: porDefectoAuriculares[n - 1]
+        }
         vistaCanciones = VistaCanciones.entries.firstOrNull { it.name == prefs.getString("vista_canciones", "") } ?: VistaCanciones.LISTA
     }
 
@@ -118,6 +128,17 @@ object Ajustes {
     fun fijarLetraFuera(v: Boolean) { letraFuera = v; prefs.edit().putBoolean("letra_fuera", v).apply() }
     /** Si LRCLIB no tiene la letra sincronizada, se prueba también en NetEase Cloud Music (solo título, artista y duración). */
     var letraNetease by mutableStateOf(true); private set
+
+    /** El botón de los auriculares cuenta pulsaciones (1, 2 o 3) y hace lo elegido para cada una. */
+    var botonAuriculares by mutableStateOf(true); private set
+    fun fijarBotonAuriculares(v: Boolean) { botonAuriculares = v; prefs.edit().putBoolean("boton_auriculares", v).apply() }
+    private val porDefectoAuriculares = listOf(PulsacionAuriculares.ALTERNAR, PulsacionAuriculares.SIGUIENTE, PulsacionAuriculares.ANTERIOR)
+    var accionesAuriculares by mutableStateOf(porDefectoAuriculares); private set
+    fun accionAuriculares(pulsaciones: Int): PulsacionAuriculares = accionesAuriculares.getOrElse(pulsaciones - 1) { PulsacionAuriculares.NADA }
+    fun fijarAccionAuriculares(pulsaciones: Int, a: PulsacionAuriculares) {
+        accionesAuriculares = accionesAuriculares.toMutableList().also { it[pulsaciones - 1] = a }
+        prefs.edit().putString("auriculares_$pulsaciones", a.name).apply()
+    }
     fun fijarLetraNetease(v: Boolean) { letraNetease = v; prefs.edit().putBoolean("letra_netease", v).apply() }
 
     fun fijarTema(v: ModoTema) { tema = v; prefs.edit().putString("tema", v.name).apply() }

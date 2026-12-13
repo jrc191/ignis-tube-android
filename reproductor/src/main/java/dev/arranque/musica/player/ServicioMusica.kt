@@ -25,7 +25,14 @@ class ServicioMusica : MediaSessionService() {
         )
         // La sesión ve el reproductor con el verso de la letra en el lugar del artista (si está activado).
         val conLetra = PlayerConLetra(MotorMusica.obtener(this).player).also { PlayerConLetra.actual = it }
-        sesion = MediaSession.Builder(this, conLetra).setSessionActivity(abrir).build()
+        // El botón de los auriculares cuenta pulsaciones (Ajustes → Sonido); la notificación y los demás mandos, no.
+        dev.arranque.musica.presentation.Ajustes.iniciar(this)
+        val boton = BotonAuriculares(MotorMusica.obtener(this))
+        val alPulsar = object : MediaSession.Callback {
+            override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean =
+                if (session.isMediaNotificationController(controllerInfo)) false else boton.alPulsar(intent)
+        }
+        sesion = MediaSession.Builder(this, conLetra).setSessionActivity(abrir).setCallback(alPulsar).build()
     }
 
     override fun onGetSession(controlInfo: MediaSession.ControllerInfo): MediaSession? = sesion
