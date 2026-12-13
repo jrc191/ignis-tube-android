@@ -1,5 +1,6 @@
 package dev.arranque.musica.enlinea
 
+import dev.arranque.musica.domain.ArtistaEnLinea
 import dev.arranque.musica.domain.AudioEnLinea
 import dev.arranque.musica.domain.CatalogoEnLinea
 import dev.arranque.musica.domain.ResolutorAudio
@@ -13,6 +14,7 @@ object YouTubeMusic : CatalogoEnLinea, ResolutorAudio {
     private val cliente by lazy { ClienteYouTube() }
 
     override suspend fun buscar(consulta: String): ResultadosEnLinea = cliente.buscar(consulta)
+    override suspend fun artista(nombre: String): ArtistaEnLinea? = cliente.artista(nombre)
     override fun miniatura(videoId: String): String? = cliente.miniatura(videoId)
     override suspend fun resolver(videoId: String, renovar: Boolean): AudioEnLinea = cliente.resolver(videoId, renovar)
 }

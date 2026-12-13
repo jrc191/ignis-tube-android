@@ -5,13 +5,21 @@ import com.metrolist.innertubex.cipher.YouTubeCipherService
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
+import com.metrolist.innertubex.pages.AlbumItem
+import com.metrolist.innertubex.pages.ArtistItem
 import com.metrolist.innertubex.pages.SearchFilter
 import com.metrolist.innertubex.pages.SongItem
+import com.metrolist.innertubex.pages.artistPage
 import com.metrolist.innertubex.pages.searchPage
+import dev.arranque.musica.domain.AlbumEnLinea
+import dev.arranque.musica.domain.ArtistaEnLinea
 import dev.arranque.musica.domain.AudioEnLinea
+import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.CatalogoEnLinea
+import dev.arranque.musica.domain.NombresMusica
 import dev.arranque.musica.domain.ResolutorAudio
 import dev.arranque.musica.domain.ResultadosEnLinea
+import dev.arranque.musica.domain.SeccionAlbumes
 import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.domain.cancionEnLinea
 import io.ktor.client.HttpClient
@@ -64,12 +72,39 @@ class ClienteYouTube : CatalogoEnLinea, ResolutorAudio {
 
     override suspend fun buscar(consulta: String): ResultadosEnLinea {
         val pagina = tube.searchPage(consulta, SearchFilter.SONGS)
-        val canciones = pagina.items.filterIsInstance<SongItem>().mapNotNull { s ->
-            if (UriEnLinea.videoId(UriEnLinea.ESQUEMA + s.id) == null) return@mapNotNull null
-            s.thumbnail?.let { miniaturas[s.id] = ampliar(it) }
-            cancionEnLinea(s.id, s.title, s.artists.map { it.name }, s.album?.name, (s.durationSeconds ?: 0) * 1000L)
+        return ResultadosEnLinea(pagina.items.filterIsInstance<SongItem>().mapNotNull { cancionDe(it) })
+    }
+
+    /**
+     * Busca entre los artistas el que se llama como `nombre` (normalizado) y lee su página. Los títulos de las secciones
+     * vienen traducidos, así que se distinguen por lo que llevan: la primera con canciones son las populares; las que
+     * llevan álbumes, filas de discos.
+     */
+    override suspend fun artista(nombre: String): ArtistaEnLinea? {
+        val q = nombre.trim()
+        if (q.isEmpty()) return null
+        val encontrado = tube.searchPage(q, SearchFilter.ARTISTS).items.filterIsInstance<ArtistItem>()
+            .firstOrNull { NombresMusica.mismoArtista(it.title, q) } ?: return null
+        val pagina = tube.artistPage(encontrado.id) ?: return null
+        val nombreArtista = pagina.artist.title.ifBlank { encontrado.title }
+        val populares = pagina.sections.firstOrNull { s -> s.items.any { it is SongItem } }?.items.orEmpty()
+            .filterIsInstance<SongItem>().mapNotNull { cancionDe(it, nombreArtista) }
+            .distinctBy { it.id }
+        val secciones = pagina.sections.mapNotNull { s ->
+            val albumes = s.items.filterIsInstance<AlbumItem>().map { a -> AlbumEnLinea(a.id, a.title, a.year, a.thumbnail?.let(::ampliar)) }
+            if (albumes.isEmpty()) null else SeccionAlbumes(s.title?.takeIf { it.isNotBlank() } ?: "Álbumes", albumes)
         }
-        return ResultadosEnLinea(canciones)
+        // La de la búsqueda es el retrato cuadrado; la de la página, el banner apaisado de la cabecera.
+        val foto = (encontrado.thumbnail ?: pagina.artist.thumbnail)?.let(::ampliar)
+        return ArtistaEnLinea(encontrado.id, nombreArtista, foto, populares, secciones)
+    }
+
+    /** La canción de un resultado, recordando su miniatura; null si el id no es de un vídeo. */
+    private fun cancionDe(s: SongItem, artistaPorDefecto: String? = null): Cancion? {
+        if (UriEnLinea.videoId(UriEnLinea.ESQUEMA + s.id) == null) return null
+        s.thumbnail?.let { miniaturas[s.id] = ampliar(it) }
+        val artistas = s.artists.map { it.name }.filter { it.isNotBlank() }.ifEmpty { listOfNotNull(artistaPorDefecto) }
+        return cancionEnLinea(s.id, s.title, artistas, s.album?.name, (s.durationSeconds ?: 0) * 1000L)
     }
 
     override fun miniatura(videoId: String): String? =
