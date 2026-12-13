@@ -68,6 +68,9 @@ object Ajustes {
         letraFuera = prefs.getBoolean("letra_fuera", true)
         letraNetease = prefs.getBoolean("letra_netease", true)
         botonAuriculares = prefs.getBoolean("boton_auriculares", true)
+        avisarVersiones = prefs.getBoolean("avisar_versiones", false)
+        versionOmitida = prefs.getString("version_omitida", null)
+        ultimaComprobacionVersiones = prefs.getLong("ultima_comprobacion_versiones", 0L)
         accionesAuriculares = (1..3).map { n ->
             PulsacionAuriculares.entries.firstOrNull { it.name == prefs.getString("auriculares_$n", "") } ?: porDefectoAuriculares[n - 1]
         }
@@ -133,6 +136,14 @@ object Ajustes {
     /** El botón de los auriculares cuenta pulsaciones (1, 2 o 3) y hace lo elegido para cada una. */
     var botonAuriculares by mutableStateOf(true); private set
     fun fijarBotonAuriculares(v: Boolean) { botonAuriculares = v; prefs.edit().putBoolean("boton_auriculares", v).apply() }
+
+    /** Avisar de nuevas versiones (consulta las publicadas en GitHub una vez al día). Apagado de serie: sin conexiones que no se pidan. */
+    var avisarVersiones by mutableStateOf(false); private set
+    fun fijarAvisarVersiones(v: Boolean) { avisarVersiones = v; prefs.edit().putBoolean("avisar_versiones", v).apply() }
+    var versionOmitida by mutableStateOf<String?>(null); private set
+    fun fijarVersionOmitida(v: String?) { versionOmitida = v; prefs.edit().putString("version_omitida", v).apply() }
+    var ultimaComprobacionVersiones by mutableStateOf(0L); private set
+    fun fijarUltimaComprobacionVersiones(v: Long) { ultimaComprobacionVersiones = v; prefs.edit().putLong("ultima_comprobacion_versiones", v).apply() }
     private val porDefectoAuriculares = listOf(PulsacionAuriculares.ALTERNAR, PulsacionAuriculares.SIGUIENTE, PulsacionAuriculares.ANTERIOR)
     var accionesAuriculares by mutableStateOf(porDefectoAuriculares); private set
     fun accionAuriculares(pulsaciones: Int): PulsacionAuriculares = accionesAuriculares.getOrElse(pulsaciones - 1) { PulsacionAuriculares.NADA }

@@ -43,7 +43,11 @@ class MusicaActivity : ComponentActivity() {
             LaunchedEffect(uri, Ajustes.colorSegunCancion) {
                 acento = if (!Ajustes.colorSegunCancion) null else uri?.let { ColorPortada.deUri(ctx, it) } ?: acento.takeIf { uri != null }
             }
-            TemaMusica(acento) { MusicaApp(bib, rep, alSalir = { finish() }) }
+            LaunchedEffect(Unit) { Actualizaciones.alAbrir(ctx) }
+            TemaMusica(acento) {
+                MusicaApp(bib, rep, alSalir = { finish() })
+                AvisoActualizacion()
+            }
         }
     }
 }

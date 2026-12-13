@@ -42,6 +42,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Efectos de sonido** (Ecualizador → «Efectos»): refuerzo de graves de hasta +12 dB que deja margen para no
   saturar, «Espacio» para abrir el estéreo y «Crossfeed» para auriculares (cada lado oye algo del otro, como con
   altavoces). Funcionan con el ecualizador apagado y se guardan con cada salida.
+- **Avisos de nuevas versiones** (Ajustes → Novedades, apagado de serie): una vez al día mira las versiones
+  publicadas en GitHub y, si hay una nueva, enseña sus novedades, el tamaño del APK y un botón para descargarlo.
+  Se puede omitir una versión o comprobar a mano. No envía ningún dato del móvil.
 
 ### Cambiado
 

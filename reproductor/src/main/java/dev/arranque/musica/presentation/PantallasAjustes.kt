@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -100,9 +101,25 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
                 FilaAjuste(Iconos.Compartir, "Compartir con la tele", "Tu biblioteca en Google TV por la red de casa", alTele)
             }
         }
+        item { Seccion("Novedades") }
+        item {
+            val ctx = LocalContext.current
+            val ambito = rememberCoroutineScope()
+            Tarjeta {
+                FilaInterruptor(
+                    Iconos.Info, "Avisar de nuevas versiones",
+                    "Mira una vez al día si hay una versión publicada en GitHub y te enseña sus novedades. No envía ningún dato tuyo",
+                    Ajustes.avisarVersiones,
+                ) { v -> Ajustes.fijarAvisarVersiones(v); if (v) ambito.launch { Actualizaciones.comprobar(ctx, aMano = true) } }
+                FilaAjuste(
+                    Iconos.Refrescar, if (Actualizaciones.comprobando) "Comprobando…" else "Comprobar ahora",
+                    Actualizaciones.estado ?: "Tienes la ${Actualizaciones.versionInstalada(ctx)}",
+                ) { ambito.launch { Actualizaciones.comprobar(ctx, aMano = true) } }
+            }
+        }
         item {
             Text(
-                "Ignis Música reproduce solo tu música local. No usa cuentas ni envía datos; Internet solo se usa para buscar letras (automático, desactivable, o con «Buscar letra») y para las fotos del podio de artistas (se puede desactivar en Librería local).",
+                "Ignis Música reproduce solo tu música local. No usa cuentas ni envía datos; Internet solo se usa para buscar letras (automático, desactivable, o con «Buscar letra»), para las fotos del podio de artistas (se puede desactivar en Librería local) y, si lo activas, para avisarte de nuevas versiones.",
                 Modifier.padding(16.dp), fontSize = 12.sp, color = Paleta.TextoSec,
             )
         }
