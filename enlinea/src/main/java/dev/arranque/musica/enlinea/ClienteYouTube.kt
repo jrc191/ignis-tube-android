@@ -75,6 +75,8 @@ class ClienteYouTube : CatalogoEnLinea, ResolutorAudio {
     override fun miniatura(videoId: String): String? =
         miniaturas[videoId] ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
 
+    // expiresAt es un kotlin.time.Instant, experimental en algunas versiones de Kotlin.
+    @OptIn(kotlin.time.ExperimentalTime::class)
     override suspend fun resolver(videoId: String, renovar: Boolean): AudioEnLinea {
         if (!renovar) resueltos[videoId]?.takeIf { it.vigente(System.currentTimeMillis()) }?.let { return it }
         val s = extractor.extract(videoId, pistas) ?: throw IOException("YouTube no da audio para $videoId")
