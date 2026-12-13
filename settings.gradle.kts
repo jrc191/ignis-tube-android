@@ -10,8 +10,15 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Solo para InnerTubeX y QuackJS (YouTube), que se publican ahí. Nada más sale de JitPack.
+        maven("https://jitpack.io") {
+            content {
+                includeGroup("com.github.MetrolistGroup.innertubex")
+                includeGroup("com.github.MetrolistGroup.quackjs")
+            }
+        }
     }
 }
 rootProject.name = "IgnisTube"
-// :nucleo = dominio (Kotlin puro) · :motor = reproductor y DSP · :reproductor = app del móvil. La app de TV usará los dos primeros.
-include(":nucleo", ":motor", ":reproductor")
+// :nucleo = dominio (Kotlin puro) · :motor = reproductor y DSP · :enlinea = YouTube Music · :reproductor = app del móvil.
+include(":nucleo", ":motor", ":enlinea", ":reproductor")
