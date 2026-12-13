@@ -86,6 +86,7 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
     var dialogoSalida by remember { mutableStateOf(false) }
     var dialogoVelocidad by remember { mutableStateOf(false) }
     var dialogoTemporizador by remember { mutableStateOf(false) }
+    var dialogoMarcadores by remember { mutableStateOf(false) }
     var dialogoBuscarLetra by remember { mutableStateOf(false) }
     var dialogoEscribirLetra by remember { mutableStateOf(false) }
     var dialogoTransicion by remember { mutableStateOf(false) }
@@ -231,6 +232,12 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                             c,
                             listOfNotNull(
                                 Accion("Temporizador de apagado", Iconos.Reloj) { dialogoTemporizador = true },
+                                Accion("Añadir marcador en ${formatearTiempo(rep.posicion.value)}", Iconos.Marcador) {
+                                    val ms = rep.posicion.value
+                                    val nuevo = Marcadores.anadir(c.id, ms)
+                                    ambito.launch { snack.showSnackbar(if (nuevo) "Marcador en ${formatearTiempo(ms)}" else "Ya hay un marcador ahí", duration = SnackbarDuration.Short) }
+                                },
+                                Marcadores.de(c.id).size.takeIf { it > 0 }?.let { n -> Accion("Marcadores de esta canción ($n)", Iconos.Marcador) { dialogoMarcadores = true } },
                                 if (Ajustes.mostrarVelocidad) Accion("Velocidad de reproducción (${"%.2f".format(e.velocidad).trimEnd('0').trimEnd(',', '.')}×)", Iconos.Reloj) { dialogoVelocidad = true } else null,
                                 if (Ajustes.mostrarBucle) Accion(
                                     when {
@@ -266,6 +273,7 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
 
     if (dialogoVelocidad) DialogoVelocidad(e.velocidad, rep::fijarVelocidad) { dialogoVelocidad = false }
     if (dialogoSalida) HojaSalida(e.salidaId, rep::fijarSalida) { dialogoSalida = false }
+    if (dialogoMarcadores) DialogoMarcadores(c.id, rep) { dialogoMarcadores = false }
     if (dialogoTemporizador) DialogoTemporizador(
         e.temporizadorRestanteMs, e.temporizadorFinPista, e.temporizadorCanciones,
         { rep.temporizador(it); dialogoTemporizador = false }, { rep.temporizadorCanciones(it); dialogoTemporizador = false },
@@ -546,6 +554,14 @@ private fun Barra(e: EstadoReproductor, rep: ReproductorViewModel, centro: Strin
             modifier = Modifier.semantics { contentDescription = "Posición de la canción" },
             colors = SliderDefaults.colors(thumbColor = Paleta.Secundario, activeTrackColor = Paleta.Secundario, inactiveTrackColor = Paleta.Borde),
         )
+        // Marcas de los marcadores bajo la barra (el carril del deslizador deja unos 10 dp a cada lado).
+        val marcas = e.actual?.id?.let { Marcadores.de(it) }.orEmpty()
+        if (marcas.isNotEmpty()) androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(6.dp).padding(horizontal = 10.dp)) {
+            for (m in marcas) {
+                val x = size.width * (m.toFloat() / dur).coerceIn(0f, 1f)
+                drawCircle(Paleta.Primario, 2.5.dp.toPx(), androidx.compose.ui.geometry.Offset(x, size.height / 2))
+            }
+        }
         val pos = arrastre?.let { (it * dur).toLong() } ?: posicionMs
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(formatearTiempo(pos), fontSize = 13.sp, color = Paleta.TextoSec)
@@ -778,6 +794,34 @@ private fun HojaTransicion(de: Cancion, a: Cancion, rep: ReproductorViewModel, a
         }
         Spacer(Modifier.height(24.dp))
     }
+}
+
+/** Lista de marcadores de la canción: tocar uno salta a ese punto; la papelera lo quita. */
+@Composable
+private fun DialogoMarcadores(cancionId: String, rep: ReproductorViewModel, alCerrar: () -> Unit) {
+    val lista = Marcadores.de(cancionId)
+    LaunchedEffect(lista.isEmpty()) { if (lista.isEmpty()) alCerrar() }
+    AlertDialog(
+        onDismissRequest = alCerrar, containerColor = Paleta.Elevada,
+        title = { Text("Marcadores") },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                lista.forEachIndexed { i, ms ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClickLabel = "Ir al marcador") { rep.buscar(ms); alCerrar() }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Iconos.Marcador, null, Modifier.size(20.dp), tint = Paleta.Primario)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Marcador ${i + 1}", Modifier.weight(1f), fontSize = 16.sp)
+                        Text(formatearTiempo(ms), fontSize = 15.sp, color = Paleta.TextoSec)
+                        IconButton(onClick = { Marcadores.quitar(cancionId, ms) }) { Icon(Iconos.Borrar, "Quitar el marcador ${i + 1}", tint = Paleta.TextoSec) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = alCerrar) { Text("Cerrar") } },
+    )
 }
 
 @Composable
