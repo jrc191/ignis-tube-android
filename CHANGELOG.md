@@ -47,6 +47,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   Se puede omitir una versión o comprobar a mano. No envía ningún dato del móvil.
 - **Bordes desenfocados en Cristal**: las listas se difuminan poco a poco al pasar bajo la barra superior y bajo la
   de pestañas, en vez de cortarse en seco (Android 12+; se puede quitar en Apariencia → Vidrio).
+- **Entradas desenfocadas y muelles en Cristal**: los títulos de las pantallas, la canción del reproductor y la letra
+  aparecen saliendo de un ligero desenfoque, y las hojas y los diálogos se abren con un rebote corto. Cada efecto se
+  puede apagar en Ajustes → Animaciones.
 
 ### Cambiado
 

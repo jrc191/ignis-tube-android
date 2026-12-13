@@ -479,14 +479,14 @@ private fun BarraSuperiorCristal(titulo: String, alAtras: (() -> Unit)?, accione
         // En horizontal, algo más baja para no comerse media pantalla.
         val apaisado = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(if (apaisado) 56.dp else 68.dp).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(titulo, Modifier.weight(1f), fontSize = if (apaisado) 28.sp else 34.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, overflow = TextOverflow.Ellipsis, letterSpacing = (-0.5).sp)
+            Text(titulo, Modifier.weight(1f).entradaDesenfocada(titulo), fontSize = if (apaisado) 28.sp else 34.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, overflow = TextOverflow.Ellipsis, letterSpacing = (-0.5).sp)
             Row(pildora, verticalAlignment = Alignment.CenterVertically, content = acciones)
         }
     } else {
         Box(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 12.dp)) {
             Box(Modifier.align(Alignment.CenterStart)) { BotonRedondo(Iconos.Atras, "Atrás", alPulsar = alAtras) }
             Text(
-                titulo, Modifier.align(Alignment.Center).padding(horizontal = 64.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                titulo, Modifier.align(Alignment.Center).padding(horizontal = 64.dp).entradaDesenfocada(titulo), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                 fontFamily = Manrope, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             )
             Row(Modifier.align(Alignment.CenterEnd).then(pildora), verticalAlignment = Alignment.CenterVertically, content = acciones)

@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
@@ -135,7 +136,7 @@ fun Dialogo(
     val botones: @Composable () -> Unit = { DesenfocarDetras(); confirmButton() }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismissRequest, confirmButton = botones,
-        modifier = modifier.border(0.5.dp, FiloApp.copy(alpha = 0.16f), forma),
+        modifier = modifier.entradaMuelle(origenArriba = false).border(0.5.dp, FiloApp.copy(alpha = 0.16f), forma),
         dismissButton = dismissButton, title = title, text = text, shape = forma, containerColor = fondoVidrio(), tonalElevation = 0.dp,
     )
 }
@@ -163,7 +164,7 @@ fun Hoja(
         dragHandle = {
             Box(Modifier.padding(top = 8.dp, bottom = 10.dp).width(36.dp).height(5.dp).clip(CircleShape).background(FiloApp.copy(alpha = 0.28f)))
         },
-        content = content,
+        content = { Column(Modifier.entradaMuelle(origenArriba = true)) { content() } },
     )
 }
 

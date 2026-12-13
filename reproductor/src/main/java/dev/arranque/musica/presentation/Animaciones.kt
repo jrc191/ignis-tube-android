@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.dp
 
 /** Apartados de Ajustes → Animaciones. */
 enum class GrupoAnimacion(val titulo: String) {
@@ -45,6 +46,8 @@ enum class Animacion(val grupo: GrupoAnimacion, val titulo: String, val detalle:
     VISTAS_CANCIONES(GrupoAnimacion.NAVEGACION, "Vistas y grupos", "Fundido al cambiar de vista y grupos que se pliegan con suavidad"),
     BANNERS(GrupoAnimacion.NAVEGACION, "Avisos superiores", "Escaneo, notificaciones y sincronización aparecen sin empujar la lista"),
     BUSQUEDA(GrupoAnimacion.NAVEGACION, "Resultados de búsqueda", "Fundido y recolocación al filtrar"),
+    ENTRADAS_DESENFOCADAS(GrupoAnimacion.NAVEGACION, "Entradas desenfocadas (Cristal)", "Títulos, canción y letra aparecen saliendo de un ligero desenfoque (Android 12+)"),
+    MUELLES(GrupoAnimacion.NAVEGACION, "Hojas y diálogos con muelle (Cristal)", "Se abren con un rebote corto y elástico"),
     PORTADAS(GrupoAnimacion.LISTAS, "Aparición de portadas y fotos", "Las imágenes que tardan en cargar aparecen con un fundido corto"),
     FILA_ACTIVA(GrupoAnimacion.LISTAS, "Canción que suena y selección", "Color animado, barritas de audio y casillas que entran deslizándose"),
     CHIPS(GrupoAnimacion.LISTAS, "Chips de filtro", "Color animado al activar y desactivar"),
@@ -73,6 +76,49 @@ fun InfiniteTransition.bucle(
 ): State<Float> =
     if (Ajustes.animaciones) animateFloat(desde, hasta, infiniteRepeatable(tween(ms(duracion), easing = easing), modo), label)
     else androidx.compose.runtime.remember(reposo) { mutableFloatStateOf(reposo) }
+
+/**
+ * Cristal: el contenido aparece saliendo de un ligero desenfoque, sube unos píxeles y gana opacidad. Se repite cada
+ * vez que cambia `clave` (el título de la pantalla, la canción, la letra). El desenfoque necesita Android 12+; antes,
+ * solo el fundido y el desplazamiento.
+ */
+@androidx.compose.runtime.Composable
+fun Modifier.entradaDesenfocada(clave: Any?): Modifier {
+    if (!esCristal || !Animacion.ENTRADAS_DESENFOCADAS.activa) return this
+    val p = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(clave) {
+        p.snapTo(0f)
+        p.animateTo(1f, tween(ms(480), easing = FastOutSlowInEasing))
+    }
+    return graphicsLayer {
+        val q = p.value
+        alpha = 0.2f + 0.8f * q
+        translationY = (1f - q) * 8.dp.toPx()
+        val r = (1f - q) * 12.dp.toPx()
+        renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 && r > 0.5f) {
+            androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Decal)
+        } else null
+    }
+}
+
+/** Cristal: al aparecer, la pieza crece desde algo más pequeña con un muelle elástico (rebota un poco y se asienta). */
+@androidx.compose.runtime.Composable
+fun Modifier.entradaMuelle(origenArriba: Boolean): Modifier {
+    if (!esCristal || !Animacion.MUELLES.activa) return this
+    val p = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        p.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 340f * Ajustes.velocidadAnim * Ajustes.velocidadAnim))
+    }
+    return graphicsLayer {
+        val q = p.value
+        val e = 0.92f + 0.08f * q
+        scaleX = e; scaleY = e
+        if (origenArriba) {
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+            translationY = (1f - q) * 18.dp.toPx()
+        }
+    }
+}
 
 /** Muelle que, con las animaciones apagadas, llega al destino al instante en vez de rebotar. */
 fun <T> resorte(amortiguacion: Float = Spring.DampingRatioNoBouncy, rigidez: Float = Spring.StiffnessMedium): AnimationSpec<T> =

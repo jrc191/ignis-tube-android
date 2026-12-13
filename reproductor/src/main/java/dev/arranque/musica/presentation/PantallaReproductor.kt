@@ -449,14 +449,14 @@ private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: Reproducto
 /** Título y artista que se funden (con un leve desplazamiento) al cambiar de canción. */
 @Composable
 private fun TextoCambiante(c: Cancion, modifier: Modifier, contenido: @Composable (Cancion) -> Unit) {
-    if (!Animacion.CAMBIO_CANCION.activa) { Box(modifier) { contenido(c) }; return }
+    if (!Animacion.CAMBIO_CANCION.activa) { Box(modifier.entradaDesenfocada(c.id)) { contenido(c) }; return }
     AnimatedContent(
         c, modifier, contentKey = { it.id }, label = "titulo-cancion",
         transitionSpec = {
             (fadeIn(tween(ms(220), delayMillis = ms(60))) + slideInVertically(tween(ms(220))) { it / 5 }) togetherWith
                 (fadeOut(tween(ms(120))) + slideOutVertically(tween(ms(120))) { -it / 6 })
         },
-    ) { contenido(it) }
+    ) { Box(Modifier.entradaDesenfocada(it.id)) { contenido(it) } }
 }
 
 /** Corazón de favorita: color animado y un rebote elástico breve al marcarla. */
@@ -635,7 +635,7 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
     val estadoLista = rememberLazyListState()
     LaunchedEffect(actual) { if (l.sincronizada && actual >= 0) estadoLista.animateScrollToItem((actual - 1).coerceAtLeast(0)) }
     Column(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = estadoLista, contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().entradaDesenfocada(l), state = estadoLista, contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp)) {
             itemsIndexed(l.lineas) { i, linea ->
                 val sonando = l.sincronizada && i == actual
                 // El verso que suena se ilumina y crece un poco (pivote a la izquierda); los demás se atenúan.
