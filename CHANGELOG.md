@@ -11,6 +11,10 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Página de artista con YouTube Music**: al abrir un artista (desde la biblioteca, el reproductor, el menú de una
+  canción o Explorar) se ven en una sola página sus canciones de la biblioteca, sus populares en YouTube Music (sin las
+  que ya tienes) y sus álbumes y singles. «Reproducir» y «Aleatorio» ponen todo en una sola cola. Si no tienes nada
+  suyo, la página funciona igual con lo de YouTube; si YouTube no lo encuentra, ofrece buscarlo en Explorar.
 - **Pestaña Explorar**: buscador de YouTube Music en la barra de pestañas, con las búsquedas recientes. Las canciones de
   YouTube tienen menú (a continuación, a la cola, en una cola nueva, buscar más del artista y compartir el enlace), y
   pulsar el artista en el reproductor lleva a Explorar con su nombre buscado.

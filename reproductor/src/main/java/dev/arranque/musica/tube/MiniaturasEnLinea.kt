@@ -16,6 +16,11 @@ object MiniaturasEnLinea {
     fun cargar(uri: String, maxLado: Int): Bitmap? {
         val id = UriEnLinea.videoId(uri) ?: return null
         val url = YouTubeMusic.miniatura(id) ?: return null
+        return cargarUrl(url, maxLado)
+    }
+
+    /** Imagen https (miniatura de un vídeo, portada de un álbum, foto de un artista) en cuadrado de `maxLado` píxeles. */
+    fun cargarUrl(url: String, maxLado: Int): Bitmap? {
         val bytes = descargar(url) ?: return null
         val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
         // Las de i.ytimg.com son 4:3 con franjas negras arriba y abajo (vídeo 16:9): se recorta solo la imagen.

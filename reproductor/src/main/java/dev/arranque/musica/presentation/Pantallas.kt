@@ -383,7 +383,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         add(Accion("Añadir a la cola", Iconos.ColaMusica) { rep.alCola(c, false) })
         if (Colas.estado.caben) add(Accion("Reproducir en una cola nueva", Iconos.ColaNueva) { rep.reproducirEnColaNueva(listOf(c), 0) })
         val artistas = c.artistas.take(4)
-        artistas.forEach { a -> add(Accion("Buscar más de $a", Iconos.Persona) { explorar(a) }) }
+        artistas.forEach { a -> add(Accion(if (artistas.size == 1) "Ir al artista" else "Ir al artista: $a", Iconos.Persona) { irA(Destino.Artista(a)) }) }
         addAll(extra)
         dev.arranque.musica.domain.UriEnLinea.videoId(c.uri)?.let { id ->
             add(Accion("Compartir enlace", Iconos.Compartir) {
@@ -412,13 +412,12 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     // Desde el reproductor, pulsar el artista lleva a su página; si la canción tiene varios, se elige cuál.
     fun irAlArtistaDe(c: Cancion) {
         val artistas = c.artistas.take(4)
-        // Si viene de YouTube Music, su artista no está en la biblioteca: se busca en Explorar.
-        val enLinea = c.origen == dev.arranque.musica.domain.Origen.YOUTUBE
-        fun ir(a: String) = if (enLinea) explorar(a) else irA(Destino.Artista(a))
+        // También si viene de YouTube Music: la página del artista junta lo local y lo de YouTube.
+        fun ir(a: String) = irA(Destino.Artista(a))
         when (artistas.size) {
             0 -> Unit
             1 -> ir(artistas[0])
-            else -> opciones = c to artistas.map { a -> Accion(if (enLinea) "Buscar más de $a" else "Ir al artista: $a", Iconos.Persona) { ir(a) } }
+            else -> opciones = c to artistas.map { a -> Accion("Ir al artista: $a", Iconos.Persona) { ir(a) } }
         }
     }
 
@@ -692,10 +691,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             }
                             is Destino.Artista -> {
                                 val pistas = remember(todas, d.nombre) { todas.filter { it.tieneArtista(d.nombre) }.sortedWith(compareBy({ it.album.lowercase() }, { it.pista })) }
-                                DetalleColeccion(
-                                    titulo = d.nombre, subtitulo = "${pistas.map { it.album }.distinct().size} álbumes", canciones = pistas, rep = rep,
-                                    numerar = false, alMenu = { abrirOpciones(it) }, enlace = null, esArtista = true,
-                                )
+                                // Ignis Tube: la misma página junta lo local y lo de YouTube Music.
+                                dev.arranque.musica.tube.PaginaArtista(d.nombre, pistas, rep, { abrirOpciones(it) }) { explorar(it) }
                             }
                             is Destino.AnadirALista -> PantallaAnadirCanciones(d.id, todas, bib) { volverDestino() }
                             is Destino.EditorTransicion -> {
@@ -1075,7 +1072,7 @@ private fun PestanaListas(
 
 /** Álbum, artista: cabecera con portada, botones y pistas. */
 @Composable
-private fun DetalleColeccion(
+internal fun DetalleColeccion(
     titulo: String, subtitulo: String, canciones: List<Cancion>, rep: ReproductorViewModel, numerar: Boolean,
     alMenu: (Cancion) -> Unit, enlace: Pair<String, () -> Unit>?,
     extras: (Cancion, Int) -> List<Accion> = { _, _ -> emptyList() }, alMenuExtra: ((Cancion, List<Accion>) -> Unit)? = null,
@@ -1083,6 +1080,11 @@ private fun DetalleColeccion(
     portada: (@Composable () -> Unit)? = null, extra: (@Composable ColumnScope.() -> Unit)? = null,
     /** Debajo de «Reproducir» y «Aleatorio» (en las listas, la mezcla). */
     debajo: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Lo que suena con «Reproducir» y «Aleatorio» (en la página de artista, también lo de YouTube Music). */
+    cola: List<Cancion> = canciones,
+    rotuloPistas: String = "PISTAS",
+    /** Más filas tras las canciones (en la página de artista, lo de YouTube Music). */
+    mas: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
 ) {
     val actual by rep.actualId.collectAsState()
     // Las mismas formas de ver las canciones que en la pestaña Canciones (lista, compacta, cuadrícula, por álbum...).
@@ -1100,7 +1102,7 @@ private fun DetalleColeccion(
                 Spacer(Modifier.height(14.dp))
                 Text(titulo, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitulo.isNotEmpty()) Text(subtitulo, color = Paleta.Secundario, fontWeight = FontWeight.SemiBold)
-                Text("${canciones.size} canciones · ${formatearDuracionLarga(canciones.sumOf { it.duracionMs })}", color = Paleta.TextoSec, fontSize = 13.sp)
+                Text("${cola.size} canciones · ${formatearDuracionLarga(cola.sumOf { it.duracionMs })}", color = Paleta.TextoSec, fontSize = 13.sp)
                 extra?.invoke(this)
                 val ctxDetalle = LocalContext.current.applicationContext
                 val canales by produceState(0, canciones.firstOrNull()?.id) {
@@ -1117,19 +1119,19 @@ private fun DetalleColeccion(
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { if (canciones.isNotEmpty()) rep.reproducir(canciones, 0) }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) {
+                    Button(onClick = { if (cola.isNotEmpty()) rep.reproducir(cola, 0) }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) {
                         Icon(Iconos.Reproducir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir", fontWeight = FontWeight.Bold)
                     }
-                    BotonTonal(onClick = { if (canciones.isNotEmpty()) rep.reproducir(mezclar(canciones), 0) }) {
+                    BotonTonal(onClick = { if (cola.isNotEmpty()) rep.reproducir(mezclar(cola), 0) }) {
                         Icon(Iconos.Aleatorio, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Aleatorio")
                     }
                 }
                 debajo?.invoke(this)
             }
         }
-        item {
+        if (canciones.isNotEmpty() || mas == null) item {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("PISTAS  ${canciones.size}", Modifier.weight(1f), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("$rotuloPistas  ${canciones.size}", Modifier.weight(1f), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 SelectorVista(vista)
             }
         }
@@ -1168,6 +1170,7 @@ private fun DetalleColeccion(
                 }
             }
         }
+        mas?.invoke(this)
         if (enlace != null) item {
             Row(
                 Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie).clickable(onClick = enlace.second).padding(14.dp),

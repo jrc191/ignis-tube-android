@@ -91,7 +91,8 @@ class ClienteYouTube : CatalogoEnLinea, ResolutorAudio {
             .filterIsInstance<SongItem>().mapNotNull { cancionDe(it, nombreArtista) }
             .distinctBy { it.id }
         val secciones = pagina.sections.mapNotNull { s ->
-            val albumes = s.items.filterIsInstance<AlbumItem>().map { a -> AlbumEnLinea(a.id, a.title, a.year, a.thumbnail?.let(::ampliar)) }
+            val albumes = s.items.filterIsInstance<AlbumItem>().distinctBy { it.id }
+                .map { a -> AlbumEnLinea(a.id, a.title, a.year, a.thumbnail?.let(::ampliar)) }
             if (albumes.isEmpty()) null else SeccionAlbumes(s.title?.takeIf { it.isNotBlank() } ?: "Álbumes", albumes)
         }
         // La de la búsqueda es el retrato cuadrado; la de la página, el banner apaisado de la cabecera.
