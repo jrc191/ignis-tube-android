@@ -914,6 +914,46 @@ private fun DialogoEscribirLetra(alCerrar: () -> Unit, alGuardar: (String) -> Un
     }
 }
 
+/**
+ * Las colas guardadas, en fila: tocar otra la pone a sonar donde se quedó; tocar la activa abre su menú (renombrar,
+ * borrar). «Nueva» empieza otra cola con la canción que suena, sin cortarla.
+ */
+@Composable
+private fun SelectorColas(e: EstadoReproductor, rep: ReproductorViewModel) {
+    val v = Colas.estado
+    var menu by remember { mutableStateOf(false) }
+    var renombrando by remember { mutableStateOf(false) }
+    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(v.colas, key = { it.id }) { cola ->
+            val activa = cola.id == v.activa
+            val n = if (activa) e.cola.size else cola.ids.size
+            Box {
+                ChipFiltro("${cola.nombre} · $n", activa, if (activa) Iconos.ColaMusica else null) {
+                    if (activa) menu = true else rep.cambiarACola(cola.id)
+                }
+                if (activa) Menu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text("Renombrar") }, leadingIcon = { Icon(Iconos.Editar, null) }, onClick = { menu = false; renombrando = true })
+                    if (v.colas.size > 1) DropdownMenuItem(
+                        text = { Text("Borrar esta cola", color = Paleta.Error) }, leadingIcon = { Icon(Iconos.Borrar, null, tint = Paleta.Error) },
+                        onClick = { menu = false; rep.borrarCola(cola.id) },
+                    )
+                }
+            }
+        }
+        if (v.caben && e.actual != null) item(key = "nueva") { ChipFiltro("Nueva", false, Iconos.ColaNueva) { rep.colaNuevaDesdeActual() } }
+    }
+    if (renombrando) {
+        var nombre by remember { mutableStateOf(v.actual.nombre) }
+        Dialogo(
+            onDismissRequest = { renombrando = false }, containerColor = Flotantes.Fondo,
+            title = { Text("Renombrar la cola") },
+            text = { CampoTexto(nombre, { nombre = it.take(30) }, Modifier.fillMaxWidth(), singleLine = true) },
+            confirmButton = { TextButton(onClick = { rep.renombrarCola(v.activa, nombre); renombrando = false }, enabled = nombre.isNotBlank()) { Text("Guardar") } },
+            dismissButton = { TextButton(onClick = { renombrando = false }) { Text("Cancelar") } },
+        )
+    }
+}
+
 @Composable
 private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar: (Cancion, Int) -> Unit) {
     val estadoLista = rememberLazyListState()
@@ -924,6 +964,7 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
     val mensaje by rep.mensajeCola.collectAsState()
     LaunchedEffect(e.cola.size) { rep.cargarAnalisisCola() }
     Column(Modifier.fillMaxSize()) {
+        SelectorColas(e, rep)
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("${e.cola.size} canciones · ${formatearDuracionLarga(e.cola.sumOf { it.duracionMs })} de audio local", fontSize = 12.sp, color = Paleta.TextoSec)

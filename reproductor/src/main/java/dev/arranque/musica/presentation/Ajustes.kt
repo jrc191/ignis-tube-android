@@ -34,6 +34,7 @@ object Ajustes {
         if (::prefs.isInitialized) return
         prefs = contexto.applicationContext.getSharedPreferences("musica_ajustes", Context.MODE_PRIVATE)
         Marcadores.iniciar(contexto)
+        Colas.iniciar(contexto)
         tema = ModoTema.entries.firstOrNull { it.name == prefs.getString("tema", "") } ?: ModoTema.SISTEMA
         amoled = prefs.getBoolean("amoled", false)
         colorDinamico = prefs.getBoolean("color_dinamico", false)

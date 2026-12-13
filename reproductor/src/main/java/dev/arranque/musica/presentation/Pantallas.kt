@@ -363,6 +363,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     fun accionesDe(c: Cancion, extra: List<Accion> = emptyList()): List<Accion> = buildList {
         add(Accion("Reproducir a continuación", Iconos.Siguiente) { rep.alCola(c, true) })
         add(Accion("Añadir a la cola", Iconos.ColaMusica) { rep.alCola(c, false) })
+        if (Colas.estado.caben) add(Accion("Reproducir en una cola nueva", Iconos.ColaNueva) { rep.reproducirEnColaNueva(listOf(c), 0) })
         add(Accion(if (c.id in favoritos) "Quitar de favoritas" else "Añadir a favoritas", if (c.id in favoritos) Iconos.Corazon else Iconos.CorazonVacio) { bib.alternarFavorito(c.id) })
         add(Accion("Añadir a listas…", Iconos.ListaMas) { paraListas = listOf(c) })
         add(Accion("Ir al álbum", Iconos.Disco) { irA(Destino.Album(c.album)) })
@@ -1277,7 +1278,7 @@ private fun HojaOpciones(c: Cancion, acciones: List<Accion>, alCerrar: () -> Uni
 
 /** Bloque de la hoja de opciones de Cristal al que va cada acción (según su icono): cola, ir a, reproducción, letra y archivo. */
 private fun grupoAccion(a: Accion): Int = when (a.icono) {
-    Iconos.Siguiente, Iconos.ColaMusica, Iconos.Corazon, Iconos.CorazonVacio, Iconos.ListaMas -> 0
+    Iconos.Siguiente, Iconos.ColaMusica, Iconos.ColaNueva, Iconos.Corazon, Iconos.CorazonVacio, Iconos.ListaMas -> 0
     Iconos.Disco, Iconos.Persona -> 1
     Iconos.Reloj, Iconos.Velocidad, Iconos.Marcador, Iconos.Repetir, Iconos.Orden, Iconos.Ecualizador -> 2
     Iconos.Letra, Iconos.Sincronizar, Iconos.Editar, Iconos.Info -> 3

@@ -26,6 +26,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   pulsa «Marcar» al empezar cada verso. Se puede volver 5 s atrás, deshacer el último, tocar un verso para retocarlo
   y quitar un tiempo. Los versos sin marcar se reparten solos y se guarda como letra LRC. Con una letra ya
   sincronizada, sirve para ajustar sus tiempos.
+- **Varias colas** (hasta 10, como en Musicolet): en la cola del reproductor aparecen en fila. Tocar otra la pone a
+  sonar donde se quedó, con su canción y su posición; tocar la activa permite renombrarla o borrarla. «Nueva» empieza
+  otra cola con la canción que suena, sin cortarla, y el menú de cada canción tiene «Reproducir en una cola nueva».
 
 ### Cambiado
 
