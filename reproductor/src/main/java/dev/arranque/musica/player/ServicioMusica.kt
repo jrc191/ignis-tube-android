@@ -8,6 +8,7 @@ import androidx.media3.session.MediaSessionService
 /** Servicio de medios: da la notificación multimedia, el control desde auriculares/pantalla de bloqueo y mantiene el audio vivo. */
 class ServicioMusica : MediaSessionService() {
     private var sesion: MediaSession? = null
+    private var botones: BotonesSistema? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -28,11 +29,18 @@ class ServicioMusica : MediaSessionService() {
         // El botón de los auriculares cuenta pulsaciones (Ajustes → Sonido); la notificación y los demás mandos, no.
         dev.arranque.musica.presentation.Ajustes.iniciar(this)
         val boton = BotonAuriculares(MotorMusica.obtener(this))
+        // Favorito y repetir en la notificación y la pantalla de bloqueo.
+        val propios = BotonesSistema(dev.arranque.musica.presentation.ContenedorMusica.obtener(this), MotorMusica.obtener(this)).also { botones = it }
         val alPulsar = object : MediaSession.Callback {
+            override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+                propios.alConectar(session)
+            override fun onCustomCommand(
+                session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: androidx.media3.session.SessionCommand, args: android.os.Bundle,
+            ): com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.SessionResult> = propios.alOrden(customCommand)
             override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean =
                 if (session.isMediaNotificationController(controllerInfo)) false else boton.alPulsar(intent)
         }
-        sesion = MediaSession.Builder(this, conLetra).setSessionActivity(abrir).setCallback(alPulsar).build()
+        sesion = MediaSession.Builder(this, conLetra).setSessionActivity(abrir).setCallback(alPulsar).build().also { propios.enganchar(it) }
     }
 
     override fun onGetSession(controlInfo: MediaSession.ControllerInfo): MediaSession? = sesion
@@ -52,6 +60,8 @@ class ServicioMusica : MediaSessionService() {
 
     override fun onDestroy() {
         PlayerConLetra.actual = null
+        botones?.soltar()
+        botones = null
         sesion?.run { release() }
         sesion = null
         super.onDestroy()

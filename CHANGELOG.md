@@ -37,6 +37,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Historial por días** (Inicio → «Historial», o desde Estadísticas): lo que has escuchado agrupado en «Hoy»,
   «Ayer», «Esta semana», «Este mes» y «Antes», con la hora a la que sonó cada canción y cuántas veces. Se puede
   reproducir un bloque entero o empezar desde cualquier canción.
+- **Favorito y repetir en la notificación y la pantalla de bloqueo**: el corazón marca o quita la canción de
+  favoritas sin abrir la app, y el botón de repetir pasa por «no», «todo» y «una». Los iconos siguen el estado real.
 
 ### Cambiado
 
