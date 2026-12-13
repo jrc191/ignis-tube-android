@@ -52,6 +52,62 @@ Ignis Tube es un cliente de YouTube Music para Android al estilo de
 
 Estimación (una persona): F0–F2, 3–5 semanas; hasta F4, 8–12.
 
+## Tareas en curso
+
+### A · Página de artista unificada (local + YouTube Music)
+
+Desde la biblioteca, el reproductor, el menú de una canción o Explorar, un artista abre **una sola página** con todo lo
+que se puede escuchar de él.
+
+- **Cabecera**: la de `DetalleColeccion` con `esArtista`. La foto sale de la biblioteca; si no hay canciones locales, de
+  YouTube Music.
+- **Secciones**: «En tu biblioteca» (las locales, como hasta ahora), «Populares en YouTube Music» (las top songs de su
+  página de InnerTube) y las secciones de álbumes y singles de YouTube como tarjetas, con el título que da YouTube.
+  Mientras no haya página de álbum, pulsar una tarjeta busca «álbum artista» en Explorar.
+- **Búsqueda**: `searchPage(nombre, SearchFilter.ARTISTS)` y el primer resultado cuyo nombre normalizado coincide; luego
+  `artistPage(browseId)`. Si ninguno coincide, solo la parte local y un enlace «Buscar en YouTube Music».
+- **Qué sección es qué**: los títulos de InnerTube vienen traducidos, así que se clasifican por el tipo de elemento: la
+  primera sección con canciones son las populares; las que tienen álbumes, tarjetas.
+- **Normalizar** (en `:nucleo`, con pruebas): minúsculas, sin acentos ni signos, sin «feat./ft./featuring» ni lo que
+  va detrás, espacios colapsados.
+- **Sin duplicados** (en `:nucleo`, con pruebas): una canción de YouTube se oculta si alguna local tiene el mismo título
+  normalizado (sin «(feat. …)»), algún artista en común y una duración a ±3 s. Si una de las dos no tiene duración, basta
+  con título y artista.
+- **Reproducir todo y Aleatorio**: una sola cola con las locales y, detrás, las populares de YouTube que quedan.
+- **Carga**: lo local se ve al instante; lo de YouTube carga debajo con indicador, error y «Reintentar». El artista se
+  guarda en memoria (por nombre normalizado) mientras la app está abierta.
+- **Enlaces**: `irAlArtistaDe` y el menú de las canciones de YouTube («Ir al artista», antes «Buscar más de…») abren
+  esta página, no Explorar.
+- **Interfaz**: `CatalogoEnLinea.artista(nombre): ArtistaEnLinea?` con `ArtistaEnLinea` y `AlbumEnLinea` en `:nucleo`,
+  sin tipos de InnerTubeX. La pantalla va en `tube/PaginaArtista.kt`; de `Pantallas.kt` solo cambia la rama del
+  destino y `DetalleColeccion` pasa a `internal` con dos parámetros opcionales (cola completa y secciones extra).
+
+### B · Ahorro de datos y «Solo con Wi-Fi»
+
+Dos interruptores independientes, apagados por defecto, en una sección nueva de Ajustes: «YouTube Music».
+
+- **Política de red** en `:nucleo`: `interface PoliticaRed { val ahorro: Boolean; fun permitida(): Boolean }` y la
+  excepción `RedNoPermitida` (un `IOException` con el mensaje en español). La decisión (`ReglasRed`) es pura y tiene
+  pruebas: con «Solo con Wi-Fi», hace falta red y que no sea de pago por uso.
+- **La app** lee la red con `ConnectivityManager` (`NET_CAPABILITY_NOT_METERED` de la red activa; un punto de acceso del
+  móvil cuenta como de pago) y la inyecta en `FuentesEnLinea.politica` y `YouTubeMusic.politica`.
+- **Quién pregunta**: `ClienteYouTube` antes de cada búsqueda, artista o extracción; `DatosEnLinea` antes de resolver
+  el audio y antes de cada trozo; `MiniaturasEnLinea` antes de cada miniatura.
+- **Ahorro de datos**:
+  - Audio: InnerTubeX deja elegir calidad (`AudioQuality.LOW` en `extract`, el formato de menos bitrate, mejor mp4).
+    No hace falta filtrar a mano. La caché de enlaces resueltos distingue la calidad.
+  - Miniaturas `=w226-h226` en lugar de `=w544-h544` (función pura en `:nucleo`, con pruebas).
+  - Sin carga anticipada: el reproductor no guarda más de 20 s por delante mientras suena una canción de YouTube, así
+    que la siguiente solo empieza a pedirse al final, lo justo para el fundido. Sin preescucha de transiciones ni de
+    fragmentos si alguna de las canciones es de YouTube.
+  - El fundido cruzado sigue funcionando (el segundo reproductor se prepara 4 s antes, como siempre).
+- **Solo con Wi-Fi** (en red de pago por uso o sin red):
+  - Explorar muestra un estado vacío con un botón a los ajustes de YouTube Music.
+  - La página de artista enseña solo lo local.
+  - Cola: al llegar a una canción de YouTube se salta a la siguiente local con un aviso; si no queda ninguna, pausa.
+  - A mitad de canción: lo que ya está en memoria sigue sonando; al acabarse, pausa con un aviso. La decisión entre
+    saltar y pausar (`ReglasRed.alFallar`) va en `:nucleo` con pruebas.
+
 ## Riesgos
 
 - **YouTube cambia a menudo** (firmas, tokens anti-bot): hay que seguir las versiones de InnerTubeX, que Metrolist fija
