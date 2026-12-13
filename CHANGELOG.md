@@ -22,6 +22,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Explorar por carpetas** (Biblioteca → Carpetas): la música tal como está en el almacenamiento, carpeta a carpeta,
   con sus subcarpetas primero y las canciones sueltas después. «Reproducir» y «Aleatorio» incluyen todo lo que hay
   dentro, y cada subcarpeta se puede reproducir con su botón sin abrirla.
+- **Sincronizar la letra a mano** (menú del reproductor → «Sincronizar la letra»): mientras suena la canción, se
+  pulsa «Marcar» al empezar cada verso. Se puede volver 5 s atrás, deshacer el último, tocar un verso para retocarlo
+  y quitar un tiempo. Los versos sin marcar se reparten solos y se guarda como letra LRC. Con una letra ya
+  sincronizada, sirve para ajustar sus tiempos.
 
 ### Cambiado
 

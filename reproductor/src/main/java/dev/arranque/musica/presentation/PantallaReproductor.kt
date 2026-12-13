@@ -71,7 +71,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private enum class SubVista { PRINCIPAL, COLA, EQ }
+private enum class SubVista { PRINCIPAL, COLA, EQ, SINCRONIZAR }
 
 /**
  * Reproductor a pantalla completa, con la disposición del reproductor de Mornye: portada a sangre, botones
@@ -82,6 +82,7 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
     val c = e.actual ?: return
     val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     var sub by rememberSaveable { mutableStateOf(SubVista.PRINCIPAL) }
+    val letraActual by rep.letra.collectAsState()
     var letraVisible by rememberSaveable { mutableStateOf(false) }
     var dialogoSalida by remember { mutableStateOf(false) }
     var dialogoVelocidad by remember { mutableStateOf(false) }
@@ -250,6 +251,7 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                                 if (e.indice in 0 until e.cola.lastIndex) Accion("Transición con la siguiente", Iconos.Orden) { dialogoTransicion = true } else null,
                                 Accion("Ecualizador", Iconos.Ecualizador) { sub = SubVista.EQ },
                                 Accion("Buscar o escribir letra", Iconos.Letra) { dialogoBuscarLetra = true },
+                                letraActual?.let { l -> Accion(if (l.sincronizada) "Ajustar la sincronización de la letra" else "Sincronizar la letra", Iconos.Reloj) { sub = SubVista.SINCRONIZAR } },
                             ),
                         )
                     },
@@ -265,6 +267,11 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                     }
                 }
                 SubVista.EQ -> Subpantalla("Ecualizador", { sub = SubVista.PRINCIPAL }, e, rep, horizontal) { VistaEcualizador(rep) }
+                SubVista.SINCRONIZAR -> letraActual?.let { l ->
+                    EditorSincronizarLetra(e, l, rep, alSalir = { sub = SubVista.PRINCIPAL }) { lrc ->
+                        rep.guardarLetra(lrc); letraVisible = true; sub = SubVista.PRINCIPAL
+                    }
+                } ?: LaunchedEffect(Unit) { sub = SubVista.PRINCIPAL }
             }
             }
             AvisosInferiores(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 140.dp))
@@ -478,7 +485,7 @@ private fun BotonFavorito(favorita: Boolean, colorApagado: Color, alPulsar: () -
 }
 
 @Composable
-private fun BotonAncho(modifier: Modifier, icono: androidx.compose.ui.graphics.vector.ImageVector, descripcion: String, principal: Boolean, alPulsar: () -> Unit, alto: androidx.compose.ui.unit.Dp = 56.dp) {
+internal fun BotonAncho(modifier: Modifier, icono: androidx.compose.ui.graphics.vector.ImageVector, descripcion: String, principal: Boolean, alPulsar: () -> Unit, alto: androidx.compose.ui.unit.Dp = 56.dp) {
     val a = Animacion.CONTROLES
     val interaccion = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     // El principal (reproducir/pausa) redondea algo más las esquinas cuando está en pausa.
