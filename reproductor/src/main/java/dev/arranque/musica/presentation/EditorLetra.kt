@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -142,7 +141,7 @@ internal fun EditorSincronizarLetra(e: EstadoReproductor, letra: Letra, rep: Rep
         Spacer(Modifier.height(8.dp))
     }
 
-    if (confirmarSalida) AlertDialog(
+    if (confirmarSalida) Dialogo(
         onDismissRequest = { confirmarSalida = false }, containerColor = Flotantes.Fondo, shape = Flotantes.FormaMenu,
         title = { Text("¿Salir sin guardar?") },
         text = { Text("Se perderán los tiempos que has marcado.", color = Paleta.TextoSec) },

@@ -62,7 +62,7 @@ fun DialogoFormulario(
 ) {
     val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     if (!horizontal) {
-        AlertDialog(
+        Dialogo(
             onDismissRequest = alCerrar, containerColor = Paleta.Elevada, title = { Text(titulo) },
             text = { Column { contenido(false) } },
             confirmButton = { TextButton(enabled = guardarHabilitado, onClick = alGuardar) { Text(textoGuardar) } },
@@ -384,7 +384,7 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
                 }
             },
     ) {
-        LinearProgressIndicator(
+        BarraProgreso(
             progress = { if (e.duracionMs > 0) (posicion().toFloat() / e.duracionMs).coerceIn(0f, 1f) else 0f },
             Modifier.fillMaxWidth().height(3.dp), color = Paleta.Primario, trackColor = Paleta.Borde,
         )

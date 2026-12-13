@@ -1,0 +1,325 @@
+package dev.arranque.musica.presentation
+
+import android.os.Build
+import android.view.WindowManager
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+
+/*
+ * Componentes de toda la app que cambian con el estilo (Ajustes → Apariencia → Estilo de la aplicación). En Material
+ * son los de siempre; en Cristal, diálogos y hojas de vidrio, menús translúcidos, botones tintados, campos rellenos,
+ * deslizadores finos con el punto blanco y barras de progreso redondeadas. Así cada pantalla no tiene que preguntar
+ * por el estilo.
+ */
+
+/** Filo del vidrio: blanco tenue en oscuro, negro tenue en claro. */
+private val FiloApp: Color get() = if (Paleta.datos.oscuro) Color.White else Color.Black
+
+/** true si el sistema puede desenfocar lo que hay detrás de una ventana (Android 12+ y sin ahorro de batería extremo). */
+@Composable
+private fun desenfoqueDeVentanas(): Boolean {
+    val ctx = LocalContext.current
+    return remember(ctx) { Build.VERSION.SDK_INT >= 31 && ctx.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true }
+}
+
+/** Dentro de un diálogo o una hoja: desenfoca la app que queda detrás, como el vidrio de iOS. */
+@Composable
+private fun DesenfocarDetras(radio: Int = 60) {
+    val vista = LocalView.current
+    DisposableEffect(vista) {
+        val ventana = (vista.parent as? DialogWindowProvider)?.window
+        if (ventana != null && Build.VERSION.SDK_INT >= 31) {
+            ventana.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            ventana.attributes = ventana.attributes.also { it.blurBehindRadius = radio }
+        }
+        onDispose {}
+    }
+}
+
+/** Fondo de diálogos y hojas en Cristal: más transparente si hay desenfoque detrás, casi opaco si no. */
+@Composable
+private fun fondoVidrio(): Color {
+    val t = Ajustes.transparenciaVidrio
+    val alfa = if (desenfoqueDeVentanas()) (0.86f - 0.3f * t).coerceIn(0.5f, 0.92f) else 0.97f
+    return Paleta.Elevada.copy(alpha = alfa)
+}
+
+/** Diálogo de la app (el AlertDialog de Material, con vidrio en Cristal). */
+@Composable
+fun Dialogo(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    shape: Shape? = null,
+    containerColor: Color = Paleta.Elevada,
+) {
+    if (!esCristal) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onDismissRequest, confirmButton = confirmButton, modifier = modifier, dismissButton = dismissButton,
+            title = title, text = text, shape = shape ?: androidx.compose.material3.AlertDialogDefaults.shape, containerColor = containerColor,
+        )
+        return
+    }
+    val forma = shape ?: RoundedCornerShape(26.dp)
+    // El desenfoque va con los botones, que siempre están (el título puede faltar).
+    val botones: @Composable () -> Unit = { DesenfocarDetras(); confirmButton() }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismissRequest, confirmButton = botones,
+        modifier = modifier.border(0.5.dp, FiloApp.copy(alpha = 0.16f), forma),
+        dismissButton = dismissButton, title = title, text = text, shape = forma, containerColor = fondoVidrio(), tonalElevation = 0.dp,
+    )
+}
+
+/** Hoja inferior de la app: en Cristal, de vidrio, más redondeada y con un asa fina. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Hoja(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberModalBottomSheetState(),
+    sheetMaxWidth: Dp = BottomSheetDefaults.SheetMaxWidth,
+    containerColor: Color = Flotantes.Fondo,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!esCristal) {
+        ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = modifier, sheetState = sheetState, sheetMaxWidth = sheetMaxWidth, containerColor = containerColor, content = content)
+        return
+    }
+    val forma = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest, modifier = modifier.border(0.5.dp, FiloApp.copy(alpha = 0.14f), forma), sheetState = sheetState, sheetMaxWidth = sheetMaxWidth,
+        shape = forma, containerColor = fondoVidrio(), tonalElevation = 0.dp, scrimColor = Color.Black.copy(alpha = 0.25f),
+        dragHandle = {
+            Box(Modifier.padding(top = 8.dp, bottom = 10.dp).width(36.dp).height(5.dp).clip(CircleShape).background(FiloApp.copy(alpha = 0.28f)))
+        },
+    ) {
+        DesenfocarDetras()
+        content()
+    }
+}
+
+/** Menú desplegable: en Cristal, translúcido y con filo fino. */
+@Composable
+fun Menu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = Flotantes.FormaMenu,
+    containerColor: Color = Flotantes.Fondo,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!esCristal) DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest, modifier = modifier, shape = shape, containerColor = containerColor, content = content)
+    else DropdownMenu(
+        expanded = expanded, onDismissRequest = onDismissRequest, modifier = modifier, shape = shape, containerColor = Paleta.Elevada.copy(alpha = 0.96f),
+        tonalElevation = 0.dp, shadowElevation = 12.dp, border = BorderStroke(0.5.dp, FiloApp.copy(alpha = 0.14f)), content = content,
+    )
+}
+
+/**
+ * Opción de un menú de elección (orden, vista, tipo…). La elegida: en Material, con el texto en el acento; en
+ * Cristal, con una ✓ a la derecha, como en iOS.
+ */
+@Composable
+fun OpcionMenu(texto: String, elegida: Boolean, onClick: () -> Unit) {
+    if (!esCristal) DropdownMenuItem(text = { Text(texto, color = if (elegida) Paleta.Primario else Paleta.Texto) }, onClick = onClick)
+    else DropdownMenuItem(
+        text = { Text(texto, color = Paleta.Texto, fontWeight = if (elegida) FontWeight.SemiBold else FontWeight.Normal) },
+        onClick = onClick,
+        trailingIcon = { if (elegida) Icon(Iconos.Check, "Elegida", Modifier.size(18.dp), tint = Paleta.Primario) else Box(Modifier.size(18.dp)) },
+    )
+}
+
+/** Botón secundario (el OutlinedButton de Material). En Cristal, cápsula tintada con el acento y sin borde. */
+@Composable
+fun BotonContorno(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    border: BorderStroke? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    if (!esCristal) {
+        OutlinedButton(onClick = onClick, modifier = modifier, enabled = enabled, border = border ?: ButtonDefaults.outlinedButtonBorder(enabled), content = content)
+        return
+    }
+    Button(
+        onClick = onClick, modifier = modifier, enabled = enabled, shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Paleta.Primario.copy(alpha = 0.14f), contentColor = Paleta.Primario,
+            disabledContainerColor = FiloApp.copy(alpha = 0.06f), disabledContentColor = Paleta.TextoSec.copy(alpha = 0.6f),
+        ),
+        elevation = null, content = content,
+    )
+}
+
+/** Botón tonal. En Cristal, cápsula gris translúcida con el texto del tema. */
+@Composable
+fun BotonTonal(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    colors: ButtonColors? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    if (!esCristal) {
+        FilledTonalButton(onClick = onClick, modifier = modifier, enabled = enabled, colors = colors ?: ButtonDefaults.filledTonalButtonColors(), content = content)
+        return
+    }
+    Button(
+        onClick = onClick, modifier = modifier, enabled = enabled, shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = FiloApp.copy(alpha = 0.10f), contentColor = Paleta.Texto,
+            disabledContainerColor = FiloApp.copy(alpha = 0.05f), disabledContentColor = Paleta.TextoSec.copy(alpha = 0.6f),
+        ),
+        elevation = null, content = content,
+    )
+}
+
+/** Campo de texto. En Cristal, relleno y sin borde (salvo que la pantalla ya traiga su forma y colores). */
+@Composable
+fun CampoTexto(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: (@Composable () -> Unit)? = null,
+    placeholder: (@Composable () -> Unit)? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    singleLine: Boolean = false,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    minLines: Int = 1,
+    shape: Shape? = null,
+    colors: TextFieldColors? = null,
+) {
+    val forma = shape ?: if (esCristal) RoundedCornerShape(14.dp) else OutlinedTextFieldDefaults.shape
+    val colores = colors ?: if (esCristal) OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = FiloApp.copy(alpha = 0.08f), unfocusedContainerColor = FiloApp.copy(alpha = 0.06f),
+        focusedBorderColor = Paleta.Primario.copy(alpha = 0.6f), unfocusedBorderColor = Color.Transparent,
+        cursorColor = Paleta.Primario, focusedLabelColor = Paleta.Primario, unfocusedLabelColor = Paleta.TextoSec,
+    ) else OutlinedTextFieldDefaults.colors()
+    OutlinedTextField(
+        value = value, onValueChange = onValueChange, modifier = modifier, label = label, placeholder = placeholder, leadingIcon = leadingIcon, trailingIcon = trailingIcon,
+        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, singleLine = singleLine, maxLines = maxLines, minLines = minLines,
+        shape = forma, colors = colores,
+    )
+}
+
+/** Deslizador. En Cristal, pista fina y redondeada con el punto blanco, como en iOS. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Deslizador(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null,
+    colors: SliderColors = SliderDefaults.colors(),
+) {
+    if (!esCristal) {
+        Slider(
+            value = value, onValueChange = onValueChange, modifier = modifier, enabled = enabled, valueRange = valueRange,
+            steps = steps, onValueChangeFinished = onValueChangeFinished, colors = colors,
+        )
+        return
+    }
+    val activo = colors.activeTrackColor.takeIf { it != Color.Unspecified } ?: Paleta.Primario
+    val coloresCristal = SliderDefaults.colors(
+        thumbColor = Color.White, activeTrackColor = activo, inactiveTrackColor = FiloApp.copy(alpha = 0.16f),
+        activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent,
+        disabledActiveTrackColor = FiloApp.copy(alpha = 0.25f), disabledInactiveTrackColor = FiloApp.copy(alpha = 0.10f),
+    )
+    val interaccion = remember { MutableInteractionSource() }
+    Slider(
+        value = value, onValueChange = onValueChange, modifier = modifier, enabled = enabled,
+        onValueChangeFinished = onValueChangeFinished, colors = coloresCristal, interactionSource = interaccion, steps = steps,
+        thumb = { Box(Modifier.size(24.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(Color.White)) },
+        track = { estado ->
+            SliderDefaults.Track(
+                sliderState = estado, modifier = Modifier.height(5.dp), enabled = enabled, colors = coloresCristal,
+                drawStopIndicator = null, drawTick = { _, _ -> }, thumbTrackGapSize = 0.dp,
+            )
+        },
+        valueRange = valueRange,
+    )
+}
+
+/** Barra de progreso indeterminada. En Cristal, redondeada y con la pista translúcida. */
+@Composable
+fun BarraProgreso(modifier: Modifier = Modifier, color: Color = Paleta.Primario, trackColor: Color = Paleta.Borde) {
+    if (!esCristal) LinearProgressIndicator(modifier = modifier, color = color, trackColor = trackColor)
+    else LinearProgressIndicator(modifier = modifier.height(4.dp).clip(CircleShape), color = color, trackColor = FiloApp.copy(alpha = 0.12f), gapSize = 0.dp)
+}
+
+/** Barra de progreso con avance. En Cristal, redondeada, sin hueco ni punto final. */
+@Composable
+fun BarraProgreso(
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+    color: Color = Paleta.Primario,
+    trackColor: Color = Paleta.Borde,
+    drawStopIndicator: (DrawScope.() -> Unit)? = null,
+) {
+    if (!esCristal) {
+        if (drawStopIndicator != null) LinearProgressIndicator(progress = progress, modifier = modifier, color = color, trackColor = trackColor, drawStopIndicator = drawStopIndicator)
+        else LinearProgressIndicator(progress = progress, modifier = modifier, color = color, trackColor = trackColor)
+    } else LinearProgressIndicator(
+        progress = progress, modifier = modifier.clip(CircleShape), color = color, trackColor = trackColor.takeIf { it.alpha < 0.5f } ?: FiloApp.copy(alpha = 0.12f),
+        gapSize = 0.dp, drawStopIndicator = {},
+    )
+}

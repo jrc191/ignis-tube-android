@@ -469,7 +469,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 runCatching { foco.requestFocus() }
                                 teclado?.show()
                             }
-                            OutlinedTextField(
+                            CampoTexto(
                                 busqueda, { bib.busqueda.value = it }, Modifier.weight(1f).focusRequester(foco), singleLine = true,
                                 placeholder = { Text("Canciones, artistas, álbumes", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 leadingIcon = { Icon(Iconos.Buscar, null, tint = Paleta.TextoSec) },
@@ -539,7 +539,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                     val bEntra = expandVertically(bAnim.specFinita(tween(ms(200)))) + fadeIn(bAnim.specFinita(tween(ms(160))))
                     val bSale = shrinkVertically(bAnim.specFinita(tween(ms(160)))) + fadeOut(bAnim.specFinita(tween(ms(120))))
                     AnimatedVisibility(bib.escaneando.collectAsState().value, enter = bEntra, exit = bSale) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = Paleta.Primario, trackColor = Paleta.Borde)
+                        BarraProgreso(Modifier.fillMaxWidth().height(3.dp), color = Paleta.Primario, trackColor = Paleta.Borde)
                     }
                     AnimatedVisibility(!notifOk && estado.actual != null, enter = bEntra, exit = bSale) { Row(
                         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie)
@@ -726,12 +726,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                             var menuOrden by remember { mutableStateOf(false) }
                                             Box {
                                                 ChipFiltro("Ordenar: ${orden.etiqueta} ▾", true, Iconos.Orden) { menuOrden = true }
-                                                DropdownMenu(menuOrden, { menuOrden = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
+                                                Menu(menuOrden, { menuOrden = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
                                                     Orden.entries.forEach { o ->
-                                                        DropdownMenuItem(
-                                                            text = { Text(o.etiqueta, color = if (o == orden) Paleta.Primario else Paleta.Texto) },
-                                                            onClick = { bib.orden.value = o; menuOrden = false },
-                                                        )
+                                                        OpcionMenu(o.etiqueta, o == orden) { bib.orden.value = o; menuOrden = false }
                                                     }
                                                 }
                                             }
@@ -740,12 +737,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                             var menuVista by remember { mutableStateOf(false) }
                                             Box {
                                                 ChipFiltro("Vista: ${vista.etiqueta} ▾", true, Iconos.Cuadricula) { menuVista = true }
-                                                DropdownMenu(menuVista, { menuVista = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
+                                                Menu(menuVista, { menuVista = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
                                                     VistaCanciones.entries.forEach { v ->
-                                                        DropdownMenuItem(
-                                                            text = { Text(v.etiqueta, color = if (v == vista) Paleta.Primario else Paleta.Texto) },
-                                                            onClick = { Ajustes.fijarVistaCanciones(v); menuVista = false },
-                                                        )
+                                                        OpcionMenu(v.etiqueta, v == vista) { Ajustes.fijarVistaCanciones(v); menuVista = false }
                                                     }
                                                 }
                                             }
@@ -1007,7 +1001,7 @@ private fun PestanaListas(
                     }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Iconos.Mas3, "Opciones de ${l.nombre}", tint = Paleta.TextoSec) }
-                        DropdownMenu(menu, { menu = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
+                        Menu(menu, { menu = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
                             DropdownMenuItem(
                                 text = { Text("Descubrir canciones") }, onClick = { menu = false; alDescubrir(l) },
                                 leadingIcon = { Icon(Iconos.Descubrir, null) },
@@ -1023,7 +1017,7 @@ private fun PestanaListas(
     }
     renombrar?.let { l -> DialogoTexto("Renombrar lista", "Nombre", l.nombre, { renombrar = null }) { bib.renombrarLista(l.id, it); renombrar = null } }
     borrar?.let { l ->
-        AlertDialog(
+        Dialogo(
             onDismissRequest = { borrar = null }, containerColor = Paleta.Elevada, title = { Text("¿Eliminar «${l.nombre}»?") },
             text = { Text("Las canciones no se borran, solo la lista.") },
             confirmButton = { TextButton(onClick = { bib.eliminarLista(l.id); borrar = null }) { Text("Eliminar", color = Paleta.Error) } },
@@ -1079,7 +1073,7 @@ private fun DetalleColeccion(
                     Button(onClick = { if (canciones.isNotEmpty()) rep.reproducir(canciones, 0) }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) {
                         Icon(Iconos.Reproducir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir", fontWeight = FontWeight.Bold)
                     }
-                    FilledTonalButton(onClick = { if (canciones.isNotEmpty()) rep.reproducir(mezclar(canciones), 0) }) {
+                    BotonTonal(onClick = { if (canciones.isNotEmpty()) rep.reproducir(mezclar(canciones), 0) }) {
                         Icon(Iconos.Aleatorio, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Aleatorio")
                     }
                 }
@@ -1186,7 +1180,7 @@ private fun PantallaCarpetas(bib: BibliotecaViewModel) {
                         onClick = { elegir.launch(null) }, Modifier.weight(1f).height(48.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario),
                     ) { Icon(Iconos.CarpetaMas, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Añadir carpeta", fontWeight = FontWeight.Bold) }
-                    OutlinedButton(onClick = { bib.sincronizar() }, Modifier.weight(1f).height(48.dp)) {
+                    BotonContorno(onClick = { bib.sincronizar() }, Modifier.weight(1f).height(48.dp)) {
                         Icon(Iconos.Refrescar, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Sincronizar")
                     }
                 }
@@ -1241,7 +1235,7 @@ private fun PantallaCarpetas(bib: BibliotecaViewModel) {
 @Composable
 private fun HojaOpciones(c: Cancion, acciones: List<Accion>, alCerrar: () -> Unit) {
     val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    ModalBottomSheet(
+    Hoja(
         onDismissRequest = alCerrar, containerColor = Flotantes.Fondo, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         // En horizontal la hoja usa todo el ancho en vez de quedarse en una columna estrecha.
         sheetMaxWidth = if (horizontal) androidx.compose.ui.unit.Dp.Unspecified else BottomSheetDefaults.SheetMaxWidth,
@@ -1264,7 +1258,8 @@ private fun HojaOpciones(c: Cancion, acciones: List<Accion>, alCerrar: () -> Uni
                     }
                 }
             }
-        } else Column(Modifier.verticalScroll(rememberScrollState())) {
+        } else if (esCristal) HojaOpcionesCristal(c, acciones, alCerrar)
+        else Column(Modifier.verticalScroll(rememberScrollState())) {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Portada(c.uri, 48.dp, lado = 96)
                 Spacer(Modifier.width(12.dp))
@@ -1277,6 +1272,52 @@ private fun HojaOpciones(c: Cancion, acciones: List<Accion>, alCerrar: () -> Uni
             acciones.forEach { a -> FilaAccion(a, Modifier.fillMaxWidth().height(56.dp), alCerrar, 24.dp) }
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+/** Bloque de la hoja de opciones de Cristal al que va cada acción (según su icono): cola, ir a, reproducción, letra y archivo. */
+private fun grupoAccion(a: Accion): Int = when (a.icono) {
+    Iconos.Siguiente, Iconos.ColaMusica, Iconos.Corazon, Iconos.CorazonVacio, Iconos.ListaMas -> 0
+    Iconos.Disco, Iconos.Persona -> 1
+    Iconos.Reloj, Iconos.Velocidad, Iconos.Marcador, Iconos.Repetir, Iconos.Orden, Iconos.Ecualizador -> 2
+    Iconos.Letra, Iconos.Sincronizar, Iconos.Editar, Iconos.Info -> 3
+    else -> 4
+}
+
+/**
+ * Hoja de opciones de Cristal, como los menús de iOS: la canción arriba y las acciones en tarjetas por bloques, con
+ * separaciones finas y los iconos en gris (solo el corazón de favorita lleva el acento). Dentro de cada bloque se
+ * respeta el orden de siempre.
+ */
+@Composable
+private fun HojaOpcionesCristal(c: Cancion, acciones: List<Accion>, alCerrar: () -> Unit) {
+    val grupos = remember(acciones) { acciones.groupBy(::grupoAccion).entries.sortedBy { (g, _) -> acciones.indexOfFirst { grupoAccion(it) == g } }.map { it.value } }
+    val tarjeta = Paleta.Texto.copy(alpha = if (Paleta.datos.oscuro) 0.07f else 0.05f)
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Portada(c.uri, 52.dp, lado = 104, esquina = 12.dp)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text(c.artista, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, color = Paleta.TextoSec)
+            }
+        }
+        grupos.forEach { grupo ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(tarjeta)) {
+                grupo.forEachIndexed { i, a ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 50.dp).then(if (i < grupo.lastIndex) Modifier.separacionCristal(52.dp) else Modifier)
+                            .clickable { alCerrar(); a.alPulsar() }.padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(a.icono, null, Modifier.size(22.dp), tint = if (a.icono == Iconos.Corazon) Paleta.Primario else Paleta.Texto.copy(alpha = 0.72f))
+                        Spacer(Modifier.width(14.dp))
+                        Text(a.texto, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
     }
 }
 
@@ -1299,7 +1340,7 @@ private fun DialogoInfo(c: Cancion, alCerrar: () -> Unit) {
     val tecnica by produceState(emptyList<Pair<String, String>>(), c.uri) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.arranque.musica.data.EtiquetasAudio.tecnica(ctx, Uri.parse(c.uri), c.duracionMs) }
     }
-    AlertDialog(
+    Dialogo(
         onDismissRequest = alCerrar, containerColor = Paleta.Elevada, title = { Text("Información del archivo") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1337,13 +1378,13 @@ private fun DialogoEtiquetas(
         },
     ) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (una != null) OutlinedTextField(titulo, { titulo = it.take(200) }, label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
+                if (una != null) CampoTexto(titulo, { titulo = it.take(200) }, label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                CampoTexto(
                     artista, { artista = it.take(200) }, label = { Text("Artistas") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     placeholder = { if (cs.size > 1 && artista.isEmpty()) Text("Varios: escribe para cambiarlos todos") },
                 )
                 Text("Separa los artistas con comas. Se verán como: " + dev.arranque.musica.domain.Artistas.separar(artista).joinToString(" · "), fontSize = 12.sp, color = Paleta.TextoSec)
-                if (una != null) OutlinedTextField(album, { album = it.take(200) }, label = { Text("Álbum") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (una != null) CampoTexto(album, { album = it.take(200) }, label = { Text("Álbum") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 TextButton(onClick = { alRestaurar(); alCerrar() }) { Text("Restaurar los originales del archivo", color = Paleta.Secundario, fontSize = 13.sp) }
             }
     }
@@ -1359,7 +1400,7 @@ private fun DialogoListas(
     val actuales by remember(una?.id) { if (una != null) bib.listasDeCancion(una.id) else kotlinx.coroutines.flow.flowOf(emptySet()) }.collectAsState(null)
     val base = actuales
     var marcadas by remember(una?.id, base) { mutableStateOf(base ?: emptySet()) }
-    AlertDialog(
+    Dialogo(
         onDismissRequest = alCerrar, containerColor = Paleta.Elevada,
         title = { Text("Añadir a listas") },
         text = {
@@ -1410,7 +1451,7 @@ private fun DialogoListas(
 fun DialogoTexto(titulo: String, etiqueta: String, inicial: String, alCerrar: () -> Unit, alAceptar: (String) -> Unit) {
     var texto by remember { mutableStateOf(inicial) }
     DialogoFormulario(titulo, alCerrar, { alAceptar(texto) }, texto.isNotBlank(), "Aceptar") {
-        OutlinedTextField(texto, { texto = it.take(80) }, label = { Text(etiqueta) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        CampoTexto(texto, { texto = it.take(80) }, label = { Text(etiqueta) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -1432,7 +1473,7 @@ private fun SinResultados(consulta: String, alBorrar: () -> Unit) {
             color = Paleta.TextoSec, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         Spacer(Modifier.height(20.dp))
-        FilledTonalButton(onClick = alBorrar, colors = ButtonDefaults.filledTonalButtonColors(containerColor = Paleta.Elevada, contentColor = Paleta.Primario)) { Text("Borrar búsqueda", fontWeight = FontWeight.Bold) }
+        BotonTonal(onClick = alBorrar, colors = ButtonDefaults.filledTonalButtonColors(containerColor = Paleta.Elevada, contentColor = Paleta.Primario)) { Text("Borrar búsqueda", fontWeight = FontWeight.Bold) }
     }
 }
 

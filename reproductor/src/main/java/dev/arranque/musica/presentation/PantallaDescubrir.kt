@@ -265,7 +265,7 @@ private fun TarjetaDescubrir(s: Sugerencia, progreso: Float?, pausado: Boolean, 
                     if (detalle.isNotEmpty()) Text(detalle, fontSize = 13.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (progreso != null) {
                         Spacer(Modifier.height(12.dp))
-                        LinearProgressIndicator(
+                        BarraProgreso(
                             progress = { progreso }, modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
                             color = Paleta.Primario, trackColor = Color.White.copy(alpha = 0.18f), drawStopIndicator = {},
                         )
@@ -336,7 +336,7 @@ private fun SinMasCanciones(descartadas: Int, alOlvidar: () -> Unit, alTerminar:
             "Ya has visto todas las de tu biblioteca que no están en la lista.", color = Paleta.TextoSec, fontSize = 14.sp, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(16.dp))
-        if (descartadas > 0) OutlinedButton(onClick = alOlvidar) { Text("Volver a ver las descartadas ($descartadas)") }
+        if (descartadas > 0) BotonContorno(onClick = alOlvidar) { Text("Volver a ver las descartadas ($descartadas)") }
         Spacer(Modifier.height(8.dp))
         Button(onClick = alTerminar, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) {
             Text("Terminar", fontWeight = FontWeight.Bold)

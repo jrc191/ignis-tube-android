@@ -158,12 +158,9 @@ fun SelectorVista(vista: VistaCanciones) {
     var menu by remember { mutableStateOf(false) }
     Box {
         ChipFiltro("Vista: ${vista.etiqueta} ▾", true, Iconos.Cuadricula) { menu = true }
-        androidx.compose.material3.DropdownMenu(menu, { menu = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
+        Menu(menu, { menu = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
             VistaCanciones.entries.forEach { v ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(v.etiqueta, color = if (v == vista) Paleta.Primario else Paleta.Texto) },
-                    onClick = { Ajustes.fijarVistaCanciones(v); menu = false },
-                )
+                OpcionMenu(v.etiqueta, v == vista) { Ajustes.fijarVistaCanciones(v); menu = false }
             }
         }
     }

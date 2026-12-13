@@ -77,7 +77,7 @@ private fun FilaDeslizador(titulo: String, valorTexto: String, valor: Float, ran
             Text(valorTexto, Modifier.clip(RoundedCornerShape(50)).background(Paleta.Elevada).padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 13.sp)
             TextButton(onClick = alRestablecer) { Text("Restablecer", color = Paleta.Secundario, fontSize = 12.sp) }
         }
-        Slider(
+        Deslizador(
             valor, alCambiar, valueRange = rango, steps = pasos,
             colors = SliderDefaults.colors(thumbColor = Paleta.Primario, activeTrackColor = Paleta.Primario, inactiveTrackColor = Paleta.Borde),
         )
@@ -326,8 +326,8 @@ private fun <T> FilaEleccion(titulo: String, valor: String, opciones: List<Pair<
             Text(valor, fontSize = 14.sp, color = Paleta.Primario)
             Icon(Iconos.Abajo, null, Modifier.size(20.dp), tint = Paleta.TextoSec)
         }
-        DropdownMenu(abierto, { abierto = false }, Modifier.align(Alignment.TopEnd), shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
-            opciones.forEach { (v, t) -> DropdownMenuItem({ Text(t) }, { alElegir(v); abierto = false }) }
+        Menu(abierto, { abierto = false }, Modifier.align(Alignment.TopEnd), shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
+            opciones.forEach { (v, t) -> OpcionMenu(t, t == valor) { alElegir(v); abierto = false } }
         }
     }
 }
@@ -434,7 +434,7 @@ fun PantallaAjustesLibreria(bib: BibliotecaViewModel, alCarpetas: () -> Unit, al
             }
         }
     }
-    if (confirmar) AlertDialog(
+    if (confirmar) Dialogo(
         onDismissRequest = { confirmar = false }, containerColor = Paleta.Elevada, title = { Text("¿Limpiar la librería?") },
         text = { Text("Se quitan todas las canciones de Ignis Música. Tus ficheros no se borran y las listas se conservan; vuelve a escanear para recuperarlas.") },
         confirmButton = { TextButton(onClick = { bib.limpiarBiblioteca(); confirmar = false }) { Text("Limpiar", color = Paleta.Error) } },
@@ -694,7 +694,7 @@ fun PantallaAjustesOverlay() {
             )
         }
     }
-    if (explicar) AlertDialog(
+    if (explicar) Dialogo(
         onDismissRequest = { explicar = false; pendiente = false }, containerColor = Paleta.Elevada, title = { Text("Dos permisos de Android") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -710,7 +710,7 @@ fun PantallaAjustesOverlay() {
                         "Luego vuelve aquí y concede el permiso.",
                     fontSize = 12.sp, color = Paleta.TextoSec,
                 )
-                OutlinedButton(onClick = {
+                BotonContorno(onClick = {
                     try { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}"))) } catch (_: Exception) {}
                 }, Modifier.fillMaxWidth()) { Text("Abrir los ajustes de la app") }
             }

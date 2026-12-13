@@ -180,7 +180,7 @@ private fun EcualizadorSencillo(a: AjustesAudio, rep: ReproductorViewModel) {
                     Column(Modifier.weight(1f)) { Text(titulo, fontWeight = FontWeight.SemiBold, fontSize = 16.sp); Text(detalle, fontSize = 12.sp, color = Paleta.TextoSec) }
                     Text(textoDb(media), fontSize = 14.sp, color = if (media != 0f) Paleta.Primario else Paleta.TextoSec, fontWeight = FontWeight.SemiBold)
                 }
-                Slider(
+                Deslizador(
                     media, { v ->
                         val nuevo = (v * 2).roundToInt() / 2f
                         rep.cambiarAudio { s ->
@@ -257,8 +257,8 @@ private fun BandasParametricas(a: AjustesAudio, rep: ReproductorViewModel) {
                 Text("Banda ${i + 1}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Box {
                     ChipFiltro(b.tipo.etiqueta + " ▾", true) { menuTipo = true }
-                    DropdownMenu(menuTipo, { menuTipo = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
-                        TipoBanda.entries.forEach { t -> DropdownMenuItem(text = { Text(t.etiqueta, color = if (t == b.tipo) Paleta.Primario else Paleta.Texto) }, onClick = { cambiar(b.copy(tipo = t)); menuTipo = false }) }
+                    Menu(menuTipo, { menuTipo = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
+                        TipoBanda.entries.forEach { t -> OpcionMenu(t.etiqueta, t == b.tipo) { cambiar(b.copy(tipo = t)); menuTipo = false } }
                     }
                 }
                 IconButton(onClick = { rep.cambiarAudio { s -> s.conBandas(s.bandas.filterIndexed { k, _ -> k != i }) } }) { Icon(Iconos.Borrar, "Quitar la banda ${i + 1}", tint = Paleta.TextoSec) }
@@ -269,7 +269,7 @@ private fun BandasParametricas(a: AjustesAudio, rep: ReproductorViewModel) {
         }
     }
     }
-    if (a.bandas.size < PresetsEq.MAX_BANDAS) OutlinedButton(
+    if (a.bandas.size < PresetsEq.MAX_BANDAS) BotonContorno(
         onClick = { rep.cambiarAudio { s -> s.conBandas(s.bandas + BandaParam(1000)) } }, Modifier.fillMaxWidth(),
     ) { Icon(Iconos.Mas, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Añadir banda (${a.bandas.size}/${PresetsEq.MAX_BANDAS})") }
 }
@@ -281,7 +281,7 @@ private fun FilaValor(titulo: String, valorTexto: String, valor: Float, rango: C
             Text(titulo, Modifier.weight(1f), fontSize = 13.sp, color = Paleta.TextoSec)
             Text(valorTexto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
-        Slider(valor.coerceIn(rango.start, rango.endInclusive), alCambiar, valueRange = rango, colors = colorDeslizador())
+        Deslizador(valor.coerceIn(rango.start, rango.endInclusive), alCambiar, valueRange = rango, colors = colorDeslizador())
     }
 }
 

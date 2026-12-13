@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -93,7 +92,7 @@ internal fun DetalleCarpeta(ruta: RutaCarpeta, todas: List<Cancion>, rep: Reprod
                     Button(onClick = { rep.reproducir(todasDentro, 0) }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) {
                         Icon(Iconos.Reproducir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir", fontWeight = FontWeight.Bold)
                     }
-                    FilledTonalButton(onClick = { rep.reproducir(mezclar(todasDentro), 0) }) {
+                    BotonTonal(onClick = { rep.reproducir(mezclar(todasDentro), 0) }) {
                         Icon(Iconos.Aleatorio, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Aleatorio")
                     }
                 }

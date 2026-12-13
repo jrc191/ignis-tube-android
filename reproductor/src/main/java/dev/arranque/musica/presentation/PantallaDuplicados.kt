@@ -91,14 +91,14 @@ fun PantallaDuplicados(bib: BibliotecaViewModel, rep: ReproductorViewModel) {
                 onClick = { bib.ocultarCopias(marcadas.toList()); manual = null }, enabled = marcadas.isNotEmpty(), modifier = Modifier.weight(1f).height(48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario),
             ) { Text("Ocultar (${marcadas.size})", fontWeight = FontWeight.Bold) }
-            OutlinedButton(onClick = { confirmarBorrado = true }, enabled = marcadas.isNotEmpty(), modifier = Modifier.weight(1f).height(48.dp)) {
+            BotonContorno(onClick = { confirmarBorrado = true }, enabled = marcadas.isNotEmpty(), modifier = Modifier.weight(1f).height(48.dp)) {
                 Text("Borrar archivos…", color = if (marcadas.isNotEmpty()) Paleta.Error else Paleta.TextoSec)
             }
         }
     }
     }
 
-    if (confirmarBorrado) AlertDialog(
+    if (confirmarBorrado) Dialogo(
         onDismissRequest = { confirmarBorrado = false }, containerColor = Paleta.Elevada,
         title = { Text("¿Borrar ${marcadas.size} ${if (marcadas.size == 1) "archivo" else "archivos"}?") },
         text = { Text("Se eliminan del almacenamiento y no se pueden recuperar. Si no estás seguro, usa «Ocultar»: la canción sigue en el móvil y puedes restaurarla.") },

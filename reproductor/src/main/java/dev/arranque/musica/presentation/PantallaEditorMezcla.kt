@@ -88,7 +88,7 @@ fun PantallaEditorMezcla(clave: String, canciones: List<Cancion>, rep: Reproduct
                         onClick = { rep.reproducirMezclada(clave, canciones) }, enabled = preparando == null && canciones.isNotEmpty(),
                         colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario),
                     ) { Icon(Iconos.Reproducir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir", fontWeight = FontWeight.Bold) }
-                    OutlinedButton(onClick = { confirmarRehacer = true }, enabled = preparando == null && canciones.size > 2) {
+                    BotonContorno(onClick = { confirmarRehacer = true }, enabled = preparando == null && canciones.size > 2) {
                         Icon(Iconos.Orden, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reordenar sola")
                     }
                 }
@@ -97,7 +97,7 @@ fun PantallaEditorMezcla(clave: String, canciones: List<Cancion>, rep: Reproduct
                         if (total == 0) "Preparando…" else "Analizando tempo y tonalidad: $hechas de $total (solo la primera vez)",
                         Modifier.padding(top = 10.dp, bottom = 4.dp), fontSize = 12.sp, color = Paleta.Secundario,
                     )
-                    LinearProgressIndicator(progress = { if (total == 0) 0f else hechas / total.toFloat() }, modifier = Modifier.fillMaxWidth(), color = Paleta.Primario, trackColor = Paleta.Borde)
+                    BarraProgreso(progress = { if (total == 0) 0f else hechas / total.toFloat() }, modifier = Modifier.fillMaxWidth(), color = Paleta.Primario, trackColor = Paleta.Borde)
                 }
                 if (preparando == null) mensaje?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 12.sp, color = Paleta.Secundario) }
                 if (canciones.size < 2) Text("Hacen falta al menos dos canciones en la lista para mezclar.", Modifier.padding(top = 10.dp), fontSize = 13.sp, color = Paleta.TextoSec)
@@ -164,7 +164,7 @@ fun PantallaEditorMezcla(clave: String, canciones: List<Cancion>, rep: Reproduct
         }
     }
 
-    if (confirmarRehacer) AlertDialog(
+    if (confirmarRehacer) Dialogo(
         onDismissRequest = { confirmarRehacer = false }, containerColor = Paleta.Elevada,
         title = { Text("¿Reordenar la mezcla?") },
         text = { Text("Se vuelve a ordenar toda por tonalidad y tempo; el orden que hayas puesto a mano se pierde. Las transiciones que hayas ajustado se conservan.") },

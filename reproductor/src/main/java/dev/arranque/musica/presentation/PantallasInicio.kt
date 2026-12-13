@@ -145,7 +145,7 @@ private fun ProgresoActual(rep: ReproductorViewModel) {
     val e by rep.estado.collectAsState()
     if (e.duracionMs <= 0) return
     Spacer(Modifier.height(8.dp))
-    LinearProgressIndicator(
+    BarraProgreso(
         progress = { (e.posicionMs.toFloat() / e.duracionMs).coerceIn(0f, 1f) },
         Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = Paleta.Primario, trackColor = Paleta.Borde,
     )
@@ -220,7 +220,7 @@ fun PantallaEstadisticas(
             }
         }
         item {
-            OutlinedButton(
+            BotonContorno(
                 onClick = {
                     generando = true
                     ambito.launch {
@@ -261,10 +261,10 @@ fun PantallaEstadisticas(
         }
         if (x != null && !x.vacio) estadisticasAmpliadas(x, alArtista)
         item {
-            OutlinedButton(onClick = { confirmar = true }, Modifier.fillMaxWidth().padding(top = 16.dp)) { Text("Borrar historial", color = Paleta.Error) }
+            BotonContorno(onClick = { confirmar = true }, Modifier.fillMaxWidth().padding(top = 16.dp)) { Text("Borrar historial", color = Paleta.Error) }
         }
     }
-    if (confirmar) AlertDialog(
+    if (confirmar) Dialogo(
         onDismissRequest = { confirmar = false }, containerColor = Paleta.Elevada, title = { Text("¿Borrar el historial de escucha?") },
         text = { Text("Se pierden las estadísticas. Tu música y tus listas no se tocan.") },
         confirmButton = { TextButton(onClick = { alBorrar(); confirmar = false }) { Text("Borrar", color = Paleta.Error) } },
@@ -294,7 +294,7 @@ private fun BannerRecap(alRecap: (dev.arranque.musica.domain.Rango) -> Unit) {
                 onClick = { alRecap(dev.arranque.musica.domain.Rango.anio(anio, hoy)) },
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1B1B1F)),
             ) { Text("Ver mi año") }
-            OutlinedButton(
+            BotonContorno(
                 onClick = { alRecap(dev.arranque.musica.domain.Rango.mes(mesPasado, hoy)) },
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
             ) { Text("Tu ${dev.arranque.musica.domain.nombreMes(mesPasado.monthValue)}", color = Color.White) }
