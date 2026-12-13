@@ -82,7 +82,15 @@ awk -v v="$VERSION" -v f="$FECHA" -v gen="$generado" '
       else print "[" v "]: " r "/releases/tag/v" v
       hecho=1
     }
-    { print }'
+    { print }
+    # Primera versión del repo: aún no hay enlaces de versiones, van al final.
+    END {
+      if (!hecho) {
+        print ""
+        print "[Sin publicar]: " r "/compare/v" v "...HEAD"
+        print "[" v "]: " r "/releases/tag/v" v
+      }
+    }'
 } > "$CL"
 rm -f "$tmp"
 
