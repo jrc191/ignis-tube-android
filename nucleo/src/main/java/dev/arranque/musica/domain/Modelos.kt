@@ -25,6 +25,8 @@ data class Cancion(
     val etiquetaFormato: String get() = if (formato == "dsf" || formato == "dff") "DSD" else formato.uppercase(Locale.ROOT)
     val sinPerdida: Boolean get() = formato in Formatos.sinPerdida
     val esDsd: Boolean get() = formato == "dsf" || formato == "dff"
+    /** Archivo del móvil o YouTube Music: se deduce de la uri, así que no ocupa columna en la base. */
+    val origen: Origen get() = UriEnLinea.origen(uri)
     /** Artistas por separado («Xiyo, Fernandezz, dn.aire» → 3). Se calcula al pedirlo: no ocupa memoria por canción. */
     val artistas: List<String> get() = Artistas.separar(artista)
 }
