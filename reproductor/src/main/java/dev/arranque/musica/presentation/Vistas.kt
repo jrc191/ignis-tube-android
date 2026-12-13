@@ -37,7 +37,9 @@ fun agruparVista(canciones: List<Cancion>, vista: VistaCanciones): List<GrupoVis
         }
     VistaCanciones.GENERO -> canciones.groupBy { Artistas.clave(it.genero.ifBlank { "Sin género" }) }.entries.sortedBy { it.key }
         .map { (k, v) -> GrupoVista("g:$k", v.first().genero.ifBlank { "Sin género" }, v) }
-    VistaCanciones.CARPETA -> canciones.groupBy { it.carpeta }.entries.sortedBy { nombreCarpeta(it.key).lowercase(Locale.ROOT) }
-        .map { (k, v) -> GrupoVista("c:$k", nombreCarpeta(k), v) }
+    // La carpeta donde está cada canción (no solo la carpeta elegida), con su ruta debajo del nombre.
+    VistaCanciones.CARPETA -> canciones.groupBy { dev.arranque.musica.domain.ExploradorCarpetas.ruta(it) }.entries
+        .sortedWith(compareBy({ it.key.nombre.lowercase(Locale.ROOT) }, { it.key.camino.lowercase(Locale.ROOT) }))
+        .map { (r, v) -> GrupoVista("c:${r.raiz}|${r.partes.joinToString("/")}", r.nombre, v, subtitulo = r.camino) }
     else -> emptyList()
 }

@@ -90,6 +90,8 @@ private sealed interface Destino {
     data class Artista(val nombre: String) : Destino
     data class Lista(val id: Long, val nombre: String) : Destino
     data object Carpetas : Destino
+    /** Una carpeta del explorador: la carpeta elegida y las subcarpetas hasta ella. */
+    data class Carpeta(val ruta: dev.arranque.musica.domain.RutaCarpeta) : Destino
     data class Mix(val clave: String) : Destino
     data object Ecualizador : Destino
     data object Estadisticas : Destino
@@ -119,6 +121,7 @@ private fun Destino.codigo(): String = when (this) {
     is Destino.Lista -> "lista$SEP$id$SEP$nombre"
     is Destino.Mix -> "mix$SEP$clave"
     Destino.Carpetas -> "carpetas"
+    is Destino.Carpeta -> "carpeta$SEP${ruta.raiz}$SEP${ruta.partes.joinToString("/")}"
     Destino.Ecualizador -> "eq"
     Destino.Estadisticas -> "estadisticas"
     Destino.Ajustes -> "ajustes"
@@ -144,6 +147,9 @@ private fun decodificarDestino(t: String): Destino? {
         "lista" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.Lista(it, p.getOrElse(2) { "" }) }
         "mix" -> Destino.Mix(p.getOrElse(1) { "" })
         "carpetas" -> Destino.Carpetas
+        "carpeta" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { r ->
+            Destino.Carpeta(dev.arranque.musica.domain.RutaCarpeta(r, p.getOrElse(2) { "" }.split('/').filter { it.isNotEmpty() }))
+        }
         "eq" -> Destino.Ecualizador
         "estadisticas" -> Destino.Estadisticas
         "ajustes" -> Destino.Ajustes
@@ -445,6 +451,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 is Destino.EditorTransicion -> "Transición"
                                 is Destino.Descubrir -> "Descubrir"
                                 is Destino.Mix -> mixes.firstOrNull { it.clave == d.clave }?.titulo ?: "Mix"
+                                is Destino.Carpeta -> d.ruta.nombre
                                 Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
                                 Destino.AjustesLibreria -> "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.AjustesTele -> "Compartir con la tele"; Destino.Duplicados -> "Duplicados"
@@ -611,6 +618,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                     ) { v -> CapaPantalla(transition, { empujeAtras.value }) {
                         when (val d = v.destino) {
                             Destino.Carpetas -> PantallaCarpetas(bib)
+                            is Destino.Carpeta -> DetalleCarpeta(d.ruta, todas, rep, { abrir(Destino.Carpeta(it)) }) { abrirOpciones(it) }
                             Destino.Ecualizador -> Box(Modifier.padding(horizontal = 16.dp)) { VistaEcualizador(rep) }
                             Destino.Estadisticas -> EstadisticasVivas(bib) { abrir(Destino.Artista(it)) }
                             Destino.Ajustes -> PantallaAjustes({ abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) }, { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, { abrir(Destino.AjustesTele) }, alOverlay)
@@ -751,6 +759,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 pag == 2 -> PestanaBiblioteca(
                                     todas, listas, bib, automaticas, { destino = Destino.Mix(it.clave) }, { destino = Destino.Album(it) }, { abrir(Destino.Artista(it)) },
                                     { destino = Destino.Lista(it.id, it.nombre) }, { dialogoNuevaLista = true }, { abrir(Destino.Descubrir(it.id, null)) },
+                                    rep, { destino = Destino.Carpeta(it) }, { abrirOpciones(it) },
                                 )
                                 else -> PantallaAjustes(
                                     { abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) },
@@ -857,11 +866,12 @@ private fun PestanaBiblioteca(
     todas: List<Cancion>, listas: List<ListaReproduccion>, bib: BibliotecaViewModel, automaticas: List<Mix>, alMix: (Mix) -> Unit,
     alAlbum: (String) -> Unit, alArtista: (String) -> Unit, alLista: (ListaReproduccion) -> Unit, alCrearLista: () -> Unit,
     alDescubrir: (ListaReproduccion) -> Unit,
+    rep: ReproductorViewModel, alCarpeta: (dev.arranque.musica.domain.RutaCarpeta) -> Unit, alMenuCancion: (Cancion) -> Unit,
 ) {
     var seccion by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Álbumes" to Iconos.Disco, "Artistas" to Iconos.Persona, "Listas" to Iconos.ColaMusica).forEachIndexed { i, (t, ic) ->
+            listOf("Álbumes" to Iconos.Disco, "Artistas" to Iconos.Persona, "Listas" to Iconos.ColaMusica, "Carpetas" to Iconos.Carpeta).forEachIndexed { i, (t, ic) ->
                 item { ChipFiltro(t, seccion == i, ic) { seccion = i } }
             }
         }
@@ -883,6 +893,7 @@ private fun PestanaBiblioteca(
                 when (s) {
                     0 -> PestanaAlbumes(todas, bib, alAlbum)
                     1 -> PestanaArtistas(todas, alArtista)
+                    3 -> PestanaCarpetas(todas, rep, alCarpeta, alMenuCancion)
                     else -> PestanaListas(listas, alLista, alCrearLista, bib, automaticas, alMix, alDescubrir)
                 }
             }

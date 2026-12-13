@@ -19,6 +19,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Ecualizador por salida** (Ecualizador → «Uno por cada salida»): el altavoz del móvil, los auriculares con cable,
   el Bluetooth y el USB guardan cada uno su ecualizador, preamplificación, balance y mono, y se cambia solo al
   conectar o desconectar unos u otros.
+- **Explorar por carpetas** (Biblioteca → Carpetas): la música tal como está en el almacenamiento, carpeta a carpeta,
+  con sus subcarpetas primero y las canciones sueltas después. «Reproducir» y «Aleatorio» incluyen todo lo que hay
+  dentro, y cada subcarpeta se puede reproducir con su botón sin abrirla.
+
+### Cambiado
+
+- La vista «Por carpeta» de Canciones agrupa por la carpeta donde está cada canción (con su ruta debajo), no solo
+  por la carpeta elegida.
 
 ## [0.4.0-beta.1] - 2026-12-13
 
