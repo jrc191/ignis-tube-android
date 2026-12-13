@@ -19,6 +19,17 @@ data class BandaParam(val hz: Int, val db: Float = 0f, val q: Float = 1.41f, val
 
 class PresetUsuario(val nombre: String, val bandas: List<BandaParam>, val preampDb: Float)
 
+/** Por dónde sale el sonido, para el ecualizador por salida. */
+enum class TipoSalida(val etiqueta: String) {
+    ALTAVOZ("Altavoz del móvil"), CABLE("Auriculares con cable"), BLUETOOTH("Bluetooth"), USB("USB"),
+}
+
+/** La parte del sonido que cambia con la salida: ecualizador, preamplificación, balance y mono. */
+data class PerfilEq(
+    val activo: Boolean, val bandas: List<BandaParam>, val preampDb: Float, val preampAuto: Boolean,
+    val balance: Float, val mono: Boolean, val preset: String,
+)
+
 /**
  * Todo lo que se puede ajustar del sonido: ecualizador paramétrico (hasta 12 bandas), preamplificación,
  * balance, mono y limitador. Se aplica en el propio reproductor, así que funciona igual en cualquier móvil.
@@ -49,7 +60,30 @@ data class AjustesAudio(
     val quitarSilencioFinal: Boolean = false,
     /** En las mezclas, iguala el tempo de las dos canciones mientras suenan juntas (ver [IgualarTempo]). */
     val igualarTempo: Boolean = true,
+    /** Cada salida (altavoz, cable, Bluetooth, USB) recuerda su propio ecualizador y cambia sola al conectar otra. */
+    val eqPorSalida: Boolean = false,
+    /** Ecualizador guardado de cada salida (el de la actual es el que está arriba, en uso). */
+    val perfilesSalida: Map<TipoSalida, PerfilEq> = emptyMap(),
+    /** Salida por la que suena ahora. */
+    val salidaActual: TipoSalida = TipoSalida.ALTAVOZ,
 ) {
+    /** El ecualizador en uso, para guardarlo con su salida. */
+    fun perfil(): PerfilEq = PerfilEq(activo, bandas, preampDb, preampAuto, balance, mono, preset)
+
+    fun conPerfil(p: PerfilEq): AjustesAudio =
+        copy(activo = p.activo, bandas = p.bandas, preampDb = p.preampDb, preampAuto = p.preampAuto, balance = p.balance, mono = p.mono, preset = p.preset)
+
+    /**
+     * El sonido pasa a salir por `nueva`. Con el ecualizador por salida, el de la salida anterior se guarda con ella y
+     * se pone el de la nueva; si la nueva aún no tiene uno propio, empieza con el que había.
+     */
+    fun cambiarSalida(nueva: TipoSalida): AjustesAudio {
+        if (nueva == salidaActual) return this
+        if (!eqPorSalida) return copy(salidaActual = nueva)
+        val guardados = perfilesSalida + (salidaActual to perfil())
+        return conPerfil(guardados[nueva] ?: perfil()).copy(perfilesSalida = guardados, salidaActual = nueva)
+    }
+
     /** Preamplificación realmente aplicada (la elegida menos el margen que pide el ecualizador, si es automática). */
     val preampEfectivoDb: Float get() = preampDb - if (preampAuto) max(0.0, Dsp.picoDb(bandas)).toFloat() else 0f
 }

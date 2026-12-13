@@ -16,6 +16,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Botón de los auriculares con varias pulsaciones** (Ajustes → Sonido): una, dos o tres pulsaciones seguidas del
   botón de los auriculares, con cable o Bluetooth, hacen lo que elijas: reproducir o pausar, siguiente, anterior,
   adelantar o atrasar 10 s, o nada. Por defecto, pausa, siguiente y anterior.
+- **Ecualizador por salida** (Ecualizador → «Uno por cada salida»): el altavoz del móvil, los auriculares con cable,
+  el Bluetooth y el USB guardan cada uno su ecualizador, preamplificación, balance y mono, y se cambia solo al
+  conectar o desconectar unos u otros.
 
 ## [0.4.0-beta.1] - 2026-12-13
 

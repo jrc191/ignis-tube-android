@@ -2,6 +2,8 @@ package dev.arranque.musica.data
 
 import dev.arranque.musica.domain.AjustesAudio
 import dev.arranque.musica.domain.BandaParam
+import dev.arranque.musica.domain.PerfilEq
+import dev.arranque.musica.domain.TipoSalida
 import dev.arranque.musica.domain.PresetUsuario
 import dev.arranque.musica.domain.PresetsEq
 import dev.arranque.musica.domain.TipoBanda
@@ -17,7 +19,19 @@ object AudioJson {
         .put("activo", a.activo).put("preamp", a.preampDb.toDouble()).put("auto", a.preampAuto).put("balance", a.balance.toDouble())
         .put("mono", a.mono).put("limitador", a.limitador).put("preset", a.preset).put("norm", a.normalizacion.name).put("fundido", a.fundidoSeg).put("silencios", a.saltarSilencios).put("bitperfect", a.bitPerfectUsb).put("suave", a.apagadoSuave).put("recordar", a.recordarPosicion).put("silencioFinal", a.quitarSilencioFinal).put("igualarTempo", a.igualarTempo).put("bandas", bandas(a.bandas))
         .put("usuario", JSONArray().also { u -> a.presetsUsuario.forEach { u.put(JSONObject().put("nombre", it.nombre).put("preamp", it.preampDb.toDouble()).put("bandas", bandas(it.bandas))) } })
+        .put("porSalida", a.eqPorSalida).put("salida", a.salidaActual.name)
+        .put("perfiles", JSONObject().also { o -> a.perfilesSalida.forEach { (s, p) -> o.put(s.name, perfil(p)) } })
         .toString()
+
+    private fun perfil(p: PerfilEq) = JSONObject()
+        .put("activo", p.activo).put("preamp", p.preampDb.toDouble()).put("auto", p.preampAuto).put("balance", p.balance.toDouble())
+        .put("mono", p.mono).put("preset", p.preset).put("bandas", bandas(p.bandas))
+
+    private fun leerPerfil(o: JSONObject) = PerfilEq(
+        o.optBoolean("activo", false), leerBandas(o.optJSONArray("bandas")).ifEmpty { PresetsEq.bandasBase() },
+        o.optDouble("preamp", 0.0).toFloat().coerceIn(-12f, 12f), o.optBoolean("auto", true),
+        o.optDouble("balance", 0.0).toFloat().coerceIn(-1f, 1f), o.optBoolean("mono", false), o.optString("preset", PresetsEq.PLANO),
+    )
 
     private fun leerBandas(a: JSONArray?): List<BandaParam> {
         if (a == null) return emptyList()
@@ -51,6 +65,11 @@ object AudioJson {
                 apagadoSuave = o.optBoolean("suave", true), recordarPosicion = o.optBoolean("recordar", true),
                 quitarSilencioFinal = o.optBoolean("silencioFinal", false),
                 igualarTempo = o.optBoolean("igualarTempo", true),
+                eqPorSalida = o.optBoolean("porSalida", false),
+                perfilesSalida = o.optJSONObject("perfiles")?.let { p ->
+                    TipoSalida.entries.mapNotNull { s -> p.optJSONObject(s.name)?.let { s to leerPerfil(it) } }.toMap()
+                } ?: emptyMap(),
+                salidaActual = TipoSalida.entries.firstOrNull { it.name == o.optString("salida") } ?: TipoSalida.ALTAVOZ,
             )
         } catch (_: Exception) {
             AjustesAudio()

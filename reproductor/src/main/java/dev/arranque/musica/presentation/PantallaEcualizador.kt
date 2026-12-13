@@ -2,6 +2,7 @@ package dev.arranque.musica.presentation
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -63,6 +64,23 @@ internal fun VistaEcualizador(rep: ReproductorViewModel) {
             Spacer(Modifier.width(10.dp))
             Text("Ecualizador", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Switch(a.activo, { v -> rep.cambiarAudio { it.copy(activo = v) } }, colors = coloresInterruptor())
+        }
+        // Ecualizador por salida: cada una (altavoz, cable, Bluetooth, USB) guarda el suyo y se cambia sola al conectar otra.
+        Row(
+            Modifier.clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).fillMaxWidth()
+                .clickable { rep.cambiarAudio { it.copy(eqPorSalida = !it.eqPorSalida) } }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Iconos.Auriculares, null, tint = Paleta.TextoSec)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Uno por cada salida", fontSize = 15.sp)
+                Text(
+                    if (real.eqPorSalida) "Estás ajustando el de: ${real.salidaActual.etiqueta}" else "El mismo para el altavoz, los auriculares y el Bluetooth",
+                    fontSize = 12.sp, color = Paleta.TextoSec,
+                )
+            }
+            Switch(real.eqPorSalida, { v -> rep.cambiarAudio { it.copy(eqPorSalida = v) } }, colors = coloresInterruptor())
         }
         // Sencillo: presets y tres deslizadores. Pro: todas las bandas, Q, tipos de filtro y ajustes de sonido.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
