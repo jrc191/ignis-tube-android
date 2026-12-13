@@ -19,11 +19,13 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.arranque.musica"
+        // Otra app distinta de Ignis Música: se instala junto a ella. El paquete del código (namespace) sigue siendo el de
+        // Ignis para poder traer sus cambios con git merge sin conflictos.
+        applicationId = "dev.arranque.tube"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30001
-        versionName = "0.3.0-beta.1"
+        versionCode = 1
+        versionName = "0.1.0-dev"
         // Para compilar rápido en local solo se empaqueta arm64 (FFmpeg pesa mucho). -PabiTodas mete las cuatro
         // arquitecturas en un solo APK y -PporAbi (lo usa la publicación) saca un APK por arquitectura más el universal.
         if (!project.hasProperty("abiTodas") && !project.hasProperty("porAbi")) ndk { abiFilters += "arm64-v8a" }
@@ -53,7 +55,7 @@ android {
             keyPassword = propsFirma.getProperty("keyPassword")
         }
         // Clave fija del APK de prueba: así cada versión de prueba se instala encima de la anterior. No es secreta (como
-        // la de depuración de Android) y solo firma `dev.arranque.musica.prueba`, nunca la app publicada.
+        // la de depuración de Android) y solo firma `dev.arranque.tube.prueba`, nunca la app publicada.
         if (project.hasProperty("prueba")) create("prueba") {
             storeFile = file("prueba.jks")
             storePassword = "android"

@@ -65,7 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           # Las ramas feat/… llevan barra, que no vale en el nombre de un artefacto: va el número de ejecución.
-          name: IgnisMusica-prueba-${{ github.run_number }}-depuracion
+          name: IgnisTube-prueba-${{ github.run_number }}-depuracion
           path: reproductor/build/outputs/apk/debug/*.apk
           retention-days: 14
 
@@ -89,6 +89,6 @@ jobs:
         run: bash ./gradlew :reproductor:assembleRelease -Pprueba -x lintVitalRelease --stacktrace
       - uses: actions/upload-artifact@v7
         with:
-          name: IgnisMusica-prueba-${{ github.run_number }}-optimizada
+          name: IgnisTube-prueba-${{ github.run_number }}-optimizada
           path: reproductor/build/outputs/apk/release/*.apk
           retention-days: 14

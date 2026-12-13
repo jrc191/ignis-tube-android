@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Ignis Música</string>
+    <string name="app_name">Ignis Tube</string>
     <string name="canal_reproduccion">Reproducción</string>
     <string name="widget_barra">Controles de reproducción en una fila</string>
     <string name="widget_grande">Portada grande con controles de reproducción</string>

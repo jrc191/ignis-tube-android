@@ -132,7 +132,7 @@ jobs:
           mkdir -p dist
           declare -A NOMBRE=([arm64-v8a]=arm64 [armeabi-v7a]=armv7 [x86_64]=x86_64 [x86]=x86 [universal]=universal)
           for abi in "${!NOMBRE[@]}"; do
-            apk="IgnisMusica-v$VERSION-${NOMBRE[$abi]}.apk"
+            apk="IgnisTube-v$VERSION-${NOMBRE[$abi]}.apk"
             cp "reproductor/build/outputs/apk/release/reproductor-$abi-release.apk" "dist/$apk"
             (cd dist && sha256sum "$apk" > "$apk.sha256")
           done
@@ -156,7 +156,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git tag -a "v$VERSION" -m "Ignis Música $VERSION"
+          git tag -a "v$VERSION" -m "Ignis Tube $VERSION"
           git push origin "v$VERSION"
 
       - name: Crear la release
@@ -166,7 +166,7 @@ jobs:
           previa=()
           [[ "$VERSION" == *-* ]] && previa=(--prerelease)
           gh release create "v$VERSION" dist/* \
-            --title "Ignis Música $VERSION" \
+            --title "Ignis Tube $VERSION" \
             --notes-file "$RUNNER_TEMP/notas.md" \
             --verify-tag "${previa[@]}"
 

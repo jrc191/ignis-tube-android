@@ -14,7 +14,7 @@
   | `docs/…`, `chore/…`, `ci/…`, `build/…` | Documentación, mantenimiento, CI o compilación |
   | `release/vX` | Una versión (la crea `scripts/nueva-version.sh`) |
 
-- Cada push a cualquier rama compila un **APK de prueba** (Actions → CI → artefactos `IgnisMusica-prueba-N-optimizada`,
+- Cada push a cualquier rama compila un **APK de prueba** (Actions → CI → artefactos `IgnisTube-prueba-N-optimizada`,
   para juzgar la fluidez, y `…-depuracion`), que se instala junto a la app de siempre sin tocar sus datos. El pull
   request muestra los checks de ese push: no se vuelve a compilar al abrirlo.
 
@@ -103,7 +103,7 @@ En Settings → Secrets and variables → Actions:
 Desde PowerShell, con [GitHub CLI](https://cli.github.com) (te pide cada contraseña sin mostrarla):
 
 ```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("ignis-musica.jks")) | gh secret set SIGNING_KEYSTORE_BASE64
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("ignis-tube.jks")) | gh secret set SIGNING_KEYSTORE_BASE64
 gh secret set SIGNING_STORE_PASSWORD
 gh secret set SIGNING_KEY_ALIAS
 gh secret set SIGNING_KEY_PASSWORD

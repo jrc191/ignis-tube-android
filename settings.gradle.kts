@@ -12,6 +12,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "IgnisMusica"
+rootProject.name = "IgnisTube"
 // :nucleo = dominio (Kotlin puro) · :motor = reproductor y DSP · :reproductor = app del móvil. La app de TV usará los dos primeros.
 include(":nucleo", ":motor", ":reproductor")

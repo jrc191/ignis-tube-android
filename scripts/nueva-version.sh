@@ -38,7 +38,7 @@ git push -q -u origin "$RAMA"
 
 notas=$(bash scripts/notas-version.sh "$VERSION")
 gh pr create --base main --head "$RAMA" --title "chore(release): versión $VERSION" --body "$(cat <<EOF
-Al fusionar este PR se publica **Ignis Música $VERSION**: APK firmados (arm64, armv7, x86_64, x86 y universal),
+Al fusionar este PR se publica **Ignis Tube $VERSION**: APK firmados (arm64, armv7, x86_64, x86 y universal),
 etiqueta \`v$VERSION\` y release de GitHub con estas notas.
 
 ---

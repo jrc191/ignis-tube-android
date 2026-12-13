@@ -1,8 +1,8 @@
 @echo off
 chcp 65001 >nul
 setlocal
-rem Compila Ignis Música (APK de depuración) con el JDK y el SDK de Android Studio.
-rem Deja el APK en IgnisMusica.apk (ignorado por git) y el registro en compilar.log.
+rem Compila Ignis Tube (APK de depuración) con el JDK y el SDK de Android Studio.
+rem Deja el APK en IgnisTube.apk (ignorado por git) y el registro en compilar.log.
 set "RAIZ=%~dp0"
 set "LOG=%RAIZ%compilar.log"
 set "JAVA_HOME=%ProgramFiles%\Android\Android Studio\jbr"
@@ -29,5 +29,5 @@ if errorlevel 1 (
   echo FALLO. Mira compilar.log
   exit /b 1
 )
-copy /y "reproductor\build\outputs\apk\debug\reproductor-debug.apk" "%RAIZ%IgnisMusica.apk" >nul
-echo OK: %RAIZ%IgnisMusica.apk
+copy /y "reproductor\build\outputs\apk\debug\reproductor-debug.apk" "%RAIZ%IgnisTube.apk" >nul
+echo OK: %RAIZ%IgnisTube.apk

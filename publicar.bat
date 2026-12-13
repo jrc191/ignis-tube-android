@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 setlocal
-rem Compila la versión publicable (release, firmada) de Ignis Música.
+rem Compila la versión publicable (release, firmada) de Ignis Tube.
 rem Necesita keystore.properties en esta carpeta (ver README, «Publicar una versión»).
 rem Deja el APK en dist\ y su SHA-256 al lado; el registro va a publicar.log.
 set "RAIZ=%~dp0"
@@ -40,7 +40,7 @@ echo OK: APK en %RAIZ%dist
 exit /b 0
 
 :copiar
-set "APK=dist\IgnisMusica-v%VER%-%2.apk"
+set "APK=dist\IgnisTube-v%VER%-%2.apk"
 copy /y "reproductor\build\outputs\apk\release\reproductor-%1-release.apk" "%APK%" >nul || (
   echo FALLO: falta el APK de %1
   exit /b 1
