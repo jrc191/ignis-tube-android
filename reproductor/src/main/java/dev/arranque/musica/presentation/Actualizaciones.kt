@@ -29,10 +29,10 @@ import java.net.URL
 
 /**
  * Avisos de nuevas versiones (Ajustes → Novedades, apagado de serie). Solo pide a GitHub la lista pública de versiones
- * publicadas de Ignis: no envía nada del móvil ni de la música, y como mucho lo hace una vez al día.
+ * publicadas de Ignis Tube: no envía nada del móvil ni de la música, y como mucho lo hace una vez al día.
  */
 object Actualizaciones {
-    private const val REPO = "jrc191/ignis-music-android"
+    private const val REPO = "jrc191/ignis-tube-android"
     private const val API = "https://api.github.com/repos/$REPO/releases?per_page=15"
     const val PAGINA = "https://github.com/$REPO/releases"
     private const val UN_DIA_MS = 24L * 60 * 60 * 1000
@@ -84,7 +84,7 @@ object Actualizaciones {
             c.connectTimeout = 10_000
             c.readTimeout = 15_000
             c.setRequestProperty("Accept", "application/vnd.github+json")
-            c.setRequestProperty("User-Agent", "IgnisMusica")
+            c.setRequestProperty("User-Agent", "IgnisTube")
             if (c.responseCode != 200) error("HTTP ${c.responseCode}")
             val texto = c.inputStream.bufferedReader().use { it.readText() }
             val a = JSONArray(texto)
@@ -123,7 +123,7 @@ fun AvisoActualizacion() {
     }
     Dialogo(
         onDismissRequest = { Actualizaciones.cerrar() },
-        title = { Text("Ignis Música ${p.version ?: p.etiqueta}", fontWeight = FontWeight.Bold) },
+        title = { Text("Ignis Tube ${p.version ?: p.etiqueta}", fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
                 Text(
