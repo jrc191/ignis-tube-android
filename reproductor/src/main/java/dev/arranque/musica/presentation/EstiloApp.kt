@@ -100,11 +100,14 @@ private fun DesenfocarDetras(radio: Int = 60) {
     }
 }
 
-/** Fondo de diálogos y hojas en Cristal: más transparente si hay desenfoque detrás, casi opaco si no. */
+/**
+ * Fondo de los diálogos en Cristal: apenas translúcido (con mucha transparencia, el texto se pierde contra la portada
+ * difuminada). Sin desenfoque detrás, opaco.
+ */
 @Composable
 private fun fondoVidrio(): Color {
     val t = Ajustes.transparenciaVidrio
-    val alfa = if (desenfoqueDeVentanas()) (0.86f - 0.3f * t).coerceIn(0.5f, 0.92f) else 0.97f
+    val alfa = if (desenfoqueDeVentanas()) (0.95f - 0.1f * t).coerceIn(0.85f, 0.95f) else 0.98f
     return Paleta.Elevada.copy(alpha = alfa)
 }
 
@@ -155,14 +158,13 @@ fun Hoja(
     val forma = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest, modifier = modifier.border(0.5.dp, FiloApp.copy(alpha = 0.14f), forma), sheetState = sheetState, sheetMaxWidth = sheetMaxWidth,
-        shape = forma, containerColor = fondoVidrio(), tonalElevation = 0.dp, scrimColor = Color.Black.copy(alpha = 0.25f),
+        // La hoja va casi opaca y sin desenfocar la pantalla: si no, no se distingue dónde empieza y dónde acaba.
+        shape = forma, containerColor = Paleta.Elevada.copy(alpha = 0.98f), tonalElevation = 0.dp, scrimColor = Color.Black.copy(alpha = 0.45f),
         dragHandle = {
             Box(Modifier.padding(top = 8.dp, bottom = 10.dp).width(36.dp).height(5.dp).clip(CircleShape).background(FiloApp.copy(alpha = 0.28f)))
         },
-    ) {
-        DesenfocarDetras()
-        content()
-    }
+        content = content,
+    )
 }
 
 /** Menú desplegable: en Cristal, translúcido y con filo fino. */

@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.arranque.musica.data.EtiquetasAudio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -170,7 +171,18 @@ private val InterReal = familia(R.font.inter)
 val Manrope: FontFamily get() = if (Ajustes.fuenteSistema) FontFamily.Default else if (esCristal) InterReal else ManropeReal
 val Inter: FontFamily get() = if (Ajustes.fuenteSistema) FontFamily.Default else InterReal
 
-private fun tipografia(): Typography = Typography().let { t ->
+/**
+ * Tipografía de la app. Material trae un espaciado entre letras pensado para Roboto (0,5 sp en el texto normal), que
+ * con Inter deja las palabras sueltas y cuesta leer; en Cristal se ajusta como el texto de iOS: algo más apretado.
+ */
+private fun tipografia(): Typography = Typography().let { base ->
+    val t = if (!esCristal) base else base.copy(
+        titleLarge = base.titleLarge.copy(letterSpacing = (-0.3).sp), titleMedium = base.titleMedium.copy(letterSpacing = (-0.2).sp),
+        titleSmall = base.titleSmall.copy(letterSpacing = (-0.1).sp), bodyLarge = base.bodyLarge.copy(letterSpacing = (-0.2).sp),
+        bodyMedium = base.bodyMedium.copy(letterSpacing = (-0.1).sp), bodySmall = base.bodySmall.copy(letterSpacing = 0.sp),
+        labelLarge = base.labelLarge.copy(letterSpacing = 0.sp), labelMedium = base.labelMedium.copy(letterSpacing = 0.sp),
+        labelSmall = base.labelSmall.copy(letterSpacing = 0.sp),
+    )
     t.copy(
         displayLarge = t.displayLarge.copy(fontFamily = Manrope), displayMedium = t.displayMedium.copy(fontFamily = Manrope),
         displaySmall = t.displaySmall.copy(fontFamily = Manrope), headlineLarge = t.headlineLarge.copy(fontFamily = Manrope),

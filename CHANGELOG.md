@@ -36,7 +36,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   Android 12 o superior), menús translúcidos con una ✓ en la opción elegida, botones en cápsula tintada, campos de
   texto rellenos sin borde, deslizadores finos con el punto blanco y barras de progreso redondeadas. La hoja de
   opciones de una canción agrupa las acciones en tarjetas (cola, ir a, reproducción, letra y archivo) con los iconos
-  en gris. Material no cambia.
+  en gris. En Cristal el texto lleva un espaciado entre letras más ajustado, como en iOS (el de Material deja las
+  palabras sueltas con la fuente Inter), y las hojas van casi opacas para que se lean bien sobre cualquier portada.
+  Material no cambia.
 - La velocidad de reproducción y la sincronización de la letra tienen icono propio (antes compartían el del
   temporizador).
 - La vista «Por carpeta» de Canciones agrupa por la carpeta donde está cada canción (con su ruta debajo), no solo

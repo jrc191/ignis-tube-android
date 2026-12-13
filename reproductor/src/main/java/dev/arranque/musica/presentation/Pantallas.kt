@@ -1293,27 +1293,28 @@ private fun grupoAccion(a: Accion): Int = when (a.icono) {
 @Composable
 private fun HojaOpcionesCristal(c: Cancion, acciones: List<Accion>, alCerrar: () -> Unit) {
     val grupos = remember(acciones) { acciones.groupBy(::grupoAccion).entries.sortedBy { (g, _) -> acciones.indexOfFirst { grupoAccion(it) == g } }.map { it.value } }
-    val tarjeta = Paleta.Texto.copy(alpha = if (Paleta.datos.oscuro) 0.07f else 0.05f)
+    val tarjeta = Paleta.Texto.copy(alpha = if (Paleta.datos.oscuro) 0.08f else 0.05f)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Portada(c.uri, 52.dp, lado = 104, esquina = 12.dp)
             Spacer(Modifier.width(12.dp))
             Column {
-                Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                Text(c.artista, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, color = Paleta.TextoSec)
+                Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = Paleta.Texto)
+                // Los artistas ya separados: algunas etiquetas traen comas o «&» sueltos («Xiyo, ,, Fernandezz, &, …»).
+                Text(c.artistas.joinToString(", "), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, color = Paleta.TextoSec)
             }
         }
         grupos.forEach { grupo ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(tarjeta)) {
                 grupo.forEachIndexed { i, a ->
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 50.dp).then(if (i < grupo.lastIndex) Modifier.separacionCristal(52.dp) else Modifier)
+                        Modifier.fillMaxWidth().heightIn(min = 46.dp).then(if (i < grupo.lastIndex) Modifier.separacionCristal(52.dp) else Modifier)
                             .clickable { alCerrar(); a.alPulsar() }.padding(horizontal = 16.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(a.icono, null, Modifier.size(22.dp), tint = if (a.icono == Iconos.Corazon) Paleta.Primario else Paleta.Texto.copy(alpha = 0.72f))
-                        Spacer(Modifier.width(14.dp))
-                        Text(a.texto, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Icon(a.icono, null, Modifier.size(20.dp), tint = if (a.icono == Iconos.Corazon) Paleta.Primario else Paleta.Texto.copy(alpha = 0.7f))
+                        Spacer(Modifier.width(16.dp))
+                        Text(a.texto, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Paleta.Texto, fontWeight = FontWeight.Normal)
                     }
                 }
             }
