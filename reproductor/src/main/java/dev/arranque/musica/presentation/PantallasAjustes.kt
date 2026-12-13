@@ -214,7 +214,7 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
         item { Seccion("Widgets") }
         item {
             val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
-            var estilo by remember { mutableStateOf(dev.arranque.musica.widget.ActualizadorWidgets.estilo(ctx)) }
+            var estilo by remember(Ajustes.estilo) { mutableStateOf(dev.arranque.musica.widget.ActualizadorWidgets.estilo(ctx)) }
             Tarjeta {
                 Row(Modifier.padding(12.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     dev.arranque.musica.widget.EstiloWidget.entries.forEach { e ->

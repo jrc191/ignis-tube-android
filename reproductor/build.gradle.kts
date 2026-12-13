@@ -33,6 +33,7 @@ android {
         manifestPlaceholders["nombreApp"] = if (prueba) "Ignis Prueba" else "@string/app_name"
         manifestPlaceholders["iconoApp"] = if (prueba) "@mipmap/ic_launcher_prueba" else "@mipmap/ic_launcher"
         manifestPlaceholders["widgetBarra"] = if (prueba) "Ignis Prueba · barra" else "Ignis Música · barra"
+        manifestPlaceholders["widgetLinea"] = if (prueba) "Ignis Prueba · tira" else "Ignis Música · tira"
         manifestPlaceholders["widgetGrande"] = if (prueba) "Ignis Prueba · grande" else "Ignis Música · grande"
         if (prueba) {
             applicationIdSuffix = ".prueba"

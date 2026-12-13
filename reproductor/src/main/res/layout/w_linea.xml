@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget 4×1: una sola fila baja con portada, título y artista, y los tres controles. Con el estilo Cristal con
+     portada es una tira de vidrio esmerilado teñida con los colores de lo que suena. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_raiz"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/w_fondo"
+    android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/w_fondo_portada"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/w_velo"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/w_velo"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="4dp">
+
+        <ImageView
+            android:id="@+id/w_portada"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/w_titulo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:shadowColor="#99000000"
+                android:shadowRadius="3"
+                android:textColor="#EEF1F6"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/w_artista"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:shadowColor="#99000000"
+                android:shadowRadius="3"
+                android:textColor="#C2CAD6"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/w_anterior"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@null"
+            android:contentDescription="Anterior"
+            android:src="@drawable/w_prev" />
+
+        <ImageButton
+            android:id="@+id/w_play"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@drawable/w_boton_play"
+            android:contentDescription="Reproducir o pausar"
+            android:src="@drawable/w_play" />
+
+        <ImageButton
+            android:id="@+id/w_siguiente"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@null"
+            android:contentDescription="Siguiente"
+            android:src="@drawable/w_next" />
+    </LinearLayout>
+</FrameLayout>

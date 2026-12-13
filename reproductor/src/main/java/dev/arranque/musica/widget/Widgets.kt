@@ -32,6 +32,11 @@ class WidgetBarra : AppWidgetProvider() {
     override fun onUpdate(contexto: Context, gestor: AppWidgetManager, ids: IntArray) = ActualizadorWidgets.actualizar(contexto)
 }
 
+/** Widget 4×1: una tira baja con portada, título, artista y controles (sin barra de progreso, no cabe). */
+class WidgetLinea : AppWidgetProvider() {
+    override fun onUpdate(contexto: Context, gestor: AppWidgetManager, ids: IntArray) = ActualizadorWidgets.actualizar(contexto)
+}
+
 /** Widget grande: portada, datos del archivo, tiempo, aleatorio, repetir y saltos de ±10 s. */
 class WidgetGrande : AppWidgetProvider() {
     override fun onUpdate(contexto: Context, gestor: AppWidgetManager, ids: IntArray) = ActualizadorWidgets.actualizar(contexto)
@@ -102,8 +107,11 @@ object ActualizadorWidgets {
         R.id.w_s10, R.id.w_s11, R.id.w_s12, R.id.w_s13, R.id.w_s14, R.id.w_s15, R.id.w_s16, R.id.w_s17, R.id.w_s18, R.id.w_s19,
     )
 
+    /** El elegido en Ajustes; si aún no se ha elegido ninguno, el que pega con la app (vidrio esmerilado con Cristal). */
     fun estilo(contexto: Context): EstiloWidget =
-        EstiloWidget.entries.firstOrNull { it.name == contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("estilo", null) } ?: EstiloWidget.SOLIDO
+        EstiloWidget.entries.firstOrNull { it.name == contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("estilo", null) }
+            ?: if (contexto.getSharedPreferences("musica_ajustes", Context.MODE_PRIVATE).getString("estilo", null) == "CRISTAL") EstiloWidget.CRISTAL_PORTADA
+            else EstiloWidget.SOLIDO
 
     /** Cambia el aspecto de los widgets y los repinta. */
     fun fijarEstilo(contexto: Context, estilo: EstiloWidget) {
@@ -121,7 +129,12 @@ object ActualizadorWidgets {
         val g = AppWidgetManager.getInstance(contexto)
         val barra = g.getAppWidgetIds(ComponentName(contexto, WidgetBarra::class.java))
         val grande = g.getAppWidgetIds(ComponentName(contexto, WidgetGrande::class.java))
-        return buildMap { if (barra.isNotEmpty()) put(R.layout.w_barra, barra); if (grande.isNotEmpty()) put(R.layout.w_grande, grande) }
+        val linea = g.getAppWidgetIds(ComponentName(contexto, WidgetLinea::class.java))
+        return buildMap {
+            if (barra.isNotEmpty()) put(R.layout.w_barra, barra)
+            if (grande.isNotEmpty()) put(R.layout.w_grande, grande)
+            if (linea.isNotEmpty()) put(R.layout.w_linea, linea)
+        }
     }
 
     /** Lo que se ve en el widget en este instante; se toma en el hilo principal, que es el del reproductor. */

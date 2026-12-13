@@ -52,6 +52,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   puede apagar en Ajustes → Animaciones.
 - **Fondo en movimiento en el reproductor**: la portada difuminada del fondo deriva despacio y, en Android 13+, ondula
   como vista a través de una lente de agua. Se apaga en Ajustes → Animaciones → «Fondo en movimiento».
+- **Widget «tira» 4×1**: una fila baja con portada, título, artista y controles. Con el estilo Cristal es de vidrio
+  esmerilado con los colores de la portada; mientras no se elija un estilo de widget, todos siguen el de la app.
 
 ### Cambiado
 
