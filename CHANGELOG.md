@@ -50,6 +50,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Entradas desenfocadas y muelles en Cristal**: los títulos de las pantallas, la canción del reproductor y la letra
   aparecen saliendo de un ligero desenfoque, y las hojas y los diálogos se abren con un rebote corto. Cada efecto se
   puede apagar en Ajustes → Animaciones.
+- **Fondo en movimiento en el reproductor**: la portada difuminada del fondo deriva despacio y, en Android 13+, ondula
+  como vista a través de una lente de agua. Se apaga en Ajustes → Animaciones → «Fondo en movimiento».
 
 ### Cambiado
 

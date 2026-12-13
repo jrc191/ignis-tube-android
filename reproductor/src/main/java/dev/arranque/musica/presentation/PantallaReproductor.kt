@@ -42,6 +42,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.drawWithContent
@@ -294,11 +297,67 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
 @Composable
 private fun FondoDesenfocado(uri: String?, respaldo: Brush) {
     val nativo = android.os.Build.VERSION.SDK_INT >= 31
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().clipToBounds()) {
         if (Ajustes.desenfoque) {
-            PortadaLlena(uri, Modifier.fillMaxSize().then(if (nativo) Modifier.blur(56.dp) else Modifier), lado = 160, fundidoMs = 350)
+            val capa = if (Animacion.FONDO_REPRODUCTOR.activa) Modifier.fondoEnMovimiento(nativo) else if (nativo) Modifier.blur(56.dp) else Modifier
+            PortadaLlena(uri, Modifier.fillMaxSize().then(capa), lado = 160, fundidoMs = 350)
             Box(Modifier.fillMaxSize().background(Paleta.Lienzo.copy(alpha = if (nativo) 0.58f else 0.84f)))
         } else Box(Modifier.fillMaxSize().background(respaldo))
+    }
+}
+
+/**
+ * Fondo en movimiento: la portada difuminada deriva despacio (se desplaza, gira y vuelve, en un ciclo de medio minuto
+ * que cierra sin saltos). En Android 13+ además ondula con un sombreador AGSL antes de difuminarse, así que los colores
+ * de la portada fluyen como vistos a través de una lente de agua. El estado se lee dentro de la capa: solo se vuelve a
+ * dibujar, sin recomponer.
+ */
+@Composable
+private fun Modifier.fondoEnMovimiento(nativo: Boolean): Modifier {
+    val t = rememberInfiniteTransition(label = "fondo").bucle(0f, 1f, 30_000, "fondo-deriva", easing = androidx.compose.animation.core.LinearEasing)
+    val ondas = remember { if (android.os.Build.VERSION.SDK_INT >= 33) OndasFondo() else null }
+    return graphicsLayer {
+        val a = t.value * 2f * Math.PI.toFloat()
+        scaleX = 1.4f; scaleY = 1.4f
+        translationX = kotlin.math.sin(a) * size.width * 0.07f
+        translationY = kotlin.math.sin(2f * a + 1f) * size.height * 0.05f
+        rotationZ = kotlin.math.sin(a + 0.5f) * 6f
+        val radio = 56.dp.toPx()
+        renderEffect = when {
+            ondas != null && size.width > 0f -> ondas.efecto(size.width, size.height, t.value, radio)
+            nativo -> androidx.compose.ui.graphics.BlurEffect(radio, radio, androidx.compose.ui.graphics.TileMode.Clamp)
+            else -> null
+        }
+    }
+}
+
+/** Ondas del fondo (Android 13+): desplaza cada punto de la portada con dos senos lentos y luego la difumina. */
+@androidx.annotation.RequiresApi(33)
+private class OndasFondo {
+    private val sombreador = android.graphics.RuntimeShader(
+        """
+        uniform shader contenido;
+        uniform float2 tam;
+        uniform float t;
+        half4 main(float2 p) {
+            float2 uv = p / tam;
+            float fase = t * 6.2831853;
+            float2 d = float2(
+                sin(uv.y * 5.0 + fase) + 0.5 * sin(uv.x * 3.0 - fase),
+                cos(uv.x * 4.0 + fase) + 0.5 * cos(uv.y * 6.0 + fase)
+            ) * 0.035;
+            return contenido.eval(p + d * tam);
+        }
+        """.trimIndent(),
+    )
+
+    fun efecto(ancho: Float, alto: Float, t: Float, radio: Float): androidx.compose.ui.graphics.RenderEffect {
+        sombreador.setFloatUniform("tam", ancho, alto)
+        sombreador.setFloatUniform("t", t)
+        val ondas = android.graphics.RenderEffect.createRuntimeShaderEffect(sombreador, "contenido")
+        val difuminado = android.graphics.RenderEffect.createBlurEffect(radio, radio, android.graphics.Shader.TileMode.CLAMP)
+        // Primero las ondas (efecto interior) y después el desenfoque.
+        return android.graphics.RenderEffect.createChainEffect(difuminado, ondas).asComposeRenderEffect()
     }
 }
 

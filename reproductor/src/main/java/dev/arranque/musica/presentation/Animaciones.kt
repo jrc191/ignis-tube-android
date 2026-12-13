@@ -38,6 +38,7 @@ enum class Animacion(val grupo: GrupoAnimacion, val titulo: String, val detalle:
     CAMBIO_CANCION(GrupoAnimacion.REPRODUCTOR, "Cambio de canción", "Portada, fondo, color, título y artista se funden con suavidad"),
     MINI_A_COMPLETO(GrupoAnimacion.REPRODUCTOR, "Abrir el reproductor", "La portada viaja del mini reproductor al reproductor completo"),
     CONTROLES(GrupoAnimacion.REPRODUCTOR, "Botones del reproductor", "Reproducir/pausa, favorito, aleatorio, repetir y letra"),
+    FONDO_REPRODUCTOR(GrupoAnimacion.REPRODUCTOR, "Fondo en movimiento", "La portada difuminada del fondo se mueve despacio y, en Android 13+, ondula como a través de una lente"),
     LETRA(GrupoAnimacion.REPRODUCTOR, "Verso activo de la letra", "El verso que suena se ilumina y crece un poco"),
     COLA(GrupoAnimacion.REPRODUCTOR, "Cola", "Las filas se recolocan al reordenar o quitar canciones"),
     ATRAS_PREDICTIVO(GrupoAnimacion.NAVEGACION, "Gesto de atrás", "Al deslizar desde un lateral, la pantalla sigue al dedo y puedes arrepentirte antes de soltar"),
