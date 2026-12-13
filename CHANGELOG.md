@@ -45,6 +45,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Avisos de nuevas versiones** (Ajustes → Novedades, apagado de serie): una vez al día mira las versiones
   publicadas en GitHub y, si hay una nueva, enseña sus novedades, el tamaño del APK y un botón para descargarlo.
   Se puede omitir una versión o comprobar a mano. No envía ningún dato del móvil.
+- **Bordes desenfocados en Cristal**: las listas se difuminan poco a poco al pasar bajo la barra superior y bajo la
+  de pestañas, en vez de cortarse en seco (Android 12+; se puede quitar en Apariencia → Vidrio).
 
 ### Cambiado
 

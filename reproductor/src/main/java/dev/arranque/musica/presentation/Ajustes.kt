@@ -42,6 +42,7 @@ object Ajustes {
         velocidadAnim = prefs.getFloat("velocidad_anim", 1f)
         fuenteSistema = prefs.getBoolean("fuente_sistema", false)
         desenfoque = prefs.getBoolean("desenfoque", true)
+        desenfoqueBordes = prefs.getBoolean("desenfoque_bordes", true)
         seguirEscuchando = prefs.getBoolean("seguir_escuchando", true)
         mixesEnInicio = prefs.getBoolean("mixes_inicio", true)
         escaneoAutomatico = prefs.getBoolean("escaneo_auto", true)
@@ -160,6 +161,9 @@ object Ajustes {
     fun fijarVelocidadAnim(v: Float) { velocidadAnim = v.coerceIn(0.5f, 2f); prefs.edit().putFloat("velocidad_anim", velocidadAnim).apply() }
     fun fijarFuenteSistema(v: Boolean) { fuenteSistema = v; prefs.edit().putBoolean("fuente_sistema", v).apply() }
     fun fijarDesenfoque(v: Boolean) { desenfoque = v; prefs.edit().putBoolean("desenfoque", v).apply() }
+    /** Cristal: el contenido se difumina poco a poco al pasar bajo la barra superior y la de pestañas (Android 12+). */
+    var desenfoqueBordes by mutableStateOf(true); private set
+    fun fijarDesenfoqueBordes(v: Boolean) { desenfoqueBordes = v; prefs.edit().putBoolean("desenfoque_bordes", v).apply() }
     fun fijarSeguirEscuchando(v: Boolean) { seguirEscuchando = v; prefs.edit().putBoolean("seguir_escuchando", v).apply() }
     fun fijarMixesEnInicio(v: Boolean) { mixesEnInicio = v; prefs.edit().putBoolean("mixes_inicio", v).apply() }
     fun fijarEscaneoAutomatico(v: Boolean) { escaneoAutomatico = v; prefs.edit().putBoolean("escaneo_auto", v).apply() }

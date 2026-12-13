@@ -508,7 +508,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             NavigationBarItem(false, { paraListas = elegidas }, { Icon(Iconos.ListaMas, null) }, label = { Text("A lista", fontSize = 11.sp) })
                             NavigationBarItem(false, { editando = elegidas }, { Icon(Iconos.Editar, null) }, label = { Text("Editar", fontSize = 11.sp) })
                         }
-                    } else Column {
+                    } else Box { if (!horizontal) Box(Modifier.matchParentSize().bordeDesenfocado(haciaArriba = false)); Column {
                         AnimatedVisibility(estado.error != null, enter = expandVertically(tween(ms(180))) + fadeIn(tween(ms(150))), exit = shrinkVertically(tween(ms(150))) + fadeOut(tween(ms(100)))) {
                             Column { AvisoError(estado.error ?: "", rep::saltarError); Spacer(Modifier.height(6.dp)) }
                         }
@@ -533,10 +533,11 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 )
                             }
                         }
-                    } }
+                    } } }
                 },
             ) { m ->
                 CompositionLocalProvider(LocalRellenoInferior provides m.calculateBottomPadding()) {
+                Box(Modifier.fillMaxSize()) {
                 Column(Modifier.padding(top = m.calculateTopPadding()).fillMaxSize().then(if (esCristal) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
                     // Avisos superiores: con la animación activa aparecen y se van plegándose, sin empujar la lista de golpe.
                     val bAnim = Animacion.BANNERS
@@ -767,6 +768,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             } }
                         }
                     } }
+                }
+                // Cristal: las listas se difuminan poco a poco al llegar bajo la barra superior.
+                Box(Modifier.padding(top = m.calculateTopPadding()).fillMaxWidth().height(26.dp).bordeDesenfocado(haciaArriba = true))
                 }
                 }
             }

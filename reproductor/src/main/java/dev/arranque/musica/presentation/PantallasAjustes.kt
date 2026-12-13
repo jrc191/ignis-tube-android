@@ -195,6 +195,11 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                         "Cuánto se ve lo que pasa por detrás de la barra de pestañas. El desenfoque necesita Android 12 o posterior.",
                         Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), fontSize = 12.sp, color = Paleta.TextoSec,
                     )
+                    FilaInterruptor(
+                        Iconos.Desenfoque, "Bordes desenfocados",
+                        "Las listas se difuminan poco a poco al pasar bajo las barras de arriba y de abajo (Android 12+)",
+                        Ajustes.desenfoqueBordes, Ajustes::fijarDesenfoqueBordes,
+                    )
                 }
             }
         }

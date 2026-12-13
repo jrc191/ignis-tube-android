@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
@@ -69,6 +70,29 @@ fun Modifier.vidrio(forma: Shape): Modifier {
     val base = clip(forma)
     val conFondo = if (estado != null) base.hazeBlur(HazeInput.Sources(estado), estilo) else base.background(Paleta.Superficie.copy(alpha = 0.96f))
     return conFondo.border(0.5.dp, Filo.copy(alpha = 0.12f), forma)
+}
+
+/**
+ * Desenfoque progresivo de los bordes (Cristal): una franja que difumina lo que pasa por detrás, nada en el lado que da
+ * al contenido y del todo en el que da al borde de la pantalla. Solo con Android 12+ (antes Haze pintaría una franja
+ * opaca) y con «Bordes desenfocados» activado; si no, no dibuja nada.
+ */
+@Composable
+fun Modifier.bordeDesenfocado(haciaArriba: Boolean): Modifier {
+    val estado = LocalVidrio.current
+    if (estado == null || !esCristal || !Ajustes.desenfoqueBordes || android.os.Build.VERSION.SDK_INT < 31) return this
+    val estilo = remember(haciaArriba) {
+        HazeBlurStyle {
+            blurRadius(22.dp)
+            noiseFactor(0f)
+            colorEffects(listOf(HazeColorEffect.tint(Paleta.Lienzo.copy(alpha = 0.25f))))
+            progressive(
+                if (haciaArriba) HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f)
+                else HazeProgressive.verticalGradient(startIntensity = 0f, endIntensity = 1f),
+            )
+        }
+    }
+    return hazeBlur(HazeInput.Sources(estado), estilo)
 }
 
 /**
