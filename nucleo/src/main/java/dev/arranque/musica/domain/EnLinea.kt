@@ -24,3 +24,64 @@ object UriEnLinea {
 
     fun origen(uri: String): Origen = if (uri.startsWith(ESQUEMA)) Origen.YOUTUBE else Origen.LOCAL
 }
+
+/** Una canción del catálogo de YouTube Music con los datos de la búsqueda. El id no choca con los de los archivos. */
+fun cancionEnLinea(videoId: String, titulo: String, artistas: List<String>, album: String?, duracionMs: Long): Cancion =
+    Cancion(
+        id = "yt-$videoId",
+        uri = UriEnLinea.de(videoId),
+        titulo = titulo,
+        artista = artistas.filter { it.isNotBlank() }.joinToString(", "),
+        album = album.orEmpty(),
+        duracionMs = duracionMs,
+        pista = 0,
+        formato = "yt",
+        carpeta = "",
+        lrcUri = null,
+    )
+
+/** Lo que devuelve una búsqueda en el catálogo en línea. */
+data class ResultadosEnLinea(val canciones: List<Cancion>)
+
+/** Catálogo en línea (YouTube Music). Lanza excepción si no hay red o el servicio falla. */
+interface CatalogoEnLinea {
+    suspend fun buscar(consulta: String): ResultadosEnLinea
+    /** Miniatura de la canción (URL https), si se conoce. */
+    fun miniatura(videoId: String): String?
+}
+
+/**
+ * Audio de una canción en línea, listo para pedir por HTTP. `url` caduca (`caducaMs`, hora del sistema) y YouTube
+ * corta las descargas largas, así que se pide por trozos de `trozo` bytes como mucho.
+ */
+class AudioEnLinea(
+    val videoId: String,
+    val url: String,
+    val cabeceras: Map<String, String>,
+    val tamano: Long?,
+    val trozo: Long,
+    val caducaMs: Long?,
+    val mime: String?,
+) {
+    /** Si aún vale, dejando `margenMs` para que no caduque a mitad de una petición. */
+    fun vigente(ahoraMs: Long, margenMs: Long = 60_000): Boolean = caducaMs == null || ahoraMs + margenMs < caducaMs
+
+    /**
+     * Último byte (incluido) de la petición que empieza en `posicion`: hasta el final del trozo, sin pasar del final
+     * del archivo ni de `pedidos` bytes si se pide menos.
+     */
+    fun finTrozo(posicion: Long, pedidos: Long? = null): Long {
+        require(posicion >= 0)
+        var fin = posicion + trozo - 1
+        if (pedidos != null) fin = minOf(fin, posicion + pedidos - 1)
+        if (tamano != null) fin = minOf(fin, tamano - 1)
+        return fin
+    }
+
+    override fun toString() = "AudioEnLinea(videoId=$videoId, tamano=$tamano, trozo=$trozo)"
+}
+
+/** Convierte una canción en línea en audio que se puede pedir. `renovar`: el enlace anterior falló, pide otro. */
+interface ResolutorAudio {
+    suspend fun resolver(videoId: String, renovar: Boolean = false): AudioEnLinea
+}
