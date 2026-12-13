@@ -119,7 +119,7 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
         }
         item {
             Text(
-                "Ignis Música reproduce solo tu música local. No usa cuentas ni envía datos; Internet solo se usa para buscar letras (automático, desactivable, o con «Buscar letra»), para las fotos del podio de artistas (se puede desactivar en Librería local) y, si lo activas, para avisarte de nuevas versiones.",
+                "Ignis Tube reproduce tu música local y la de YouTube Music. No usa cuentas ni envía datos tuyos; Internet se usa para buscar y reproducir en YouTube Music, para buscar letras (automático, desactivable, o con «Buscar letra»), para las fotos del podio de artistas (se puede desactivar en Librería local) y, si lo activas, para avisarte de nuevas versiones.",
                 Modifier.padding(16.dp), fontSize = 12.sp, color = Paleta.TextoSec,
             )
         }
