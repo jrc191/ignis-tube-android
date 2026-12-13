@@ -89,7 +89,7 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
     var dialogoTemporizador by remember { mutableStateOf(false) }
     var dialogoMarcadores by remember { mutableStateOf(false) }
     var dialogoBuscarLetra by remember { mutableStateOf(false) }
-    var dialogoEscribirLetra by remember { mutableStateOf(false) }
+    var escribirLetra by rememberSaveable { mutableStateOf(false) }
     var dialogoTransicion by remember { mutableStateOf(false) }
     val tinte by androidx.compose.animation.animateColorAsState(colorDePortada(c.uri), Animacion.CAMBIO_CANCION.spec(tween(ms(450))), label = "tinte")
     val fondo = Brush.verticalGradient(listOf(Color(tinte.red * 0.4f + 0.05f, tinte.green * 0.4f + 0.06f, tinte.blue * 0.4f + 0.07f), Paleta.Lienzo), endY = 1600f)
@@ -251,12 +251,12 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                                 if (e.indice in 0 until e.cola.lastIndex) Accion("Transición con la siguiente", Iconos.Orden) { dialogoTransicion = true } else null,
                                 Accion("Ecualizador", Iconos.Ecualizador) { sub = SubVista.EQ },
                                 Accion("Buscar o escribir letra", Iconos.Letra) { dialogoBuscarLetra = true },
-                                letraActual?.let { l -> Accion(if (l.sincronizada) "Ajustar la sincronización de la letra" else "Sincronizar la letra", Iconos.Sincronizar) { sub = SubVista.SINCRONIZAR } },
+                                letraActual?.let { l -> Accion(if (l.sincronizada) "Ajustar la sincronización de la letra" else "Sincronizar la letra", Iconos.Sincronizar) { escribirLetra = false; sub = SubVista.SINCRONIZAR } },
                             ),
                         )
                     },
                     alLetra = { letraVisible = !letraVisible }, alSalida = { dialogoSalida = true },
-                    alBuscarLetra = { dialogoBuscarLetra = true }, alEscribirLetra = { dialogoEscribirLetra = true },
+                    alBuscarLetra = { dialogoBuscarLetra = true }, alEscribirLetra = { escribirLetra = true; sub = SubVista.SINCRONIZAR },
                 )
                 SubVista.COLA -> Subpantalla("Cola de reproducción", { sub = SubVista.PRINCIPAL }, e, rep, horizontal) {
                     VistaCola(e, rep) { quitada, pos ->
@@ -267,11 +267,9 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                     }
                 }
                 SubVista.EQ -> Subpantalla("Ecualizador", { sub = SubVista.PRINCIPAL }, e, rep, horizontal) { VistaEcualizador(rep) }
-                SubVista.SINCRONIZAR -> letraActual?.let { l ->
-                    EditorSincronizarLetra(e, l, rep, alSalir = { sub = SubVista.PRINCIPAL }) { lrc ->
-                        rep.guardarLetra(lrc); letraVisible = true; sub = SubVista.PRINCIPAL
-                    }
-                } ?: LaunchedEffect(Unit) { sub = SubVista.PRINCIPAL }
+                SubVista.SINCRONIZAR -> EditorSincronizarLetra(e, letraActual, escribirLetra, rep, alSalir = { sub = SubVista.PRINCIPAL }) { texto ->
+                    rep.guardarLetra(texto); letraVisible = true; sub = SubVista.PRINCIPAL
+                }
             }
             }
             AvisosInferiores(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 140.dp))
@@ -285,12 +283,11 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
         e.temporizadorRestanteMs, e.temporizadorFinPista, e.temporizadorCanciones,
         { rep.temporizador(it); dialogoTemporizador = false }, { rep.temporizadorCanciones(it); dialogoTemporizador = false },
     ) { dialogoTemporizador = false }
-    if (dialogoBuscarLetra) DialogoBuscarLetra(c, rep, alEscribir = { dialogoBuscarLetra = false; dialogoEscribirLetra = true }) { dialogoBuscarLetra = false }
+    if (dialogoBuscarLetra) DialogoBuscarLetra(c, rep, alEscribir = { dialogoBuscarLetra = false; escribirLetra = true; sub = SubVista.SINCRONIZAR }) { dialogoBuscarLetra = false }
     if (dialogoTransicion) {
         val siguiente = e.cola.getOrNull(e.indice + 1)
         if (siguiente != null) HojaTransicion(c, siguiente, rep) { dialogoTransicion = false }
     }
-    if (dialogoEscribirLetra) DialogoEscribirLetra({ dialogoEscribirLetra = false }) { rep.guardarLetra(it); letraVisible = true; dialogoEscribirLetra = false }
 }
 
 /** Portada difuminada que ocupa toda la pantalla: da el efecto de cristal detrás de los controles. */
@@ -889,29 +886,11 @@ private fun DialogoBuscarLetra(c: Cancion, rep: ReproductorViewModel, alEscribir
                 Text("Genius no permite descargar letras sin licencia: se abre en el navegador para que la leas o copies.", fontSize = 11.sp, color = Paleta.TextoSec)
                 BotonContorno(onClick = { abrir("https://genius.com/search?q=$consulta") }, Modifier.fillMaxWidth()) { Text("Abrir en Genius") }
                 BotonContorno(onClick = { abrir("https://www.google.com/search?q=" + Uri.encode("letra ${c.artista} ${c.titulo}")) }, Modifier.fillMaxWidth()) { Text("Buscar la letra en la web") }
-                TextButton(onClick = alEscribir, Modifier.fillMaxWidth()) { Text("Escribir o pegar la letra", color = Paleta.Secundario) }
+                TextButton(onClick = alEscribir, Modifier.fillMaxWidth()) { Text("Escribir o pegar la letra y sincronizarla", color = Paleta.Secundario) }
             }
         },
         confirmButton = { TextButton(onClick = { rep.descartarMensajeLetra(); alCerrar() }) { Text("Cerrar") } },
     )
-}
-
-@Composable
-private fun DialogoEscribirLetra(alCerrar: () -> Unit, alGuardar: (String) -> Unit) {
-    var texto by remember { mutableStateOf("") }
-    DialogoFormulario("Escribir letra", alCerrar, { alGuardar(texto) }, texto.isNotBlank()) { horizontal ->
-        if (!horizontal) {
-            Text("Pega la letra. Si lleva tiempos con el formato [mm:ss.xx] se mostrará sincronizada.", fontSize = 12.sp, color = Paleta.TextoSec)
-            Spacer(Modifier.height(8.dp))
-        }
-        // En horizontal el cuadro ocupa todo el hueco que deja el teclado, y la ayuda va dentro como texto de ejemplo.
-        CampoTexto(
-            texto, { texto = it.take(100_000) },
-            if (horizontal) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 320.dp),
-            minLines = if (horizontal) 1 else 6,
-            placeholder = { if (horizontal) Text("Pega la letra. Con tiempos [mm:ss.xx] se mostrará sincronizada.", fontSize = 13.sp) },
-        )
-    }
 }
 
 /**

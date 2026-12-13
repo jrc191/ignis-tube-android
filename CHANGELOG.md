@@ -26,6 +26,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   pulsa «Marcar» al empezar cada verso. Se puede volver 5 s atrás, deshacer el último, tocar un verso para retocarlo
   y quitar un tiempo. Los versos sin marcar se reparten solos y se guarda como letra LRC. Con una letra ya
   sincronizada, sirve para ajustar sus tiempos.
+- **Escribir la letra y sincronizarla en la misma pantalla**: «Escribir letra» ya no es un cuadro pequeño. Tiene
+  botón «Pegar», separa el texto en versos solo (quita las líneas vacías y los encabezados como «[Coro]» de Genius) y
+  con «Sincronizar N versos» se pasa directamente a marcarlos. Se puede volver a editar el texto sin perder los
+  tiempos de los versos que no cambian, o guardar la letra sin sincronizar.
 - **Varias colas** (hasta 10, como en Musicolet): en la cola del reproductor aparecen en fila. Tocar otra la pone a
   sonar donde se quedó, con su canción y su posición; tocar la activa permite renombrarla o borrarla. «Nueva» empieza
   otra cola con la canción que suena, sin cortarla, y el menú de cada canción tiene «Reproducir en una cola nueva».

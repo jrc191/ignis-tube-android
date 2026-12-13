@@ -32,4 +32,14 @@ class SincronizarLetraTest {
         val plana = LectorLrc.leer("hola\n\nadiós")!!
         assertEquals(listOf(null, null), SincronizacionLetra.desde(plana).tiempos)
     }
+
+    @Test fun detectaLosVersosDeUnTextoPegado() {
+        val pegado = "[Intro]\n\n  Hola, ¿qué tal?  \n(Coro)\nYo no me voy\n\n[Verso 1: Xiyo]\n(oh-oh-oh)\nFin\n"
+        val s = SincronizacionLetra.desdeTexto(pegado)
+        assertEquals(listOf("Hola, ¿qué tal?", "Yo no me voy", "(oh-oh-oh)", "Fin"), s.versos)
+        assertEquals(listOf<Long?>(null, null, null, null), s.tiempos)
+        val lrc = SincronizacionLetra.desdeTexto("[00:01.00] uno\n[00:02.50] dos")
+        assertEquals(listOf<Long?>(1000L, 2500L), lrc.tiempos)
+        assertEquals(0, SincronizacionLetra.desdeTexto("   \n").versos.size)
+    }
 }

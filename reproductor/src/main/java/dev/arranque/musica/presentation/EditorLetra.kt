@@ -35,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -55,8 +56,9 @@ import dev.arranque.musica.domain.formatearTiempo
 
 /** Guarda el avance al girar la pantalla: versos y tiempos en un texto (-1 = sin marcar). */
 private val SaverSincronizacion = Saver<SincronizacionLetra, String>(
-    save = { s -> s.tiempos.joinToString(",") { (it ?: -1L).toString() } + "\n" + s.versos.joinToString("\n") },
+    save = { s -> if (s.versos.isEmpty()) "" else s.tiempos.joinToString(",") { (it ?: -1L).toString() } + "\n" + s.versos.joinToString("\n") },
     restore = { t ->
+        if (t.isEmpty()) return@Saver SincronizacionLetra(emptyList(), emptyList())
         val tiempos = t.substringBefore('\n').split(',').map { v -> v.toLongOrNull()?.takeIf { it >= 0 } }
         val versos = t.substringAfter('\n').split('\n')
         if (tiempos.size == versos.size) SincronizacionLetra(versos, tiempos) else null
@@ -64,30 +66,119 @@ private val SaverSincronizacion = Saver<SincronizacionLetra, String>(
 )
 
 /**
- * Sincronizar la letra a mano, como en los editores de LRC: suena la canción y se pulsa «Marcar» justo cuando empieza
- * cada verso. Tocar un verso lo elige (y, si ya tenía tiempo, vuelve un poco antes para comprobarlo).
+ * Escribir y sincronizar la letra, en una sola pantalla. Primero se pega o escribe el texto y se separa solo en versos
+ * (sin líneas vacías ni encabezados como «[Coro]»); después, como en los editores de LRC, suena la canción y se pulsa
+ * «Marcar» justo cuando empieza cada verso. Tocar un verso lo elige (y, si ya tenía tiempo, vuelve un poco antes).
  */
 @Composable
-internal fun EditorSincronizarLetra(e: EstadoReproductor, letra: Letra, rep: ReproductorViewModel, alSalir: () -> Unit, alGuardar: (String) -> Unit) {
-    val inicial = rememberSaveable(e.actual?.id, saver = SaverSincronizacion) { SincronizacionLetra.desde(letra) }
-    var s by rememberSaveable(e.actual?.id, stateSaver = SaverSincronizacion) { mutableStateOf(inicial) }
-    var cursor by rememberSaveable(e.actual?.id) { mutableIntStateOf(inicial.siguiente) }
+internal fun EditorSincronizarLetra(
+    e: EstadoReproductor, letra: Letra?, empezarEscribiendo: Boolean, rep: ReproductorViewModel,
+    alSalir: () -> Unit, alGuardar: (String) -> Unit,
+) {
+    val id = e.actual?.id
+    val inicial = rememberSaveable(id, saver = SaverSincronizacion) { letra?.let { SincronizacionLetra.desde(it) } ?: SincronizacionLetra(emptyList(), emptyList()) }
+    var s by rememberSaveable(id, stateSaver = SaverSincronizacion) { mutableStateOf(inicial) }
+    var cursor by rememberSaveable(id) { mutableIntStateOf(inicial.siguiente.coerceAtLeast(0)) }
+    var escribiendo by rememberSaveable(id) { mutableStateOf(empezarEscribiendo || inicial.versos.isEmpty()) }
+    val textoInicial = remember(inicial) { inicial.versos.joinToString("\n") }
+    var texto by rememberSaveable(id) { mutableStateOf(textoInicial) }
     var confirmarSalida by rememberSaveable { mutableStateOf(false) }
+    val cambios = s != inicial || texto != textoInicial
+    BackHandlerEditor(cambios) { confirmarSalida = true }
+    // Al guardar: con algún tiempo marcado, como LRC; sin ninguno, la letra tal cual (sin sincronizar).
+    fun guardar() = alGuardar(if (s.marcados > 0) s.lrc() else s.versos.joinToString("\n"))
+    fun aplicarTexto() {
+        val nueva = SincronizacionLetra.desdeTexto(texto)
+        // Los versos que no han cambiado conservan su tiempo.
+        s = if (nueva.marcados > 0) nueva
+            else nueva.copy(tiempos = nueva.versos.mapIndexed { i, v -> if (s.versos.getOrNull(i) == v) s.tiempos[i] else null })
+        cursor = s.siguiente.coerceAtLeast(0)
+        escribiendo = false
+    }
+
+    if (escribiendo || s.versos.isEmpty()) EscribirLetra(texto, { texto = it }, { if (cambios) confirmarSalida = true else alSalir() }, ::aplicarTexto) {
+        s = SincronizacionLetra.desdeTexto(texto); guardar()
+    } else MarcarVersos(e, s, { s = it }, cursor, { cursor = it }, rep, { if (cambios) confirmarSalida = true else alSalir() }, { texto = s.versos.joinToString("\n"); escribiendo = true }, ::guardar)
+
+    if (confirmarSalida) Dialogo(
+        onDismissRequest = { confirmarSalida = false }, containerColor = Flotantes.Fondo, shape = Flotantes.FormaMenu,
+        title = { Text("¿Salir sin guardar?") },
+        text = { Text("Se perderá la letra que has escrito o los tiempos que has marcado.", color = Paleta.TextoSec) },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmarSalida = false
+                if (escribiendo) s = SincronizacionLetra.desdeTexto(texto)
+                if (s.versos.isNotEmpty()) guardar() else alSalir()
+            }) { Text("Guardar", color = Paleta.Primario, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = { confirmarSalida = false; alSalir() }) { Text("Descartar", color = Paleta.Error) } },
+    )
+}
+
+/** Primer paso: pegar o escribir la letra. Debajo se ve cuántos versos se han detectado. */
+@Composable
+private fun EscribirLetra(texto: String, alCambiar: (String) -> Unit, alAtras: () -> Unit, alSincronizar: () -> Unit, alGuardarSinSincronizar: () -> Unit) {
+    val portapapeles = androidx.compose.ui.platform.LocalClipboardManager.current
+    val versos = remember(texto) { SincronizacionLetra.desdeTexto(texto).versos.size }
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = alAtras) { Icon(Iconos.Atras, "Volver al reproductor") }
+            Text("Escribir letra", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            TextButton(onClick = alGuardarSinSincronizar, enabled = versos > 0) {
+                Text("Guardar", color = if (versos > 0) Paleta.Primario else Paleta.TextoSec, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text(
+            "Pega la letra tal cual: se separa sola en versos, sin líneas vacías ni encabezados como [Coro]. Si ya trae tiempos [mm:ss.xx], se conservan.",
+            fontSize = 12.sp, color = Paleta.TextoSec,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BotonTonal(onClick = { portapapeles.getText()?.text?.takeIf { it.isNotBlank() }?.let { alCambiar(it.take(100_000)) } }) {
+                Icon(Iconos.Letra, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Pegar")
+            }
+            BotonContorno(onClick = { alCambiar("") }, enabled = texto.isNotEmpty()) {
+                Icon(Iconos.Borrar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Vaciar")
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        CampoTexto(
+            texto, { alCambiar(it.take(100_000)) }, Modifier.fillMaxWidth().weight(1f),
+            placeholder = { Text("Escribe o pega aquí la letra, un verso por línea…") },
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(22.dp))
+                .background(if (versos > 0) Paleta.Secundario.copy(alpha = 0.9f) else Paleta.Tonal)
+                .clickable(enabled = versos > 0, onClick = alSincronizar),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (versos > 0) "Sincronizar $versos ${if (versos == 1) "verso" else "versos"}" else "Pega o escribe la letra",
+                color = if (versos > 0) Paleta.Lienzo else Paleta.TextoSec, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** Segundo paso: marcar cada verso mientras suena la canción. */
+@Composable
+private fun MarcarVersos(
+    e: EstadoReproductor, s: SincronizacionLetra, alCambiar: (SincronizacionLetra) -> Unit, cursor: Int, alCursor: (Int) -> Unit,
+    rep: ReproductorViewModel, alAtras: () -> Unit, alEditarTexto: () -> Unit, alGuardar: () -> Unit,
+) {
     val posicion by rep.posicion.collectAsState()
     val haptica = LocalHapticFeedback.current
     val lista = rememberLazyListState()
-    val cambios = s != inicial
     // El verso que toca queda a la vista, con uno o dos por encima para no perder el hilo.
     LaunchedEffect(cursor) { lista.animateScrollToItem((cursor - 2).coerceAtLeast(0)) }
-    BackHandlerEditor(cambios) { confirmarSalida = true }
-
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (cambios) confirmarSalida = true else alSalir() }) { Icon(Iconos.Atras, "Volver al reproductor") }
+            IconButton(onClick = alAtras) { Icon(Iconos.Atras, "Volver al reproductor") }
             Text("Sincronizar letra", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Medium)
-            TextButton(onClick = { alGuardar(s.lrc()) }, enabled = s.marcados > 0) {
-                Text("Guardar", color = if (s.marcados > 0) Paleta.Primario else Paleta.TextoSec, fontWeight = FontWeight.Bold)
-            }
+            IconButton(onClick = alEditarTexto) { Icon(Iconos.Editar, "Editar el texto de la letra", tint = Paleta.TextoSec) }
+            TextButton(onClick = alGuardar) { Text("Guardar", color = Paleta.Primario, fontWeight = FontWeight.Bold) }
         }
         Text(
             "Pulsa «Marcar» justo cuando empiece cada verso. Toca un verso para elegirlo. Los que dejes sin marcar se reparten solos al guardar.",
@@ -103,9 +194,9 @@ internal fun EditorSincronizarLetra(e: EstadoReproductor, letra: Letra, rep: Rep
             itemsIndexed(s.versos, key = { i, _ -> i }) { i, verso ->
                 val t = s.tiempos[i]
                 FilaVerso(i == cursor, t, verso, alElegir = {
-                    cursor = i
+                    alCursor(i)
                     if (t != null) rep.buscar((t - 1500).coerceAtLeast(0))
-                }, alQuitar = { s = s.quitar(i) })
+                }, alQuitar = { alCambiar(s.quitar(i)) })
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -116,7 +207,7 @@ internal fun EditorSincronizarLetra(e: EstadoReproductor, letra: Letra, rep: Rep
                 // Vuelve al verso anterior, le quita el tiempo y retrocede para marcarlo otra vez.
                 val anterior = (cursor - 1).coerceAtLeast(0)
                 val t = s.tiempos[anterior]
-                s = s.quitar(anterior); cursor = anterior
+                alCambiar(s.quitar(anterior)); alCursor(anterior)
                 rep.buscar(((t ?: posicion) - 3000).coerceAtLeast(0))
             })
         }
@@ -127,8 +218,8 @@ internal fun EditorSincronizarLetra(e: EstadoReproductor, letra: Letra, rep: Rep
                 .background(if (listo) Paleta.Tonal else Paleta.Secundario.copy(alpha = 0.9f))
                 .clickable(enabled = !listo) {
                     haptica.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    s = s.marcar(cursor, posicion)
-                    cursor += 1
+                    alCambiar(s.marcar(cursor, posicion))
+                    alCursor(cursor + 1)
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -140,14 +231,6 @@ internal fun EditorSincronizarLetra(e: EstadoReproductor, letra: Letra, rep: Rep
         }
         Spacer(Modifier.height(8.dp))
     }
-
-    if (confirmarSalida) Dialogo(
-        onDismissRequest = { confirmarSalida = false }, containerColor = Flotantes.Fondo, shape = Flotantes.FormaMenu,
-        title = { Text("¿Salir sin guardar?") },
-        text = { Text("Se perderán los tiempos que has marcado.", color = Paleta.TextoSec) },
-        confirmButton = { TextButton(onClick = { confirmarSalida = false; alGuardar(s.lrc()) }) { Text("Guardar", color = Paleta.Primario, fontWeight = FontWeight.Bold) } },
-        dismissButton = { TextButton(onClick = { confirmarSalida = false; alSalir() }) { Text("Descartar", color = Paleta.Error) } },
-    )
 }
 
 @Composable

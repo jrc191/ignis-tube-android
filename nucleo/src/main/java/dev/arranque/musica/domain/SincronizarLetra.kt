@@ -50,6 +50,21 @@ data class SincronizacionLetra(val versos: List<String>, val tiempos: List<Long?
             return SincronizacionLetra(lineas.map { it.texto }, lineas.map { if (letra.sincronizada) it.ms else null })
         }
 
+        /**
+         * Versos a partir de un texto pegado: una línea por verso, sin líneas vacías ni encabezados de sección como
+         * «[Coro]» o «[Verso 1: Artista]» (los de Genius). Si el texto ya trae tiempos LRC, se conservan.
+         */
+        fun desdeTexto(texto: String): SincronizacionLetra {
+            val letra = LectorLrc.leer(texto) ?: return SincronizacionLetra(emptyList(), emptyList())
+            val lineas = letra.lineas.filter { it.texto.isNotBlank() && !(!letra.sincronizada && esEncabezado(it.texto)) }
+            return SincronizacionLetra(lineas.map { it.texto.trim() }, lineas.map { if (letra.sincronizada) it.ms else null })
+        }
+
+        private fun esEncabezado(linea: String): Boolean {
+            val t = linea.trim()
+            return (t.startsWith("[") && t.endsWith("]")) || (t.startsWith("(") && t.endsWith(")") && t.length <= 30 && t.contains(Regex("(?i)coro|estribillo|verso|intro|outro|puente|chorus|verse|bridge|hook|pre-?coro|pre-?chorus")))
+        }
+
         /** `mm:ss.xx` (centésimas), como en los ficheros LRC. */
         fun marca(ms: Long): String {
             val c = ms.coerceAtLeast(0) / 10
