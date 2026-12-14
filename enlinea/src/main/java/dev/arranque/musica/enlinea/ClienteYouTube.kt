@@ -2,6 +2,7 @@ package dev.arranque.musica.enlinea
 
 import com.metrolist.innertubex.InnerTube
 import com.metrolist.innertubex.cipher.YouTubeCipherService
+import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
@@ -17,6 +18,9 @@ import dev.arranque.musica.domain.AudioEnLinea
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.CatalogoEnLinea
 import dev.arranque.musica.domain.NombresMusica
+import dev.arranque.musica.domain.PoliticaRed
+import dev.arranque.musica.domain.RedNoPermitida
+import dev.arranque.musica.domain.ReglasRed
 import dev.arranque.musica.domain.ResolutorAudio
 import dev.arranque.musica.domain.ResultadosEnLinea
 import dev.arranque.musica.domain.SeccionAlbumes
@@ -34,9 +38,10 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * YouTube Music sin cuenta, con InnerTubeX: busca canciones y convierte un id de vídeo en el enlace de su audio.
- * Sin tokens de atestación (PO token): InnerTubeX prueba los clientes que no los necesitan.
+ * Sin tokens de atestación (PO token): InnerTubeX prueba los clientes que no los necesitan. `politica` se consulta antes
+ * de cada petición: si la red no está permitida, lanza [RedNoPermitida]; con ahorro, pide el audio de menos calidad.
  */
-class ClienteYouTube : CatalogoEnLinea, ResolutorAudio {
+class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea, ResolutorAudio {
     private val json = Json { ignoreUnknownKeys = true }
     private val http = HttpClient(OkHttp) {
         install(ContentNegotiation) { json(json) }
@@ -70,7 +75,12 @@ class ClienteYouTube : CatalogoEnLinea, ResolutorAudio {
     private val miniaturas = ConcurrentHashMap<String, String>()
     private val resueltos = ConcurrentHashMap<String, AudioEnLinea>()
 
+    private fun comprobarRed() {
+        if (politica()?.permitida() == false) throw RedNoPermitida()
+    }
+
     override suspend fun buscar(consulta: String): ResultadosEnLinea {
+        comprobarRed()
         val pagina = tube.searchPage(consulta, SearchFilter.SONGS)
         return ResultadosEnLinea(pagina.items.filterIsInstance<SongItem>().mapNotNull { cancionDe(it) })
     }
@@ -83,8 +93,10 @@ class ClienteYouTube : CatalogoEnLinea, ResolutorAudio {
     override suspend fun artista(nombre: String): ArtistaEnLinea? {
         val q = nombre.trim()
         if (q.isEmpty()) return null
+        comprobarRed()
         val encontrado = tube.searchPage(q, SearchFilter.ARTISTS).items.filterIsInstance<ArtistItem>()
             .firstOrNull { NombresMusica.mismoArtista(it.title, q) } ?: return null
+        comprobarRed()
         val pagina = tube.artistPage(encontrado.id) ?: return null
         val nombreArtista = pagina.artist.title.ifBlank { encontrado.title }
         val populares = pagina.sections.firstOrNull { s -> s.items.any { it is SongItem } }?.items.orEmpty()
@@ -108,14 +120,21 @@ class ClienteYouTube : CatalogoEnLinea, ResolutorAudio {
         return cancionEnLinea(s.id, s.title, artistas, s.album?.name, (s.durationSeconds ?: 0) * 1000L)
     }
 
-    override fun miniatura(videoId: String): String? =
-        miniaturas[videoId] ?: "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+    override fun miniatura(videoId: String): String? {
+        val ahorro = politica()?.ahorro == true
+        return miniaturas[videoId]?.let { ReglasRed.miniatura(it, ahorro) }
+            ?: "https://i.ytimg.com/vi/$videoId/${if (ahorro) "mqdefault" else "hqdefault"}.jpg"
+    }
 
     // expiresAt es un kotlin.time.Instant, experimental en algunas versiones de Kotlin.
     @OptIn(kotlin.time.ExperimentalTime::class)
     override suspend fun resolver(videoId: String, renovar: Boolean): AudioEnLinea {
-        if (!renovar) resueltos[videoId]?.takeIf { it.vigente(System.currentTimeMillis()) }?.let { return it }
-        val s = extractor.extract(videoId, pistas) ?: throw IOException("YouTube no da audio para $videoId")
+        comprobarRed()
+        // Con ahorro, el formato de menos bitrate (InnerTubeX prefiere mp4/AAC); si no, el de siempre.
+        val calidad = if (politica()?.ahorro == true) AudioQuality.LOW else AudioQuality.AUTO
+        val clave = "$videoId|$calidad"
+        if (!renovar) resueltos[clave]?.takeIf { it.vigente(System.currentTimeMillis()) }?.let { return it }
+        val s = extractor.extract(videoId, pistas, audioQuality = calidad) ?: throw IOException("YouTube no da audio para $videoId")
         val audio = AudioEnLinea(
             videoId = videoId,
             url = s.audioUrl,
@@ -126,7 +145,7 @@ class ClienteYouTube : CatalogoEnLinea, ResolutorAudio {
             caducaMs = s.expiresAt?.toEpochMilliseconds(),
             mime = s.mimeType,
         )
-        resueltos[videoId] = audio
+        resueltos[clave] = audio
         return audio
     }
 

@@ -3,6 +3,7 @@ package dev.arranque.musica.enlinea
 import dev.arranque.musica.domain.ArtistaEnLinea
 import dev.arranque.musica.domain.AudioEnLinea
 import dev.arranque.musica.domain.CatalogoEnLinea
+import dev.arranque.musica.domain.PoliticaRed
 import dev.arranque.musica.domain.ResolutorAudio
 import dev.arranque.musica.domain.ResultadosEnLinea
 
@@ -11,7 +12,9 @@ import dev.arranque.musica.domain.ResultadosEnLinea
  * no al abrir la app.
  */
 object YouTubeMusic : CatalogoEnLinea, ResolutorAudio {
-    private val cliente by lazy { ClienteYouTube() }
+    /** La pone la app al arrancar: «Solo con Wi-Fi» y «Ahorro de datos». Sin ella, todo permitido y calidad normal. */
+    @Volatile var politica: PoliticaRed? = null
+    private val cliente by lazy { ClienteYouTube { politica } }
 
     override suspend fun buscar(consulta: String): ResultadosEnLinea = cliente.buscar(consulta)
     override suspend fun artista(nombre: String): ArtistaEnLinea? = cliente.artista(nombre)
