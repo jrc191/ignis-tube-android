@@ -63,6 +63,8 @@ interface CatalogoEnLinea {
     suspend fun buscar(consulta: String): ResultadosEnLinea
     /** Lo que el catálogo propone mientras se escribe `texto` (como mucho unas pocas búsquedas). */
     suspend fun sugerencias(texto: String): List<String>
+    /** Canciones parecidas a la del vídeo `videoId` (su radio), sin ella misma. */
+    suspend fun radio(videoId: String): List<Cancion>
     /**
      * El artista cuyo nombre coincide con `nombre` (ver [NombresMusica.mismoArtista]), o null si el catálogo no tiene
      * ninguno que coincida.
