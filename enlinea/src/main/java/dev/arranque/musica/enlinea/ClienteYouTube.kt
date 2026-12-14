@@ -6,6 +6,7 @@ import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
+import com.metrolist.innertubex.models.YouTubeClient
 import com.metrolist.innertubex.pages.AlbumItem
 import com.metrolist.innertubex.pages.ArtistItem
 import com.metrolist.innertubex.pages.SearchFilter
@@ -31,8 +32,14 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
@@ -83,6 +90,36 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         comprobarRed()
         val pagina = tube.searchPage(consulta, SearchFilter.SONGS)
         return ResultadosEnLinea(pagina.items.filterIsInstance<SongItem>().mapNotNull { cancionDe(it) })
+    }
+
+    /**
+     * Sugerencias de búsqueda de YouTube Music para lo escrito. InnerTubeX da la respuesta en crudo: se leen los
+     * `searchSuggestionRenderer` (texto de la sugerencia en sus `runs`) y se descarta lo demás (artistas, canciones).
+     */
+    override suspend fun sugerencias(texto: String): List<String> {
+        val q = texto.trim()
+        if (q.length < 2) return emptyList()
+        comprobarRed()
+        val r = tube.getSearchSuggestions(YouTubeClient.WEB_REMIX, q)
+        if (!r.status.isSuccess()) throw IOException("YouTube Music no da sugerencias (${r.status.value})")
+        val salida = LinkedHashSet<String>()
+        recogerSugerencias(json.parseToJsonElement(r.bodyAsText()), salida)
+        return salida.filter { it.isNotBlank() }.take(MAX_SUGERENCIAS)
+    }
+
+    private fun recogerSugerencias(e: JsonElement, salida: MutableSet<String>) {
+        when (e) {
+            is JsonObject -> {
+                (e["searchSuggestionRenderer"] as? JsonObject)?.let { s ->
+                    val runs = ((s["suggestion"] as? JsonObject)?.get("runs") as? JsonArray).orEmpty()
+                    salida += runs.joinToString("") { ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.content.orEmpty() }.trim()
+                    return
+                }
+                e.values.forEach { recogerSugerencias(it, salida) }
+            }
+            is JsonArray -> e.forEach { recogerSugerencias(it, salida) }
+            else -> Unit
+        }
     }
 
     /**
@@ -150,6 +187,7 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
     }
 
     companion object {
+        private const val MAX_SUGERENCIAS = 6
         /** Las miniaturas de YouTube Music llevan el tamaño en la URL («=w120-h120…»): se piden más grandes. */
         internal fun ampliar(url: String): String = url.replace(Regex("=w\\d+-h\\d+"), "=w544-h544")
     }
