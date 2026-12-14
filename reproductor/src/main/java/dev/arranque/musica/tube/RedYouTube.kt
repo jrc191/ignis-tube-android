@@ -95,6 +95,10 @@ object RedYouTube {
         RedDelMovil.iniciar(contexto)
         dev.arranque.musica.enlinea.YouTubeMusic.politica = politica
         dev.arranque.musica.player.FuentesEnLinea.politica = politica
+        // Portada de la notificación: la miniatura (pequeña con ahorro); con «Solo con Wi-Fi» y sin Wi-Fi, ninguna.
+        dev.arranque.musica.player.FuentesEnLinea.portada = { id ->
+            if (politica.permitida()) dev.arranque.musica.enlinea.YouTubeMusic.miniatura(id) else null
+        }
     }
 }
 

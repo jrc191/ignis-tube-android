@@ -14,6 +14,10 @@ import dev.arranque.musica.domain.RedNoPermitida
 import dev.arranque.musica.domain.ReglasRed
 import dev.arranque.musica.domain.UriEnLinea
 
+/** Portada en línea de una canción `yt://` para la notificación; null si es local o no se sabe. */
+internal fun portadaEnLinea(c: dev.arranque.musica.domain.Cancion): android.net.Uri? =
+    UriEnLinea.videoId(c.uri)?.let { FuentesEnLinea.portada?.invoke(it) }?.let(android.net.Uri::parse)
+
 /** ¿Viene este error (o alguna de sus causas) de que la red no permite YouTube Music? */
 fun Throwable.esRedNoPermitida(): Boolean = generateSequence(this) { it.cause }.take(10).any { it is RedNoPermitida }
 

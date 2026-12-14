@@ -11,6 +11,7 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Portada en la notificación** (y en la pantalla de bloqueo) para las canciones de YouTube Music.
 - **Sugerencias en Explorar** mientras escribes, como en YouTube Music. Pulsar una la busca; el lápiz la copia al campo
   para seguir escribiendo.
 - **Inicio sin música en el móvil** ya no dice «biblioteca vacía»: lleva a Explorar y deja elegir la carpeta aparte.

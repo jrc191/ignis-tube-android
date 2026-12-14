@@ -385,7 +385,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private fun item(c: Cancion) =MediaItem.Builder()
         .setMediaId(c.id)
         .setUri(Uri.parse(c.uri))
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(c.titulo).setArtist(c.artista).setAlbumTitle(c.album).build())
+        // Ignis Tube: las de YouTube no traen la portada dentro del audio; va su miniatura.
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(c.titulo).setArtist(c.artista).setAlbumTitle(c.album).setArtworkUri(portadaEnLinea(c)).build())
         .build()
 
     /** El servicio de medios (de cada app) mantiene el audio vivo con la pantalla apagada y muestra la notificación. */

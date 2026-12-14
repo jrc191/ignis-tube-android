@@ -23,6 +23,8 @@ object FuentesEnLinea {
     @Volatile var resolutor: ResolutorAudio? = null
     /** «Solo con Wi-Fi» y «Ahorro de datos». Sin ella, todo permitido. */
     @Volatile var politica: PoliticaRed? = null
+    /** URL https de la portada de un vídeo (para la notificación y la pantalla de bloqueo), o null si no se sabe. */
+    @Volatile var portada: ((videoId: String) -> String?)? = null
 
     /** Lanza [RedNoPermitida] si ahora no se puede pedir nada a YouTube Music. */
     fun comprobarRed() {
