@@ -13,6 +13,7 @@ import com.metrolist.innertubex.pages.SearchFilter
 import com.metrolist.innertubex.pages.SongItem
 import com.metrolist.innertubex.pages.artistPage
 import com.metrolist.innertubex.pages.searchPage
+import com.metrolist.innertubex.pages.watchQueue
 import dev.arranque.musica.domain.AlbumEnLinea
 import dev.arranque.musica.domain.ArtistaEnLinea
 import dev.arranque.musica.domain.AudioEnLinea
@@ -90,6 +91,13 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         comprobarRed()
         val pagina = tube.searchPage(consulta, SearchFilter.SONGS)
         return ResultadosEnLinea(pagina.items.filterIsInstance<SongItem>().mapNotNull { cancionDe(it) })
+    }
+
+    /** La radio de YouTube Music del vídeo (la lista automática «RDAMVM…», como la de Metrolist), sin él mismo. */
+    override suspend fun radio(videoId: String): List<Cancion> {
+        comprobarRed()
+        val cola = tube.watchQueue(videoId = videoId, playlistId = "RDAMVM$videoId")
+        return cola.items.items.mapNotNull { cancionDe(it) }.filter { UriEnLinea.videoId(it.uri) != videoId }
     }
 
     /**
