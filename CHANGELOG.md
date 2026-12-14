@@ -11,6 +11,8 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Sugerencias en Explorar** mientras escribes, como en YouTube Music. Pulsar una la busca; el lápiz la copia al campo
+  para seguir escribiendo.
 - **Inicio sin música en el móvil** ya no dice «biblioteca vacía»: lleva a Explorar y deja elegir la carpeta aparte.
 - **Ajustes de YouTube Music** con dos interruptores, apagados de serie:
   - **Ahorro de datos**: audio de menor calidad, miniaturas más pequeñas y sin cargar por adelantado la siguiente

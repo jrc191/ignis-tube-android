@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -121,15 +122,19 @@ fun PantallaExplorar(
     var reintento by remember { mutableIntStateOf(0) }
     val teclado = LocalSoftwareKeyboardController.current
     val estado = rememberBusquedaEnLinea(consulta, reintento)
+    // Sugerencias solo mientras se escribe: elegir una, una reciente o pulsar «buscar» las esconde.
+    var sugerir by remember { mutableStateOf(false) }
+    val sugerencias = rememberSugerencias(consulta, sugerir).filterNot { it.equals(consulta.trim(), ignoreCase = true) }
+    fun elegir(q: String) { sugerir = false; alCambiar(q); recientes.anotar(q); teclado?.hide() }
 
     Column(Modifier.fillMaxSize()) {
         CampoTexto(
-            consulta, alCambiar, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true,
+            consulta, { sugerir = true; alCambiar(it) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true,
             placeholder = { Text("Buscar en YouTube Music", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(Iconos.Buscar, null, tint = Paleta.TextoSec) },
             trailingIcon = { if (consulta.isNotEmpty()) IconButton(onClick = { alCambiar("") }) { Icon(Iconos.Cerrar, "Borrar texto") } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { recientes.anotar(consulta); teclado?.hide() }),
+            keyboardActions = KeyboardActions(onSearch = { sugerir = false; recientes.anotar(consulta); teclado?.hide() }),
             shape = if (esCristal) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = Paleta.Superficie, unfocusedContainerColor = Paleta.Superficie,
@@ -138,6 +143,18 @@ fun PantallaExplorar(
             ),
         )
         LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(top = 8.dp, bottom = 16.dp))) {
+            items(sugerencias, key = { "s-$it" }) { q ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { elegir(q) }.padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Iconos.Buscar, null, tint = Paleta.TextoSec)
+                    Spacer(Modifier.width(16.dp))
+                    Text(q, Modifier.weight(1f).padding(vertical = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                    // Copia la sugerencia al campo para seguir escribiendo sobre ella.
+                    IconButton(onClick = { alCambiar(q) }) { Icon(Iconos.Editar, "Seguir escribiendo «$q»", tint = Paleta.TextoSec) }
+                }
+            }
             if (estado == BusquedaEnLinea.Inactiva) {
                 if (recientes.lista.isEmpty()) item(key = "ayuda") {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -159,7 +176,7 @@ fun PantallaExplorar(
                     }
                     items(recientes.lista.toList(), key = { "r-$it" }) { q ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { alCambiar(q); recientes.anotar(q) }.padding(start = 16.dp),
+                            Modifier.fillMaxWidth().clickable { elegir(q) }.padding(start = 16.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Start,
                         ) {
                             Icon(Iconos.Historial, null, tint = Paleta.TextoSec)

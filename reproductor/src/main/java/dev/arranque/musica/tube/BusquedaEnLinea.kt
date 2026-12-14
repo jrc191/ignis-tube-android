@@ -70,6 +70,28 @@ fun rememberBusquedaEnLinea(consulta: String, reintento: Int = 0): BusquedaEnLin
     return estado
 }
 
+/** Sugerencias de YouTube Music para lo escrito, un cuarto de segundo después de la última letra; vacías si fallan. */
+@Composable
+fun rememberSugerencias(texto: String, activas: Boolean): List<String> {
+    val permitido = rememberYouTubePermitido()
+    val lista by produceState(emptyList<String>(), texto, activas, permitido) {
+        val q = texto.trim()
+        if (!activas || !permitido || q.length < 2) {
+            value = emptyList()
+            return@produceState
+        }
+        delay(250)
+        value = try {
+            withContext(Dispatchers.IO) { YouTubeMusic.sugerencias(q) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    return lista
+}
+
 /**
  * Canciones de YouTube Music de una búsqueda. `resumen`: en «Todo» solo las primeras. Al pulsar una canción suena la
  * lista de resultados desde ella; `alMenu` abre sus acciones (cola, artista, compartir). `cabecera`: el rótulo «En
