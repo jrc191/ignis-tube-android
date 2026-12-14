@@ -2,6 +2,7 @@ package dev.arranque.musica.tube
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import dev.arranque.musica.domain.ReglasRed
 import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.enlinea.YouTubeMusic
 import java.io.IOException
@@ -21,7 +22,10 @@ object MiniaturasEnLinea {
 
     /** Imagen https (miniatura de un vídeo, portada de un álbum, foto de un artista) en cuadrado de `maxLado` píxeles. */
     fun cargarUrl(url: String, maxLado: Int): Bitmap? {
-        val bytes = descargar(url) ?: return null
+        // «Solo con Wi-Fi»: tampoco se descargan imágenes; con ahorro, la miniatura pequeña.
+        val politica = RedYouTube.politica
+        if (!politica.permitida()) return null
+        val bytes = descargar(ReglasRed.miniatura(url, politica.ahorro)) ?: return null
         val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
         // Las de i.ytimg.com son 4:3 con franjas negras arriba y abajo (vídeo 16:9): se recorta solo la imagen.
         val lado = minOf(b.width, b.height, if ("i.ytimg.com" in url) b.width * 9 / 16 else Int.MAX_VALUE)

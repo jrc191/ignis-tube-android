@@ -11,6 +11,12 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Ajustes de YouTube Music** con dos interruptores, apagados de serie:
+  - **Ahorro de datos**: audio de menor calidad, miniaturas más pequeñas y sin cargar por adelantado la siguiente
+    canción de YouTube (el fundido sigue funcionando).
+  - **Solo con Wi-Fi**: con datos móviles o un punto de acceso no se busca ni suena nada de YouTube Music. Explorar lo
+    explica, la página de artista enseña solo tu biblioteca y las canciones de YouTube de la cola se saltan con un
+    aviso. Si se pierde el Wi-Fi a mitad de una, suena lo ya descargado y se pausa con un aviso.
 - **Página de artista con YouTube Music**: al abrir un artista (desde la biblioteca, el reproductor, el menú de una
   canción o Explorar) se ven en una sola página sus canciones de la biblioteca, sus populares en YouTube Music (sin las
   que ya tienes) y sus álbumes y singles. «Reproducir» y «Aleatorio» ponen todo en una sola cola. Si no tienes nada

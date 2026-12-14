@@ -85,6 +85,8 @@ sealed interface CargaArtista {
     /** YouTube Music no tiene un artista con ese nombre. */
     data object NoEncontrado : CargaArtista
     data object Fallo : CargaArtista
+    /** «Solo con Wi-Fi» y la red es de datos móviles: no se pide. */
+    data object SinRed : CargaArtista
 }
 
 private fun enMemoria(nombre: String): CargaArtista? {
@@ -103,6 +105,8 @@ private fun rememberArtistaEnLinea(nombre: String, reintento: Int): CargaArtista
             ArtistasEnLinea.obtener(nombre)?.let { CargaArtista.Listo(it) } ?: CargaArtista.NoEncontrado
         } catch (e: CancellationException) {
             throw e
+        } catch (_: dev.arranque.musica.domain.RedNoPermitida) {
+            CargaArtista.SinRed
         } catch (_: Exception) {
             CargaArtista.Fallo
         }
@@ -124,7 +128,9 @@ fun PaginaArtista(
     explorar: (String) -> Unit,
 ) {
     var reintento by remember { mutableIntStateOf(0) }
-    val carga = rememberArtistaEnLinea(nombre, reintento)
+    // «Solo con Wi-Fi» con datos móviles: solo lo de la biblioteca.
+    val permitido = rememberYouTubePermitido()
+    val carga = if (permitido) rememberArtistaEnLinea(nombre, reintento) else CargaArtista.SinRed
     val artista = (carga as? CargaArtista.Listo)?.artista
     val populares = remember(locales, artista) { artista?.let { CoincidenciasEnLinea.sinDuplicados(locales, it.populares) }.orEmpty() }
     val cola = remember(locales, populares) { locales + populares }
@@ -162,6 +168,12 @@ fun PaginaArtista(
                             TextButton({ reintento++ }) { Text("Reintentar") }
                         }
                     }
+                }
+                CargaArtista.SinRed -> item(key = "yt-artista-sin-red") {
+                    Text(
+                        "Sin Wi-Fi: lo de YouTube Music se verá al conectarte a una red Wi-Fi.",
+                        Modifier.padding(16.dp), color = Paleta.TextoSec, fontSize = 13.sp,
+                    )
                 }
                 CargaArtista.NoEncontrado -> item(key = "yt-artista-buscar") { EnlaceBuscar(nombre) { explorar(nombre) } }
                 is CargaArtista.Listo -> seccionesEnLinea(carga.artista, populares, cola, locales.size, actual, rep, alMenu) { a ->

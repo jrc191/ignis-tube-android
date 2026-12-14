@@ -23,6 +23,8 @@ class AppMusica : Application() {
         MotorMusica.integraciones = IntegracionesMovil
         // Ignis Tube: las canciones yt:// las resuelve YouTube Music.
         dev.arranque.musica.player.FuentesEnLinea.resolutor = dev.arranque.musica.enlinea.YouTubeMusic
+        // «Solo con Wi-Fi» y «Ahorro de datos»: los consultan el catálogo y el reproductor antes de cada petición.
+        dev.arranque.musica.tube.RedYouTube.iniciar(this)
     }
 }
 

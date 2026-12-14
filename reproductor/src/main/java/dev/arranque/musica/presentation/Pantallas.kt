@@ -105,6 +105,8 @@ private sealed interface Destino {
     data object AjustesOverlay : Destino
     data object AjustesAnimaciones : Destino
     data object AjustesTele : Destino
+    /** Ignis Tube: ahorro de datos y «Solo con Wi-Fi». */
+    data object AjustesYouTube : Destino
     data object Duplicados : Destino
     data class AnadirALista(val id: Long) : Destino
     /** `clave` de [dev.arranque.musica.domain.ClaveMezcla]: una lista propia o un mix automático. */
@@ -135,6 +137,7 @@ private fun Destino.codigo(): String = when (this) {
     Destino.AjustesOverlay -> "overlay"
     Destino.AjustesAnimaciones -> "animaciones"
     Destino.AjustesTele -> "tele"
+    Destino.AjustesYouTube -> "youtube"
     Destino.Duplicados -> "duplicados"
     is Destino.AnadirALista -> "anadir$SEP$id"
     is Destino.EditorMezcla -> "mezcla$SEP$clave"
@@ -164,6 +167,7 @@ private fun decodificarDestino(t: String): Destino? {
         "overlay" -> Destino.AjustesOverlay
         "animaciones" -> Destino.AjustesAnimaciones
         "tele" -> Destino.AjustesTele
+        "youtube" -> Destino.AjustesYouTube
         "duplicados" -> Destino.Duplicados
         "anadir" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.AnadirALista(it) }
         "mezcla" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.EditorMezcla(it) }
@@ -312,6 +316,12 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     fun permitido() = android.os.Build.VERSION.SDK_INT < 33 ||
         ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
     var notifOk by remember { mutableStateOf(permitido()) }
+    // Ignis Tube: canciones de YouTube saltadas o pausadas por «Solo con Wi-Fi».
+    LaunchedEffect(Unit) {
+        dev.arranque.musica.player.MotorMusica.obtener(ctx).avisosRed.collect { texto ->
+            ambito.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(texto, duration = SnackbarDuration.Long) }
+        }
+    }
     LaunchedEffect(ciclo) { ciclo.repeatOnLifecycle(Lifecycle.State.RESUMED) { notifOk = permitido() } }
     val pedirNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         notifOk = ok
@@ -492,7 +502,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 is Destino.Carpeta -> d.ruta.nombre
                                 Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"; Destino.Historial -> "Historial"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
-                                Destino.AjustesLibreria -> "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.AjustesTele -> "Compartir con la tele"; Destino.Duplicados -> "Duplicados"
+                                Destino.AjustesLibreria -> "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.AjustesTele -> "Compartir con la tele"; Destino.AjustesYouTube -> "YouTube Music"; Destino.Duplicados -> "Duplicados"
                                 else -> "Carpetas de música"
                             },
                             alAtras = { volverDestino() },
@@ -661,7 +671,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             Destino.Ecualizador -> Box(Modifier.padding(horizontal = 16.dp)) { VistaEcualizador(rep) }
                             Destino.Estadisticas -> EstadisticasVivas(bib, { abrir(Destino.Historial) }) { abrir(Destino.Artista(it)) }
                             Destino.Historial -> PantallaHistorial(bib, rep) { abrirOpciones(it) }
-                            Destino.Ajustes -> PantallaAjustes({ abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) }, { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, { abrir(Destino.AjustesTele) }, alOverlay)
+                            Destino.Ajustes -> PantallaAjustes({ abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) }, { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, { abrir(Destino.AjustesTele) }, alOverlay) { abrir(Destino.AjustesYouTube) }
                             Destino.AjustesApariencia -> PantallaApariencia { abrir(Destino.AjustesAnimaciones) }
                             Destino.AjustesLibreria -> PantallaAjustesLibreria(bib, { abrir(Destino.Carpetas) }, { abrir(Destino.Duplicados) })
                             Destino.Duplicados -> PantallaDuplicados(bib, rep)
@@ -669,6 +679,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             Destino.AjustesSonido -> PantallaAjustesSonido(rep)
                             Destino.AjustesOverlay -> PantallaAjustesOverlay()
                             Destino.AjustesTele -> PantallaAjustesTele()
+                            Destino.AjustesYouTube -> PantallaAjustesYouTube()
                             Destino.AjustesAnimaciones -> PantallaAjustesAnimaciones()
                             is Destino.Mix -> {
                                 val mix = mixes.firstOrNull { it.clave == d.clave }
@@ -742,7 +753,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 )
                                 pag == PESTANA_EXPLORAR -> dev.arranque.musica.tube.PantallaExplorar(
                                     consultaExplorar, { consultaExplorar = it }, estado.actual?.id, { l, i -> rep.reproducir(l, i) },
-                                ) { abrirOpciones(it) }
+                                    { abrirOpciones(it) },
+                                ) { irA(Destino.AjustesYouTube) }
                                 pag == PESTANA_CANCIONES -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)
                                     Column(Modifier.fillMaxSize()) {
                                     Box(Modifier.weight(1f)) { EstadoVacio(Iconos.CarpetaMas, "Tu biblioteca está vacía", "Elige la carpeta donde tienes tu música. Se mantendrá sincronizada sola.", "Elegir carpeta") { destino = Destino.Carpetas } }
@@ -799,6 +811,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 else -> PantallaAjustes(
                                     { abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) },
                                     { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, { abrir(Destino.AjustesTele) }, alOverlay,
+                                    { abrir(Destino.AjustesYouTube) },
                                 )
                             } }
                         }

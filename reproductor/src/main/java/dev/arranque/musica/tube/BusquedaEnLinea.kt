@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.RedNoPermitida
 import dev.arranque.musica.enlinea.YouTubeMusic
 import dev.arranque.musica.presentation.FilaCancion
 import dev.arranque.musica.presentation.Paleta
@@ -36,15 +37,22 @@ sealed interface BusquedaEnLinea {
     data object Cargando : BusquedaEnLinea
     data class Lista(val canciones: List<Cancion>) : BusquedaEnLinea
     data object Fallo : BusquedaEnLinea
+    /** «Solo con Wi-Fi» y la red es de datos móviles: no se busca. */
+    data object SinRed : BusquedaEnLinea
 }
 
 /** Busca en YouTube Music medio segundo después de la última letra; `reintento` vuelve a pedirlo tras un fallo. */
 @Composable
 fun rememberBusquedaEnLinea(consulta: String, reintento: Int = 0): BusquedaEnLinea {
-    val estado by produceState<BusquedaEnLinea>(BusquedaEnLinea.Inactiva, consulta, reintento) {
+    val permitido = rememberYouTubePermitido()
+    val estado by produceState<BusquedaEnLinea>(BusquedaEnLinea.Inactiva, consulta, reintento, permitido) {
         val q = consulta.trim()
         if (q.length < 2) {
             value = BusquedaEnLinea.Inactiva
+            return@produceState
+        }
+        if (!permitido) {
+            value = BusquedaEnLinea.SinRed
             return@produceState
         }
         delay(500)
@@ -53,6 +61,8 @@ fun rememberBusquedaEnLinea(consulta: String, reintento: Int = 0): BusquedaEnLin
             BusquedaEnLinea.Lista(withContext(Dispatchers.IO) { YouTubeMusic.buscar(q).canciones })
         } catch (e: CancellationException) {
             throw e
+        } catch (_: RedNoPermitida) {
+            BusquedaEnLinea.SinRed
         } catch (_: Exception) {
             BusquedaEnLinea.Fallo
         }
@@ -102,6 +112,12 @@ fun LazyListScope.resultadosEnLinea(
             itemsIndexed(canciones.take(if (resumen) 6 else canciones.size), key = { _, c -> "yt-" + c.id }) { i, c ->
                 FilaCancion(c, c.id == actual, { reproducir(canciones, i) }, alMenu?.let { { it(c) } })
             }
+        }
+        BusquedaEnLinea.SinRed -> item(key = "yt-sin-red") {
+            Text(
+                "Sin Wi-Fi: «Solo con Wi-Fi» está activado, así que no se busca en YouTube Music con datos móviles.",
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Paleta.TextoSec, fontSize = 14.sp,
+            )
         }
         BusquedaEnLinea.Inactiva -> Unit
     }

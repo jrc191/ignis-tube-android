@@ -87,8 +87,18 @@ private fun FilaDeslizador(titulo: String, valorTexto: String, valor: Float, ran
 
 /** Menú principal de Ajustes. */
 @Composable
-fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: () -> Unit, alEstadisticas: () -> Unit, alEcualizador: () -> Unit, alSonido: () -> Unit, alTele: () -> Unit, alOverlay: (() -> Unit)? = null) {
+fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: () -> Unit, alEstadisticas: () -> Unit, alEcualizador: () -> Unit, alSonido: () -> Unit, alTele: () -> Unit, alOverlay: (() -> Unit)? = null, alYouTube: (() -> Unit)? = null) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+        // Ignis Tube: ajustes de YouTube Music, en su propia sección.
+        if (alYouTube != null) {
+            item { Seccion("YouTube Music") }
+            item {
+                Tarjeta {
+                    FilaAjuste(dev.arranque.musica.tube.IconosTube.Explorar, "YouTube Music", "Ahorro de datos y «Solo con Wi-Fi»", alYouTube)
+                }
+            }
+            item { Seccion("Ignis") }
+        }
         item {
             Tarjeta {
                 FilaAjuste(Iconos.Paleta, "Apariencia", "Tema, colores, fuente, tamaño y animaciones", alApariencia)
@@ -799,6 +809,35 @@ fun PantallaAjustesTele() {
         item {
             Text(
                 "Mientras compartes, el móvil mantiene el Wi-Fi despierto y gasta algo más de batería. La música no sale de tu red: la tele la reproduce directamente desde el móvil, sin cuentas ni Internet.",
+                Modifier.padding(16.dp), fontSize = 12.sp, color = Paleta.TextoSec,
+            )
+        }
+    }
+}
+
+/** Ignis Tube: «Ahorro de datos» y «Solo con Wi-Fi», independientes y apagados de serie. */
+@Composable
+fun PantallaAjustesYouTube() {
+    val t = dev.arranque.musica.tube.AjustesTube
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+        item { Seccion("Datos") }
+        item {
+            Tarjeta {
+                FilaInterruptor(
+                    Iconos.Altavoz, "Ahorro de datos",
+                    "Audio de menor calidad, miniaturas pequeñas y sin cargar por adelantado la siguiente canción de YouTube. El fundido sigue funcionando",
+                    t.ahorroDatos, t::fijarAhorroDatos,
+                )
+                FilaInterruptor(
+                    dev.arranque.musica.tube.IconosTube.Explorar, "Solo con Wi-Fi",
+                    "Con datos móviles o un punto de acceso no se busca ni suena nada de YouTube Music: las canciones de YouTube de la cola se saltan. Tu música local suena siempre",
+                    t.soloWifi, t::fijarSoloWifi,
+                )
+            }
+        }
+        item {
+            Text(
+                "Si se pierde el Wi-Fi a mitad de una canción de YouTube, suena lo que ya se ha descargado y luego se pausa con un aviso.",
                 Modifier.padding(16.dp), fontSize = 12.sp, color = Paleta.TextoSec,
             )
         }

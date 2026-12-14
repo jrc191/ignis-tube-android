@@ -1,0 +1,106 @@
+package dev.arranque.musica.tube
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.arranque.musica.domain.EstadoRed
+import dev.arranque.musica.domain.PoliticaRed
+import dev.arranque.musica.domain.PoliticaRedAjustes
+import dev.arranque.musica.domain.ReglasRed
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Ajustes propios de Ignis Tube (sección «YouTube Music»). Van aparte de los de Ignis, en su propio archivo de
+ * preferencias, para que traer cambios de Ignis Música no choque aquí. Los dos interruptores empiezan apagados.
+ */
+object AjustesTube {
+    private lateinit var prefs: SharedPreferences
+
+    /** Audio de menos calidad, miniaturas pequeñas y nada de YouTube cargado por adelantado. */
+    var ahorroDatos by mutableStateOf(false); private set
+    /** Con datos móviles (o un punto de acceso del móvil) no se usa YouTube Music. */
+    var soloWifi by mutableStateOf(false); private set
+
+    fun iniciar(contexto: Context) {
+        if (::prefs.isInitialized) return
+        prefs = contexto.applicationContext.getSharedPreferences("tube_ajustes", Context.MODE_PRIVATE)
+        ahorroDatos = prefs.getBoolean("ahorro_datos", false)
+        soloWifi = prefs.getBoolean("solo_wifi", false)
+    }
+
+    fun fijarAhorroDatos(v: Boolean) { ahorroDatos = v; prefs.edit().putBoolean("ahorro_datos", v).apply() }
+    fun fijarSoloWifi(v: Boolean) { soloWifi = v; prefs.edit().putBoolean("solo_wifi", v).apply() }
+}
+
+/**
+ * La red del móvil: si hay conexión y si es de pago por uso. Un punto de acceso del móvil también cuenta como de pago
+ * (Android lo marca sin `NET_CAPABILITY_NOT_METERED`). Se lee al momento en cada consulta y además se avisa de los
+ * cambios para que la interfaz se redibuje.
+ */
+object RedDelMovil {
+    private var cm: ConnectivityManager? = null
+    private val _estado = MutableStateFlow(EstadoRed(conectada = true, dePago = false))
+    val estado: StateFlow<EstadoRed> = _estado.asStateFlow()
+
+    fun iniciar(contexto: Context) {
+        if (cm != null) return
+        val c = contexto.applicationContext.getSystemService(ConnectivityManager::class.java) ?: return
+        cm = c
+        _estado.value = actual()
+        try {
+            c.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { _estado.value = deCapacidades(caps) }
+                override fun onLost(network: Network) { _estado.value = actual() }
+                override fun onAvailable(network: Network) { _estado.value = actual() }
+            })
+        } catch (_: RuntimeException) {
+            // Sin aviso de cambios (límite de callbacks): se sigue leyendo al consultar.
+        }
+    }
+
+    /** La red de ahora mismo, preguntando al sistema. */
+    fun actual(): EstadoRed {
+        val c = cm ?: return _estado.value
+        return try {
+            deCapacidades(c.getNetworkCapabilities(c.activeNetwork))
+        } catch (_: RuntimeException) {
+            _estado.value
+        }
+    }
+
+    private fun deCapacidades(caps: NetworkCapabilities?): EstadoRed =
+        if (caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) EstadoRed(conectada = false, dePago = false)
+        else EstadoRed(conectada = true, dePago = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+}
+
+/** Engancha la política de red a YouTube Music y al reproductor. Se llama al arrancar el proceso. */
+object RedYouTube {
+    val politica: PoliticaRed = PoliticaRedAjustes(
+        soloWifi = { AjustesTube.soloWifi },
+        ahorroDatos = { AjustesTube.ahorroDatos },
+        red = { RedDelMovil.actual() },
+    )
+
+    fun iniciar(contexto: Context) {
+        AjustesTube.iniciar(contexto)
+        RedDelMovil.iniciar(contexto)
+        dev.arranque.musica.enlinea.YouTubeMusic.politica = politica
+        dev.arranque.musica.player.FuentesEnLinea.politica = politica
+    }
+}
+
+/** Si ahora se puede usar YouTube Music; se redibuja al cambiar la red o el ajuste «Solo con Wi-Fi». */
+@Composable
+fun rememberYouTubePermitido(): Boolean {
+    val red by RedDelMovil.estado.collectAsState()
+    return ReglasRed.permitida(AjustesTube.soloWifi, red)
+}

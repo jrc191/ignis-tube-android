@@ -3,6 +3,7 @@ package dev.arranque.musica.tube
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.presentation.CampoTexto
+import dev.arranque.musica.presentation.EstadoVacio
 import dev.arranque.musica.presentation.Iconos
 import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.conInferior
@@ -101,7 +103,19 @@ fun PantallaExplorar(
     actual: String?,
     reproducir: (List<Cancion>, Int) -> Unit,
     alMenu: (Cancion) -> Unit,
+    alAjustes: () -> Unit,
 ) {
+    // «Solo con Wi-Fi» con datos móviles: no se busca nada; se explica y se lleva a los ajustes.
+    if (!rememberYouTubePermitido()) {
+        Box(Modifier.fillMaxSize()) {
+            EstadoVacio(
+                IconosTube.Explorar, "Explorar espera al Wi-Fi",
+                "«Solo con Wi-Fi» está activado y ahora usas datos móviles o un punto de acceso. Tu música local sigue sonando como siempre.",
+                "Ajustes de YouTube Music", alAjustes,
+            )
+        }
+        return
+    }
     val ctx = LocalContext.current
     val recientes = remember { BusquedasRecientes(ctx) }
     var reintento by remember { mutableIntStateOf(0) }
