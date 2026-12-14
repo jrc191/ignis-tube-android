@@ -119,10 +119,11 @@ Dos interruptores independientes, apagados por defecto, en una sección nueva de
 ## Estado
 
 - [x] F0 · Base
-- [ ] F1 · Reproducir sin cuenta: hecho buscar, reproducir y portadas; probado en un móvil (suena, con letras). Falta
-  la portada en la notificación y la caché en disco. Las sugerencias al escribir pasan a F2.
-- [ ] F2 · Catálogo: hecha la pestaña Explorar (buscador, recientes, menú de las canciones de YouTube). Falta su
-  contenido (inicio de YouTube Music), la radio y las páginas de álbum, artista y lista.
+- [ ] F1 · Reproducir sin cuenta: hecho buscar, reproducir, portadas (también en la notificación), ahorro de datos y
+  «Solo con Wi-Fi» (tarea B); probado en un móvil (suena, con letras). Falta la caché de audio en disco.
+- [ ] F2 · Catálogo: hechas la pestaña Explorar (buscador, recientes, sugerencias, menú de las canciones de YouTube),
+  la página de artista unificada (tarea A), la radio al acabar la cola y el Inicio sin biblioteca que lleva a
+  Explorar. Falta el contenido de Explorar (inicio de YouTube Music) y las páginas de álbum y lista.
 - [ ] F3 · Cuenta
 - [ ] F4 · Sin conexión
 - [ ] F5 · Extras
