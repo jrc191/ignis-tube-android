@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import dev.arranque.musica.data.AudioJson
 import dev.arranque.musica.domain.AjustesAudio
 import dev.arranque.musica.domain.AlFallarRed
+import dev.arranque.musica.domain.RadioAutomatica
 import dev.arranque.musica.domain.ReglasRed
 import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.domain.Cancion
@@ -154,6 +155,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             limpiarBucle()
             // Ignis Tube: sin red permitida, las canciones de YouTube de la cola se saltan (fuera del aviso al oyente).
             if (esYouTube(item) && FuentesEnLinea.politica?.permitida() == false) android.os.Handler(android.os.Looper.getMainLooper()).post { saltarSinRed() }
+            // Ignis Tube: en la última canción se piden parecidas para que la música no se acabe.
+            android.os.Handler(android.os.Looper.getMainLooper()).post { quizaRadio() }
             // El paso a la canción entrante lo hace la propia mezcla; cualquier otro cambio de canción la corta.
             val esLaEntrante = fase == Fase.MEZCLA && item?.mediaId == idEntrante
             if (!esLaEntrante) { cortarMezcla(); llegoPorMezcla = null }
@@ -372,6 +375,35 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         player.prepare()
         player.play()
         _avisosRed.tryEmit("Sin Wi-Fi: se ha saltado «$titulo», de YouTube Music")
+    }
+
+    /** Semilla de la última radio pedida: una vez por semilla, aunque se vuelva a la última canción. */
+    private var radioPara: String? = null
+
+    /** Si suena la última canción (sin repetir), añade al final la radio de la última de YouTube de la cola. */
+    private fun quizaRadio() {
+        val pedir = FuentesEnLinea.radio ?: return
+        if (!RadioAutomatica.toca(true, player.hasNextMediaItem(), player.repeatMode != Player.REPEAT_MODE_OFF)) return
+        val semilla = RadioAutomatica.semilla(cola, player.currentMediaItemIndex) ?: return
+        if (radioPara == semilla.id) return
+        radioPara = semilla.id
+        ambito.launch {
+            val propuestas = try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) { pedir(semilla) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                radioPara = null   // falló (sin red, por ejemplo): se puede volver a pedir
+                emptyList()
+            }
+            // Mientras se pedía pudo cambiar la cola: solo se añade si sigue siendo la última.
+            if (player.hasNextMediaItem()) return@launch
+            val nuevas = RadioAutomatica.nuevas(cola, propuestas)
+            if (nuevas.isEmpty()) return@launch
+            cola = cola + nuevas
+            player.addMediaItems(nuevas.map(::item))
+            publicar()
+        }
     }
 
     /** En pausa y sin el error: al pulsar «play» se vuelve a preparar y sigue donde estaba. */

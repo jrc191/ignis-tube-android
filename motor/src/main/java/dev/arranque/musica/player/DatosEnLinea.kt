@@ -11,6 +11,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import dev.arranque.musica.domain.AudioEnLinea
+import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.PoliticaRed
 import dev.arranque.musica.domain.RedNoPermitida
 import dev.arranque.musica.domain.ResolutorAudio
@@ -25,6 +26,8 @@ object FuentesEnLinea {
     @Volatile var politica: PoliticaRed? = null
     /** URL https de la portada de un vídeo (para la notificación y la pantalla de bloqueo), o null si no se sabe. */
     @Volatile var portada: ((videoId: String) -> String?)? = null
+    /** Radio al acabar la cola: canciones parecidas a una de YouTube. Null o lista vacía = sin radio. */
+    @Volatile var radio: (suspend (semilla: Cancion) -> List<Cancion>)? = null
 
     /** Lanza [RedNoPermitida] si ahora no se puede pedir nada a YouTube Music. */
     fun comprobarRed() {

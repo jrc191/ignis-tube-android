@@ -835,6 +835,16 @@ fun PantallaAjustesYouTube() {
                 )
             }
         }
+        item { Seccion("Reproducción") }
+        item {
+            Tarjeta {
+                FilaInterruptor(
+                    Iconos.Aleatorio, "Radio al acabar la cola",
+                    "Cuando suena la última canción, se añaden otras parecidas a la última de YouTube Music de la cola",
+                    t.radioAutomatica, t::fijarRadioAutomatica,
+                )
+            }
+        }
         item {
             Text(
                 "Si se pierde el Wi-Fi a mitad de una canción de YouTube, suena lo que ya se ha descargado y luego se pausa con un aviso.",

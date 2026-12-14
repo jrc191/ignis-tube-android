@@ -29,16 +29,20 @@ object AjustesTube {
     var ahorroDatos by mutableStateOf(false); private set
     /** Con datos móviles (o un punto de acceso del móvil) no se usa YouTube Music. */
     var soloWifi by mutableStateOf(false); private set
+    /** Al acabar la cola sigue sonando música parecida a la última canción de YouTube. */
+    var radioAutomatica by mutableStateOf(true); private set
 
     fun iniciar(contexto: Context) {
         if (::prefs.isInitialized) return
         prefs = contexto.applicationContext.getSharedPreferences("tube_ajustes", Context.MODE_PRIVATE)
         ahorroDatos = prefs.getBoolean("ahorro_datos", false)
         soloWifi = prefs.getBoolean("solo_wifi", false)
+        radioAutomatica = prefs.getBoolean("radio_automatica", true)
     }
 
     fun fijarAhorroDatos(v: Boolean) { ahorroDatos = v; prefs.edit().putBoolean("ahorro_datos", v).apply() }
     fun fijarSoloWifi(v: Boolean) { soloWifi = v; prefs.edit().putBoolean("solo_wifi", v).apply() }
+    fun fijarRadioAutomatica(v: Boolean) { radioAutomatica = v; prefs.edit().putBoolean("radio_automatica", v).apply() }
 }
 
 /**
@@ -96,6 +100,11 @@ object RedYouTube {
         dev.arranque.musica.enlinea.YouTubeMusic.politica = politica
         dev.arranque.musica.player.FuentesEnLinea.politica = politica
         // Portada de la notificación: la miniatura (pequeña con ahorro); con «Solo con Wi-Fi» y sin Wi-Fi, ninguna.
+        dev.arranque.musica.player.FuentesEnLinea.radio = { semilla ->
+            val id = dev.arranque.musica.domain.UriEnLinea.videoId(semilla.uri)
+            if (!AjustesTube.radioAutomatica || id == null || !politica.permitida()) emptyList()
+            else dev.arranque.musica.enlinea.YouTubeMusic.radio(id)
+        }
         dev.arranque.musica.player.FuentesEnLinea.portada = { id ->
             if (politica.permitida()) dev.arranque.musica.enlinea.YouTubeMusic.miniatura(id) else null
         }

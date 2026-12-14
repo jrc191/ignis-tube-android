@@ -11,6 +11,8 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Radio al acabar la cola**: cuando suena la última canción, se añaden otras parecidas a la última de YouTube Music
+  de la cola. Se puede apagar en Ajustes → YouTube Music.
 - **Portada en la notificación** (y en la pantalla de bloqueo) para las canciones de YouTube Music.
 - **Sugerencias en Explorar** mientras escribes, como en YouTube Music. Pulsar una la busca; el lápiz la copia al campo
   para seguir escribiendo.
