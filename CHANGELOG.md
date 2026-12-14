@@ -11,6 +11,7 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Inicio sin música en el móvil** ya no dice «biblioteca vacía»: lleva a Explorar y deja elegir la carpeta aparte.
 - **Ajustes de YouTube Music** con dos interruptores, apagados de serie:
   - **Ahorro de datos**: audio de menor calidad, miniaturas más pequeñas y sin cargar por adelantado la siguiente
     canción de YouTube (el fundido sigue funcionando).

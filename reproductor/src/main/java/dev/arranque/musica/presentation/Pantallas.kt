@@ -747,6 +747,10 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 busquedaAplicada, canciones, todas, rep, seleccion, { seleccion = it }, { abrirOpciones(it) },
                                 { abrir(Destino.Album(it)) }, { abrir(Destino.Artista(it)) }, { bib.busqueda.value = "" },
                             ) else HorizontalPager(paginas, Modifier.fillMaxSize(), userScrollEnabled = !enSeleccion, key = { it }) { pag -> when {
+                                // Ignis Tube: sin música local, Inicio lleva a Explorar en lugar de «biblioteca vacía».
+                                pag == 0 && todas.isEmpty() && !bib.escaneando.collectAsState().value -> dev.arranque.musica.tube.InicioSinBiblioteca(
+                                    { elegirPestana(PESTANA_EXPLORAR) },
+                                ) { destino = Destino.Carpetas }
                                 pag == 0 -> PantallaInicio(
                                     todas, mixes, resumen, estado, rep, { destino = Destino.Mix(it.clave) },
                                     { destino = Destino.Ecualizador }, { destino = Destino.Estadisticas }, { destino = Destino.Carpetas }, { destino = Destino.Historial },
