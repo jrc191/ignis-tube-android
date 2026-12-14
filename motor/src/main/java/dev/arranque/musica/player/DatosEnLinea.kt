@@ -11,6 +11,8 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import dev.arranque.musica.domain.AudioEnLinea
+import dev.arranque.musica.domain.PoliticaRed
+import dev.arranque.musica.domain.RedNoPermitida
 import dev.arranque.musica.domain.ResolutorAudio
 import dev.arranque.musica.domain.UriEnLinea
 import kotlinx.coroutines.runBlocking
@@ -19,6 +21,13 @@ import java.io.IOException
 /** Quién convierte las canciones `yt://` en audio. Lo pone la app al arrancar; sin él, esas canciones fallan al abrirse. */
 object FuentesEnLinea {
     @Volatile var resolutor: ResolutorAudio? = null
+    /** «Solo con Wi-Fi» y «Ahorro de datos». Sin ella, todo permitido. */
+    @Volatile var politica: PoliticaRed? = null
+
+    /** Lanza [RedNoPermitida] si ahora no se puede pedir nada a YouTube Music. */
+    fun comprobarRed() {
+        if (politica?.permitida() == false) throw RedNoPermitida()
+    }
 }
 
 /** Fábrica de datos del reproductor: los archivos de siempre y, además, las canciones `yt://`. */
@@ -36,7 +45,8 @@ class FabricaDatos(contexto: Context) : DataSource.Factory {
 /**
  * Abre `yt://<videoId>` pidiendo el enlace al [ResolutorAudio] (justo al abrir: caducan) y lo lee por HTTP en trozos de
  * [AudioEnLinea.trozo] bytes, porque YouTube corta o frena las descargas largas. Si el enlace ya no vale (403/410) pide
- * otro una vez. Cualquier otra uri va al [DataSource] normal.
+ * otro una vez. Antes de cada petición mira la política de red ([FuentesEnLinea.comprobarRed]). Cualquier otra uri va al
+ * [DataSource] normal.
  */
 @UnstableApi
 class DatosEnLinea(private val normal: DataSource, private val http: HttpDataSource.Factory) : DataSource {
@@ -111,6 +121,7 @@ class DatosEnLinea(private val normal: DataSource, private val http: HttpDataSou
 
     /** Abre el trozo que empieza en [pos]. Si el enlace caducó, pide uno nuevo (una vez por apertura) y reintenta. */
     private fun abrirTrozo() {
+        FuentesEnLinea.comprobarRed()
         try {
             abrirTrozoCon(checkNotNull(audio))
         } catch (e: HttpDataSource.InvalidResponseCodeException) {
@@ -145,6 +156,7 @@ class DatosEnLinea(private val normal: DataSource, private val http: HttpDataSou
     private fun resolver(renovar: Boolean): AudioEnLinea {
         val id = checkNotNull(videoId)
         val r = FuentesEnLinea.resolutor ?: throw IOException("No hay catálogo en línea para abrir $id")
+        FuentesEnLinea.comprobarRed()
         val a = try {
             runBlocking { r.resolver(id, renovar) }
         } catch (e: IOException) {

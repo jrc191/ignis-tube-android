@@ -14,11 +14,13 @@ import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import dev.arranque.musica.data.AudioJson
 import dev.arranque.musica.domain.AjustesAudio
+import dev.arranque.musica.domain.AlFallarRed
+import dev.arranque.musica.domain.ReglasRed
+import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.CurvaFundido
 import dev.arranque.musica.domain.CurvasMezcla
@@ -35,7 +37,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -105,13 +109,17 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private val atributos = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
 
     val player: ExoPlayer = ExoPlayer.Builder(contexto, FabricaConProcesador(contexto, procesador).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
-        .setMediaSourceFactory(DefaultMediaSourceFactory(FabricaDatos(contexto)))
+        .setMediaSourceFactory(fabricaMedios(contexto))
+        .setLoadControl(CargaConAhorro())
         .setAudioAttributes(atributos, true)
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_LOCAL)
         .build()
 
     private var cola: List<Cancion> = emptyList()
+    private val _avisosRed = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** Ignis Tube: avisos de canciones de YouTube saltadas o pausadas por «Solo con Wi-Fi». */
+    val avisosRed: SharedFlow<String> = _avisosRed
     private val _estado = MutableStateFlow(EstadoReproductor())
     override val estado: StateFlow<EstadoReproductor> = _estado.asStateFlow()
     private val _audio = MutableStateFlow(AudioJson.leer(prefs.getString("audio", null)))
@@ -144,6 +152,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         }
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             limpiarBucle()
+            // Ignis Tube: sin red permitida, las canciones de YouTube de la cola se saltan (fuera del aviso al oyente).
+            if (esYouTube(item) && FuentesEnLinea.politica?.permitida() == false) android.os.Handler(android.os.Looper.getMainLooper()).post { saltarSinRed() }
             // El paso a la canción entrante lo hace la propia mezcla; cualquier otro cambio de canción la corta.
             val esLaEntrante = fase == Fase.MEZCLA && item?.mediaId == idEntrante
             if (!esLaEntrante) { cortarMezcla(); llegoPorMezcla = null }
@@ -177,6 +187,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             }
         }
         override fun onPlayerError(error: PlaybackException) {
+            if (error.esRedNoPermitida()) { alFallarRed(); return }
             // El aviso lleva un botón «Saltar»: no se salta solo para que se vea qué canción falla.
             _estado.update { it.copy(error = "Archivo no encontrado o formato incompatible") }
         }
@@ -322,6 +333,52 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         saliente?.setPreferredAudioDevice(dispositivo)
         aplicarBitPerfect()
         revisarSalida()
+        publicar()
+    }
+
+    // ---------- Ignis Tube: «Solo con Wi-Fi» ----------
+
+    private fun esYouTube(item: MediaItem?): Boolean =
+        item?.localConfiguration?.uri?.toString()?.startsWith(UriEnLinea.ESQUEMA) == true
+
+    /** La red dejó de permitir YouTube Music: si la canción ya sonaba, se pausa donde está; si no, se salta. */
+    private fun alFallarRed() {
+        cortarMezcla()
+        if (ReglasRed.alFallar(player.currentPosition) == AlFallarRed.PAUSAR) {
+            val titulo = player.currentMediaItem?.mediaMetadata?.title ?: "la canción"
+            detenerSinRed()
+            _avisosRed.tryEmit("Sin Wi-Fi: se ha pausado «$titulo». Se puede seguir al volver a una red Wi-Fi")
+        } else saltarSinRed()
+    }
+
+    /** Pasa a la siguiente canción de la cola que se puede oír sin YouTube Music; si no queda ninguna, se para. */
+    private fun saltarSinRed() {
+        val desde = player.currentMediaItemIndex
+        if (desde == C.INDEX_UNSET || !esYouTube(player.currentMediaItem)) return
+        val titulo = player.currentMediaItem?.mediaMetadata?.title ?: "la canción"
+        val permitida = FuentesEnLinea.politica?.permitida() != false
+        val t = player.currentTimeline
+        val repetir = if (player.repeatMode == Player.REPEAT_MODE_ALL) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+        val siguiente = ReglasRed.siguientePosible(
+            desde,
+            { i -> t.getNextWindowIndex(i, repetir, player.shuffleModeEnabled).takeIf { it != C.INDEX_UNSET } },
+        ) { i -> permitida || !esYouTube(player.getMediaItemAt(i)) }
+        if (siguiente == null) {
+            detenerSinRed()
+            _avisosRed.tryEmit("Sin Wi-Fi: «$titulo» es de YouTube Music y no quedan canciones de tu biblioteca en la cola")
+            return
+        }
+        player.seekTo(siguiente, 0)
+        player.prepare()
+        player.play()
+        _avisosRed.tryEmit("Sin Wi-Fi: se ha saltado «$titulo», de YouTube Music")
+    }
+
+    /** En pausa y sin el error: al pulsar «play» se vuelve a preparar y sigue donde estaba. */
+    private fun detenerSinRed() {
+        player.playWhenReady = false
+        player.stop()
+        _estado.update { it.copy(error = null) }
         publicar()
     }
 
@@ -632,7 +689,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             !bitPerfectActivo && puntoB < 0 && player.currentMediaItem?.mediaId != sinMezclaPara
 
     private fun crearSaliente(): ExoPlayer = saliente ?: ExoPlayer.Builder(contexto, FabricaConProcesador(contexto, procesadorSaliente).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
-        .setMediaSourceFactory(DefaultMediaSourceFactory(FabricaDatos(contexto)))
+        .setMediaSourceFactory(fabricaMedios(contexto))
         .setAudioAttributes(atributos, false)   // el foco de audio solo lo pide `player`: si no, se pausarían el uno al otro
         .build()
         .also { s ->
@@ -804,12 +861,14 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private var seguirTrasPreescucha = false
     private fun crearPreescucha(proc: ProcesadorAudio): ExoPlayer =
         ExoPlayer.Builder(contexto, FabricaConProcesador(contexto, proc).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(FabricaDatos(contexto)))
+            .setMediaSourceFactory(fabricaMedios(contexto))
             .setAudioAttributes(atributos, false)   // sin pedir el foco: `player` ya está en pausa
             .build()
             .also { it.setPreferredAudioDevice(dispositivoFijado) }
 
     override fun preescuchar(de: Cancion, a: Cancion, t: Transicion) {
+        // Ignis Tube: con «Ahorro de datos», nada de YouTube se escucha por adelantado.
+        if (!ReglasRed.preescuchaPermitida(FuentesEnLinea.politica?.ahorro == true, listOf(de, a))) return
         detenerPreescucha(reanudar = false)
         seguirTrasPreescucha = seguirTrasPreescucha || player.isPlaying
         if (player.isPlaying) player.pause()
@@ -893,6 +952,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
      * siga a la vista. Lo que sonaba se queda en pausa hasta [detenerPreescucha].
      */
     override fun escucharFragmento(cancion: Cancion, desdeMs: Long, duracionMs: Long) {
+        if (!ReglasRed.preescuchaPermitida(FuentesEnLinea.politica?.ahorro == true, listOf(cancion))) return
         // El reproductor del trozo anterior se reutiliza: crear uno (con sus decodificadores) cuesta cada vez.
         tareaPreescucha?.cancel(); tareaPreescucha = null
         preB?.release(); preB = null
