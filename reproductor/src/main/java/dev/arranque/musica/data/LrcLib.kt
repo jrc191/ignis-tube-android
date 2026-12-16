@@ -30,7 +30,7 @@ internal fun pedirJson(url: String): String? {
         con.setRequestProperty("User-Agent", "IgnisMusica/0.1")
         if (con.responseCode == 404) return null
         if (con.responseCode != 200) throw java.io.IOException("HTTP ${con.responseCode}")
-        return String(con.inputStream.readNBytes(512 * 1024), Charsets.UTF_8)
+        return String(con.inputStream.leerHasta(512 * 1024), Charsets.UTF_8)
     } finally {
         con.disconnect()
     }

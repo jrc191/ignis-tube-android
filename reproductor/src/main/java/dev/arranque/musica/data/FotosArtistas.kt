@@ -75,7 +75,7 @@ object FotosArtistas {
     }
 
     private fun buscarUrl(nombre: String, clave: String): String? {
-        val cuerpo = String(abrir("https://api.deezer.com/search/artist?limit=5&q=" + URLEncoder.encode(nombre, "UTF-8")).use { it.readNBytes(256 * 1024) }, Charsets.UTF_8)
+        val cuerpo = String(abrir("https://api.deezer.com/search/artist?limit=5&q=" + URLEncoder.encode(nombre, "UTF-8")).use { it.leerHasta(256 * 1024) }, Charsets.UTF_8)
         val datos = JSONObject(cuerpo).optJSONArray("data") ?: return null
         for (i in 0 until datos.length()) {
             val a = datos.getJSONObject(i)
@@ -88,7 +88,7 @@ object FotosArtistas {
         return null
     }
 
-    private fun descargar(url: String): ByteArray = abrir(url).use { it.readNBytes(MAX_BYTES) }
+    private fun descargar(url: String): ByteArray = abrir(url).use { it.leerHasta(MAX_BYTES) }
 
     private fun abrir(direccion: String): java.io.InputStream {
         val u = URL(direccion)

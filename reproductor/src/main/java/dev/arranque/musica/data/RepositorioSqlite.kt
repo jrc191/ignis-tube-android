@@ -254,7 +254,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         val uri = cancion.lrcUri ?: return@withContext null
         try {
             contexto.contentResolver.openInputStream(Uri.parse(uri))?.use { s ->
-                LectorLrc.leer(String(s.readNBytes(256 * 1024), Charsets.UTF_8))
+                LectorLrc.leer(String(s.leerHasta(256 * 1024), Charsets.UTF_8))
             }
         } catch (_: Exception) {
             null
@@ -552,7 +552,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
 
     /** Lee la imagen elegida (máx. 12 MB), la recorta en cuadrado y la reduce a 800 px. */
     private fun prepararPortada(uri: Uri): android.graphics.Bitmap? = try {
-        val bytes = contexto.contentResolver.openInputStream(uri)?.use { it.readNBytes(12 * 1024 * 1024) } ?: return null
+        val bytes = contexto.contentResolver.openInputStream(uri)?.use { it.leerHasta(12 * 1024 * 1024) } ?: return null
         val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         var muestra = 1
