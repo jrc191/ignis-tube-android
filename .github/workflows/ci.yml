@@ -55,7 +55,7 @@ jobs:
           # Cada rama guarda también su caché: el segundo push de una rama reutiliza lo del primero.
           cache-read-only: false
       - name: Pruebas del dominio y APK
-        run: bash ./gradlew :nucleo:test :reproductor:assembleDebug -Pprueba --stacktrace
+        run: bash ./gradlew :nucleo:test :reproductor:assembleDebug :tele:assembleDebug -Pprueba --stacktrace
       - name: Informe de pruebas
         if: failure()
         uses: actions/upload-artifact@v7
@@ -68,6 +68,11 @@ jobs:
           # Las ramas feat/… llevan barra, que no vale en el nombre de un artefacto: va el número de ejecución.
           name: IgnisTube-prueba-${{ github.run_number }}-depuracion
           path: reproductor/build/outputs/apk/debug/*.apk
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: IgnisTubeTV-prueba-${{ github.run_number }}-depuracion
+          path: tele/build/outputs/apk/debug/*.apk
           retention-days: 14
 
   # La de depuración siempre va más lenta: para juzgar la fluidez, la optimizada (R8, como la publicada).
@@ -88,9 +93,15 @@ jobs:
           cache-read-only: false
       # Sin lint (lintVital): en el APK de prueba solo retrasa. La publicación sí lo pasa.
       - name: Compilar
-        run: bash ./gradlew :reproductor:assembleRelease -Pprueba -x lintVitalRelease --stacktrace
+        run: bash ./gradlew :reproductor:assembleRelease :tele:assembleRelease -Pprueba -x lintVitalRelease --stacktrace
       - uses: actions/upload-artifact@v7
         with:
           name: IgnisTube-prueba-${{ github.run_number }}-optimizada
           path: reproductor/build/outputs/apk/release/*.apk
+          retention-days: 14
+      # La app de Google TV (módulo :tele), con la misma clave de prueba.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: IgnisTubeTV-prueba-${{ github.run_number }}-optimizada
+          path: tele/build/outputs/apk/release/*.apk
           retention-days: 14

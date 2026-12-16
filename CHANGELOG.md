@@ -11,6 +11,10 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Ignis Tube para Google TV** (app aparte, «Ignis Tube TV»): se empareja con el móvil con un código y reproduce su
+  biblioteca por la red de casa, con sus listas, letras, portadas y las transiciones del editor de mezcla. Además busca
+  y reproduce YouTube Music en la tele. Se maneja con el mando: biblioteca (canciones, álbumes, artistas y listas),
+  Explorar, reproductor con letra sincronizada y ajustes. El artista junta lo del móvil y lo de YouTube Music.
 - **Radio al acabar la cola**: cuando suena la última canción, se añaden otras parecidas a la última de YouTube Music
   de la cola. Se puede apagar en Ajustes → YouTube Music.
 - **Portada en la notificación** (y en la pantalla de bloqueo) para las canciones de YouTube Music.
