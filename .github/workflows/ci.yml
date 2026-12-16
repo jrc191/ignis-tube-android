@@ -72,6 +72,9 @@ jobs:
     name: APK optimizado
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Escritura solo para la pre-release de la tele (paso «Pre-release de la tele»).
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -85,6 +88,24 @@ jobs:
       # Sin lint (lintVital): en el APK de prueba solo retrasa. La publicación sí lo pasa.
       - name: Compilar
         run: bash ./gradlew :reproductor:assembleRelease :tele:assembleRelease -Pprueba -x lintVitalRelease --stacktrace
+      # El APK de la tele va también a la pre-release «tele-prueba»: los archivos de las releases no cuentan para la cuota
+      # de artefactos (que es de toda la cuenta y se llena). Se sustituye en cada push; antes de subir artefactos, para que
+      # llegue aunque la cuota esté llena.
+      - name: Pre-release de la tele
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RAMA: ${{ github.ref_name }}
+        run: |
+          apk=$(ls tele/build/outputs/apk/release/*.apk | head -n1)
+          cp "$apk" IgnisTubeTV-prueba.apk
+          notas="APK de prueba de Ignis Tube TV (dev.arranque.tube.tele.prueba). Rama $RAMA, commit ${GITHUB_SHA::7}, ejecución $GITHUB_RUN_NUMBER. Se sustituye en cada push."
+          if gh release view tele-prueba >/dev/null 2>&1; then
+            gh release upload tele-prueba IgnisTubeTV-prueba.apk --clobber
+            gh release edit tele-prueba --prerelease --notes "$notas"
+          else
+            gh release create tele-prueba IgnisTubeTV-prueba.apk --prerelease --target "$GITHUB_SHA" --title "Ignis Tube TV · prueba" --notes "$notas"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: IgnisTube-prueba-${{ github.run_number }}-optimizada
