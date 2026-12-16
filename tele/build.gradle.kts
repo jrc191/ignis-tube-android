@@ -23,7 +23,9 @@ android {
 
     sourceSets {
         getByName("main") {
-            java.srcDirs("../reproductor/src/main/java")
+            // Con el Kotlin integrado de AGP 9, el código Kotlin sale de `kotlin`, no de `java`: con java.srcDirs el APK
+            // se quedaba sin ninguna clase de la app (y se cerraba al abrir). La CI comprueba que esté AppMusica.
+            kotlin.srcDirs("../reproductor/src/main/java")
             res.srcDirs("../reproductor/src/main/res")
         }
     }
