@@ -1,4 +1,4 @@
-package dev.arranque.musica.tele.red
+package dev.arranque.musica.tele
 
 import dev.arranque.musica.red.AnalisisRed
 import dev.arranque.musica.red.BibliotecaRed

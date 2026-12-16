@@ -1,4 +1,4 @@
-package dev.arranque.musica.tele.red
+package dev.arranque.musica.tele
 
 import android.content.Context
 import android.net.nsd.NsdManager
@@ -14,9 +14,11 @@ import kotlinx.coroutines.flow.update
 data class MovilVisto(val servicio: String, val id: String, val nombre: String, val host: String, val puerto: Int, val version: Int)
 
 /**
- * Busca por NSD (mDNS) los móviles que comparten con la tele (`_ignismusica._tcp`, Ignis Música o Ignis Tube). Android
- * resuelve los servicios de uno en uno, así que se encolan. Mientras busca mantiene un bloqueo de multicast: sin él,
- * muchas teles no reciben los anuncios.
+ * Busca por NSD (mDNS) los móviles que comparten con la tele (`_ignismusica._tcp`, Ignis Música o Ignis Tube). Hay uno
+ * solo en toda la app ([Tele.buscador]): Android resuelve los servicios de uno en uno en todo el proceso, y con dos
+ * buscadores a la vez uno recibía «ya hay una resolución en curso» y el móvil no aparecía nunca. Por eso se encolan y,
+ * si aun así falla, se reintenta. Mientras busca mantiene un bloqueo de multicast: sin él, muchas teles no reciben los
+ * anuncios.
  */
 @Suppress("DEPRECATION")   // resolveService y host: las alternativas son de Android 14 y la tele empieza en 8.
 class BuscadorMoviles(contexto: Context) {
@@ -25,8 +27,9 @@ class BuscadorMoviles(contexto: Context) {
     private val wifi = app.getSystemService(WifiManager::class.java)
     private var multicast: WifiManager.MulticastLock? = null
     private var oyente: NsdManager.DiscoveryListener? = null
-    private val pendientes = ArrayDeque<NsdServiceInfo>()
+    private val pendientes = ArrayDeque<Pair<NsdServiceInfo, Int>>()
     private var resolviendo = false
+    private val principal = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val _vistos = MutableStateFlow<List<MovilVisto>>(emptyList())
     val vistos: StateFlow<List<MovilVisto>> = _vistos.asStateFlow()
@@ -61,19 +64,23 @@ class BuscadorMoviles(contexto: Context) {
     }
 
     @Synchronized
-    private fun encolar(info: NsdServiceInfo) {
-        pendientes.addLast(info)
+    private fun encolar(info: NsdServiceInfo, intento: Int = 0) {
+        pendientes.addLast(info to intento)
         siguiente()
     }
 
     @Synchronized
     private fun siguiente() {
         if (resolviendo) return
-        val info = pendientes.removeFirstOrNull() ?: return
+        val (info, intento) = pendientes.removeFirstOrNull() ?: return
         resolviendo = true
         try {
             nsd?.resolveService(info, object : NsdManager.ResolveListener {
-                override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = terminado()
+                override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                    terminado()
+                    // Otra resolución en curso o un fallo pasajero: se vuelve a probar un poco después (hasta 5 veces).
+                    if (intento < 5 && oyente != null) principal.postDelayed({ encolar(info, intento + 1) }, 700L * (intento + 1))
+                }
                 override fun onServiceResolved(s: NsdServiceInfo) {
                     val host = s.host?.hostAddress
                     if (host != null) {
