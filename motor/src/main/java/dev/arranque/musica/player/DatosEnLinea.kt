@@ -26,6 +26,11 @@ object FuentesEnLinea {
     @Volatile var politica: PoliticaRed? = null
     /** URL https de la portada de un vídeo (para la notificación y la pantalla de bloqueo), o null si no se sabe. */
     @Volatile var portada: ((videoId: String) -> String?)? = null
+    /**
+     * Cabeceras para las uri http(s) que no son de YouTube: la tele pide el audio al móvil con su token
+     * (`Authorization: Bearer …`). Null o vacío = sin cabeceras.
+     */
+    @Volatile var cabeceras: ((uri: String) -> Map<String, String>)? = null
     /** Radio al acabar la cola: canciones parecidas a una de YouTube. Null o lista vacía = sin radio. */
     @Volatile var radio: (suspend (semilla: Cancion) -> List<Cancion>)? = null
 
@@ -76,7 +81,9 @@ class DatosEnLinea(private val normal: DataSource, private val http: HttpDataSou
         val id = UriEnLinea.videoId(dataSpec.uri.toString())
         if (id == null) {
             actual = normal
-            return normal.open(dataSpec)
+            val uriTexto = dataSpec.uri.toString()
+            val extra = if (uriTexto.startsWith("http")) FuentesEnLinea.cabeceras?.invoke(uriTexto).orEmpty() else emptyMap()
+            return normal.open(if (extra.isEmpty()) dataSpec else dataSpec.withAdditionalHeaders(extra))
         }
         uri = dataSpec.uri
         videoId = id
