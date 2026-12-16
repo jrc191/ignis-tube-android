@@ -20,5 +20,6 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "IgnisTube"
-// :nucleo = dominio (Kotlin puro) · :motor = reproductor y DSP · :enlinea = YouTube Music · :reproductor = app del móvil.
-include(":nucleo", ":motor", ":enlinea", ":reproductor")
+// :nucleo = dominio (Kotlin puro) · :motor = reproductor y DSP · :enlinea = YouTube Music · :reproductor = app del móvil
+// · :tele = app de Google TV.
+include(":nucleo", ":motor", ":enlinea", ":reproductor", ":tele")
