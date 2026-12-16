@@ -111,27 +111,27 @@ Dos interruptores independientes, apagados por defecto, en una sección nueva de
 ### D · App de Google TV (`:tele`)
 
 Ignis Música solo tiene la parte del móvil («Compartir con la tele»: servidor, emparejamiento y contrato v1 en
-`nucleo/red`); la app de la tele no existía. Ignis Tube la hace en un módulo nuevo.
+`nucleo/red`); la app de la tele no existía. Ignis Tube la hace **con el mismo código que la del móvil**: mismas
+pantallas, estética y funciones, en horizontal (la app ya pone las pestañas en un lateral en apaisado).
 
 - **Módulo `:tele`**, APK aparte: `dev.arranque.tube.tele` («Ignis Tube TV»), y de prueba `dev.arranque.tube.tele.prueba`
-  («Tube TV Prueba»). Paquete del código `dev.arranque.musica.tele`. Reutiliza `:nucleo`, `:motor` y `:enlinea`; no
-  depende de `:reproductor`. Lleva arm64 y armeabi-v7a (muchas teles, como el Chromecast con Google TV, son de 32 bits).
-- **Con el móvil** (contrato v1, sin cambiarlo): busca el servicio `_ignismusica._tcp` por NSD o se conecta por IP; se
-  empareja con el código de 6 dígitos que enseña el móvil y guarda el token. Sincroniza la biblioteca (`?desde=rev`:
-  si no cambió no se descarga otra vez), las listas y las transiciones; pide al momento las portadas, las letras y el
-  análisis (fin del sonido, tempo y tonalidad para las mezclas). La última biblioteca se guarda para verse al abrir. Si
-  el móvil cambia de IP se vuelve a encontrar por su id.
-- **Audio**: el mismo `MotorMusica` (ecualizador, fundido, mezclas con las transiciones del móvil). El audio del móvil
-  se pide con el token: `FuentesEnLinea.cabeceras` añade `Authorization` a las uri http. Una `MediaSession` en la
-  actividad atiende el mando y el Asistente.
-- **YouTube Music** directamente en la tele (Explorar y artista), sin cuenta y sin pasar por el móvil.
-- **Interfaz** Compose pensada para el mando (foco visible, sin gestos): Biblioteca (canciones, álbumes, artistas,
-  listas), Explorar, Reproduciendo (portada, controles y letra sincronizada) y Ajustes (móvil emparejado, sincronizar,
-  olvidar, fundido). Artista con lo del móvil y lo de YouTube, sin duplicados.
-- Las reglas puras (dirección del móvil, código, aplicar la sincronización) van en `:nucleo` con pruebas.
-- **CI**: compila `:tele` y sube `IgnisTubeTV-prueba-N-optimizada`. La publicación de la tele queda para F6.
-- Fuera por ahora: letras de las canciones de YouTube en la tele (los buscadores de letras viven en `:reproductor`),
-  estadísticas de lo escuchado en la tele y reproducir en segundo plano al salir de la app.
+  («Tube TV Prueba»). No tiene código propio: compila las fuentes y recursos de `:reproductor` con su manifiesto
+  (lanzador y banner de Google TV, sin widgets, mini controlador ni «Compartir con la tele»). Lleva arm64 y armeabi-v7a
+  (muchas teles, como el Chromecast con Google TV, son de 32 bits). Una primera versión con interfaz propia se descartó:
+  no se parecía a la del móvil.
+- **Lo propio de la tele** vive en el código compartido, paquete `dev.arranque.musica.tele`, y solo se activa si el
+  paquete es `dev.arranque.tube.tele…` (`Tele.activa`); en el móvil no hace nada.
+- **La biblioteca sale del móvil emparejado**: `FuenteRemota` (en `data`) hace que `RepositorioSqlite` guarde sus
+  canciones en la base como si fueran locales, así todo (álbumes, artistas, mixes, estadísticas, Descubrir, cola,
+  YouTube Music) funciona igual. La sincronización (la de siempre, cada pocos minutos) pide `?desde=rev` y luego copia las
+  listas y las transiciones del móvil. Letras, análisis y portadas se piden al móvil al momento; el análisis en segundo
+  plano no se ejecuta en la tele. El audio se pide con el token (`FuentesEnLinea.cabeceras`).
+- **Emparejar**: «Tu móvil» sustituye a «Librería local» y a las carpetas. Un único buscador NSD para toda la app (con
+  dos, Android rechazaba una de las resoluciones y el móvil no aparecía) que reintenta si falla; también por IP.
+- **Mando**: en la tele lo enfocado se aclara y lleva un borde del color de acento (`IndicacionFoco`), en toda la app.
+- Las reglas puras (dirección del móvil, código, sincronización) van en `:nucleo` con pruebas.
+- **CI**: compila `:tele`, sube `IgnisTubeTV-prueba-N-optimizada` y deja el APK en la pre-release `tele-prueba`.
+- Fuera por ahora: seguir sonando tras salir de la app en todas las teles y la publicación de la tele (F6).
 
 ## Riesgos
 
