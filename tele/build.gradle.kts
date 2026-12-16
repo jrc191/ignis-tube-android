@@ -1,8 +1,9 @@
 import java.util.Properties
 
-// App de Google TV de Ignis Tube: se empareja con el móvil (contrato v1 de nucleo/red) y reproduce su biblioteca por la
-// red de casa, y además busca y reproduce YouTube Music. Reutiliza el dominio, el motor y :enlinea; no depende de la
-// app del móvil.
+// Ignis Tube TV: la misma app que la del móvil (mismo código, mismas pantallas y funciones, en horizontal) empaquetada
+// para Google TV. Compila las fuentes y recursos de :reproductor con su propio manifiesto (lanzador de la tele, sin
+// widgets ni mini controlador). La biblioteca sale del móvil emparejado (paquete dev.arranque.musica.tele), que se activa
+// solo cuando el paquete es dev.arranque.tube.tele…
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -14,9 +15,17 @@ val propsFirma = Properties().apply {
 }
 
 android {
-    namespace = "dev.arranque.musica.tele"
+    // El mismo que :reproductor: el código compartido usa dev.arranque.musica.R.
+    namespace = "dev.arranque.musica"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
+    }
+
+    sourceSets {
+        getByName("main") {
+            java.srcDirs("../reproductor/src/main/java")
+            res.srcDirs("../reproductor/src/main/res")
+        }
     }
 
     defaultConfig {
@@ -28,9 +37,8 @@ android {
         // Muchas teles (el Chromecast con Google TV, por ejemplo) tienen Android de 32 bits: van las dos de ARM.
         // -PabiTodas añade las de x86 (emuladores).
         if (!project.hasProperty("abiTodas")) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        // APK de prueba (-Pprueba): se instala junto a la de siempre, con nombre y colores propios.
         val prueba = project.hasProperty("prueba")
-        manifestPlaceholders["nombreApp"] = if (prueba) "Tube TV Prueba" else "@string/app_name"
+        manifestPlaceholders["nombreApp"] = if (prueba) "Tube TV Prueba" else "Ignis Tube TV"
         manifestPlaceholders["iconoApp"] = if (prueba) "@mipmap/ic_launcher_prueba" else "@mipmap/ic_launcher"
         manifestPlaceholders["bannerApp"] = if (prueba) "@drawable/banner_prueba" else "@drawable/banner"
         if (prueba) {
@@ -62,7 +70,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), rootProject.file("reproductor/proguard-rules.pro"))
             (signingConfigs.findByName("publicacion") ?: signingConfigs.findByName("prueba"))?.let { signingConfig = it }
         }
     }
@@ -73,16 +81,21 @@ android {
     }
 }
 
+// Las mismas que :reproductor (el código es el mismo).
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     implementation("androidx.compose.material3:material3")
+    implementation("dev.chrisbanes.haze:haze-blur:2.2.0")
     implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.activity:activity-compose:1.11.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
-    // Dominio y motor compartidos con el móvil, y YouTube Music.
+    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation(project(":motor"))
     implementation(project(":enlinea"))
-    // Sesión multimedia: el mando de la tele y el Asistente controlan la música.
     implementation("androidx.media3:media3-session:1.11.1")
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 }

@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Icono del APK de prueba: la nota de siempre sobre fondo ámbar oscuro y con una insignia, para distinguirlo. -->
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/icono_fondo_prueba" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground_prueba" />
-    <monochrome android:drawable="@drawable/ic_launcher_foreground_prueba" />
-</adaptive-icon>

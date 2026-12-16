@@ -1,38 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Ignis Tube TV: la app del móvil (mismo código) con el lanzador de Google TV. Sin widgets, sin mini controlador y sin
+     compartir (la tele es la que se conecta al móvil). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Internet: el móvil en la red de casa y YouTube Music. Multicast: encontrar el móvil por NSD (mDNS). -->
+    <!-- Internet: el móvil en la red de casa, YouTube Music y letras. Multicast: encontrar el móvil por NSD (mDNS). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <!-- Es una app de tele: con mando, sin pantalla táctil. -->
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
-        android:name=".TeleApp"
+        android:name=".presentation.AppMusica"
         android:allowBackup="false"
         android:banner="${bannerApp}"
+        android:enableOnBackInvokedCallback="true"
         android:icon="${iconoApp}"
         android:label="${nombreApp}"
-        android:networkSecurityConfig="@xml/red"
-        android:supportsRtl="false"
-        android:theme="@style/Tema.Tele">
+        android:networkSecurityConfig="@xml/red_tele"
+        android:supportsRtl="true"
+        android:theme="@style/Tema">
 
         <activity
-            android:name=".ui.TeleActivity"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:name=".presentation.MusicaActivity"
             android:exported="true"
-            android:launchMode="singleTask"
-            android:screenOrientation="landscape">
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Para compartir la imagen del resumen: solo expone la carpeta «compartir» de la caché. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.compartir"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/rutas_compartir" />
+        </provider>
+
+        <service
+            android:name=".player.ServicioMusica"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
