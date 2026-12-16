@@ -1,0 +1,34 @@
+package dev.arranque.musica.data
+
+import android.graphics.Bitmap
+import dev.arranque.musica.domain.AnalisisCancion
+import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.Letra
+import dev.arranque.musica.domain.ListasRepositorio
+import dev.arranque.musica.domain.TransicionesRepositorio
+
+/**
+ * Ignis Tube TV: la biblioteca no sale de carpetas del aparato sino del móvil emparejado. [RepositorioSqlite] la guarda
+ * en su base como si fuera local (así toda la interfaz funciona igual) y pide aquí lo que en el móvil lee de los
+ * archivos. Solo la pone la app de la tele ([dev.arranque.musica.tele.Tele]); en el móvil es null.
+ */
+interface FuenteRemota {
+    /** Carpeta con que se guardan sus canciones (no es una carpeta del aparato). */
+    val carpeta: String get() = CARPETA
+
+    /** La biblioteca entera si cambió; null si no cambió o el móvil no responde (se conserva la guardada). */
+    suspend fun canciones(): List<Cancion>?
+    /** Tras guardar las canciones: listas y transiciones del móvil. */
+    suspend fun despuesDeSincronizar(listas: ListasRepositorio, transiciones: TransicionesRepositorio)
+    suspend fun letra(c: Cancion): Letra?
+    suspend fun analisis(c: Cancion): AnalisisCancion?
+    /** Portada de una de sus canciones (por la uri del audio), o null. Bloquea: desde un hilo de fondo. */
+    fun portada(uri: String, lado: Int): Bitmap?
+    /** Si la canción es suya (su audio está en el móvil). */
+    fun esSuya(c: Cancion): Boolean = c.carpeta == carpeta
+
+    companion object {
+        const val CARPETA = "movil:"
+        @Volatile var actual: FuenteRemota? = null
+    }
+}

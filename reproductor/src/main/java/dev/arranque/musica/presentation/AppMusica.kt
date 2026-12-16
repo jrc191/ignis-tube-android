@@ -20,6 +20,8 @@ import kotlinx.coroutines.CoroutineScope
 class AppMusica : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Ignis Tube TV (mismo código, otro APK): la biblioteca sale del móvil emparejado. En el móvil no hace nada.
+        dev.arranque.musica.tele.Tele.iniciar(this)
         MotorMusica.integraciones = IntegracionesMovil
         // Ignis Tube: las canciones yt:// las resuelve YouTube Music.
         dev.arranque.musica.player.FuentesEnLinea.resolutor = dev.arranque.musica.enlinea.YouTubeMusic

@@ -130,7 +130,8 @@ object ActualizadorWidgets {
     }
 
     private fun ids(contexto: Context): Map<Int, IntArray> {
-        val g = AppWidgetManager.getInstance(contexto)
+        // Sin widgets en el aparato (Google TV) no hay gestor: no hay nada que actualizar.
+        val g = try { AppWidgetManager.getInstance(contexto) } catch (_: Exception) { null } ?: return emptyMap()
         val barra = g.getAppWidgetIds(ComponentName(contexto, WidgetBarra::class.java))
         val grande = g.getAppWidgetIds(ComponentName(contexto, WidgetGrande::class.java))
         val linea = g.getAppWidgetIds(ComponentName(contexto, WidgetLinea::class.java))
