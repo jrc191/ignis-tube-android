@@ -130,7 +130,7 @@ Ignis Música solo tiene la parte del móvil («Compartir con la tele»: servido
   olvidar, fundido). Artista con lo del móvil y lo de YouTube, sin duplicados.
 - Las reglas puras (dirección del móvil, código, aplicar la sincronización) van en `:nucleo` con pruebas.
 - **CI**: compila `:tele` y sube `IgnisTubeTV-prueba-N-optimizada`. La publicación de la tele queda para F6.
-- Fuera por ahora: letras de las canciones de YouTube en la tele (las buscadores de letras viven en `:reproductor`),
+- Fuera por ahora: letras de las canciones de YouTube en la tele (los buscadores de letras viven en `:reproductor`),
   estadísticas de lo escuchado en la tele y reproducir en segundo plano al salir de la app.
 
 ## Riesgos
