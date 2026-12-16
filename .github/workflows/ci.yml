@@ -54,6 +54,13 @@ jobs:
         with:
           # Cada rama guarda también su caché: el segundo push de una rama reutiliza lo del primero.
           cache-read-only: false
+      # minSdk 26: estas funciones de Java solo existen desde Android 13 y cierran la app en las anteriores (pasó en una
+      # tele con Android 11). Para leer, leerHasta (data/LecturaCompat.kt).
+      - name: Sin APIs de Android 13 en el código
+        run: |
+          if grep -rnE '\.(readNBytes|readAllBytes|transferTo)\(' --include='*.kt' reproductor motor enlinea; then
+            echo "Usa leerHasta: estas funciones no existen antes de Android 13"; exit 1
+          fi
       - name: Pruebas del dominio y APK
         run: bash ./gradlew :nucleo:test :reproductor:assembleDebug :tele:assembleDebug -Pprueba --stacktrace
       - name: Informe de pruebas
