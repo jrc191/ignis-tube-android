@@ -91,6 +91,12 @@ jobs:
       # El APK de la tele va también a la pre-release «tele-prueba»: los archivos de las releases no cuentan para la cuota
       # de artefactos (que es de toda la cuenta y se llena). Se sustituye en cada push; antes de subir artefactos, para que
       # llegue aunque la cuota esté llena.
+      # El APK de la tele compila el código del móvil: si un cambio de Gradle lo dejara fuera, el APK se cerraría al abrir.
+      - name: La tele lleva la app
+        run: |
+          apk=$(ls tele/build/outputs/apk/release/*.apk | head -n1)
+          unzip -p "$apk" 'classes*.dex' | grep -aq 'Ldev/arranque/musica/presentation/AppMusica;' \
+            || { echo "El APK de la tele no lleva AppMusica: no compiló el código de la app"; exit 1; }
       - name: Pre-release de la tele
         env:
           GH_TOKEN: ${{ github.token }}
