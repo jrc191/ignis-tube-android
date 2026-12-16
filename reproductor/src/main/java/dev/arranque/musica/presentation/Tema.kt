@@ -277,7 +277,11 @@ fun TemaMusica(acento: Color? = null, contenido: @Composable () -> Unit) {
     val base = LocalDensity.current
     val densidad = Density(base.density * Ajustes.tamanoUi, base.fontScale)
     CompositionLocalProvider(LocalDensity provides densidad) {
-        MaterialTheme(colorScheme = esquemaMaterial(datos), typography = tipografia(), content = contenido)
+        MaterialTheme(colorScheme = esquemaMaterial(datos), typography = tipografia()) {
+            // Ignis Tube TV: con el mando, el foco tiene que verse bien.
+            if (dev.arranque.musica.tele.Tele.activa) CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides dev.arranque.musica.tele.IndicacionFoco, content = contenido)
+            else contenido()
+        }
     }
 }
 

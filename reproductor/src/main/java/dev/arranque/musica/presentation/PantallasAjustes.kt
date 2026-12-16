@@ -102,13 +102,15 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
         item {
             Tarjeta {
                 FilaAjuste(Iconos.Paleta, "Apariencia", "Tema, colores, fuente, tamaño y animaciones", alApariencia)
-                FilaAjuste(Iconos.Carpeta, "Librería local", "Carpetas, escaneo y limpieza", alLibreria)
+                // Ignis Tube TV: la biblioteca es la del móvil emparejado.
+                if (dev.arranque.musica.tele.Tele.activa) FilaAjuste(Iconos.Biblioteca, "Tu móvil", "Emparejar, sincronizar y olvidar", alLibreria)
+                else FilaAjuste(Iconos.Carpeta, "Librería local", "Carpetas, escaneo y limpieza", alLibreria)
                 FilaAjuste(Iconos.Letra, "Letra", "Tamaño, desfase y pantalla encendida", alLetra)
                 FilaAjuste(Iconos.Altavoz, "Sonido", "Normalización, fundido, silencios, velocidad y salida USB", alSonido)
                 if (alOverlay != null) FilaAjuste(Iconos.Siguiente, "Mini controlador flotante", "Anterior, pausa y siguiente sobre Waze, Google Maps…", alOverlay)
                 FilaAjuste(Iconos.Ecualizador, "Ecualizador", "Presets y ajuste por bandas", alEcualizador)
                 FilaAjuste(Iconos.Estadisticas, "Estadísticas de escucha", "Lo que más escuchas, solo en este móvil", alEstadisticas)
-                FilaAjuste(Iconos.Compartir, "Compartir con la tele", "Tu biblioteca en Google TV por la red de casa", alTele)
+                if (!dev.arranque.musica.tele.Tele.activa) FilaAjuste(Iconos.Compartir, "Compartir con la tele", "Tu biblioteca en Google TV por la red de casa", alTele)
             }
         }
         item { Seccion("Novedades") }

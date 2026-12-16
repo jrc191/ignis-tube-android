@@ -379,7 +379,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     }
 
     // El mini controlador flotante solo se ofrece en la versión por APK (no si la app viene de Google Play).
-    val alOverlay: (() -> Unit)? = if (dev.arranque.musica.overlay.Distribucion.overlayPermitido(ctx)) ({ abrir(Destino.AjustesOverlay) }) else null
+    val alOverlay: (() -> Unit)? = if (!dev.arranque.musica.tele.Tele.activa && dev.arranque.musica.overlay.Distribucion.overlayPermitido(ctx)) ({ abrir(Destino.AjustesOverlay) }) else null
     fun irA(d: Destino) { rep.abrirReproductor(false); buscando = false; bib.busqueda.value = ""; abrir(d) }
     /** Lleva a Explorar con `consulta` ya buscada (desde el menú de una canción de YouTube o el reproductor). */
     fun explorar(consulta: String) {
@@ -502,8 +502,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 is Destino.Carpeta -> d.ruta.nombre
                                 Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"; Destino.Historial -> "Historial"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
-                                Destino.AjustesLibreria -> "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.AjustesTele -> "Compartir con la tele"; Destino.AjustesYouTube -> "YouTube Music"; Destino.Duplicados -> "Duplicados"
-                                else -> "Carpetas de música"
+                                Destino.AjustesLibreria -> if (dev.arranque.musica.tele.Tele.activa) "Tu móvil" else "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.AjustesTele -> "Compartir con la tele"; Destino.AjustesYouTube -> "YouTube Music"; Destino.Duplicados -> "Duplicados"
+                                else -> if (dev.arranque.musica.tele.Tele.activa) "Tu móvil" else "Carpetas de música"
                             },
                             alAtras = { volverDestino() },
                         )
@@ -666,14 +666,15 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         },
                     ) { v -> CapaPantalla(transition, { empujeAtras.value }) {
                         when (val d = v.destino) {
-                            Destino.Carpetas -> PantallaCarpetas(bib)
+                            // Ignis Tube TV: en lugar de carpetas, el móvil emparejado.
+                            Destino.Carpetas -> if (dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.tele.PantallaMovilTele(bib) else PantallaCarpetas(bib)
                             is Destino.Carpeta -> DetalleCarpeta(d.ruta, todas, rep, { abrir(Destino.Carpeta(it)) }) { abrirOpciones(it) }
                             Destino.Ecualizador -> Box(Modifier.padding(horizontal = 16.dp)) { VistaEcualizador(rep) }
                             Destino.Estadisticas -> EstadisticasVivas(bib, { abrir(Destino.Historial) }) { abrir(Destino.Artista(it)) }
                             Destino.Historial -> PantallaHistorial(bib, rep) { abrirOpciones(it) }
                             Destino.Ajustes -> PantallaAjustes({ abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) }, { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, { abrir(Destino.AjustesTele) }, alOverlay) { abrir(Destino.AjustesYouTube) }
                             Destino.AjustesApariencia -> PantallaApariencia { abrir(Destino.AjustesAnimaciones) }
-                            Destino.AjustesLibreria -> PantallaAjustesLibreria(bib, { abrir(Destino.Carpetas) }, { abrir(Destino.Duplicados) })
+                            Destino.AjustesLibreria -> if (dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.tele.PantallaMovilTele(bib) else PantallaAjustesLibreria(bib, { abrir(Destino.Carpetas) }, { abrir(Destino.Duplicados) })
                             Destino.Duplicados -> PantallaDuplicados(bib, rep)
                             Destino.AjustesLetra -> PantallaAjustesLetra()
                             Destino.AjustesSonido -> PantallaAjustesSonido(rep)
@@ -761,7 +762,10 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 ) { irA(Destino.AjustesYouTube) }
                                 pag == PESTANA_CANCIONES -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)
                                     Column(Modifier.fillMaxSize()) {
-                                    Box(Modifier.weight(1f)) { EstadoVacio(Iconos.CarpetaMas, "Tu biblioteca está vacía", "Elige la carpeta donde tienes tu música. Se mantendrá sincronizada sola.", "Elegir carpeta") { destino = Destino.Carpetas } }
+                                    Box(Modifier.weight(1f)) {
+                                        if (dev.arranque.musica.tele.Tele.activa) EstadoVacio(Iconos.Biblioteca, "Conecta con tu móvil", "Empareja la tele con Ignis Tube del móvil y su música aparecerá aquí.", "Conectar") { destino = Destino.Carpetas }
+                                        else EstadoVacio(Iconos.CarpetaMas, "Tu biblioteca está vacía", "Elige la carpeta donde tienes tu música. Se mantendrá sincronizada sola.", "Elegir carpeta") { destino = Destino.Carpetas }
+                                    }
                                     Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).border(1.dp, Paleta.Borde, RoundedCornerShape(16.dp)).padding(16.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Iconos.Check, null, tint = Paleta.Primario)
