@@ -63,17 +63,8 @@ jobs:
           name: informe-pruebas
           path: nucleo/build/reports/tests/
           retention-days: 7
-      - uses: actions/upload-artifact@v7
-        with:
-          # Las ramas feat/… llevan barra, que no vale en el nombre de un artefacto: va el número de ejecución.
-          name: IgnisTube-prueba-${{ github.run_number }}-depuracion
-          path: reproductor/build/outputs/apk/debug/*.apk
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          name: IgnisTubeTV-prueba-${{ github.run_number }}-depuracion
-          path: tele/build/outputs/apk/debug/*.apk
-          retention-days: 14
+      # El APK de depuración se compila (comprueba que todo compila) pero no se sube: ocupa mucho y la cuota de
+      # artefactos es de toda la cuenta. Para probar en el móvil o la tele está el optimizado.
 
   # La de depuración siempre va más lenta: para juzgar la fluidez, la optimizada (R8, como la publicada).
   # Las dos usan la misma clave de prueba, así que una se instala encima de la otra.
@@ -98,10 +89,10 @@ jobs:
         with:
           name: IgnisTube-prueba-${{ github.run_number }}-optimizada
           path: reproductor/build/outputs/apk/release/*.apk
-          retention-days: 14
+          retention-days: 7
       # La app de Google TV (módulo :tele), con la misma clave de prueba.
       - uses: actions/upload-artifact@v7
         with:
           name: IgnisTubeTV-prueba-${{ github.run_number }}-optimizada
           path: tele/build/outputs/apk/release/*.apk
-          retention-days: 14
+          retention-days: 7
