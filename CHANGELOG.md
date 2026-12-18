@@ -103,5 +103,7 @@ lo anterior está en su CHANGELOG.
 - **Ignis Tube TV prioriza la fluidez a arrancar rápido**: la app trae un perfil para que Android compile todo su
   código por adelantado, guarda en la tele todas las portadas del móvil en segundo plano y tiene más portadas en
   memoria, y se apagan en la tele las barritas de la canción que suena y los fundidos de portadas, chips y avisos.
+- **Portadas más ligeras en la tele**: ocupan la mitad de memoria y suben antes a la pantalla, y las listas reutilizan
+  mejor sus filas al recorrerlas con el mando.
 
 [Sin publicar]: https://github.com/jrc191/ignis-tube-android/compare/main...HEAD
