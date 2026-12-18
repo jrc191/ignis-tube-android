@@ -1,6 +1,7 @@
 package dev.arranque.musica.tube
 
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -32,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,6 +56,29 @@ import dev.arranque.musica.presentation.esCristal
 
 /** Iconos propios de Ignis Tube (los de Ignis están en Tema.kt; aquí para no tocar ese fichero al traer cambios). */
 object IconosTube {
+    private fun icono(nombre: String, ruta: String): ImageVector = ImageVector.Builder(nombre, 24.dp, 24.dp, 24f, 24f).apply {
+        addPath(PathParser().parsePathString(ruta).toNodes(), fill = SolidColor(Color.Black))
+    }.build()
+
+    val Estrella = icono(
+        "star-border",
+        "M22 9.24l-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z",
+    )
+    val EstrellaLlena = icono("star", "M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z")
+    val Campana = icono(
+        "notifications-active",
+        "M7.58 4.08L6.15 2.65C3.75 4.48 2.17 7.3 2.03 10.5h2c.15-2.65 1.51-4.97 3.55-6.42zm12.39 6.42h2c-.15-3.2-1.73-6.02-4.12-7.85l-1.42 1.43c2.02 1.45 3.39 3.77 3.54 6.42zM18 11c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2v-5zm-6 11c.14 0 .27-.01.4-.04.65-.14 1.18-.58 1.44-1.18.1-.24.15-.5.15-.78h-4c.01 1.1.9 2 2.01 2z",
+    )
+    val MasOpciones = icono(
+        "more-horiz",
+        "M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
+    )
+    val Flecha = icono("arrow-forward", "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z")
+    val Radio = icono(
+        "radio",
+        "M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.11 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z",
+    )
+
     /** Brújula de Material («explore»). */
     val Explorar: ImageVector = ImageVector.Builder("explorar", 24.dp, 24.dp, 24f, 24f).apply {
         addPath(
@@ -105,6 +131,8 @@ fun PantallaExplorar(
     reproducir: (List<Cancion>, Int) -> Unit,
     alMenu: (Cancion) -> Unit,
     alAjustes: () -> Unit,
+    abrirArtista: (String) -> Unit,
+    abrirDisco: (dev.arranque.musica.domain.AlbumEnLinea) -> Unit,
 ) {
     // «Solo con Wi-Fi» con datos móviles: no se busca nada; se explica y se lleva a los ajustes.
     if (!rememberYouTubePermitido()) {
@@ -122,6 +150,8 @@ fun PantallaExplorar(
     var reintento by remember { mutableIntStateOf(0) }
     val teclado = LocalSoftwareKeyboardController.current
     val estado = rememberBusquedaEnLinea(consulta, reintento)
+    val seguidos by ArtistasSeguidos.lista.collectAsState()
+    val novedades = rememberNovedades(seguidos)
     // Sugerencias solo mientras se escribe: elegir una, una reciente o pulsar «buscar» las esconde.
     var sugerir by remember { mutableStateOf(false) }
     val sugerencias = rememberSugerencias(consulta, sugerir).filterNot { it.equals(consulta.trim(), ignoreCase = true) }
@@ -156,6 +186,7 @@ fun PantallaExplorar(
                 }
             }
             if (estado == BusquedaEnLinea.Inactiva) {
+                tusArtistas(seguidos, novedades, abrirArtista, abrirDisco)
                 if (recientes.lista.isEmpty()) item(key = "ayuda") {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(IconosTube.Explorar, null, Modifier.size(48.dp), tint = Paleta.TextoSec)
@@ -197,4 +228,62 @@ fun PantallaExplorar(
             )
         }
     }
+}
+
+/** El último lanzamiento de cada artista que sigues (como mucho 12), del más nuevo al más viejo. Vacío mientras carga. */
+@Composable
+private fun rememberNovedades(seguidos: List<dev.arranque.musica.domain.ArtistaSeguido>): List<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>> {
+    val lista by androidx.compose.runtime.produceState(emptyList<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>>(), seguidos.map { it.id }) {
+        val salida = mutableListOf<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>>()
+        for (s in seguidos.take(12)) {
+            val a = try { ArtistasEnLinea.obtener(s.nombre) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: continue
+            dev.arranque.musica.domain.Discografia.ultimoLanzamiento(a.secciones)?.let { salida += a.nombre to it }
+            value = salida.sortedByDescending { it.second.anio ?: 0 }
+        }
+    }
+    return lista
+}
+
+/** Explorar sin búsqueda: los artistas que sigues y sus novedades. */
+private fun androidx.compose.foundation.lazy.LazyListScope.tusArtistas(
+    seguidos: List<dev.arranque.musica.domain.ArtistaSeguido>,
+    novedades: List<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>>,
+    abrirArtista: (String) -> Unit,
+    abrirDisco: (dev.arranque.musica.domain.AlbumEnLinea) -> Unit,
+) {
+    if (seguidos.isEmpty()) return
+    item(key = "cab-seguidos") {
+        Text("TUS ARTISTAS", Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+    item(key = "seguidos") {
+        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(seguidos, key = { it.id }) { s ->
+                Column(Modifier.width(88.dp).clickable { abrirArtista(s.nombre) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    val f = s.foto
+                    if (f != null) ImagenEnLinea(f, 80.dp, androidx.compose.foundation.shape.CircleShape, s.nombre)
+                    else Box(Modifier.size(80.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Paleta.Elevada), contentAlignment = Alignment.Center) {
+                        Text(s.nombre.take(1).uppercase(), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Paleta.Secundario)
+                    }
+                    Text(s.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                    if (s.modo == dev.arranque.musica.domain.ModoSeguir.FAN) Text("Fan", color = Paleta.Primario, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+    if (novedades.isNotEmpty()) {
+        item(key = "cab-novedades") {
+            Text("NOVEDADES DE TUS ARTISTAS", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 8.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        item(key = "novedades") {
+            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(novedades, key = { it.second.id }) { (artista, a) ->
+                    Column {
+                        TarjetaDisco(a, 150.dp) { abrirDisco(a) }
+                        Text(artista, Modifier.width(150.dp), color = Paleta.TextoSec, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+    item(key = "fin-seguidos") { Spacer(Modifier.size(12.dp)) }
 }

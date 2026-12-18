@@ -819,9 +819,26 @@ fun PantallaAjustesTele() {
 
 /** Ignis Tube: «Ahorro de datos» y «Solo con Wi-Fi», independientes y apagados de serie. */
 @Composable
-fun PantallaAjustesYouTube() {
+fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
     val t = dev.arranque.musica.tube.AjustesTube
+    val seguidos by dev.arranque.musica.tube.ArtistasSeguidos.lista.collectAsState()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+        // Se siguen desde la estrella de la página de cada artista; aquí se ven todos y se abre su página.
+        item { Seccion("Artistas que sigues") }
+        item {
+            Tarjeta {
+                if (seguidos.isEmpty()) Text(
+                    "Ninguno todavía. Pulsa la estrella en la página de un artista: como seguidor, lo suyo sale antes en las búsquedas y en Explorar; como fan, además te avisa de sus novedades.",
+                    Modifier.padding(16.dp), fontSize = 13.sp, color = Paleta.TextoSec,
+                )
+                seguidos.forEach { s ->
+                    FilaAjuste(
+                        if (s.modo == dev.arranque.musica.domain.ModoSeguir.FAN) dev.arranque.musica.tube.IconosTube.Campana else dev.arranque.musica.tube.IconosTube.EstrellaLlena,
+                        s.nombre, if (s.modo == dev.arranque.musica.domain.ModoSeguir.FAN) "Fan: te avisa de sus novedades" else "Seguidor",
+                    ) { abrirArtista(s.nombre) }
+                }
+            }
+        }
         item { Seccion("Datos") }
         item {
             Tarjeta {

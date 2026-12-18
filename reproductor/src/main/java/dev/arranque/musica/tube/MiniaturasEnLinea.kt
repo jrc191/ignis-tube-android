@@ -20,6 +20,20 @@ object MiniaturasEnLinea {
         return cargarUrl(url, maxLado)
     }
 
+    /**
+     * Banner apaisado de la cabecera de un artista, sin recortar, de `ancho` píxeles como mucho (la mitad con ahorro de
+     * datos). Las URL de YouTube Music llevan el tamaño («=w2880-h1200…»): se pide el que hace falta.
+     */
+    fun cargarBanner(url: String, ancho: Int): Bitmap? {
+        val politica = RedYouTube.politica
+        if (!politica.permitida()) return null
+        val w = if (politica.ahorro) ancho / 2 else ancho
+        val pedida = url.replace(Regex("=w\\d+-h\\d+"), "=w$w-h${w * 5 / 12}")
+        val bytes = descargar(pedida) ?: return null
+        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        return if (b.width > w) Bitmap.createScaledBitmap(b, w, b.height * w / b.width, true) else b
+    }
+
     /** Imagen https (miniatura de un vídeo, portada de un álbum, foto de un artista) en cuadrado de `maxLado` píxeles. */
     fun cargarUrl(url: String, maxLado: Int): Bitmap? {
         // «Solo con Wi-Fi»: tampoco se descargan imágenes; con ahorro, la miniatura pequeña.

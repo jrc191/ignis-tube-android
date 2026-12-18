@@ -36,6 +36,8 @@ class MusicaActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
+        // Ignis Tube: abierta desde la notificación de novedades de un artista.
+        dev.arranque.musica.tube.Aperturas.desde(intent)
         val proveedor = ViewModelProvider(this, ContenedorMusica.fabrica(this))
         val bib = proveedor[BibliotecaViewModel::class.java]
         val rep = proveedor[ReproductorViewModel::class.java]
@@ -53,5 +55,10 @@ class MusicaActivity : ComponentActivity() {
                 AvisoActualizacion()
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        dev.arranque.musica.tube.Aperturas.desde(intent)
     }
 }

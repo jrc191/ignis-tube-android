@@ -58,7 +58,10 @@ fun rememberBusquedaEnLinea(consulta: String, reintento: Int = 0): BusquedaEnLin
         delay(500)
         value = BusquedaEnLinea.Cargando
         value = try {
-            BusquedaEnLinea.Lista(withContext(Dispatchers.IO) { YouTubeMusic.buscar(q).canciones })
+            // Lo de los artistas que sigues va primero (los de modo fan, antes aún).
+            BusquedaEnLinea.Lista(
+                dev.arranque.musica.domain.Seguidos.priorizar(withContext(Dispatchers.IO) { YouTubeMusic.buscar(q).canciones }, ArtistasSeguidos.lista.value),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (_: RedNoPermitida) {

@@ -89,6 +89,9 @@ import kotlinx.coroutines.launch
 private sealed interface Destino {
     data class Album(val nombre: String) : Destino
     data class Artista(val nombre: String) : Destino
+    /** Ignis Tube: un disco de YouTube Music y la lista completa de una sección de discos de un artista. */
+    data class DiscoEnLinea(val id: String, val titulo: String) : Destino
+    data class MasEnLinea(val titulo: String, val id: String, val params: String) : Destino
     data class Lista(val id: Long, val nombre: String) : Destino
     data object Carpetas : Destino
     /** Una carpeta del explorador: la carpeta elegida y las subcarpetas hasta ella. */
@@ -122,6 +125,8 @@ private const val SEP = ""
 private fun Destino.codigo(): String = when (this) {
     is Destino.Album -> "album$SEP$nombre"
     is Destino.Artista -> "artista$SEP$nombre"
+    is Destino.DiscoEnLinea -> "disco$SEP$id$SEP$titulo"
+    is Destino.MasEnLinea -> "mas$SEP$id$SEP$params$SEP$titulo"
     is Destino.Lista -> "lista$SEP$id$SEP$nombre"
     is Destino.Mix -> "mix$SEP$clave"
     Destino.Carpetas -> "carpetas"
@@ -150,6 +155,8 @@ private fun decodificarDestino(t: String): Destino? {
     return when (p[0]) {
         "album" -> Destino.Album(p.getOrElse(1) { "" })
         "artista" -> Destino.Artista(p.getOrElse(1) { "" })
+        "disco" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.DiscoEnLinea(it, p.getOrElse(2) { "" }) }
+        "mas" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.MasEnLinea(p.getOrElse(3) { "" }, it, p.getOrElse(2) { "" }) }
         "lista" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.Lista(it, p.getOrElse(2) { "" }) }
         "mix" -> Destino.Mix(p.getOrElse(1) { "" })
         "carpetas" -> Destino.Carpetas
@@ -381,6 +388,11 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     // El mini controlador flotante solo se ofrece en la versión por APK (no si la app viene de Google Play).
     val alOverlay: (() -> Unit)? = if (!dev.arranque.musica.tele.Tele.activa && dev.arranque.musica.overlay.Distribucion.overlayPermitido(ctx)) ({ abrir(Destino.AjustesOverlay) }) else null
     fun irA(d: Destino) { rep.abrirReproductor(false); buscando = false; bib.busqueda.value = ""; abrir(d) }
+    // Ignis Tube: la notificación de novedades de un artista (modo fan) abre su página.
+    val artistaPedido by dev.arranque.musica.tube.Aperturas.artista.collectAsState()
+    LaunchedEffect(artistaPedido) {
+        artistaPedido?.let { irA(Destino.Artista(it)); dev.arranque.musica.tube.Aperturas.artista.value = null }
+    }
     /** Lleva a Explorar con `consulta` ya buscada (desde el menú de una canción de YouTube o el reproductor). */
     fun explorar(consulta: String) {
         elegirPestana(PESTANA_EXPLORAR)   // antes de cerrar lo de encima: así salta sin recorrer las pestañas
@@ -492,9 +504,11 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         k.enSeleccion -> BarraSuperior("${seleccion.size} seleccionadas", alAtras = { seleccion = emptySet() }) {
                             TextButton(onClick = { seleccion = canciones.map { it.id }.toSet() }) { Text("TODO", color = Paleta.Secundario, fontWeight = FontWeight.Bold) }
                         }
+                        // Ignis Tube: la página de artista lleva su propia barra, encima de la foto.
+                        k.destino is Destino.Artista -> Box(Modifier)
                         k.destino != null -> BarraSuperior(
                             when (val d = k.destino) {
-                                is Destino.Album -> d.nombre; is Destino.Artista -> d.nombre; is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.nombre ?: d.nombre; is Destino.AnadirALista -> "Añadir canciones"
+                                is Destino.Album -> d.nombre; is Destino.Artista -> d.nombre; is Destino.DiscoEnLinea -> d.titulo; is Destino.MasEnLinea -> d.titulo; is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.nombre ?: d.nombre; is Destino.AnadirALista -> "Añadir canciones"
                                 is Destino.EditorMezcla -> "Editor de mezcla"
                                 is Destino.EditorTransicion -> "Transición"
                                 is Destino.Descubrir -> "Descubrir"
@@ -582,7 +596,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
             ) { m ->
                 CompositionLocalProvider(LocalRellenoInferior provides m.calculateBottomPadding()) {
                 Box(Modifier.fillMaxSize()) {
-                Column(Modifier.padding(top = m.calculateTopPadding()).fillMaxSize().then(if (esCristal) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
+                // La página de artista va a pantalla completa, con la foto bajo la barra de estado.
+                Column(Modifier.padding(top = if (destino is Destino.Artista) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
                     // Avisos superiores: con la animación activa aparecen y se van plegándose, sin empujar la lista de golpe.
                     val bAnim = Animacion.BANNERS
                     val bEntra = expandVertically(bAnim.specFinita(tween(ms(200)))) + fadeIn(bAnim.specFinita(tween(ms(160))))
@@ -680,7 +695,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             Destino.AjustesSonido -> PantallaAjustesSonido(rep)
                             Destino.AjustesOverlay -> PantallaAjustesOverlay()
                             Destino.AjustesTele -> PantallaAjustesTele()
-                            Destino.AjustesYouTube -> PantallaAjustesYouTube()
+                            Destino.AjustesYouTube -> PantallaAjustesYouTube { abrir(Destino.Artista(it)) }
                             Destino.AjustesAnimaciones -> PantallaAjustesAnimaciones()
                             is Destino.Mix -> {
                                 val mix = mixes.firstOrNull { it.clave == d.clave }
@@ -704,7 +719,16 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             is Destino.Artista -> {
                                 val pistas = remember(todas, d.nombre) { todas.filter { it.tieneArtista(d.nombre) }.sortedWith(compareBy({ it.album.lowercase() }, { it.pista })) }
                                 // Ignis Tube: la misma página junta lo local y lo de YouTube Music.
-                                dev.arranque.musica.tube.PaginaArtista(d.nombre, pistas, rep, { abrirOpciones(it) }) { explorar(it) }
+                                dev.arranque.musica.tube.PaginaArtista(
+                                    d.nombre, pistas, rep, { abrirOpciones(it) }, { explorar(it) }, { volverDestino() },
+                                    abrirDisco = { abrir(Destino.DiscoEnLinea(it.id, it.titulo)) },
+                                    abrirMas = { t, e -> abrir(Destino.MasEnLinea(t, e.id, e.params.orEmpty())) },
+                                    abrirArtista = { abrir(Destino.Artista(it)) },
+                                )
+                            }
+                            is Destino.DiscoEnLinea -> dev.arranque.musica.tube.PaginaDisco(d.id, d.titulo, rep, { abrirOpciones(it) }) { abrir(Destino.Artista(it)) }
+                            is Destino.MasEnLinea -> dev.arranque.musica.tube.PantallaMasEnLinea(dev.arranque.musica.domain.EnlaceEnLinea(d.id, d.params.ifEmpty { null })) {
+                                abrir(Destino.DiscoEnLinea(it.id, it.titulo))
                             }
                             is Destino.AnadirALista -> PantallaAnadirCanciones(d.id, todas, bib) { volverDestino() }
                             is Destino.EditorTransicion -> {
@@ -759,7 +783,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 pag == PESTANA_EXPLORAR -> dev.arranque.musica.tube.PantallaExplorar(
                                     consultaExplorar, { consultaExplorar = it }, estado.actual?.id, { l, i -> rep.reproducir(l, i) },
                                     { abrirOpciones(it) },
-                                ) { irA(Destino.AjustesYouTube) }
+                                    { irA(Destino.AjustesYouTube) },
+                                    abrirArtista = { irA(Destino.Artista(it)) },
+                                ) { irA(Destino.DiscoEnLinea(it.id, it.titulo)) }
                                 pag == PESTANA_CANCIONES -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)
                                     Column(Modifier.fillMaxSize()) {
                                     Box(Modifier.weight(1f)) {
