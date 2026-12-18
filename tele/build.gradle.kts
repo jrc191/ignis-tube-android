@@ -34,11 +34,15 @@ android {
         applicationId = "dev.arranque.tube.tele"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        // La CI numera cada APK de prueba con su ejecución (-PcodigoVersion): así la app sabe si hay uno más nuevo.
+        versionCode = (project.findProperty("codigoVersion") as String?)?.toIntOrNull() ?: 1
         versionName = "0.1.0-dev"
-        // Muchas teles (el Chromecast con Google TV, por ejemplo) tienen Android de 32 bits: van las dos de ARM.
+        // Muchas teles (el Chromecast con Google TV, por ejemplo) tienen Android de 32 bits: van las dos de ARM. El APK de
+        // prueba solo lleva la de 32 bits, que también funciona en las de 64 (se compila y empaqueta antes en la CI).
         // -PabiTodas añade las de x86 (emuladores).
-        if (!project.hasProperty("abiTodas")) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        if (!project.hasProperty("abiTodas")) ndk {
+            abiFilters += if (project.hasProperty("prueba")) listOf("armeabi-v7a") else listOf("arm64-v8a", "armeabi-v7a")
+        }
         val prueba = project.hasProperty("prueba")
         manifestPlaceholders["nombreApp"] = if (prueba) "Tube TV Prueba" else "Ignis Tube TV"
         manifestPlaceholders["iconoApp"] = if (prueba) "@mipmap/ic_launcher_prueba" else "@mipmap/ic_launcher"

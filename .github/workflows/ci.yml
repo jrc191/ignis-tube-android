@@ -1,32 +1,36 @@
-# Integración continua: formato de los commits, pruebas del dominio y APK de prueba de cada rama.
-# El APK de prueba se instala junto a la app de siempre (otro identificador): no toca la biblioteca ni las estadísticas.
+# Integración continua: formato de los commits, pruebas del dominio y APK de prueba (móvil y tele) de cada rama.
+# Los APK de prueba se instalan junto a la app de siempre (otro identificador): no tocan la biblioteca ni las estadísticas.
 #
-# Velocidad: solo en push (un pull request usa los checks del push de su rama, así no se compila dos veces), los
-# dos APK en jobs paralelos y la caché de compilación de Gradle (gradle.properties). La guardan main y cada rama: una
-# rama nueva parte de la de main y sus siguientes pushes, de la suya. Lo que no ha cambiado no se vuelve a compilar.
+# Minutos de Actions (el repo es privado y los cuenta): un solo trabajo, sin APK de depuración (los optimizados ya
+# comprueban que todo compila), sin subir artefactos (su cuota es de toda la cuenta) y sin compilar si solo cambia la
+# documentación. La caché de Gradle la guardan main y cada rama: lo que no cambió no se vuelve a compilar. Casi todo el
+# tiempo es R8 (optimizar los dos APK), que se mantiene: sin él no se puede juzgar la fluidez.
 name: CI
 
 on:
   push:
     branches: ['**']
     tags-ignore: ['**']
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE', '.github/ISSUE_TEMPLATE/**']
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # pre-releases de prueba en este repo si aún no hay repo de versiones
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  commits:
-    name: Formato de los commits
+  compilar:
+    name: Commits, pruebas y APK de prueba
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
       - name: Conventional Commits
         env:
           ANTES: ${{ github.event.before }}
@@ -40,20 +44,6 @@ jobs:
           fi
           bash scripts/validar-commits.sh "$rango"
 
-  depuracion:
-    name: Pruebas y APK de depuración
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          # Cada rama guarda también su caché: el segundo push de una rama reutiliza lo del primero.
-          cache-read-only: false
       # minSdk 26: estas funciones de Java solo existen desde Android 13 y cierran la app en las anteriores (pasó en una
       # tele con Android 11). Para leer, leerHasta (data/LecturaCompat.kt).
       - name: Sin APIs de Android 13 en el código
@@ -61,88 +51,64 @@ jobs:
           if grep -rnE '\.(readNBytes|readAllBytes|transferTo)\(' --include='*.kt' reproductor motor enlinea; then
             echo "Usa leerHasta: estas funciones no existen antes de Android 13"; exit 1
           fi
-      - name: Pruebas del dominio y APK
-        run: bash ./gradlew :nucleo:test :reproductor:assembleDebug :tele:assembleDebug -Pprueba --stacktrace
-      - name: Informe de pruebas
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: informe-pruebas
-          path: nucleo/build/reports/tests/
-          retention-days: 7
-      # El APK de depuración se compila (comprueba que todo compila) pero no se sube: ocupa mucho y la cuota de
-      # artefactos es de toda la cuenta. Para probar en el móvil o la tele está el optimizado.
 
-  # La de depuración siempre va más lenta: para juzgar la fluidez, la optimizada (R8, como la publicada).
-  # Las dos usan la misma clave de prueba, así que una se instala encima de la otra.
-  optimizada:
-    name: APK optimizado
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # Escritura solo para la pre-release de la tele (paso «Pre-release de la tele»).
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
         with:
-          # Cada rama guarda también su caché: el segundo push de una rama reutiliza lo del primero.
           cache-read-only: false
-      # Sin lint (lintVital): en el APK de prueba solo retrasa. La publicación sí lo pasa.
-      - name: Compilar
-        run: bash ./gradlew :reproductor:assembleRelease :tele:assembleRelease -Pprueba -x lintVitalRelease --stacktrace
-      # El APK de la tele va también a la pre-release «tele-prueba»: los archivos de las releases no cuentan para la cuota
-      # de artefactos (que es de toda la cuenta y se llena). Se sustituye en cada push; antes de subir artefactos, para que
-      # llegue aunque la cuota esté llena.
-      # El APK de la tele compila el código del móvil: si un cambio de Gradle lo dejara fuera, el APK se cerraría al abrir.
+
+      # Sin lint (lintVital): en el APK de prueba solo retrasa; la publicación sí lo pasa. -PcodigoVersion numera los APK
+      # de prueba con la ejecución: así la app sabe si hay uno más nuevo (Ajustes → Novedades).
+      - name: Pruebas y APK optimizados
+        run: >-
+          bash ./gradlew :nucleo:test :reproductor:assembleRelease :tele:assembleRelease
+          -Pprueba -PcodigoVersion=${{ github.run_number }} -x lintVitalRelease --stacktrace
+
+      - name: Informe de pruebas
+        if: failure()
+        run: find nucleo/build/test-results -name '*.xml' -exec grep -l '<failure' {} + | xargs -r cat | head -200
+
+      # El APK de la tele compila el código del móvil: si un cambio de Gradle lo dejara fuera, se cerraría al abrir.
       - name: La tele lleva la app
         run: |
           apk=$(ls tele/build/outputs/apk/release/*.apk | head -n1)
           unzip -p "$apk" 'classes*.dex' | grep -aq 'Ldev/arranque/musica/presentation/AppMusica;' \
             || { echo "El APK de la tele no lleva AppMusica: no compiló el código de la app"; exit 1; }
-      # Lo mismo con el del móvil: pre-release «movil-prueba» (no cuenta para la cuota de artefactos).
-      - name: Pre-release del móvil
+
+      # Los APK de prueba van a las pre-releases «movil-prueba» y «tele-prueba» del repo público de versiones (las lee la
+      # app para actualizarse); sin su token (secreto TOKEN_VERSIONES), a las de este repo. Las releases no cuentan para
+      # la cuota de artefactos. Cada una lleva solo el último APK, con el número de la ejecución en el nombre.
+      - name: Publicar los APK de prueba
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          TOKEN_VERSIONES: ${{ secrets.TOKEN_VERSIONES }}
+          TOKEN_PROPIO: ${{ github.token }}
           RAMA: ${{ github.ref_name }}
+          N: ${{ github.run_number }}
         run: |
-          apk=$(ls reproductor/build/outputs/apk/release/*.apk | head -n1)
-          cp "$apk" IgnisTube-prueba.apk
-          notas="APK de prueba de Ignis Tube (dev.arranque.tube.prueba). Rama $RAMA, commit ${GITHUB_SHA::7}, ejecución $GITHUB_RUN_NUMBER. Se sustituye en cada push."
-          if gh release view movil-prueba >/dev/null 2>&1; then
-            gh release upload movil-prueba IgnisTube-prueba.apk --clobber
-            gh release edit movil-prueba --prerelease --notes "$notas"
+          if [ -n "$TOKEN_VERSIONES" ]; then
+            export GH_TOKEN="$TOKEN_VERSIONES" GH_REPO="jrc191/ignis-tube-versiones"
+            # Un repo recién creado sin commits no admite releases: se le pone un README.
+            if ! gh api "repos/$GH_REPO/commits?per_page=1" >/dev/null 2>&1; then
+              printf '%s\n' '# Ignis Tube · versiones' '' 'APK de Ignis Tube (móvil y Google TV). La app se actualiza desde aquí.' \
+                | base64 -w0 > "$RUNNER_TEMP/readme"
+              gh api -X PUT "repos/$GH_REPO/contents/README.md" -f message='Versiones de Ignis Tube' -f content="$(cat "$RUNNER_TEMP/readme")"
+            fi
           else
-            gh release create movil-prueba IgnisTube-prueba.apk --prerelease --target "$GITHUB_SHA" --title "Ignis Tube · prueba" --notes "$notas"
+            export GH_TOKEN="$TOKEN_PROPIO" GH_REPO="$GITHUB_REPOSITORY"
           fi
-      - name: Pre-release de la tele
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RAMA: ${{ github.ref_name }}
-        run: |
-          apk=$(ls tele/build/outputs/apk/release/*.apk | head -n1)
-          cp "$apk" IgnisTubeTV-prueba.apk
-          notas="APK de prueba de Ignis Tube TV (dev.arranque.tube.tele.prueba). Rama $RAMA, commit ${GITHUB_SHA::7}, ejecución $GITHUB_RUN_NUMBER. Se sustituye en cada push."
-          if gh release view tele-prueba >/dev/null 2>&1; then
-            gh release upload tele-prueba IgnisTubeTV-prueba.apk --clobber
-            gh release edit tele-prueba --prerelease --notes "$notas"
-          else
-            gh release create tele-prueba IgnisTubeTV-prueba.apk --prerelease --target "$GITHUB_SHA" --title "Ignis Tube TV · prueba" --notes "$notas"
-          fi
-      - uses: actions/upload-artifact@v7
-        with:
-          name: IgnisTube-prueba-${{ github.run_number }}-optimizada
-          path: reproductor/build/outputs/apk/release/*.apk
-          retention-days: 7
-      # La app de Google TV (módulo :tele), con la misma clave de prueba.
-      - uses: actions/upload-artifact@v7
-        with:
-          name: IgnisTubeTV-prueba-${{ github.run_number }}-optimizada
-          path: tele/build/outputs/apk/release/*.apk
-          retention-days: 7
+          publicar() {   # etiqueta, apk, nombre, título, paquete
+            cp "$2" "$RUNNER_TEMP/$3"
+            notas="APK de prueba de $4 ($5). Rama $RAMA, commit ${GITHUB_SHA::7}, ejecución $N. Se sustituye en cada push."
+            if gh release view "$1" >/dev/null 2>&1; then
+              for viejo in $(gh release view "$1" --json assets -q '.assets[].name'); do gh release delete-asset "$1" "$viejo" -y; done
+              gh release upload "$1" "$RUNNER_TEMP/$3"
+              gh release edit "$1" --prerelease --notes "$notas"
+            else
+              gh release create "$1" "$RUNNER_TEMP/$3" --prerelease --title "$4 · prueba" --notes "$notas"
+            fi
+          }
+          publicar movil-prueba "$(ls reproductor/build/outputs/apk/release/*.apk | head -n1)" "IgnisTube-prueba-$N.apk" "Ignis Tube" dev.arranque.tube.prueba
+          publicar tele-prueba "$(ls tele/build/outputs/apk/release/*.apk | head -n1)" "IgnisTubeTV-prueba-$N.apk" "Ignis Tube TV" dev.arranque.tube.tele.prueba
