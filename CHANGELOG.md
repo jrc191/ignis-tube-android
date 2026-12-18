@@ -11,6 +11,13 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Nueva página de artista**: su foto a lo ancho con su nombre y oyentes, botones de aleatorio, reproducir y seguir,
+  su último lanzamiento, «Populares» en páginas de cinco (con una carpeta en las que ya tienes; suena tu archivo), lo que
+  tienes de él, sus álbumes y sencillos con su tipo y pistas, y artistas parecidos. Compartir y más opciones arriba.
+- **Página de disco**: al pulsar un álbum o sencillo de YouTube Music se ven sus canciones; «→» abre la discografía entera.
+- **Seguir artistas** con la estrella de su página: como seguidor, lo suyo sale antes en las búsquedas y Explorar enseña
+  tus artistas y sus novedades; en **modo fan**, además, una notificación cuando sacan un disco o una canción nueva.
+  Los que sigues están en Ajustes → YouTube Music.
 - **Ignis Tube para Google TV** (app aparte, «Ignis Tube TV»): la misma app que la del móvil, con su estética y sus
   funciones, en horizontal y para el mando. Se empareja con el móvil con un código (en «Tu móvil») y usa su biblioteca
   por la red de casa: canciones, listas, letras, portadas y las mezclas del editor. YouTube Music funciona igual que en

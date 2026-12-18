@@ -133,6 +133,21 @@ pantallas, estética y funciones, en horizontal (la app ya pone las pestañas en
 - **CI**: compila `:tele`, sube `IgnisTubeTV-prueba-N-optimizada` y deja el APK en la pre-release `tele-prueba`.
 - Fuera por ahora: seguir sonando tras salir de la app en todas las teles y la publicación de la tele (F6).
 
+### E · Página de artista nueva y seguir artistas
+
+- **Página de artista** como la de las apps de música de referencia: cabecera a pantalla completa con el banner de
+  YouTube Music (o su foto, o la portada local), nombre y oyentes; barra flotante (atrás, compartir, más opciones) que se
+  rellena al bajar; botones Aleatorio, Reproducir y la estrella de seguir. Debajo: último lanzamiento (el de año más alto),
+  «Populares» en páginas de 5 con puntos (si una ya está en la biblioteca, suena el archivo y lleva una carpeta), «En tu
+  biblioteca», cada sección de discos con su título de YouTube (el número solo si se ven todos; si no, «→» abre la lista
+  completa) y artistas parecidos.
+- **Tipo y pistas de un disco** solo vienen en su página: se piden al aparecer cada tarjeta y se guardan en memoria;
+  con ahorro de datos, no (solo el año). Pulsar un disco abre su página (`Destino.DiscoEnLinea`).
+- **Seguir artistas** (sin cuenta, en el móvil): modo seguidor (sus canciones primero en las búsquedas; «Tus artistas» y
+  sus novedades en Explorar) y modo fan (además, WorkManager cada 6 h comprueba sus discos y avisa de los nuevos; con
+  «Solo con Wi-Fi», solo con red sin coste). Al seguir, lo publicado hasta entonces cuenta como visto.
+- Las reglas (último lanzamiento, tipo, «EP · 2026 · 5 pistas», páginas, prioridad, novedades) van en `:nucleo` con pruebas.
+
 ## Riesgos
 
 - **YouTube cambia a menudo** (firmas, tokens anti-bot): hay que seguir las versiones de InnerTubeX, que Metrolist fija
