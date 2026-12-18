@@ -11,11 +11,16 @@ import com.metrolist.innertubex.pages.AlbumItem
 import com.metrolist.innertubex.pages.ArtistItem
 import com.metrolist.innertubex.pages.SearchFilter
 import com.metrolist.innertubex.pages.SongItem
+import com.metrolist.innertubex.pages.albumPage
 import com.metrolist.innertubex.pages.artistPage
+import com.metrolist.innertubex.pages.browsePage
 import com.metrolist.innertubex.pages.searchPage
 import com.metrolist.innertubex.pages.watchQueue
 import dev.arranque.musica.domain.AlbumEnLinea
 import dev.arranque.musica.domain.ArtistaEnLinea
+import dev.arranque.musica.domain.ArtistaResumen
+import dev.arranque.musica.domain.DiscoEnLinea
+import dev.arranque.musica.domain.EnlaceEnLinea
 import dev.arranque.musica.domain.AudioEnLinea
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.CatalogoEnLinea
@@ -148,13 +153,36 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
             .filterIsInstance<SongItem>().mapNotNull { cancionDe(it, nombreArtista) }
             .distinctBy { it.id }
         val secciones = pagina.sections.mapNotNull { s ->
-            val albumes = s.items.filterIsInstance<AlbumItem>().distinctBy { it.id }
-                .map { a -> AlbumEnLinea(a.id, a.title, a.year, a.thumbnail?.let(::ampliar)) }
-            if (albumes.isEmpty()) null else SeccionAlbumes(s.title?.takeIf { it.isNotBlank() } ?: "Álbumes", albumes)
+            val albumes = s.items.filterIsInstance<AlbumItem>().distinctBy { it.id }.map(::albumDe)
+            if (albumes.isEmpty()) null
+            else SeccionAlbumes(s.title?.takeIf { it.isNotBlank() } ?: "Álbumes", albumes, s.more?.let { EnlaceEnLinea(it.id, it.params) })
         }
-        // La de la búsqueda es el retrato cuadrado; la de la página, el banner apaisado de la cabecera.
+        val similares = pagina.sections.flatMap { s -> s.items.filterIsInstance<ArtistItem>() }
+            .filter { it.id != encontrado.id }.distinctBy { it.id }
+            .map { ArtistaResumen(it.id, it.title, it.thumbnail?.let(::ampliar)) }
+        // La de la búsqueda es el retrato cuadrado; la de la página, el banner apaisado de la cabecera (va tal cual:
+        // ampliar() la haría cuadrada).
         val foto = (encontrado.thumbnail ?: pagina.artist.thumbnail)?.let(::ampliar)
-        return ArtistaEnLinea(encontrado.id, nombreArtista, foto, populares, secciones)
+        return ArtistaEnLinea(
+            encontrado.id, nombreArtista, foto, populares, secciones,
+            banner = pagina.artist.thumbnail, oyentes = pagina.subscriberCountText, similares = similares,
+        )
+    }
+
+    private fun albumDe(a: AlbumItem) = AlbumEnLinea(a.id, a.title, a.year, a.thumbnail?.let(::ampliar))
+
+    override suspend fun disco(id: String): DiscoEnLinea? {
+        comprobarRed()
+        val p = tube.albumPage(id) ?: return null
+        val artista = p.album.artists.joinToString(", ") { it.name }
+        val canciones = p.songs.mapNotNull { cancionDe(it, artista.ifBlank { null }) }.distinctBy { it.id }
+        return DiscoEnLinea(albumDe(p.album), p.type, artista, canciones)
+    }
+
+    override suspend fun mas(enlace: EnlaceEnLinea): List<AlbumEnLinea> {
+        comprobarRed()
+        return tube.browsePage(enlace.id, enlace.params).sections.flatMap { it.items }
+            .filterIsInstance<AlbumItem>().distinctBy { it.id }.map(::albumDe)
     }
 
     /** La canción de un resultado, recordando su miniatura; null si el id no es de un vídeo. */
