@@ -9,6 +9,11 @@ enum class Origen { LOCAL, YOUTUBE }
  */
 object UriEnLinea {
     const val ESQUEMA = "yt://"
+    /**
+     * Carpeta con que se guardan en la base las canciones de YouTube Music que se ponen en listas. No es una carpeta del
+     * móvil: esas canciones no salen en la biblioteca, solo en sus listas.
+     */
+    const val CARPETA = "youtube:"
 
     /** Un id de vídeo de YouTube: 11 caracteres de base64 para URL. */
     private val idValido = Regex("[A-Za-z0-9_-]{11}")
@@ -85,6 +90,9 @@ data class ArtistaEnLinea(
     val similares: List<ArtistaResumen> = emptyList(),
 )
 
+/** Una lista de reproducción de YouTube Music (de su portada: las de actualidad, las del momento…). */
+data class ListaEnLinea(val id: String, val titulo: String, val autor: String, val miniatura: String?)
+
 /** Un disco con sus canciones. `tipo` es el que da el catálogo («Álbum», «EP», «Sencillo»…), si lo da. */
 data class DiscoEnLinea(val album: AlbumEnLinea, val tipo: String?, val artista: String, val canciones: List<Cancion>)
 
@@ -104,6 +112,10 @@ interface CatalogoEnLinea {
     suspend fun disco(id: String): DiscoEnLinea?
     /** Todos los discos de una sección que tiene más de los que se ven. */
     suspend fun mas(enlace: EnlaceEnLinea): List<AlbumEnLinea>
+    /** Las listas que destaca ahora el catálogo en su portada. */
+    suspend fun listasActuales(): List<ListaEnLinea>
+    /** Las canciones de una lista del catálogo. */
+    suspend fun cancionesDeLista(id: String): List<Cancion>
     /** Miniatura de la canción (URL https), si se conoce. */
     fun miniatura(videoId: String): String?
 }
