@@ -4,6 +4,8 @@ package dev.arranque.musica.presentation
 
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import dev.chrisbanes.haze.rememberHazeState
 import android.content.Intent
@@ -352,12 +354,15 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     // Pestañas en carrusel: se pasa de una a otra deslizando. `pestana` sigue siendo la fuente de verdad (se guarda al
     // girar el móvil); al tocar la barra o volver atrás el carrusel va a ella, y al deslizar se fija cuando se asienta.
     val paginas = rememberPagerState(initialPage = pestana) { titulosPestana.size }
+    // Ignis Tube TV: sin carrusel. Con el mando, izquierda y derecha mueven el foco y no cambian de pantalla; las
+    // pestañas se eligen en la barra lateral.
+    val tele = dev.arranque.musica.tele.Tele.activa
     // Si se elige pestaña desde una pantalla de detalle o la búsqueda, el carrusel no está a la vista: salta sin animar.
     var saltoDirecto by remember { mutableStateOf(false) }
     // Mientras el carrusel va solo a una pestaña elegida (toque o atrás), la barra no debe parpadear con las intermedias.
     var yendoAPestana by remember { mutableStateOf(false) }
     LaunchedEffect(pestana) {
-        if (paginas.currentPage != pestana) {
+        if (!tele && paginas.currentPage != pestana) {
             yendoAPestana = true
             try {
                 if (saltoDirecto || !Ajustes.animaciones) paginas.scrollToPage(pestana) else paginas.animateScrollToPage(pestana)
@@ -365,8 +370,21 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         }
         saltoDirecto = false
     }
-    LaunchedEffect(paginas) { snapshotFlow { paginas.settledPage }.collect { pestana = it } }
+    LaunchedEffect(paginas) { if (!tele) snapshotFlow { paginas.settledPage }.collect { pestana = it } }
     fun elegirPestana(i: Int) { saltoDirecto = destino != null || buscando; pestana = i }
+    // Ignis Tube TV: al abrir o cerrar una pantalla, el foco va a ella (si no, se quedaba en la que ya no está y el mando
+    // no respondía hasta pulsar varias veces). Al elegir pestaña en la barra lateral, el foco se queda en la barra.
+    val focoContenido = remember { androidx.compose.ui.focus.FocusRequester() }
+    val focoReproductor = remember { androidx.compose.ui.focus.FocusRequester() }
+    var desdeRiel by remember { mutableStateOf(false) }
+    LaunchedEffect(destino, buscando) {
+        if (!tele) return@LaunchedEffect
+        if (desdeRiel) { desdeRiel = false; return@LaunchedEffect }
+        // Un par de fotogramas: la pantalla nueva ya está compuesta y colocada.
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        runCatching { focoContenido.requestFocus() }
+    }
     // Gesto de atrás: empujoncito lateral hacia el lado del dedo (como mucho 32 dp). La salida, al soltar, es siempre
     // hacia la derecha, como con el botón o la flecha: la pantalla anterior está «a la izquierda».
     val empujeAtras = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -388,7 +406,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 if (ahora - ultimoAtras < 2500) alSalir()
                 else {
                     ultimoAtras = ahora
-                    ambito.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar("Para salir, deslice dos veces desde un lateral", duration = SnackbarDuration.Short) }
+                    ambito.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(if (tele) "Para salir, pulsa atrás otra vez" else "Para salir, deslice dos veces desde un lateral", duration = SnackbarDuration.Short) }
                 }
             }
         }
@@ -456,7 +474,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
 
     val enSeleccion = seleccion.isNotEmpty()
     // Al deslizar entre pestañas, la barra y el título muestran la que ocupa más de media pantalla.
-    val pestanaVista = if (destino == null && !buscando && !yendoAPestana) paginas.currentPage else pestana
+    val pestanaVista = if (!tele && destino == null && !buscando && !yendoAPestana) paginas.currentPage else pestana
     // La marca de la barra inferior va donde va el carrusel, también a medio camino; sin el carrusel a la vista (o con la
     // animación apagada), salta a la pestaña fija como antes. Solo se ve cuando la barra marca una pestaña.
     val marca = remember { MarcaPestanas(titulosPestana.size) }
@@ -479,7 +497,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     // Barra de Cristal plegada al bajar por una lista; se vuelve a abrir al cambiar de pantalla, pestaña o búsqueda.
     val plegado = remember { PlegadoBarra() }
     LaunchedEffect(pestanaVista, destino, buscando) { plegado.plegada = false }
-    CompositionLocalProvider(LocalTransicionCompartida provides this@SharedTransitionLayout, LocalReproduciendo provides sonandoAhora, LocalVidrio provides vidrio) {
+    CompositionLocalProvider(LocalTransicionCompartida provides this@SharedTransitionLayout, LocalReproduciendo provides sonandoAhora, LocalVidrio provides vidrio.takeUnless { tele }) {
     Surface(Modifier.fillMaxSize(), color = Paleta.Lienzo) {
         Box(Modifier.fillMaxSize()) {
           Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -488,7 +506,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
             // Ignis Tube TV: barra lateral de cristal que se despliega con el foco, con lo que suena y el modo.
             if (dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.tele.RielTele(
                 iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == PESTANA_AJUSTES) && !enSeleccion }, estado.actual,
-                alElegir = { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() },
+                alElegir = { i -> desdeRiel = destino != null || buscando; elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() },
                 alAbrirReproductor = { rep.abrirReproductor(true) },
             )
             else if (horizontal && esCristal) RielCristal(
@@ -515,7 +533,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 topBar = {
                     Crossfade(
                         targetState = BarraClave(enSeleccion, destino, buscando, pestanaVista),
-                        animationSpec = tween(ms(130)), label = "barra-superior",
+                        animationSpec = if (tele) androidx.compose.animation.core.snap() else tween(ms(130)), label = "barra-superior",
                     ) { k ->
                     when {
                         k.enSeleccion -> BarraSuperior("${seleccion.size} seleccionadas", alAtras = { seleccion = emptySet() }) {
@@ -619,7 +637,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 CompositionLocalProvider(LocalRellenoInferior provides m.calculateBottomPadding()) {
                 Box(Modifier.fillMaxSize()) {
                 // La página de artista va a pantalla completa, con la foto bajo la barra de estado.
-                Column(Modifier.padding(top = if (destino is Destino.Artista || (dev.arranque.musica.tele.Tele.activa && destino == null && !buscando && pestanaVista == 0)) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
+                Column(Modifier.padding(top = if (destino is Destino.Artista || (dev.arranque.musica.tele.Tele.activa && destino == null && !buscando && pestanaVista == 0)) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal && !tele) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
                     // Avisos superiores: con la animación activa aparecen y se van plegándose, sin empujar la lista de golpe.
                     val bAnim = Animacion.BANNERS
                     val bEntra = expandVertically(bAnim.specFinita(tween(ms(200)))) + fadeIn(bAnim.specFinita(tween(ms(160))))
@@ -643,7 +661,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                     // Transición «buscable»: el gesto de atrás predictivo la mueve con el dedo antes de confirmar.
                     val clave = VistaClave(0, destino, buscandoAhora, if (destino != null) pila.size + 1 else 0)
                     val estadoVista = remember { SeekableTransitionState(clave) }
-                    LaunchedEffect(clave) { estadoVista.animateTo(clave) }
+                    // Ignis Tube TV: al instante. Con el mando se encadenan cambios rápidos y la transición se quedaba a medias,
+                    // con dos pantallas superpuestas; además, en la tele cada animación de pantalla completa se nota lenta.
+                    LaunchedEffect(clave) { if (tele) estadoVista.snapTo(clave) else estadoVista.animateTo(clave) }
                     PredictiveBackHandler(enabled = Animacion.ATRAS_PREDICTIVO.activa && destino != null && !mostrar && !enSeleccion) { eventos ->
                         val previa = pila.lastOrNull()
                         // La clave que habrá tras volverDestino(): misma pestaña y búsqueda, un nivel menos de pila.
@@ -667,8 +687,10 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         }
                     }
                     rememberTransition(estadoVista, label = "pantalla").AnimatedContent(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = if (tele) Modifier.fillMaxSize().focusRequester(focoContenido).focusGroup() else Modifier.fillMaxSize(),
                         transitionSpec = {
+                            // Ignis Tube TV: sin transición (ver arriba).
+                            if (tele) return@AnimatedContent (androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None).using(null)
                             val nivelNuevo = if (targetState.destino != null) 1 else 0
                             val nivelViejo = if (initialState.destino != null) 1 else 0
                             val dir = when {
@@ -800,7 +822,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             null -> if (v.buscar) PantallaBusqueda(
                                 busquedaAplicada, canciones, todas, rep, seleccion, { seleccion = it }, { abrirOpciones(it) },
                                 { abrir(Destino.Album(it)) }, { abrir(Destino.Artista(it)) }, { bib.busqueda.value = "" },
-                            ) else HorizontalPager(paginas, Modifier.fillMaxSize(), userScrollEnabled = !enSeleccion, key = { it }) { pag -> when {
+                            ) else {
+                            val pagina: @Composable (Int) -> Unit = { pag -> when {
                                 // Ignis Tube: sin música local, Inicio lleva a Explorar en lugar de «biblioteca vacía».
                                 pag == 0 && dev.arranque.musica.tele.Tele.activa -> dev.arranque.musica.tele.InicioTele(
                                     todas, mixes, resumen, rep, { destino = Destino.Mix(it.clave) }, { destino = Destino.Album(it) },
@@ -888,6 +911,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     { abrir(Destino.AjustesYouTube) },
                                 )
                             } }
+                            if (tele) key(pestana) { Box(Modifier.fillMaxSize()) { pagina(pestana) } }
+                            else HorizontalPager(paginas, Modifier.fillMaxSize(), userScrollEnabled = !enSeleccion, key = { it }) { pag -> pagina(pag) }
+                            }
                         }
                     } }
                 }
@@ -908,8 +934,18 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 exit = slideOutVertically(tween(ms(200), easing = suavizado)) { it / 3 } + fadeOut(tween(ms(140))),
             ) {
                 CompositionLocalProvider(LocalVisibilidadAnimada provides this) {
-                    PantallaReproductorVivo(rep, onAnadir = { paraListas = listOf(it) }, onOpciones = { c, extra -> abrirOpciones(c, extra) }, onArtista = { irAlArtistaDe(it) })
+                    // Ignis Tube TV: mientras está abierto, el foco no sale de él (antes el mando movía a ciegas lo de detrás).
+                    Box(if (tele) Modifier.focusRequester(focoReproductor).focusProperties { onExit = { cancelFocusChange() } }.focusGroup() else Modifier) {
+                        PantallaReproductorVivo(rep, onAnadir = { paraListas = listOf(it) }, onOpciones = { c, extra -> abrirOpciones(c, extra) }, onArtista = { irAlArtistaDe(it) })
+                    }
                 }
+            }
+            // Ignis Tube TV: al abrir el reproductor el foco va a él y, al cerrarlo, vuelve a la pantalla.
+            LaunchedEffect(mostrar && estado.actual != null) {
+                if (!tele) return@LaunchedEffect
+                androidx.compose.runtime.withFrameNanos { }
+                androidx.compose.runtime.withFrameNanos { }
+                runCatching { if (mostrar && estado.actual != null) focoReproductor.requestFocus() else focoContenido.requestFocus() }
             }
             // La pregunta de «¿seguir añadiendo?» va por encima de todo: también se ve con el reproductor abierto.
             AvisosInferiores(

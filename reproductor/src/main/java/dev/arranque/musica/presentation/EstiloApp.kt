@@ -269,10 +269,13 @@ fun CampoTexto(
         focusedBorderColor = Paleta.Primario.copy(alpha = 0.6f), unfocusedBorderColor = Color.Transparent,
         cursorColor = Paleta.Primario, focusedLabelColor = Paleta.Primario, unfocusedLabelColor = Paleta.TextoSec,
     ) else OutlinedTextFieldDefaults.colors()
+    // Ignis Tube TV: con el mando, pasar por el campo no abre el teclado (antes se abría solo y atrapaba el foco); se
+    // abre al pulsar «OK». Y con el foco, el borde va en el color de acento entero, para verlo desde lejos.
+    val tele = dev.arranque.musica.tele.Tele.activa
     OutlinedTextField(
         value = value, onValueChange = onValueChange, modifier = modifier, label = label, placeholder = placeholder, leadingIcon = leadingIcon, trailingIcon = trailingIcon,
-        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, singleLine = singleLine, maxLines = maxLines, minLines = minLines,
-        shape = forma, colors = colores,
+        keyboardOptions = if (tele) keyboardOptions.copy(showKeyboardOnFocus = false) else keyboardOptions, keyboardActions = keyboardActions, singleLine = singleLine, maxLines = maxLines, minLines = minLines,
+        shape = forma, colors = if (tele) colores.copy(focusedIndicatorColor = Paleta.Primario) else colores,
     )
 }
 

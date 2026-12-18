@@ -3,6 +3,7 @@ package dev.arranque.musica.tele
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -209,12 +210,15 @@ private fun TarjetaTele(t: Tarjeta, extra: Modifier, alEnfocar: () -> Unit) {
     val escala by animateFloatAsState(if (foco) 1.08f else 1f, label = "escala-tarjeta-tele")
     val forma: Shape = if (t.redonda) CircleShape else RoundedCornerShape(10.dp)
     Column(Modifier.width(150.dp).padding(top = 6.dp)) {
+        // El foco: la tarjeta crece y lleva un aro del color de acento con su misma forma (también en las redondas, donde
+        // el borde cuadrado de la indicación quedaba recortado y casi no se veía).
         Box(
             Modifier.graphicsLayer { scaleX = escala; scaleY = escala }.then(extra)
                 .onFocusChanged { foco = it.isFocused; if (it.isFocused) alEnfocar() }
-                .clip(forma).clickable(onClick = t.alPulsar),
+                .then(if (foco) Modifier.border(3.dp, Paleta.Primario, forma).padding(5.dp) else Modifier.padding(5.dp))
+                .clip(forma).clickable(interactionSource = null, indication = null, onClick = t.alPulsar),
         ) {
-            ImagenTarjeta(t, 150.dp, forma)
+            ImagenTarjeta(t, 140.dp, forma)
             t.icono?.let { ic ->
                 Box(Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Paleta.Lienzo.copy(alpha = 0.75f)).padding(5.dp)) {
                     Icon(ic, null, Modifier.size(16.dp), tint = Paleta.Primario)
