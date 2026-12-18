@@ -126,6 +126,13 @@ class ContenedorMusica private constructor(private val contexto: Context) {
         reproductor.transiciones = repo
         // Lo que suena (cola, mini reproductor, notificación) refleja siempre las etiquetas actuales de la biblioteca.
         ambito.launch { biblioteca.canciones.collect { reproductor.actualizarCanciones(it) } }
+        // Ignis Tube: las de YouTube que suenan se guardan (sin salir en la biblioteca) para que cuenten en las
+        // estadísticas: más escuchados, recientes y las radios de Inicio.
+        ambito.launch {
+            reproductor.estado.map { it.actual }.distinctUntilChanged { a, b -> a?.id == b?.id }.collect { c ->
+                if (c != null && c.origen == dev.arranque.musica.domain.Origen.YOUTUBE) repo.guardarEnLinea(listOf(c))
+            }
+        }
     }
 
     companion object {

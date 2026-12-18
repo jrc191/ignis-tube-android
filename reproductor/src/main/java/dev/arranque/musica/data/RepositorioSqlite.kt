@@ -78,11 +78,13 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         base.readableDatabase.rawQuery("SELECT uri FROM carpetas ORDER BY uri", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
     }.flowOn(Dispatchers.IO).distinctUntilChanged()
 
-    private fun consultarCanciones(listaId: Long?): List<Cancion> {
+    /** `conEnLinea`: también las de YouTube guardadas (para las estadísticas, que cuentan todo lo que suena). */
+    private fun consultarCanciones(listaId: Long?, conEnLinea: Boolean = false): List<Cancion> {
         val sql = if (listaId == null)
             "SELECT $COLUMNAS FROM canciones c LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id " +
-                // Ignis Tube: las de YouTube guardadas para ponerlas en listas no son de la biblioteca.
-                "WHERE c.id NOT IN (SELECT cancion_id FROM ocultas) AND c.carpeta<>'${dev.arranque.musica.domain.UriEnLinea.CARPETA}' " +
+                // Ignis Tube: las de YouTube guardadas (en listas o porque sonaron) no son de la biblioteca.
+                "WHERE c.id NOT IN (SELECT cancion_id FROM ocultas) " +
+                (if (conEnLinea) "" else "AND c.carpeta<>'${dev.arranque.musica.domain.UriEnLinea.CARPETA}' ") +
                 (if (_ignorarCortas.value) "AND (c.duracion=0 OR c.duracion>=30000) " else "") + "ORDER BY COALESCE(e.titulo,c.titulo) COLLATE NOCASE"
         else
             "SELECT $COLUMNAS " +
@@ -143,6 +145,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
      */
     suspend fun guardarEnLinea(canciones: List<Cancion>) = withContext(Dispatchers.IO) {
         val db = base.writableDatabase
+        var nuevas = 0
         db.beginTransaction()
         try {
             for (c in canciones) {
@@ -152,13 +155,14 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
                 v.put("album", c.album); v.put("duracion", c.duracionMs); v.put("pista", c.pista); v.put("formato", c.formato)
                 v.put("carpeta", dev.arranque.musica.domain.UriEnLinea.CARPETA); v.putNull("lrc_uri"); v.put("modificado", 0L); v.put("tamano", 0L)
                 v.put("anio", c.anio); v.put("genero", c.genero)
-                db.insertWithOnConflict("canciones", null, v, android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE)
+                if (db.insertWithOnConflict("canciones", null, v, android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE) != -1L) nuevas++
             }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
-        avisar()
+        // Solo si había alguna nueva: se llama cada vez que suena una canción de YouTube.
+        if (nuevas > 0) avisar()
     }
 
     /** Ignis Tube TV: guarda la biblioteca del móvil (si cambió) como si fuera local, y luego sus listas y transiciones. */
@@ -426,7 +430,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     }
 
     override val resumen: Flow<ResumenEscucha> = cambios.map {
-        val porId = consultarCanciones(null).associateBy { it.id }
+        val porId = consultarCanciones(null, conEnLinea = true).associateBy { it.id }
         val filas = base.readableDatabase.rawQuery("SELECT cancion_id,veces,ms,ultima FROM escuchas", null).use { c ->
             buildList { while (c.moveToNext()) add(FilaEscucha(c.getString(0), c.getInt(1), c.getLong(2), c.getLong(3))) }
         }
@@ -437,7 +441,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         if (periodo == Periodo.TODO) return resumen
         return cambios.map {
             val desde = java.time.LocalDate.now().toEpochDay() - periodo.dias + 1
-            val porId = consultarCanciones(null).associateBy { it.id }
+            val porId = consultarCanciones(null, conEnLinea = true).associateBy { it.id }
             val filas = base.readableDatabase.rawQuery(
                 "SELECT cancion_id,SUM(veces),SUM(ms),MAX(dia) FROM escuchas_dia WHERE dia>=? GROUP BY cancion_id", arrayOf(desde.toString()),
             ).use { c -> buildList { while (c.moveToNext()) add(FilaEscucha(c.getString(0), c.getInt(1), c.getLong(2), c.getLong(3) * 86_400_000L)) } }
