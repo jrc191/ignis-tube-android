@@ -81,7 +81,8 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     private fun consultarCanciones(listaId: Long?): List<Cancion> {
         val sql = if (listaId == null)
             "SELECT $COLUMNAS FROM canciones c LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id " +
-                "WHERE c.id NOT IN (SELECT cancion_id FROM ocultas) " +
+                // Ignis Tube: las de YouTube guardadas para ponerlas en listas no son de la biblioteca.
+                "WHERE c.id NOT IN (SELECT cancion_id FROM ocultas) AND c.carpeta<>'${dev.arranque.musica.domain.UriEnLinea.CARPETA}' " +
                 (if (_ignorarCortas.value) "AND (c.duracion=0 OR c.duracion>=30000) " else "") + "ORDER BY COALESCE(e.titulo,c.titulo) COLLATE NOCASE"
         else
             "SELECT $COLUMNAS " +
@@ -134,6 +135,30 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         } finally {
             _escaneando.value = false
         }
+    }
+
+    /**
+     * Ignis Tube: guarda canciones de YouTube Music para poder ponerlas en listas (las listas apuntan a filas de esta
+     * tabla). No salen en la biblioteca. Si ya estaban, no se tocan.
+     */
+    suspend fun guardarEnLinea(canciones: List<Cancion>) = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        db.beginTransaction()
+        try {
+            for (c in canciones) {
+                if (dev.arranque.musica.domain.UriEnLinea.videoId(c.uri) == null) continue
+                val v = ContentValues()
+                v.put("id", c.id); v.put("uri", c.uri); v.put("titulo", c.titulo); v.put("artista", c.artista)
+                v.put("album", c.album); v.put("duracion", c.duracionMs); v.put("pista", c.pista); v.put("formato", c.formato)
+                v.put("carpeta", dev.arranque.musica.domain.UriEnLinea.CARPETA); v.putNull("lrc_uri"); v.put("modificado", 0L); v.put("tamano", 0L)
+                v.put("anio", c.anio); v.put("genero", c.genero)
+                db.insertWithOnConflict("canciones", null, v, android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        avisar()
     }
 
     /** Ignis Tube TV: guarda la biblioteca del móvil (si cambió) como si fuera local, y luego sus listas y transiciones. */
@@ -269,7 +294,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     override suspend fun limpiarFaltantes(): Int = withContext(Dispatchers.IO) {
         val db = base.writableDatabase
         // Las del móvil emparejado (Ignis Tube TV) no son archivos de aquí: las quita la sincronización.
-        val ids = db.rawQuery("SELECT id,uri FROM canciones WHERE carpeta<>?", arrayOf(FuenteRemota.CARPETA)).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) } }
+        val ids = db.rawQuery("SELECT id,uri FROM canciones WHERE carpeta<>? AND carpeta<>?", arrayOf(FuenteRemota.CARPETA, dev.arranque.musica.domain.UriEnLinea.CARPETA)).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) } }
         var quitadas = 0
         for ((id, uri) in ids) {
             val existe = try { contexto.contentResolver.openFileDescriptor(Uri.parse(uri), "r")?.use { true } ?: false } catch (_: Exception) { false }
@@ -280,7 +305,8 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     }
 
     override suspend fun limpiarBiblioteca() = withContext(Dispatchers.IO) {
-        base.writableDatabase.delete("canciones", null, null)
+        // Las de YouTube guardadas en listas (Ignis Tube) no son de la biblioteca: se quedan.
+        base.writableDatabase.delete("canciones", "carpeta<>?", arrayOf(dev.arranque.musica.domain.UriEnLinea.CARPETA))
         avisar()
     }
 

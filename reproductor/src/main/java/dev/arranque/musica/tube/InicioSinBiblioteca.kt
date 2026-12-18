@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,9 +27,23 @@ import dev.arranque.musica.presentation.Paleta
  * Se lleva allí y, aparte, se ofrece elegir la carpeta de la música local.
  */
 @Composable
-fun InicioSinBiblioteca(alExplorar: () -> Unit, alCarpetas: () -> Unit) {
+fun InicioSinBiblioteca(
+    alExplorar: () -> Unit,
+    alCarpetas: () -> Unit,
+    abrirRadio: (String) -> Unit = {},
+    abrirLista: (dev.arranque.musica.domain.ListaEnLinea) -> Unit = {},
+) {
+    // Debajo, las radios de los artistas que sigues y las listas actuales de YouTube Music.
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = dev.arranque.musica.presentation.conInferior(androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp))) {
+        item(key = "bienvenida") { Bienvenida(alExplorar, alCarpetas) }
+        seccionesInicioEnLinea(emptyList(), abrirRadio, abrirLista)
+    }
+}
+
+@Composable
+private fun Bienvenida(alExplorar: () -> Unit, alCarpetas: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(32.dp),
+        Modifier.fillMaxWidth().padding(32.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(IconosTube.Explorar, null, Modifier.size(48.dp), tint = Paleta.TextoSec)

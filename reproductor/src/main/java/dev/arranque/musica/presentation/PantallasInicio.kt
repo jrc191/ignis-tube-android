@@ -52,6 +52,8 @@ private fun saludo(): String {
 fun PantallaInicio(
     todas: List<Cancion>, mixes: List<Mix>, resumen: ResumenEscucha, estado: EstadoReproductor, rep: ReproductorViewModel,
     alMix: (Mix) -> Unit, alEcualizador: () -> Unit, alEstadisticas: () -> Unit, alCarpetas: () -> Unit, alHistorial: () -> Unit = {},
+    /** Ignis Tube: lo de YouTube Music (radios, listas actuales), tras los mixes. */
+    enLinea: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
 ) {
     if (todas.isEmpty()) {
         EstadoVacio(Iconos.CarpetaMas, "Tu biblioteca está vacía", "Elige la carpeta donde tienes tu música. Se mantendrá sincronizada sola.", "Elegir carpeta", alCarpetas)
@@ -123,6 +125,8 @@ fun PantallaInicio(
                 }
             }
         }
+
+        enLinea()
 
         item { Titulo("Reproducción rápida") }
         item {

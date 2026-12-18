@@ -92,6 +92,9 @@ private sealed interface Destino {
     /** Ignis Tube: un disco de YouTube Music y la lista completa de una sección de discos de un artista. */
     data class DiscoEnLinea(val id: String, val titulo: String) : Destino
     data class MasEnLinea(val titulo: String, val id: String, val params: String) : Destino
+    /** Ignis Tube: la radio de un artista y una lista de YouTube Music (desde Inicio). */
+    data class RadioEnLinea(val artista: String) : Destino
+    data class ListaEnLinea(val id: String, val titulo: String) : Destino
     data class Lista(val id: Long, val nombre: String) : Destino
     data object Carpetas : Destino
     /** Una carpeta del explorador: la carpeta elegida y las subcarpetas hasta ella. */
@@ -127,6 +130,8 @@ private fun Destino.codigo(): String = when (this) {
     is Destino.Artista -> "artista$SEP$nombre"
     is Destino.DiscoEnLinea -> "disco$SEP$id$SEP$titulo"
     is Destino.MasEnLinea -> "mas$SEP$id$SEP$params$SEP$titulo"
+    is Destino.RadioEnLinea -> "radio$SEP$artista"
+    is Destino.ListaEnLinea -> "listayt$SEP$id$SEP$titulo"
     is Destino.Lista -> "lista$SEP$id$SEP$nombre"
     is Destino.Mix -> "mix$SEP$clave"
     Destino.Carpetas -> "carpetas"
@@ -156,6 +161,8 @@ private fun decodificarDestino(t: String): Destino? {
         "album" -> Destino.Album(p.getOrElse(1) { "" })
         "artista" -> Destino.Artista(p.getOrElse(1) { "" })
         "disco" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.DiscoEnLinea(it, p.getOrElse(2) { "" }) }
+        "radio" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.RadioEnLinea(it) }
+        "listayt" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.ListaEnLinea(it, p.getOrElse(2) { "" }) }
         "mas" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.MasEnLinea(p.getOrElse(3) { "" }, it, p.getOrElse(2) { "" }) }
         "lista" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.Lista(it, p.getOrElse(2) { "" }) }
         "mix" -> Destino.Mix(p.getOrElse(1) { "" })
@@ -404,6 +411,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         add(Accion("Reproducir a continuación", Iconos.Siguiente) { rep.alCola(c, true) })
         add(Accion("Añadir a la cola", Iconos.ColaMusica) { rep.alCola(c, false) })
         if (Colas.estado.caben) add(Accion("Reproducir en una cola nueva", Iconos.ColaNueva) { rep.reproducirEnColaNueva(listOf(c), 0) })
+        // Se guarda en la base (sin salir en la biblioteca) para que pueda ir en listas.
+        add(Accion("Añadir a listas…", Iconos.ListaMas) { ambito.launch { dev.arranque.musica.tube.guardarEnLinea(ctx, listOf(c)); paraListas = listOf(c) } })
         val artistas = c.artistas.take(4)
         artistas.forEach { a -> add(Accion(if (artistas.size == 1) "Ir al artista" else "Ir al artista: $a", Iconos.Persona) { irA(Destino.Artista(a)) }) }
         addAll(extra)
@@ -508,7 +517,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         k.destino is Destino.Artista -> Box(Modifier)
                         k.destino != null -> BarraSuperior(
                             when (val d = k.destino) {
-                                is Destino.Album -> d.nombre; is Destino.Artista -> d.nombre; is Destino.DiscoEnLinea -> d.titulo; is Destino.MasEnLinea -> d.titulo; is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.nombre ?: d.nombre; is Destino.AnadirALista -> "Añadir canciones"
+                                is Destino.Album -> d.nombre; is Destino.Artista -> d.nombre; is Destino.DiscoEnLinea -> d.titulo; is Destino.MasEnLinea -> d.titulo; is Destino.RadioEnLinea -> "Radio"; is Destino.ListaEnLinea -> d.titulo; is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.nombre ?: d.nombre; is Destino.AnadirALista -> "Añadir canciones"
                                 is Destino.EditorMezcla -> "Editor de mezcla"
                                 is Destino.EditorTransicion -> "Transición"
                                 is Destino.Descubrir -> "Descubrir"
@@ -705,7 +714,12 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     val clave = dev.arranque.musica.domain.ClaveMezcla.mix(mix.clave)
                                     DetalleColeccion(
                                         titulo = mix.titulo, subtitulo = mix.subtitulo, canciones = mix.canciones, rep = rep, numerar = false, alMenu = { abrirOpciones(it) }, enlace = null,
-                                        debajo = { MezclaDeLaColeccion(clave, mix.canciones, rep) { abrir(Destino.EditorMezcla(clave)) } },
+                                        debajo = {
+                                            MezclaDeLaColeccion(clave, mix.canciones, rep) { abrir(Destino.EditorMezcla(clave)) }
+                                            // Ignis Tube: si un mix gusta, se guarda como lista y se le van añadiendo canciones.
+                                            Spacer(Modifier.height(10.dp))
+                                            dev.arranque.musica.tube.BotonGuardarComoLista(mix.titulo, mix.canciones)
+                                        },
                                     )
                                 }
                             }
@@ -727,6 +741,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 )
                             }
                             is Destino.DiscoEnLinea -> dev.arranque.musica.tube.PaginaDisco(d.id, d.titulo, rep, { abrirOpciones(it) }) { abrir(Destino.Artista(it)) }
+                            is Destino.RadioEnLinea -> dev.arranque.musica.tube.PaginaRadio(d.artista, rep, { abrirOpciones(it) }) { abrir(Destino.Artista(it)) }
+                            is Destino.ListaEnLinea -> dev.arranque.musica.tube.PaginaListaEnLinea(d.id, d.titulo, rep) { abrirOpciones(it) }
                             is Destino.MasEnLinea -> dev.arranque.musica.tube.PantallaMasEnLinea(dev.arranque.musica.domain.EnlaceEnLinea(d.id, d.params.ifEmpty { null })) {
                                 abrir(Destino.DiscoEnLinea(it.id, it.titulo))
                             }
@@ -774,11 +790,17 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             ) else HorizontalPager(paginas, Modifier.fillMaxSize(), userScrollEnabled = !enSeleccion, key = { it }) { pag -> when {
                                 // Ignis Tube: sin música local, Inicio lleva a Explorar en lugar de «biblioteca vacía».
                                 pag == 0 && todas.isEmpty() && !bib.escaneando.collectAsState().value -> dev.arranque.musica.tube.InicioSinBiblioteca(
-                                    { elegirPestana(PESTANA_EXPLORAR) },
-                                ) { destino = Destino.Carpetas }
+                                    { elegirPestana(PESTANA_EXPLORAR) }, { destino = Destino.Carpetas },
+                                    { destino = Destino.RadioEnLinea(it) }, { destino = Destino.ListaEnLinea(it.id, it.titulo) },
+                                )
                                 pag == 0 -> PantallaInicio(
                                     todas, mixes, resumen, estado, rep, { destino = Destino.Mix(it.clave) },
                                     { destino = Destino.Ecualizador }, { destino = Destino.Estadisticas }, { destino = Destino.Carpetas }, { destino = Destino.Historial },
+                                    enLinea = {
+                                        dev.arranque.musica.tube.seccionesInicioEnLinea(
+                                            resumen.topArtistas.map { it.first }, { destino = Destino.RadioEnLinea(it) }, { destino = Destino.ListaEnLinea(it.id, it.titulo) },
+                                        )
+                                    },
                                 )
                                 pag == PESTANA_EXPLORAR -> dev.arranque.musica.tube.PantallaExplorar(
                                     consultaExplorar, { consultaExplorar = it }, estado.actual?.id, { l, i -> rep.reproducir(l, i) },
