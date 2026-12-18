@@ -8,6 +8,9 @@ import dev.arranque.musica.red.InfoServidor
 import dev.arranque.musica.red.LetraRed
 import dev.arranque.musica.red.ListaConCanciones
 import dev.arranque.musica.red.ListaRed
+import dev.arranque.musica.red.MandoRed
+import dev.arranque.musica.red.RutasMando
+import dev.arranque.musica.red.EstadoTeleRed
 import dev.arranque.musica.red.PeticionEmparejar
 import dev.arranque.musica.red.RespuestaEmparejar
 import dev.arranque.musica.red.TransicionRed
@@ -55,6 +58,17 @@ class ClienteMovil(val base: String, private val token: String?) {
     /** Null si aún no está analizada (404). */
     fun analisis(id: String): AnalisisRed? = siExiste { pedir(ContratoRed.Rutas.analisis(codificar(id)), AnalisisRed.serializer()) }
 
+    /** Las órdenes del móvil para esta tele posteriores a `desde`, esperando hasta `esperaMs` a que haya alguna. */
+    fun mando(tele: String, desde: Long, esperaMs: Long): MandoRed = pedir(
+        RutasMando.MANDO + "?tele=" + URLEncoder.encode(tele, "UTF-8") + "&desde=$desde&espera=$esperaMs",
+        MandoRed.serializer(), lectura = (esperaMs + 15_000).toInt(),
+    )
+
+    /** Cuenta al móvil lo que suena en la tele. */
+    fun estado(e: EstadoTeleRed) {
+        abrir(RutasMando.ESTADO_TELE, json.encodeToString(EstadoTeleRed.serializer(), e), 10_000)
+    }
+
     /** URL de la portada (JPEG); se pide con [cabeceras]. */
     fun urlPortada(id: String, lado: Int): String = base + ContratoRed.Rutas.portada(codificar(id), lado)
 
@@ -66,8 +80,8 @@ class ClienteMovil(val base: String, private val token: String?) {
         if (e.codigo == 404) null else throw e
     }
 
-    private fun <T> pedir(ruta: String, serializador: KSerializer<T>, cuerpo: String? = null): T {
-        val texto = String(abrir(ruta, cuerpo), Charsets.UTF_8)
+    private fun <T> pedir(ruta: String, serializador: KSerializer<T>, cuerpo: String? = null, lectura: Int = 20_000): T {
+        val texto = String(abrir(ruta, cuerpo, lectura), Charsets.UTF_8)
         return try {
             json.decodeFromString(serializador, texto)
         } catch (e: Exception) {
@@ -75,10 +89,10 @@ class ClienteMovil(val base: String, private val token: String?) {
         }
     }
 
-    private fun abrir(ruta: String, cuerpo: String?): ByteArray {
+    private fun abrir(ruta: String, cuerpo: String?, lectura: Int = 20_000): ByteArray {
         val con = URL(base + ruta).openConnection() as HttpURLConnection
         con.connectTimeout = 5_000
-        con.readTimeout = 20_000
+        con.readTimeout = lectura
         cabeceras().forEach { (k, v) -> con.setRequestProperty(k, v) }
         try {
             if (cuerpo != null) {

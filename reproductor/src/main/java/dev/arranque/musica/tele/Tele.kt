@@ -71,6 +71,8 @@ object Tele : FuenteRemota {
         FuenteRemota.actual = this
         // El audio del móvil se pide con el token.
         FuentesEnLinea.cabeceras = ::cabeceras
+        // El móvil puede mandar lo que suena aquí («Reproducir en la tele»).
+        MandoTele.iniciar(app)
     }
 
     private fun cliente(): ClienteMovil? = _emparejado.value?.let { ClienteMovil(it.base, it.token) }

@@ -604,7 +604,11 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     val mostrarReproductor: StateFlow<Boolean> = _mostrarReproductor
     fun abrirReproductor(abrir: Boolean) = _mostrarReproductor.update { abrir }
 
-    fun reproducir(lista: List<Cancion>, indice: Int) { desfaseMs.value = 0; c.reproducir(lista, indice) }
+    fun reproducir(lista: List<Cancion>, indice: Int) {
+        // Ignis Tube: si suena en la tele, se manda allí.
+        if (dev.arranque.musica.tube.EnTele.reproducir(lista, indice)) return
+        desfaseMs.value = 0; c.reproducir(lista, indice)
+    }
     fun alCola(cancion: Cancion, tras: Boolean) = c.reproductor.anadirALaCola(cancion, tras)
     fun quitarDeCola(i: Int) = c.reproductor.quitarDeCola(i)
     fun insertarEnCola(i: Int, cancion: Cancion) = c.reproductor.insertarEnCola(i, cancion)
@@ -800,10 +804,11 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
 
     fun saltarError() = c.reproductor.saltarError()
     fun saltarA(i: Int) = c.reproductor.saltarA(i)
-    fun alternar() = c.reproductor.alternar()
-    fun siguiente() { desfaseMs.value = 0; c.reproductor.siguiente() }
-    fun anterior() = c.reproductor.anterior()
-    fun buscar(ms: Long) = c.reproductor.buscar(ms)
+    // Ignis Tube: con una tele elegida, los controles mandan en la tele.
+    fun alternar() { if (!dev.arranque.musica.tube.EnTele.orden(dev.arranque.musica.red.TipoOrden.ALTERNAR)) c.reproductor.alternar() }
+    fun siguiente() { if (dev.arranque.musica.tube.EnTele.orden(dev.arranque.musica.red.TipoOrden.SIGUIENTE)) return; desfaseMs.value = 0; c.reproductor.siguiente() }
+    fun anterior() { if (!dev.arranque.musica.tube.EnTele.orden(dev.arranque.musica.red.TipoOrden.ANTERIOR)) c.reproductor.anterior() }
+    fun buscar(ms: Long) { if (!dev.arranque.musica.tube.EnTele.orden(dev.arranque.musica.red.TipoOrden.BUSCAR, ms)) c.reproductor.buscar(ms) }
     fun aleatorio() = c.reproductor.aleatorio(!estado.value.aleatorio)
     fun repetir() = c.reproductor.repetir(
         when (estado.value.repetir) { Repetir.NO -> Repetir.TODO; Repetir.TODO -> Repetir.UNA; Repetir.UNA -> Repetir.NO }
