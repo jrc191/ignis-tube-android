@@ -154,8 +154,10 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             limpiarBucle()
             // Ignis Tube: sin red permitida, las canciones de YouTube de la cola se saltan (fuera del aviso al oyente).
-            // (también sin conexión: vuelven a sonar cuando la hay)
-            if (esYouTube(item) && FuentesEnLinea.politica?.disponible() == false) android.os.Handler(android.os.Looper.getMainLooper()).post { saltarSinRed() }
+            // Solo cuando «Solo con Wi-Fi» lo impide. Sin conexión se salta al fallar de verdad (onPlayerError): preguntar
+            // por la red con la pantalla bloqueada puede decir «sin red» aunque la haya.
+            ajustarDespertar()
+            if (esYouTube(item) && FuentesEnLinea.politica?.permitida() == false) android.os.Handler(android.os.Looper.getMainLooper()).post { saltarSinRed() }
             // Ignis Tube: en la última canción se piden parecidas para que la música no se acabe.
             android.os.Handler(android.os.Looper.getMainLooper()).post { quizaRadio() }
             // El paso a la canción entrante lo hace la propia mezcla; cualquier otro cambio de canción la corta.
@@ -404,9 +406,22 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             if (nuevas.isEmpty()) return@launch
             cola = cola + nuevas
             player.addMediaItems(nuevas.map(::item))
+            ajustarDespertar()
             publicar()
         }
     }
+
+    /**
+     * Con canciones de YouTube en la cola, el reproductor mantiene despierto también el Wi-Fi: con la pantalla apagada se
+     * dormía y la siguiente canción no llegaba a cargarse. Con solo música local, solo la CPU (gasta menos).
+     */
+    private fun ajustarDespertar() {
+        val red = cola.any { UriEnLinea.origen(it.uri) == dev.arranque.musica.domain.Origen.YOUTUBE }
+        if (red == despertarRed) return
+        despertarRed = red
+        player.setWakeMode(if (red) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
+    }
+    private var despertarRed = false
 
     private fun motivoRed(): String = FuentesEnLinea.politica?.motivo ?: "Sin conexión"
 
@@ -466,6 +481,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val pos = if (tras) (player.currentMediaItemIndex + 1).coerceAtMost(cola.size) else cola.size
         cola = cola.toMutableList().apply { add(pos, cancion) }
         player.addMediaItem(pos, item(cancion))
+        ajustarDespertar()
         publicar()
     }
 
@@ -480,6 +496,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val pos = posicion.coerceIn(0, cola.size)
         cola = cola.toMutableList().apply { add(pos, cancion) }
         player.addMediaItem(pos, item(cancion))
+        ajustarDespertar()
         publicar()
     }
 
