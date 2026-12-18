@@ -1,0 +1,103 @@
+package dev.arranque.musica.red
+
+import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.UriEnLinea
+import dev.arranque.musica.domain.cancionEnLinea
+import kotlinx.serialization.Serializable
+
+/**
+ * El móvil controla lo que suena en la tele (como «Conectar a un dispositivo»). Va por el canal que ya existe: la tele
+ * pregunta al móvil por órdenes (esperando hasta que haya alguna) y le cuenta qué suena. Las dos rutas piden el token de
+ * emparejamiento, como el resto. Es una ampliación del contrato v1: quien no la conozca, no la usa.
+ */
+object RutasMando {
+    /** `GET ?tele=<id>&desde=<seq>&espera=<ms>`: las órdenes posteriores a `desde`, esperando como mucho `espera`. */
+    const val MANDO = "/v1/mando"
+    /** `POST` con [EstadoTeleRed]: lo que suena en la tele. */
+    const val ESTADO_TELE = "/v1/tele/estado"
+}
+
+/** Qué se le pide a la tele. */
+enum class TipoOrden { REPRODUCIR, ALTERNAR, PAUSAR, SIGUIENTE, ANTERIOR, BUSCAR }
+
+/**
+ * Una canción mandada a la tele: si es de YouTube Music, su `videoId` (la tele la pide a YouTube); si no, es del móvil y
+ * la tele la pide al móvil por su id.
+ */
+@Serializable
+data class CancionMando(
+    val id: String,
+    val titulo: String,
+    val artista: String,
+    val album: String = "",
+    val duracionMs: Long = 0,
+    val videoId: String? = null,
+) {
+    /** La canción en la tele: de YouTube, o del móvil (su audio en `base`). */
+    fun aDominio(base: String?): Cancion? {
+        videoId?.let { v ->
+            if (UriEnLinea.videoId(UriEnLinea.ESQUEMA + v) == null) return null
+            return cancionEnLinea(v, titulo, listOf(artista), album, duracionMs)
+        }
+        val b = base ?: return null
+        return CancionRed(id, titulo, artista, album, duracionMs, 0, "").aDominio(b)
+    }
+
+    companion object {
+        fun de(c: Cancion) = CancionMando(c.id, c.titulo, c.artista, c.album, c.duracionMs, UriEnLinea.videoId(c.uri))
+    }
+}
+
+/** Una orden con su número (crece siempre): la tele recuerda el último que ejecutó. */
+@Serializable
+data class OrdenRed(
+    val seq: Long,
+    val tipo: String,
+    val canciones: List<CancionMando> = emptyList(),
+    val indice: Int = 0,
+    val ms: Long = 0,
+) {
+    val tipoOrden: TipoOrden? get() = TipoOrden.entries.firstOrNull { it.name == tipo }
+}
+
+/** Respuesta a la tele: las órdenes nuevas y el número de la última que hay (para seguir desde ahí). */
+@Serializable
+data class MandoRed(val ordenes: List<OrdenRed>, val ultima: Long)
+
+/** Lo que suena en una tele. `tele` es su id (estable); `nombre`, el que se enseña en el móvil. */
+@Serializable
+data class EstadoTeleRed(
+    val tele: String,
+    val nombre: String,
+    val cancion: CancionMando? = null,
+    val reproduciendo: Boolean = false,
+    val posicionMs: Long = 0,
+    val duracionMs: Long = 0,
+    /** Para enseñar la portada en el móvil: la uri de la canción en la tele (yt://… o la del móvil). */
+    val uri: String? = null,
+)
+
+/** Órdenes pendientes de una tele, numeradas. Guarda solo las últimas: una tele que se pierde muchas no las necesita. */
+class ColaOrdenes(private val max: Int = 50) {
+    private val ordenes = ArrayDeque<OrdenRed>()
+    private var seq = 0L
+
+    @Synchronized
+    fun poner(tipo: TipoOrden, canciones: List<CancionMando> = emptyList(), indice: Int = 0, ms: Long = 0): OrdenRed {
+        val o = OrdenRed(++seq, tipo.name, canciones, indice, ms)
+        ordenes.addLast(o)
+        while (ordenes.size > max) ordenes.removeFirst()
+        return o
+    }
+
+    /**
+     * Las posteriores a `desde`. Con `desde` negativo (la tele acaba de arrancar) ninguna, solo el número de la última:
+     * así no repite órdenes viejas al abrirse.
+     */
+    @Synchronized
+    fun respuesta(desde: Long): MandoRed =
+        if (desde < 0) MandoRed(emptyList(), seq) else MandoRed(ordenes.filter { it.seq > desde }, seq)
+}
+
+/** Si una tele sigue conectada: avisó de su estado hace poco. */
+fun teleViva(ultimoAvisoMs: Long, ahoraMs: Long, margenMs: Long = 12_000): Boolean = ahoraMs - ultimoAvisoMs in 0..margenMs
