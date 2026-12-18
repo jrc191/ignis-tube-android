@@ -160,6 +160,15 @@ pantallas, estética y funciones, en horizontal (la app ya pone las pestañas en
   motor las salta al llegar a ellas (o pausa si ya sonaba) con el aviso «Sin conexión» o «Sin Wi-Fi». «Ahorro de datos»
   no bloquea nada: solo baja la calidad.
 
+### G · Tele con aspecto de app de tele
+
+- Solo en la tele (`Tele.activa`), sin cambiar el resto de pantallas: `RielTele` (barra lateral de cristal, iconos que se
+  despliegan con nombres al recibir el foco; abajo «Sigue escuchando» y el modo: «Con <móvil>» o «Solo en la tele») e
+  `InicioTele` (fondo con la imagen de la tarjeta enfocada, su fila, título y descripción a lo grande, y filas de
+  tarjetas que crecen con el foco). Inicio en la tele no lleva barra superior ni mini reproductor abajo.
+- La tele funciona sola (YouTube Music) o con la biblioteca del móvil emparejado. Pendiente: que el móvil pueda mandar y
+  controlar lo que suena en la tele (como «Conectar a un dispositivo»).
+
 ## Riesgos
 
 - **YouTube cambia a menudo** (firmas, tokens anti-bot): hay que seguir las versiones de InnerTubeX, que Metrolist fija

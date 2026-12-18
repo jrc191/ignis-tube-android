@@ -11,6 +11,9 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Ignis Tube TV con aspecto de app de tele**: barra lateral de cristal que se despliega con el mando (con lo que suena y
+  si va con tu móvil o sola), e Inicio con lo enfocado a lo grande sobre su imagen y filas de tarjetas: lo último que
+  sonó, mixes, radios, artistas parecidos, listas actuales y álbumes.
 - **Inicio con YouTube Music**: además de los mixes, radios de los artistas que más escuchas y de los que sigues, radios de
   artistas parecidos y las listas actuales de YouTube Music. Aparecen también si no tienes música en el móvil.
 - **Guardar como lista** mixes, radios y listas de YouTube Music, con el nombre que quieras, para seguir añadiéndoles
