@@ -71,11 +71,27 @@ object Tele : FuenteRemota {
         FuenteRemota.actual = this
         // El audio del móvil se pide con el token.
         FuentesEnLinea.cabeceras = ::cabeceras
+        // Lo que no llega del móvil (o la tele no puede leer) suena desde YouTube Music; si tampoco, se salta.
+        RespaldoYouTube.iniciar(app)
+        FuentesEnLinea.respaldo = RespaldoYouTube::buscar
+        FuentesEnLinea.inalcanzable = ::inalcanzable
         // El móvil puede mandar lo que suena aquí («Reproducir en la tele»).
         MandoTele.iniciar(app)
     }
 
     private fun cliente(): ClienteMovil? = _emparejado.value?.let { ClienteMovil(it.base, it.token) }
+
+    /**
+     * Si ya se sabe que el audio de `c` no llegará: es del móvil y el móvil no responde (o ya no está emparejado). Así se
+     * busca en YouTube Music enseguida, sin esperar segundos a que falle la conexión con cada canción.
+     */
+    private fun inalcanzable(c: Cancion): Boolean {
+        if (!c.uri.startsWith("http://")) return false
+        val e = _emparejado.value ?: return true
+        if (!c.uri.startsWith(e.base)) return true
+        val s = _estado.value
+        return s is EstadoMovil.SinRespuesta || s is EstadoMovil.SinPermiso
+    }
 
     /** Cabeceras para pedir al móvil una de sus uri (audio, portada); vacías para cualquier otra. */
     fun cabeceras(uri: String): Map<String, String> {
