@@ -78,7 +78,15 @@ lo anterior está en su CHANGELOG.
   teclado solo al pasar por él.
 - **El foco se ve desde el sofá**: lo enfocado se tiñe del color de acento con un borde grueso, también en botones,
   chips y tarjetas redondas, y en las listas lo enfocado se queda hacia el centro mientras la lista se mueve por debajo.
-- **La barra lateral de la tele es más fina** y, al desplegarse, pasa por encima del contenido sin moverlo.
+- **La barra lateral de la tele es más fina** y, al desplegarse, pasa por encima del contenido sin moverlo. Al elegir
+  una pestaña se pliega sola y el foco pasa a la pantalla.
+- **El foco ya no tapa lo enfocado**: en portadas, discos y artistas, la tarjeta encoge un poco dentro del aro en lugar
+  de pintarlo encima (cortaba el texto y apagaba la portada), y el aro lleva una línea blanca para verse también sobre
+  los botones azules del reproductor.
+- **Ignis Tube TV aparece en «Tus aplicaciones»** de Google TV: su banner es ahora una imagen normal con el nombre de la
+  app (antes solo se podía abrir desde Ajustes → Aplicaciones).
+- Iconos que se dibujaban torcidos en algunas teles y móviles con Android antiguo: «Anterior» del reproductor, «Letra»,
+  «Velocidad» y «Limpiar».
 - **Portadas en la tele**: las del móvil se guardan en la tele y se ven aunque el móvil no esté; una petición que falla
   ya no deja la portada como «sin portada» hasta reiniciar, se vuelven a pedir cuando el móvil responde, y las de YouTube
   Music que no llegan se intentan otra vez al rato.
@@ -92,5 +100,8 @@ lo anterior está en su CHANGELOG.
 - **Ignis Tube TV más fluida**: sin transiciones ni carrusel entre pantallas (con el mando se quedaban a medias, con dos
   pantallas superpuestas), sin desenfoques de cristal y con las animaciones pesadas apagadas en la tele, fondo del
   reproductor quieto e Inicio que no recarga el fondo con cada tarjeta por la que pasa el foco.
+- **Ignis Tube TV prioriza la fluidez a arrancar rápido**: la app trae un perfil para que Android compile todo su
+  código por adelantado, guarda en la tele todas las portadas del móvil en segundo plano y tiene más portadas en
+  memoria, y se apagan en la tele las barritas de la canción que suena y los fundidos de portadas, chips y avisos.
 
 [Sin publicar]: https://github.com/jrc191/ignis-tube-android/compare/main...HEAD
