@@ -60,6 +60,7 @@ import dev.arranque.musica.tube.resultadosEnLinea
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import dev.arranque.musica.tube.seccionesInicioEnLinea
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.isSpecified
@@ -798,7 +799,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     todas, mixes, resumen, estado, rep, { destino = Destino.Mix(it.clave) },
                                     { destino = Destino.Ecualizador }, { destino = Destino.Estadisticas }, { destino = Destino.Carpetas }, { destino = Destino.Historial },
                                     enLinea = {
-                                        dev.arranque.musica.tube.seccionesInicioEnLinea(
+                                        seccionesInicioEnLinea(
                                             resumen.topArtistas.map { it.first }, { destino = Destino.RadioEnLinea(it) }, { destino = Destino.ListaEnLinea(it.id, it.titulo) },
                                         )
                                     },
