@@ -49,6 +49,9 @@
             </intent-filter>
         </activity>
 
+        <!-- Se puede medir con Perfetto o el CPU Profiler aunque sea la versión optimizada (no la hace depurable). -->
+        <profileable android:shell="true" />
+
         <!-- Para compartir la imagen del resumen: solo expone la carpeta «compartir» de la caché. -->
         <provider
             android:name="androidx.core.content.FileProvider"
