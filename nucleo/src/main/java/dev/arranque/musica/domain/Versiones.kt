@@ -78,6 +78,39 @@ object Versiones {
         return apks.firstOrNull { a -> listOf("prueba", "debug", "depuracion").none { a.nombre.contains(it, ignoreCase = true) } } ?: apks.firstOrNull()
     }
 
+    /** El número de compilación de un APK de prueba («IgnisTube-prueba-37.apk» → 37), o null si no lo lleva. */
+    fun numeroPrueba(nombre: String): Int? =
+        Regex("""-prueba-(\d+)\.apk$""", RegexOption.IGNORE_CASE).find(nombre)?.groupValues?.get(1)?.toIntOrNull()
+
+    /**
+     * Canal de pruebas: en la publicación `etiqueta` («movil-prueba», «tele-prueba»), el APK de prueba de esta app (de la
+     * tele o del móvil) si su número es mayor que el `instalado` (el versionCode, que en las de prueba es ese número).
+     */
+    fun pruebaNueva(instalado: Long, publicadas: List<Publicacion>, etiqueta: String, tele: Boolean): Pair<Publicacion, ArchivoPublicado>? {
+        val p = publicadas.firstOrNull { it.etiqueta == etiqueta && !it.borrador } ?: return null
+        val apk = p.archivos.filter { esDeTele(it.nombre) == tele }
+            .mapNotNull { a -> numeroPrueba(a.nombre)?.let { a to it } }
+            .maxByOrNull { it.second } ?: return null
+        return if (apk.second > instalado) p to apk.first else null
+    }
+
+    /**
+     * El APK de una versión estable para este aparato: el de la tele o el del móvil y, entre los del móvil, el de su
+     * arquitectura (`abis`, de más a menos preferida) o, si no hay, el universal.
+     */
+    fun apkPara(p: Publicacion, tele: Boolean, abis: List<String>): ArchivoPublicado? {
+        val apks = p.archivos.filter { it.nombre.endsWith(".apk", ignoreCase = true) && esDeTele(it.nombre) == tele }
+        if (tele) return apks.firstOrNull()
+        val nombres = mapOf("arm64-v8a" to "arm64", "armeabi-v7a" to "armv7", "x86_64" to "x86_64", "x86" to "x86")
+        for (abi in abis) {
+            val n = nombres[abi] ?: continue
+            apks.firstOrNull { it.nombre.endsWith("-$n.apk", ignoreCase = true) }?.let { return it }
+        }
+        return apks.firstOrNull { it.nombre.contains("universal", ignoreCase = true) } ?: apks.firstOrNull()
+    }
+
+    private fun esDeTele(nombre: String) = nombre.contains("TV", ignoreCase = false)
+
     /** «12,3 MB». */
     fun tamano(bytes: Long): String = when {
         bytes <= 0 -> ""
