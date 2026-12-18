@@ -387,14 +387,50 @@ object CachePortadas {
     /** Portada ya en memoria (sin tocar disco), para pintarla en el mismo fotograma sin parpadeo. */
     fun enMemoria(uri: String, lado: Int): Bitmap? = cache.get("$lado|$uri")
 
+    /**
+     * Sube cada vez que conviene volver a pedir las que faltaban (Ignis Tube TV: el móvil vuelve a responder). Las
+     * portadas la leen: las que se ven con «♪» lo intentan de nuevo solas.
+     */
+    val ronda = androidx.compose.runtime.mutableIntStateOf(0)
+
+    fun reintentar() {
+        synchronized(sinPortada) { sinPortada.clear() }
+        ronda.intValue++
+    }
+
     suspend fun obtener(contexto: android.content.Context, uri: String, lado: Int): Bitmap? {
         val clave = "$lado|$uri"
         cache.get(clave)?.let { return it }
         if (synchronized(sinPortada) { clave in sinPortada }) return null
         return withContext(lectores) {
             cache.get(clave) ?: EtiquetasAudio.portada(contexto, Uri.parse(uri), lado)?.also { cache.put(clave, it) }
-                ?: run { synchronized(sinPortada) { sinPortada.add(clave) }; null }
+                ?: run { if (faltaDefinitiva(uri)) synchronized(sinPortada) { sinPortada.add(clave) }; null }
         }
+    }
+
+    /**
+     * Como [obtener], pero si no llega y no es seguro que no exista (una de YouTube o del móvil que no respondió a tiempo),
+     * lo vuelve a intentar un par de veces al rato, en lugar de quedarse con el «♪» hasta salir de la pantalla. Se cancela
+     * sola si la portada deja de verse.
+     */
+    suspend fun conReintentos(contexto: android.content.Context, uri: String, lado: Int): Bitmap? {
+        enMemoria(uri, lado)?.let { return it }
+        for (espera in longArrayOf(0L, 3_000L, 10_000L)) {
+            if (espera > 0) kotlinx.coroutines.delay(espera)
+            obtener(contexto, uri, lado)?.let { return it }
+            if (synchronized(sinPortada) { "$lado|$uri" in sinPortada }) return null
+        }
+        return null
+    }
+
+    /**
+     * Solo se recuerda que una portada no existe si es seguro: en un archivo del aparato, siempre; en una del móvil
+     * emparejado, si el móvil lo dice (un fallo de red no cuenta); en una de YouTube, nunca (sin red tampoco llega).
+     */
+    private fun faltaDefinitiva(uri: String): Boolean = when {
+        uri.startsWith("http") -> dev.arranque.musica.data.FuenteRemota.actual?.sinPortada(uri) ?: true
+        uri.startsWith(dev.arranque.musica.domain.UriEnLinea.ESQUEMA) -> false
+        else -> true
     }
 }
 
@@ -402,8 +438,9 @@ object CachePortadas {
 fun Portada(uri: String?, tamano: Dp, modifier: Modifier = Modifier, lado: Int = 256, esquina: Dp = 10.dp) {
     val ctx = LocalContext.current.applicationContext
     val inicial = remember(uri, lado) { uri?.let { CachePortadas.enMemoria(it, lado) } }
-    val bmp by produceState(inicial, uri) {
-        value = if (uri == null) null else CachePortadas.enMemoria(uri, lado) ?: CachePortadas.obtener(ctx, uri, lado)
+    val ronda = CachePortadas.ronda.intValue
+    val bmp by produceState(inicial, uri, lado, ronda) {
+        value = if (uri == null) null else CachePortadas.conReintentos(ctx, uri, lado)
     }
     Box(
         modifier.size(tamano).clip(RoundedCornerShape(esquina)).background(MaterialTheme.colorScheme.surfaceVariant),
@@ -440,8 +477,9 @@ fun PortadaLlena(uri: String?, modifier: Modifier = Modifier, lado: Int = 900, f
     val ctx = LocalContext.current.applicationContext
     var bmp by remember { mutableStateOf<Bitmap?>(uri?.let { CachePortadas.enMemoria(it, lado) }) }
     var listo by remember { mutableStateOf(uri == null || bmp != null) }
-    LaunchedEffect(uri) {
-        val nuevo = if (uri == null) null else CachePortadas.enMemoria(uri, lado) ?: CachePortadas.obtener(ctx, uri, lado)
+    val ronda = CachePortadas.ronda.intValue
+    LaunchedEffect(uri, ronda) {
+        val nuevo = if (uri == null) null else CachePortadas.conReintentos(ctx, uri, lado)
         bmp = nuevo; listo = true
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {

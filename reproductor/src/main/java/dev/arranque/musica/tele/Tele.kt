@@ -3,7 +3,6 @@ package dev.arranque.musica.tele
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Build
 import dev.arranque.musica.data.FuenteRemota
 import dev.arranque.musica.domain.AnalisisCancion
@@ -21,8 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** El móvil con el que está emparejada la tele. `id` es estable aunque cambie de IP. */
 data class Emparejado(val id: String, val nombre: String, val host: String, val puerto: Int, val token: String) {
@@ -53,6 +50,7 @@ object Tele : FuenteRemota {
     private lateinit var prefs: SharedPreferences
     lateinit var buscador: BuscadorMoviles
         private set
+    private lateinit var portadas: PortadasMovil
 
     private val _emparejado = MutableStateFlow<Emparejado?>(null)
     val emparejado: StateFlow<Emparejado?> = _emparejado.asStateFlow()
@@ -66,6 +64,7 @@ object Tele : FuenteRemota {
         val app = contexto.applicationContext
         prefs = app.getSharedPreferences("tele_movil", Context.MODE_PRIVATE)
         buscador = BuscadorMoviles(app)
+        portadas = PortadasMovil(java.io.File(app.cacheDir, "portadas_movil"))
         _emparejado.value = leerEmparejado()
         if (_emparejado.value != null) _estado.value = EstadoMovil.Conectando
         FuenteRemota.actual = this
@@ -155,7 +154,10 @@ object Tele : FuenteRemota {
                 // Si cambió la dirección, las uri guardadas ya no valen: se pide entera.
                 val desde = prefs.getString("rev", null)?.takeIf { prefs.getString("rev_base", null) == e.base }
                 val b = c.canciones(desde)
+                val antes = _estado.value
                 _estado.value = EstadoMovil.Conectado(System.currentTimeMillis())
+                // Vuelve a responder: las portadas que no llegaron se piden otra vez (también las que ya se ven con «♪»).
+                if (antes !is EstadoMovil.Conectado) { portadas.reintentar(); dev.arranque.musica.presentation.CachePortadas.reintentar() }
                 if (b.sinCambios && desde != null && b.rev == desde) return@withContext null
                 prefs.edit().putString("rev", b.rev).putString("rev_base", e.base).apply()
                 b.canciones.map { it.aDominio(e.base).copy(carpeta = carpeta) }
@@ -224,24 +226,14 @@ object Tele : FuenteRemota {
     override fun portada(uri: String, lado: Int): Bitmap? {
         val e = _emparejado.value ?: return null
         if (!uri.startsWith(e.base)) return null
-        val id = uri.substringAfterLast('/').substringBefore('?')
-        val url = e.base + ContratoRed.Rutas.portada(id, lado.coerceIn(64, 1024))
-        return try {
-            val con = URL(url).openConnection() as HttpURLConnection
-            con.connectTimeout = 5_000
-            con.readTimeout = 15_000
-            con.setRequestProperty(ContratoRed.CABECERA_AUTH, "Bearer ${e.token}")
-            try {
-                if (con.responseCode != 200) return null
-                val bytes = con.inputStream.use { it.readBytes() }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            } finally {
-                con.disconnect()
-            }
-        } catch (_: IOException) {
-            null
-        }
+        val id = idDe(uri)
+        // Si el móvil no la da (no responde, o la canción no lleva portada) y ya sonó desde YouTube Music, la de allí.
+        return portadas.obtener(e, id, lado.coerceIn(64, 1024)) ?: RespaldoYouTube.miniatura(id, lado)
     }
+
+    override fun sinPortada(uri: String): Boolean = portadas.noTiene(idDe(uri))
+
+    private fun idDe(uri: String) = uri.substringAfterLast('/').substringBefore('?')
 
     // ---------- Guardado ----------
 
