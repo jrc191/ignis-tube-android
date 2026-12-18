@@ -13,7 +13,10 @@ import com.metrolist.innertubex.pages.SearchFilter
 import com.metrolist.innertubex.pages.SongItem
 import com.metrolist.innertubex.pages.albumPage
 import com.metrolist.innertubex.pages.artistPage
+import com.metrolist.innertubex.pages.PlaylistItem
 import com.metrolist.innertubex.pages.browsePage
+import com.metrolist.innertubex.pages.home
+import com.metrolist.innertubex.pages.playlistPage
 import com.metrolist.innertubex.pages.searchPage
 import com.metrolist.innertubex.pages.watchQueue
 import dev.arranque.musica.domain.AlbumEnLinea
@@ -21,6 +24,7 @@ import dev.arranque.musica.domain.ArtistaEnLinea
 import dev.arranque.musica.domain.ArtistaResumen
 import dev.arranque.musica.domain.DiscoEnLinea
 import dev.arranque.musica.domain.ElementoEnLinea
+import dev.arranque.musica.domain.ListaEnLinea
 import dev.arranque.musica.domain.ReglasBusqueda
 import dev.arranque.musica.domain.EnlaceEnLinea
 import dev.arranque.musica.domain.AudioEnLinea
@@ -204,6 +208,20 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         val artista = p.album.artists.joinToString(", ") { it.name }
         val canciones = p.songs.mapNotNull { cancionDe(it, artista.ifBlank { null }) }.distinctBy { it.id }
         return DiscoEnLinea(albumDe(p.album), p.type, artista, canciones)
+    }
+
+    /** Las listas de la portada de YouTube Music (sin cuenta: las de actualidad, géneros, éxitos del momento…). */
+    override suspend fun listasActuales(): List<ListaEnLinea> {
+        comprobarRed()
+        return tube.home().sections.flatMap { it.items }.filterIsInstance<PlaylistItem>().distinctBy { it.id }.map { p ->
+            ListaEnLinea(p.playlistId, p.title, p.author?.name ?: p.subtitle.orEmpty(), p.thumbnail?.let(::ampliar))
+        }
+    }
+
+    override suspend fun cancionesDeLista(id: String): List<Cancion> {
+        comprobarRed()
+        val p = tube.playlistPage(id) ?: return emptyList()
+        return p.items.items.filterIsInstance<SongItem>().mapNotNull { cancionDe(it) }.distinctBy { it.id }
     }
 
     override suspend fun mas(enlace: EnlaceEnLinea): List<AlbumEnLinea> {

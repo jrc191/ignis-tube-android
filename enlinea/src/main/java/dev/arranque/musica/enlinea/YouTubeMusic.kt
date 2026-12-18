@@ -4,6 +4,7 @@ import dev.arranque.musica.domain.AlbumEnLinea
 import dev.arranque.musica.domain.ArtistaEnLinea
 import dev.arranque.musica.domain.DiscoEnLinea
 import dev.arranque.musica.domain.EnlaceEnLinea
+import dev.arranque.musica.domain.ListaEnLinea
 import dev.arranque.musica.domain.AudioEnLinea
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.CatalogoEnLinea
@@ -26,6 +27,8 @@ object YouTubeMusic : CatalogoEnLinea, ResolutorAudio {
     override suspend fun artista(nombre: String): ArtistaEnLinea? = cliente.artista(nombre)
     override suspend fun disco(id: String): DiscoEnLinea? = cliente.disco(id)
     override suspend fun mas(enlace: EnlaceEnLinea): List<AlbumEnLinea> = cliente.mas(enlace)
+    override suspend fun listasActuales(): List<ListaEnLinea> = cliente.listasActuales()
+    override suspend fun cancionesDeLista(id: String): List<Cancion> = cliente.cancionesDeLista(id)
     override fun miniatura(videoId: String): String? = cliente.miniatura(videoId)
     override suspend fun resolver(videoId: String, renovar: Boolean): AudioEnLinea = cliente.resolver(videoId, renovar)
 }
