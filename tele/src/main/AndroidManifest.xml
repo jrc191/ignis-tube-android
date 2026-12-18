@@ -19,6 +19,8 @@
     <!-- Es una app de tele: con mando, sin pantalla táctil. -->
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- Hay teles conectadas por cable: el Wi-Fi no es obligatorio (lo pedía de rebote el permiso de multicast). -->
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
     <application
         android:name=".presentation.AppMusica"
@@ -33,6 +35,9 @@
 
         <activity
             android:name=".presentation.MusicaActivity"
+            android:banner="${bannerApp}"
+            android:icon="${iconoApp}"
+            android:label="${nombreApp}"
             android:exported="true"
             android:launchMode="singleTop"
             android:screenOrientation="landscape"
