@@ -109,7 +109,7 @@ fun PantallaInicio(
             item { Titulo("Mixes para ti") }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(mixes, key = { it.clave }) { m ->
+                    items(mixes, key = { it.clave }, contentType = { "mix" }) { m ->
                         Column(Modifier.width(148.dp).clickable { alMix(m) }) {
                             Box {
                                 Portada(m.portadaUri, 148.dp, lado = 300, esquina = 18.dp)
@@ -131,7 +131,7 @@ fun PantallaInicio(
         item { Titulo("Reproducción rápida") }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(albumes, key = { it.key }) { e ->
+                items(albumes, key = { it.key }, contentType = { "album" }) { e ->
                     Column(Modifier.width(120.dp).clickable { rep.reproducir(e.value.sortedBy { it.pista }, 0) }) {
                         Portada(e.value.firstOrNull()?.uri, 120.dp, lado = 240, esquina = 14.dp)
                         Spacer(Modifier.height(6.dp))

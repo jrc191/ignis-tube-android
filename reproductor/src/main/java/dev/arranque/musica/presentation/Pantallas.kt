@@ -1076,7 +1076,7 @@ private fun PestanaAlbumes(todas: List<Cancion>, bib: BibliotecaViewModel, alAbr
         Spacer(Modifier.height(8.dp))
         if (grupos.isEmpty()) EstadoVacio(Iconos.Disco, "Sin álbumes", "No hay álbumes con este filtro.")
         else LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp)), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            items(grupos, key = { it.key }) { e ->
+            items(grupos, key = { it.key }, contentType = { "grupo" }) { e ->
                 Column(Modifier.clickable { alAbrir(e.key) }) {
                     BoxWithConstraints { Portada(e.value.firstOrNull()?.uri, maxWidth, lado = 400) }
                     Spacer(Modifier.height(8.dp))
@@ -1153,7 +1153,7 @@ private fun PestanaListas(
                 }
                 item { Text("TUS LISTAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             }
-            itemsIndexed(listas, key = { _, l -> l.id }) { _, l ->
+            itemsIndexed(listas, key = { _, l -> l.id }, contentType = { _, _ -> "lista" }) { _, l ->
                 var menu by remember { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().height(68.dp).clickable { alAbrir(l) }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     MiniaturaLista(l)
@@ -1262,7 +1262,7 @@ internal fun DetalleColeccion(
         }
         val abrirMenu: (Cancion) -> Unit = { c -> val i = canciones.indexOfFirst { it.id == c.id }; if (alMenuExtra != null) alMenuExtra(c, extras(c, i)) else alMenu(c) }
         when {
-            vista == VistaCanciones.CUADRICULA -> itemsIndexed(canciones.chunked(columnas), key = { r, _ -> "${vista.name}|fila$r" }) { r, fila ->
+            vista == VistaCanciones.CUADRICULA -> itemsIndexed(canciones.chunked(columnas), key = { r, _ -> "${vista.name}|fila$r" }, contentType = { _, _ -> "fila-cuadricula" }) { r, fila ->
                 Row(Modifier.then(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier).fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     fila.forEachIndexed { k, c ->
                         CeldaCancion(Modifier.weight(1f).then(atenuar(c)), c, c.id == actual, { rep.reproducir(canciones, r * columnas + k) }, { abrirMenu(c) })
@@ -1275,7 +1275,7 @@ internal fun DetalleColeccion(
                 item(key = "h|${g.clave}") {
                     CabeceraGrupo(g, abierto, { cerrados = if (abierto) cerrados + g.clave else cerrados - g.clave }, { rep.reproducir(g.canciones, 0) })
                 }
-                if (abierto) itemsIndexed(g.canciones, key = { _, c -> "${g.clave}|${c.id}" }) { i, c ->
+                if (abierto) itemsIndexed(g.canciones, key = { _, c -> "${g.clave}|${c.id}" }, contentType = { _, _ -> "cancion" }) { i, c ->
                     Box(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier) {
                         FilaCancion(
                             c, c.id == actual, { rep.reproducir(g.canciones, i) }, { abrirMenu(c) }, atenuar(c),
@@ -1284,7 +1284,7 @@ internal fun DetalleColeccion(
                     }
                 }
             }
-            else -> itemsIndexed(canciones, key = { _, c -> "${vista.name}|${c.id}" }) { i, c ->
+            else -> itemsIndexed(canciones, key = { _, c -> "${vista.name}|${c.id}" }, contentType = { _, _ -> "cancion" }) { i, c ->
                 // Al cambiar de vista en el detalle, las filas se funden (las claves cambian entre vistas).
                 Box(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier) {
                     FilaCancion(
@@ -1591,7 +1591,7 @@ private fun DialogoListas(
                 }
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                    items(listas.size, key = { listas[it].id }) { i ->
+                    items(listas.size, key = { listas[it].id }, contentType = { "lista" }) { i ->
                         val l = listas[i]
                         Row(
                             Modifier.fillMaxWidth().height(52.dp).clickable { marcadas = if (l.id in marcadas) marcadas - l.id else marcadas + l.id },
@@ -1705,7 +1705,7 @@ private fun PantallaBusqueda(
                     }
                 }
                 if (artistas.size > 1) item(key = "cab-artistas") { Text("MÁS ARTISTAS", Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                items((artistas.size - 1).coerceAtLeast(0), key = { "ar-" + artistas[it + 1].nombre }) { idx ->
+                items((artistas.size - 1).coerceAtLeast(0), key = { "ar-" + artistas[it + 1].nombre }, contentType = { "artista" }) { idx ->
                     val e = artistas[idx + 1]
                     Row(Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).fillMaxWidth().height(64.dp).clickable { alArtista(e.nombre) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Portada(e.canciones.firstOrNull()?.uri, 44.dp, lado = 96, esquina = 22.dp)
@@ -1716,7 +1716,7 @@ private fun PantallaBusqueda(
             }
             if ((tipo == 0 || tipo == 1) && canciones.isNotEmpty()) {
                 item(key = "cab-canciones") { Text("CANCIONES COINCIDENTES (${canciones.size})", Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                itemsIndexed(canciones.take(if (tipo == 0) 6 else canciones.size), key = { _, c -> c.id }) { i, c ->
+                itemsIndexed(canciones.take(if (tipo == 0) 6 else canciones.size), key = { _, c -> c.id }, contentType = { _, _ -> "cancion" }) { i, c ->
                     val enSel = seleccion.isNotEmpty()
                     Box(if (fila != null) Modifier.animateItem() else Modifier) {
                         FilaCancion(
@@ -1730,7 +1730,7 @@ private fun PantallaBusqueda(
             }
             if (tipo == 0 || tipo == 3) {
                 if (albumes.isNotEmpty()) item(key = "cab-albumes") { Text("ÁLBUMES (${albumes.size})", Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                items(albumes.size, key = { "al-" + albumes[it].key }) { i ->
+                items(albumes.size, key = { "al-" + albumes[it].key }, contentType = { "album" }) { i ->
                     val e = albumes[i]
                     Row(Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).fillMaxWidth().height(64.dp).clickable { alAlbum(e.key) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Portada(e.value.firstOrNull()?.uri, 44.dp, lado = 96)

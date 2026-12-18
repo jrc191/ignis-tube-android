@@ -65,7 +65,7 @@ fun LazyListScope.resultadosCompletos(
         Column {
             Rotulo("ARTISTAS")
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(r.artistas, key = { it.id }) { a -> CeldaArtista(a, 96.dp) { abrirArtista(a.nombre) } }
+                items(r.artistas, key = { it.id }, contentType = { "artista" }) { a -> CeldaArtista(a, 96.dp) { abrirArtista(a.nombre) } }
             }
         }
     }
@@ -73,7 +73,7 @@ fun LazyListScope.resultadosCompletos(
         Column {
             Rotulo("ÁLBUMES Y SENCILLOS")
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(r.albumes, key = { it.id }) { a ->
+                items(r.albumes, key = { it.id }, contentType = { "disco" }) { a ->
                     Column {
                         TarjetaDisco(a, 140.dp) { abrirDisco(a) }
                         if (a.artista.isNotBlank()) Text(a.artista, Modifier.width(140.dp), color = Paleta.TextoSec, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

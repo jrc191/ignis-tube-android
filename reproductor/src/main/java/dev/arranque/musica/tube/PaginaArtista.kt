@@ -261,7 +261,7 @@ fun PaginaArtista(
                                 enlace?.let { abrirMas(s.titulo, it) }
                             }
                             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                items(s.albumes, key = { it.id }) { d -> TarjetaDisco(d) { abrirDisco(d) } }
+                                items(s.albumes, key = { it.id }, contentType = { "disco" }) { d -> TarjetaDisco(d) { abrirDisco(d) } }
                             }
                         }
                     }
@@ -270,7 +270,7 @@ fun PaginaArtista(
                     Column {
                         Titulo("Artistas parecidos")
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            items(a.similares, key = { it.id }) { r -> TarjetaArtista(r) { abrirArtista(r.nombre) } }
+                            items(a.similares, key = { it.id }, contentType = { "artista" }) { r -> TarjetaArtista(r) { abrirArtista(r.nombre) } }
                         }
                     }
                 }

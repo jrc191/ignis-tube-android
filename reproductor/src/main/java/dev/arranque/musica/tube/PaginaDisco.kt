@@ -108,7 +108,7 @@ fun PantallaMasEnLinea(enlace: EnlaceEnLinea, abrirDisco: (AlbumEnLinea) -> Unit
             contentPadding = conInferior(PaddingValues(16.dp)),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(carga.valor.orEmpty(), key = { it.id }) { a -> TarjetaDisco(a, 150.dp) { abrirDisco(a) } }
+            items(carga.valor.orEmpty(), key = { it.id }, contentType = { "disco" }) { a -> TarjetaDisco(a, 150.dp) { abrirDisco(a) } }
         }
     }
 }

@@ -199,7 +199,7 @@ fun InicioTele(
                         Column {
                             Text(f.titulo, Modifier.padding(start = 32.dp, top = if (n == 0) 0.dp else 18.dp, bottom = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope)
                             LazyRow(contentPadding = PaddingValues(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                items(f.tarjetas, key = { it.clave }) { t ->
+                                items(f.tarjetas, key = { it.clave }, contentType = { "tarjeta" }) { t ->
                                     val req = if (n == 0 && t === f.tarjetas.first()) Modifier.focusRequester(primera) else Modifier
                                     TarjetaTele(t, req) { enfocada = t }
                                 }

@@ -260,7 +260,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tusArtistas(
     }
     item(key = "seguidos") {
         androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(seguidos, key = { it.id }) { s ->
+            items(seguidos, key = { it.id }, contentType = { "seguido" }) { s ->
                 Column(Modifier.width(88.dp).clickable { abrirArtista(s.nombre) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     val f = s.foto
                     if (f != null) ImagenEnLinea(f, 80.dp, androidx.compose.foundation.shape.CircleShape, s.nombre)
@@ -279,7 +279,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tusArtistas(
         }
         item(key = "novedades") {
             androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(novedades, key = { it.second.id }) { (artista, a) ->
+                items(novedades, key = { it.second.id }, contentType = { "novedad" }) { (artista, a) ->
                     Column {
                         TarjetaDisco(a, 150.dp) { abrirDisco(a) }
                         Text(artista, Modifier.width(150.dp), color = Paleta.TextoSec, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

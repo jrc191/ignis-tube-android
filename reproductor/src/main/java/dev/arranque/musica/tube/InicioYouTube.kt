@@ -127,13 +127,13 @@ private fun Radios(masEscuchados: List<String>, abrirRadio: (String) -> Unit) {
     Column {
         TituloInicio("Radios para ti")
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(semillas, key = { "r-$it" }) { s -> TarjetaRadio(s, artistas[s]?.foto) { abrirRadio(s) } }
+            items(semillas, key = { "r-$it" }, contentType = { "radio" }) { s -> TarjetaRadio(s, artistas[s]?.foto) { abrirRadio(s) } }
         }
         val parecidos = remember(artistas, semillas) { InicioEnLinea.parecidos(semillas, semillas.map { artistas[it]?.similares.orEmpty() }) }
         if (parecidos.isNotEmpty()) {
             TituloInicio("Radios de artistas parecidos")
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(parecidos, key = { "p-${it.id}" }) { a: ArtistaResumen -> TarjetaRadio(a.nombre, a.foto) { abrirRadio(a.nombre) } }
+                items(parecidos, key = { "p-${it.id}" }, contentType = { "radio" }) { a: ArtistaResumen -> TarjetaRadio(a.nombre, a.foto) { abrirRadio(a.nombre) } }
             }
         }
     }
@@ -167,7 +167,7 @@ private fun Listas(abrirLista: (ListaEnLinea) -> Unit) {
     Column {
         TituloInicio("Listas actuales")
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(listas.take(20), key = { "l-${it.id}" }) { l ->
+            items(listas.take(20), key = { "l-${it.id}" }, contentType = { "lista-yt" }) { l ->
                 Column(Modifier.width(148.dp).clip(RoundedCornerShape(18.dp)).clickable { abrirLista(l) }) {
                     val m = l.miniatura
                     if (m != null) ImagenEnLinea(m, 148.dp, RoundedCornerShape(18.dp), null)
