@@ -372,14 +372,13 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     }
     LaunchedEffect(paginas) { if (!tele) snapshotFlow { paginas.settledPage }.collect { pestana = it } }
     fun elegirPestana(i: Int) { saltoDirecto = destino != null || buscando; pestana = i }
-    // Ignis Tube TV: al abrir o cerrar una pantalla, el foco va a ella (si no, se quedaba en la que ya no está y el mando
-    // no respondía hasta pulsar varias veces). Al elegir pestaña en la barra lateral, el foco se queda en la barra.
+    // Ignis Tube TV: al abrir o cerrar una pantalla, o al elegir pestaña en la barra lateral, el foco va a ella (si no, se
+    // quedaba en la que ya no está y el mando no respondía hasta pulsar varias veces; y la barra se quedaba desplegada).
     val focoContenido = remember { androidx.compose.ui.focus.FocusRequester() }
     val focoReproductor = remember { androidx.compose.ui.focus.FocusRequester() }
-    var desdeRiel by remember { mutableStateOf(false) }
-    LaunchedEffect(destino, buscando) {
+    var pestanaElegida by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(destino, buscando, pestanaElegida) {
         if (!tele) return@LaunchedEffect
-        if (desdeRiel) { desdeRiel = false; return@LaunchedEffect }
         // Un par de fotogramas: la pantalla nueva ya está compuesta y colocada.
         androidx.compose.runtime.withFrameNanos { }
         androidx.compose.runtime.withFrameNanos { }
@@ -506,7 +505,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
             // Ignis Tube TV: barra lateral de cristal que se despliega con el foco, con lo que suena y el modo.
             if (dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.tele.RielTele(
                 iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == PESTANA_AJUSTES) && !enSeleccion }, estado.actual,
-                alElegir = { i -> desdeRiel = destino != null || buscando; elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() },
+                alElegir = { i -> pestanaElegida++; elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() },
                 alAbrirReproductor = { rep.abrirReproductor(true) },
             )
             else if (horizontal && esCristal) RielCristal(

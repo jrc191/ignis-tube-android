@@ -429,7 +429,7 @@ fun BotonPlay(reproduciendo: Boolean, tamano: Int, alPulsar: () -> Unit) {
     val interaccion = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         Modifier.size(tamano.dp).encogerAlPulsar(interaccion, a).clip(CircleShape).background(Paleta.Primario)
-            .clickable(interaccion, androidx.compose.material3.ripple(), onClick = alPulsar)
+            .clickable(interaccion, androidx.compose.foundation.LocalIndication.current, onClick = alPulsar)
             .semantics { contentDescription = if (reproduciendo) "Pausa" else "Reproducir" },
         contentAlignment = Alignment.Center,
     ) {

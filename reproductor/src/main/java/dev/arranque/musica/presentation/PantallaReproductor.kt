@@ -551,7 +551,7 @@ internal fun BotonAncho(modifier: Modifier, icono: androidx.compose.ui.graphics.
     val esquina by androidx.compose.animation.core.animateDpAsState(if (principal && icono == Iconos.Reproducir) 28.dp else 22.dp, a.spec(tween(ms(220))), label = "esquina")
     Box(
         modifier.height(alto).encogerAlPulsar(interaccion, a).clip(RoundedCornerShape(esquina)).background(if (principal) Paleta.Secundario.copy(alpha = 0.9f) else Paleta.Tonal)
-            .clickable(interaccion, androidx.compose.material3.ripple(), onClick = alPulsar).semantics { contentDescription = descripcion },
+            .clickable(interaccion, androidx.compose.foundation.LocalIndication.current, onClick = alPulsar).semantics { contentDescription = descripcion },
         contentAlignment = Alignment.Center,
     ) {
         if (principal && (icono == Iconos.Pausa || icono == Iconos.Reproducir)) IconoPlayPausa(icono == Iconos.Pausa, Paleta.Lienzo, Modifier.size(28.dp))

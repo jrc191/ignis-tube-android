@@ -18,8 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
@@ -31,7 +33,8 @@ import kotlinx.coroutines.launch
  * Foco de Ignis Tube TV para todo lo que se pulsa. Hay dos caminos y los dos tienen que verse desde el sofá:
  * - lo hecho con `clickable` usa la indicación ([IndicacionFoco]);
  * - los componentes de Material (botones, chips, menús, interruptores) no la usan: dibujan su propio ripple, cuyo foco
- *   es un velo del 10 % que en una tele no se distingue. Se sube a un velo claro del color de acento.
+ *   es un velo del 10 % que en una tele no se distingue. Se sube a un velo blanco bien visible (uno del color de acento
+ *   no se veía sobre los botones que ya son de ese color, como los del reproductor).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -40,8 +43,8 @@ fun FocoTele(contenido: @Composable () -> Unit) {
         LocalIndication provides IndicacionFoco,
         LocalBringIntoViewSpec provides PivoteTele,
         LocalRippleConfiguration provides RippleConfiguration(
-            color = Paleta.Primario,
-            rippleAlpha = RippleAlpha(draggedAlpha = 0.24f, focusedAlpha = 0.38f, hoveredAlpha = 0.12f, pressedAlpha = 0.30f),
+            color = Color.White,
+            rippleAlpha = RippleAlpha(draggedAlpha = 0.20f, focusedAlpha = 0.32f, hoveredAlpha = 0.10f, pressedAlpha = 0.26f),
         ),
         content = contenido,
     )
@@ -62,43 +65,75 @@ private object PivoteTele : BringIntoViewSpec {
 }
 
 /**
- * Indicación de la tele: en la tele no hay dedo y el foco del mando es lo único que dice dónde se está, así que lo
- * enfocado se tiñe del color de acento y lleva un borde grueso con las esquinas redondeadas (casi todo lo que se pulsa
- * en la app tiene esquinas: un rectángulo recto quedaba cortado por el recorte y apenas se veía).
+ * Indicación de la tele: en la tele no hay dedo y el foco del mando es lo único que dice dónde se está. Lo enfocado lleva
+ * un aro grueso del color de acento con las esquinas redondeadas, sin tapar lo que hay dentro:
+ * - en las tarjetas (portadas, discos, artistas), el contenido encoge un poco y deja un hueco hasta el aro, como en las
+ *   apps de la tele (antes el aro y un velo se pintaban encima: tapaban el borde del texto y apagaban la portada);
+ * - en filas y botones, que son bajos para encoger, el aro va al borde y el tinte va por detrás del contenido.
+ * Aparece y se va con un fundido corto.
  */
 object IndicacionFoco : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode = Nodo(interactionSource)
     override fun hashCode(): Int = -0x7e1e
     override fun equals(other: Any?): Boolean = other === this
 
+    /** A partir de este lado, lo enfocado se trata como tarjeta y encoge dentro del aro. */
+    private val LADO_TARJETA = 100.dp
+    private val GROSOR = 3.dp
+    private val HUECO = 7.dp
+
     private class Nodo(private val fuente: InteractionSource) : Modifier.Node(), DrawModifierNode {
-        private var foco = false
         private var pulsado = false
+        private val foco = androidx.compose.animation.core.Animatable(0f)
 
         override fun onAttach() {
             coroutineScope.launch {
                 fuente.interactions.collect { i ->
                     when (i) {
-                        is FocusInteraction.Focus -> foco = true
-                        is FocusInteraction.Unfocus -> foco = false
-                        is PressInteraction.Press -> pulsado = true
-                        is PressInteraction.Release, is PressInteraction.Cancel -> pulsado = false
+                        is FocusInteraction.Focus -> animar(1f)
+                        is FocusInteraction.Unfocus -> animar(0f)
+                        is PressInteraction.Press -> { pulsado = true; invalidateDraw() }
+                        is PressInteraction.Release, is PressInteraction.Cancel -> { pulsado = false; invalidateDraw() }
                     }
-                    invalidateDraw()
                 }
             }
         }
 
+        private fun animar(hasta: Float) {
+            coroutineScope.launch {
+                foco.animateTo(hasta, androidx.compose.animation.core.tween(if (hasta > 0f) 110 else 80)) { invalidateDraw() }
+            }
+        }
+
         override fun ContentDrawScope.draw() {
-            drawContent()
-            if (!foco && !pulsado) return
-            val radio = CornerRadius(minOf(14.dp.toPx(), size.minDimension / 2))
-            drawRoundRect(Paleta.Primario.copy(alpha = if (pulsado) 0.34f else 0.24f), cornerRadius = radio)
-            if (foco) {
-                val grosor = 3.dp.toPx()
+            val f = foco.value
+            if (f <= 0f && !pulsado) { drawContent(); return }
+            // Los botones cuadrados pequeños suelen ser redondos (iconos, reproducir): su aro es un círculo.
+            val redondo = kotlin.math.abs(size.width - size.height) < 2f && size.width <= 72.dp.toPx()
+            val radio = CornerRadius(if (redondo) size.minDimension / 2 else minOf(14.dp.toPx(), size.minDimension / 2))
+            val grosor = GROSOR.toPx()
+            val tarjeta = size.minDimension >= LADO_TARJETA.toPx()
+            if (tarjeta) {
+                // El contenido encoge hacia su centro lo justo para dejar el hueco y el aro alrededor.
+                val hueco = HUECO.toPx()
+                val s = 1f - (1f - minOf((size.width - 2 * hueco) / size.width, (size.height - 2 * hueco) / size.height)) * f
+                scale(s, s) { this@draw.drawContent() }
+            } else {
+                drawRoundRect(Paleta.Primario.copy(alpha = 0.26f * f), cornerRadius = radio)
+                drawContent()
+            }
+            if (pulsado) drawRoundRect(Paleta.Primario.copy(alpha = 0.30f), cornerRadius = radio)
+            if (f > 0f) {
                 drawRoundRect(
-                    Paleta.Primario, topLeft = Offset(grosor / 2, grosor / 2), size = Size(size.width - grosor, size.height - grosor),
+                    Paleta.Primario.copy(alpha = f), topLeft = Offset(grosor / 2, grosor / 2), size = Size(size.width - grosor, size.height - grosor),
                     cornerRadius = radio, style = Stroke(grosor),
+                )
+                // Una línea blanca fina por dentro: así el aro se ve también sobre lo que ya es del color de acento.
+                val fina = 1.5.dp.toPx()
+                drawRoundRect(
+                    Color.White.copy(alpha = 0.9f * f), topLeft = Offset(grosor + fina / 2, grosor + fina / 2),
+                    size = Size(size.width - 2 * grosor - fina, size.height - 2 * grosor - fina),
+                    cornerRadius = CornerRadius((radio.x - grosor).coerceAtLeast(0f)), style = Stroke(fina),
                 )
             }
         }
