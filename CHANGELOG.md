@@ -11,6 +11,9 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Actualizarse desde la app** (móvil y tele): Ajustes → Novedades → «Comprobar ahora» y, si hay versión nueva,
+  «Descargar e instalar». Se descarga en la propia app y se abre el instalador de Android, sin pasar el APK a mano. La
+  versión de prueba sigue las compilaciones de prueba; la tele, su propio APK.
 - **El móvil controla la tele**: con la tele abierta y emparejada (y el móvil compartiendo), encima del mini reproductor
   sale «Reproducir en <tele>». Lo que suena pasa a la tele y desde el móvil se pone cualquier lista, se pausa, se pasa de
   canción o se busca; una barra enseña lo que suena allí. «Móvil» lo devuelve al móvil por donde iba.

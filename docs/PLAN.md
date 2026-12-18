@@ -179,6 +179,20 @@ pantallas, estética y funciones, en horizontal (la app ya pone las pestañas en
 - Tele: `MandoTele` ejecuta las órdenes con el motor (las del móvil por su id; las de YouTube, por su videoId). Al
   arrancar no repite órdenes viejas. Hace falta la app de la tele abierta y el móvil compartiendo.
 
+### I · Actualizarse desde la app y CI más barata
+
+- Las versiones se publican en un repo público aparte, `jrc191/ignis-tube-versiones` (solo APK): el del código es
+  privado y GitHub no deja leer sus releases sin sesión. La CI escribe allí con el secreto `TOKEN_VERSIONES` (un token de
+  grano fino con «Contents: read and write» solo en ese repo); sin él, en las pre-releases de este repo.
+- Canal de pruebas: pre-releases `movil-prueba` y `tele-prueba`, con un solo APK numerado con la ejecución
+  (`IgnisTube-prueba-37.apk`); el versionCode de los APK de prueba es ese número (`-PcodigoVersion`). Canal estable: las
+  releases `vX.Y.Z` (release.yml publica también el APK de la tele). `Versiones.pruebaNueva` y `apkPara` eligen el APK.
+- La app descarga el APK a la caché («compartir», la del FileProvider) y abre el instalador de Android
+  (`REQUEST_INSTALL_PACKAGES`); la primera vez hay que permitir instalar apps desconocidas a Ignis Tube.
+- CI: un solo trabajo (commits, pruebas y los dos APK optimizados), sin APK de depuración ni artefactos, y sin compilar
+  si solo cambian `.md` o `docs/`. El APK de prueba de la tele solo lleva armeabi-v7a. El tiempo que queda es sobre todo
+  R8 y compilar el código dos veces (móvil y tele).
+
 ## Riesgos
 
 - **YouTube cambia a menudo** (firmas, tokens anti-bot): hay que seguir las versiones de InnerTubeX, que Metrolist fija
