@@ -84,7 +84,7 @@ object RadiosEnLinea {
 }
 
 /** Las listas de la portada de YouTube Music, pedidas una vez por sesión. */
-private object ListasActuales {
+internal object ListasActuales {
     @Volatile var guardadas: List<ListaEnLinea>? = null
 
     suspend fun obtener(): List<ListaEnLinea> =

@@ -485,7 +485,13 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
           Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             // La barra lateral conserva el indicador de Material: una marca que subiera y bajara con el dedo iría en
             // otra dirección que la pantalla, que se desliza de lado.
-            if (horizontal && esCristal) RielCristal(
+            // Ignis Tube TV: barra lateral de cristal que se despliega con el foco, con lo que suena y el modo.
+            if (dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.tele.RielTele(
+                iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == PESTANA_AJUSTES) && !enSeleccion }, estado.actual,
+                alElegir = { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() },
+                alAbrirReproductor = { rep.abrirReproductor(true) },
+            )
+            else if (horizontal && esCristal) RielCristal(
                 iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == PESTANA_AJUSTES) && !enSeleccion },
             ) { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() }
             else if (horizontal) NavigationRail(
@@ -517,6 +523,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         }
                         // Ignis Tube: la página de artista lleva su propia barra, encima de la foto.
                         k.destino is Destino.Artista -> Box(Modifier)
+                        // Ignis Tube TV: Inicio va a pantalla completa, con lo enfocado a lo grande.
+                        dev.arranque.musica.tele.Tele.activa && k.destino == null && !k.buscando && k.pestana == 0 -> Box(Modifier)
                         k.destino != null -> BarraSuperior(
                             when (val d = k.destino) {
                                 is Destino.Album -> d.nombre; is Destino.Artista -> d.nombre; is Destino.DiscoEnLinea -> d.titulo; is Destino.MasEnLinea -> d.titulo; is Destino.RadioEnLinea -> "Radio"; is Destino.ListaEnLinea -> d.titulo; is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.nombre ?: d.nombre; is Destino.AnadirALista -> "Añadir canciones"
@@ -581,7 +589,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         AnimatedVisibility(estado.error != null, enter = expandVertically(tween(ms(180))) + fadeIn(tween(ms(150))), exit = shrinkVertically(tween(ms(150))) + fadeOut(tween(ms(100)))) {
                             Column { AvisoError(estado.error ?: "", rep::saltarError); Spacer(Modifier.height(6.dp)) }
                         }
-                        AnimatedVisibility(estado.actual != null, enter = expandVertically(tween(ms(200), easing = suavizado)) + fadeIn(tween(ms(150))), exit = shrinkVertically(tween(ms(160))) + fadeOut(tween(ms(100)))) {
+                        // En la tele, lo que suena va en la barra lateral.
+                        AnimatedVisibility(estado.actual != null && !dev.arranque.musica.tele.Tele.activa, enter = expandVertically(tween(ms(200), easing = suavizado)) + fadeIn(tween(ms(150))), exit = shrinkVertically(tween(ms(160))) + fadeOut(tween(ms(100)))) {
                             MiniReproductorVivo(rep)
                         }
                         if (!horizontal && esCristal) BarraPestanasCristal(
@@ -608,7 +617,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 CompositionLocalProvider(LocalRellenoInferior provides m.calculateBottomPadding()) {
                 Box(Modifier.fillMaxSize()) {
                 // La página de artista va a pantalla completa, con la foto bajo la barra de estado.
-                Column(Modifier.padding(top = if (destino is Destino.Artista) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
+                Column(Modifier.padding(top = if (destino is Destino.Artista || (dev.arranque.musica.tele.Tele.activa && destino == null && !buscando && pestanaVista == 0)) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
                     // Avisos superiores: con la animación activa aparecen y se van plegándose, sin empujar la lista de golpe.
                     val bAnim = Animacion.BANNERS
                     val bEntra = expandVertically(bAnim.specFinita(tween(ms(200)))) + fadeIn(bAnim.specFinita(tween(ms(160))))
@@ -791,6 +800,11 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 { abrir(Destino.Album(it)) }, { abrir(Destino.Artista(it)) }, { bib.busqueda.value = "" },
                             ) else HorizontalPager(paginas, Modifier.fillMaxSize(), userScrollEnabled = !enSeleccion, key = { it }) { pag -> when {
                                 // Ignis Tube: sin música local, Inicio lleva a Explorar en lugar de «biblioteca vacía».
+                                pag == 0 && dev.arranque.musica.tele.Tele.activa -> dev.arranque.musica.tele.InicioTele(
+                                    todas, mixes, resumen, rep, { destino = Destino.Mix(it.clave) }, { destino = Destino.Album(it) },
+                                    { destino = Destino.RadioEnLinea(it) }, { destino = Destino.ListaEnLinea(it.id, it.titulo) },
+                                    alConectar = { destino = Destino.Carpetas }, alExplorar = { elegirPestana(PESTANA_EXPLORAR) },
+                                )
                                 pag == 0 && todas.isEmpty() && !bib.escaneando.collectAsState().value -> dev.arranque.musica.tube.InicioSinBiblioteca(
                                     { elegirPestana(PESTANA_EXPLORAR) }, { destino = Destino.Carpetas },
                                     { destino = Destino.RadioEnLinea(it) }, { destino = Destino.ListaEnLinea(it.id, it.titulo) },
