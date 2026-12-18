@@ -94,10 +94,13 @@ jobs:
             if ! gh api "repos/$GH_REPO/commits?per_page=1" >/dev/null 2>&1; then
               printf '%s\n' '# Ignis Tube · versiones' '' 'APK de Ignis Tube (móvil y Google TV). La app se actualiza desde aquí.' \
                 | base64 -w0 > "$RUNNER_TEMP/readme"
-              gh api -X PUT "repos/$GH_REPO/contents/README.md" -f message='Versiones de Ignis Tube' -f content="$(cat "$RUNNER_TEMP/readme")"
+              gh api -X PUT "repos/$GH_REPO/contents/README.md" -f message='Versiones de Ignis Tube' -f content="$(cat "$RUNNER_TEMP/readme")" >/dev/null
             fi
+            # Las etiquetas de este checkout son de este repo: la release va sobre la rama principal del otro.
+            destino="$(gh api "repos/$GH_REPO" --jq .default_branch)"
           else
             export GH_TOKEN="$TOKEN_PROPIO" GH_REPO="$GITHUB_REPOSITORY"
+            destino="$GITHUB_SHA"
           fi
           publicar() {   # etiqueta, apk, nombre, título, paquete
             cp "$2" "$RUNNER_TEMP/$3"
@@ -107,7 +110,7 @@ jobs:
               gh release upload "$1" "$RUNNER_TEMP/$3"
               gh release edit "$1" --prerelease --notes "$notas"
             else
-              gh release create "$1" "$RUNNER_TEMP/$3" --prerelease --title "$4 · prueba" --notes "$notas"
+              gh release create "$1" "$RUNNER_TEMP/$3" --prerelease --target "$destino" --title "$4 · prueba" --notes "$notas"
             fi
           }
           publicar movil-prueba "$(ls reproductor/build/outputs/apk/release/*.apk | head -n1)" "IgnisTube-prueba-$N.apk" "Ignis Tube" dev.arranque.tube.prueba
