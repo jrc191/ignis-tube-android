@@ -20,6 +20,8 @@ import dev.arranque.musica.domain.AlbumEnLinea
 import dev.arranque.musica.domain.ArtistaEnLinea
 import dev.arranque.musica.domain.ArtistaResumen
 import dev.arranque.musica.domain.DiscoEnLinea
+import dev.arranque.musica.domain.ElementoEnLinea
+import dev.arranque.musica.domain.ReglasBusqueda
 import dev.arranque.musica.domain.EnlaceEnLinea
 import dev.arranque.musica.domain.AudioEnLinea
 import dev.arranque.musica.domain.Cancion
@@ -34,6 +36,9 @@ import dev.arranque.musica.domain.SeccionAlbumes
 import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.domain.cancionEnLinea
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.compression.ContentEncoding
@@ -92,11 +97,33 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         if (politica()?.permitida() == false) throw RedNoPermitida()
     }
 
-    override suspend fun buscar(consulta: String): ResultadosEnLinea {
+    /**
+     * Dos búsquedas a la vez: la general (resultado principal, artistas, discos), que trae pocas canciones, y la de
+     * canciones. Si la general falla, quedan las canciones.
+     */
+    override suspend fun buscar(consulta: String): ResultadosEnLinea = coroutineScope {
         comprobarRed()
-        val pagina = tube.searchPage(consulta, SearchFilter.SONGS)
-        return ResultadosEnLinea(pagina.items.filterIsInstance<SongItem>().mapNotNull { cancionDe(it) })
+        val general = async {
+            try { tube.searchPage(consulta) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        }
+        val canciones = tube.searchPage(consulta, SearchFilter.SONGS).items.filterIsInstance<SongItem>().mapNotNull { cancionDe(it) }
+        val secciones = general.await()?.sections.orEmpty()
+        val elementos = secciones.flatMap { it.items }
+        // El catálogo pone primero su «resultado principal».
+        val principal = when (val p = secciones.firstOrNull()?.items?.firstOrNull()) {
+            is ArtistItem -> ElementoEnLinea.DeArtista(resumenDe(p))
+            is AlbumItem -> ElementoEnLinea.DeDisco(albumDe(p))
+            is SongItem -> cancionDe(p)?.let { ElementoEnLinea.DeCancion(it) }
+            else -> null
+        }
+        ReglasBusqueda.componer(
+            consulta, canciones, principal,
+            elementos.filterIsInstance<ArtistItem>().map(::resumenDe),
+            elementos.filterIsInstance<AlbumItem>().map(::albumDe),
+        )
     }
+
+    private fun resumenDe(a: ArtistItem) = ArtistaResumen(a.id, a.title, a.thumbnail?.let(::ampliar))
 
     /** La radio de YouTube Music del vídeo (la lista automática «RDAMVM…», como la de Metrolist), sin él mismo. */
     override suspend fun radio(videoId: String): List<Cancion> {
@@ -159,7 +186,7 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         }
         val similares = pagina.sections.flatMap { s -> s.items.filterIsInstance<ArtistItem>() }
             .filter { it.id != encontrado.id }.distinctBy { it.id }
-            .map { ArtistaResumen(it.id, it.title, it.thumbnail?.let(::ampliar)) }
+            .map(::resumenDe)
         // La de la búsqueda es el retrato cuadrado; la de la página, el banner apaisado de la cabecera (va tal cual:
         // ampliar() la haría cuadrada).
         val foto = (encontrado.thumbnail ?: pagina.artist.thumbnail)?.let(::ampliar)
@@ -169,7 +196,7 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         )
     }
 
-    private fun albumDe(a: AlbumItem) = AlbumEnLinea(a.id, a.title, a.year, a.thumbnail?.let(::ampliar))
+    private fun albumDe(a: AlbumItem) = AlbumEnLinea(a.id, a.title, a.year, a.thumbnail?.let(::ampliar), a.artists.joinToString(", ") { it.name })
 
     override suspend fun disco(id: String): DiscoEnLinea? {
         comprobarRed()
