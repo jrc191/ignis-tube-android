@@ -375,9 +375,9 @@ object Iconos {
 
 /** Portadas: se leen del fichero en segundo plano y se guardan en una caché pequeña. */
 object CachePortadas {
-    // Ignis Tube TV: más portadas en memoria (hasta un quinto del montón): al volver a una lista no se leen ni se
-    // decodifican otra vez, que era lo que más se notaba al recorrerlas con el mando.
-    private val bytesCache = if (dev.arranque.musica.tele.Tele.activa) (Runtime.getRuntime().maxMemory() / 5).coerceIn(24L shl 20, 96L shl 20).toInt() else 24 * 1024 * 1024
+    // Ignis Tube TV: más portadas en memoria (hasta un 15 % del montón; en RGB_565 caben el doble): al volver a una
+    // lista no se leen ni se decodifican otra vez, que era lo que más se notaba al recorrerlas con el mando.
+    private val bytesCache = if (dev.arranque.musica.tele.Tele.activa) (Runtime.getRuntime().maxMemory() * 3 / 20).coerceIn(24L shl 20, 64L shl 20).toInt() else 24 * 1024 * 1024
     private val cache = object : LruCache<String, Bitmap>(bytesCache) {
         override fun sizeOf(clave: String, valor: Bitmap) = valor.byteCount
     }

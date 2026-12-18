@@ -124,7 +124,7 @@ internal class PortadasMovil(private val dir: File) {
         if (o.outWidth <= 0) return null
         var muestra = 1
         while (o.outWidth / (muestra * 2) >= lado && o.outHeight / (muestra * 2) >= lado) muestra *= 2
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opcionesImagen(muestra))
     }
 
     private fun nombre(id: String): String =
