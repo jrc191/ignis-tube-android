@@ -225,6 +225,8 @@ fun PantallaExplorar(
                 reintentar = { reintento++ },
                 alMenu = alMenu,
                 cabecera = false,
+                abrirArtista = abrirArtista,
+                abrirDisco = abrirDisco,
             )
         }
     }

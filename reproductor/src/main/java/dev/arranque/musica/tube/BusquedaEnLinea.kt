@@ -20,7 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.arranque.musica.domain.AlbumEnLinea
 import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.ResultadosEnLinea
 import dev.arranque.musica.domain.RedNoPermitida
 import dev.arranque.musica.enlinea.YouTubeMusic
 import dev.arranque.musica.presentation.FilaCancion
@@ -35,7 +37,8 @@ sealed interface BusquedaEnLinea {
     /** Nada que buscar (menos de dos letras). */
     data object Inactiva : BusquedaEnLinea
     data object Cargando : BusquedaEnLinea
-    data class Lista(val canciones: List<Cancion>) : BusquedaEnLinea
+    /** `canciones`, ya ordenadas (las de tus artistas primero); `resultados`, todo (resultado principal, artistas, discos). */
+    data class Lista(val canciones: List<Cancion>, val resultados: ResultadosEnLinea = ResultadosEnLinea(canciones)) : BusquedaEnLinea
     data object Fallo : BusquedaEnLinea
     /** «Solo con Wi-Fi» y la red es de datos móviles: no se busca. */
     data object SinRed : BusquedaEnLinea
@@ -59,9 +62,9 @@ fun rememberBusquedaEnLinea(consulta: String, reintento: Int = 0): BusquedaEnLin
         value = BusquedaEnLinea.Cargando
         value = try {
             // Lo de los artistas que sigues va primero (los de modo fan, antes aún).
-            BusquedaEnLinea.Lista(
-                dev.arranque.musica.domain.Seguidos.priorizar(withContext(Dispatchers.IO) { YouTubeMusic.buscar(q).canciones }, ArtistasSeguidos.lista.value),
-            )
+            val r = withContext(Dispatchers.IO) { YouTubeMusic.buscar(q) }
+            val canciones = dev.arranque.musica.domain.Seguidos.priorizar(r.canciones, ArtistasSeguidos.lista.value)
+            BusquedaEnLinea.Lista(canciones, r.copy(canciones = canciones))
         } catch (e: CancellationException) {
             throw e
         } catch (_: RedNoPermitida) {
@@ -108,6 +111,9 @@ fun LazyListScope.resultadosEnLinea(
     reintentar: () -> Unit,
     alMenu: ((Cancion) -> Unit)? = null,
     cabecera: Boolean = true,
+    /** Con estos dos (Explorar), también el resultado principal, artistas y discos encima de las canciones. */
+    abrirArtista: ((String) -> Unit)? = null,
+    abrirDisco: ((AlbumEnLinea) -> Unit)? = null,
 ) {
     if (estado == BusquedaEnLinea.Inactiva) return
     val canciones = (estado as? BusquedaEnLinea.Lista)?.canciones.orEmpty()
@@ -131,7 +137,9 @@ fun LazyListScope.resultadosEnLinea(
             }
         }
         is BusquedaEnLinea.Lista -> {
-            if (canciones.isEmpty()) item(key = "yt-vacio") {
+            if (!resumen && abrirArtista != null && abrirDisco != null) resultadosCompletos(estado.resultados, reproducir, abrirArtista, abrirDisco)
+            val r = estado.resultados
+            if (canciones.isEmpty() && r.principal == null && r.artistas.isEmpty() && r.albumes.isEmpty()) item(key = "yt-vacio") {
                 Text("Nada en YouTube Music.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Paleta.TextoSec, fontSize = 14.sp)
             }
             itemsIndexed(canciones.take(if (resumen) 6 else canciones.size), key = { _, c -> "yt-" + c.id }) { i, c ->
