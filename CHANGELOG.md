@@ -11,6 +11,9 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **El móvil controla la tele**: con la tele abierta y emparejada (y el móvil compartiendo), encima del mini reproductor
+  sale «Reproducir en <tele>». Lo que suena pasa a la tele y desde el móvil se pone cualquier lista, se pausa, se pasa de
+  canción o se busca; una barra enseña lo que suena allí. «Móvil» lo devuelve al móvil por donde iba.
 - **Ignis Tube TV con aspecto de app de tele**: barra lateral de cristal que se despliega con el mando (con lo que suena y
   si va con tu móvil o sola), e Inicio con lo enfocado a lo grande sobre su imagen y filas de tarjetas: lo último que
   sonó, mixes, radios, artistas parecidos, listas actuales y álbumes.
