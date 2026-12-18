@@ -52,6 +52,8 @@ object AjustesTube {
  */
 object RedDelMovil {
     private var cm: ConnectivityManager? = null
+    /** Si el sistema avisa de los cambios: entonces manda lo avisado (ver [actual]). */
+    @Volatile private var conAvisos = false
     private val _estado = MutableStateFlow(EstadoRed(conectada = true, dePago = false))
     val estado: StateFlow<EstadoRed> = _estado.asStateFlow()
 
@@ -63,16 +65,22 @@ object RedDelMovil {
         try {
             c.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { _estado.value = deCapacidades(caps) }
-                override fun onLost(network: Network) { _estado.value = actual() }
-                override fun onAvailable(network: Network) { _estado.value = actual() }
+                override fun onLost(network: Network) { _estado.value = preguntar() }
+                override fun onAvailable(network: Network) { c.getNetworkCapabilities(network)?.let { _estado.value = deCapacidades(it) } }
             })
+            conAvisos = true
         } catch (_: RuntimeException) {
             // Sin aviso de cambios (límite de callbacks): se sigue leyendo al consultar.
         }
     }
 
-    /** La red de ahora mismo, preguntando al sistema. */
-    fun actual(): EstadoRed {
+    /**
+     * La red de ahora. Con los avisos del sistema, la última avisada: preguntar al momento no vale con la pantalla
+     * bloqueada, porque Android puede decir que no hay red activa aunque la haya (y se saltaban las canciones de YouTube).
+     */
+    fun actual(): EstadoRed = if (conAvisos) _estado.value else preguntar()
+
+    private fun preguntar(): EstadoRed {
         val c = cm ?: return _estado.value
         return try {
             deCapacidades(c.getNetworkCapabilities(c.activeNetwork))
