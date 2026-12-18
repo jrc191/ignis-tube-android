@@ -154,7 +154,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             limpiarBucle()
             // Ignis Tube: sin red permitida, las canciones de YouTube de la cola se saltan (fuera del aviso al oyente).
-            if (esYouTube(item) && FuentesEnLinea.politica?.permitida() == false) android.os.Handler(android.os.Looper.getMainLooper()).post { saltarSinRed() }
+            // (también sin conexión: vuelven a sonar cuando la hay)
+            if (esYouTube(item) && FuentesEnLinea.politica?.disponible() == false) android.os.Handler(android.os.Looper.getMainLooper()).post { saltarSinRed() }
             // Ignis Tube: en la última canción se piden parecidas para que la música no se acabe.
             android.os.Handler(android.os.Looper.getMainLooper()).post { quizaRadio() }
             // El paso a la canción entrante lo hace la propia mezcla; cualquier otro cambio de canción la corta.
@@ -190,7 +191,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             }
         }
         override fun onPlayerError(error: PlaybackException) {
-            if (error.esRedNoPermitida()) { alFallarRed(); return }
+            // Sin red permitida, o una de YouTube sin conexión: se salta o se pausa con un aviso, no se queda en error.
+            if (error.esRedNoPermitida() || (esYouTube(player.currentMediaItem) && FuentesEnLinea.politica?.disponible() == false)) { alFallarRed(); return }
             // El aviso lleva un botón «Saltar»: no se salta solo para que se vea qué canción falla.
             _estado.update { it.copy(error = "Archivo no encontrado o formato incompatible") }
         }
@@ -350,7 +352,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (ReglasRed.alFallar(player.currentPosition) == AlFallarRed.PAUSAR) {
             val titulo = player.currentMediaItem?.mediaMetadata?.title ?: "la canción"
             detenerSinRed()
-            _avisosRed.tryEmit("Sin Wi-Fi: se ha pausado «$titulo». Se puede seguir al volver a una red Wi-Fi")
+            _avisosRed.tryEmit("${motivoRed()}: se ha pausado «$titulo». Se puede seguir al volver la conexión")
         } else saltarSinRed()
     }
 
@@ -359,7 +361,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val desde = player.currentMediaItemIndex
         if (desde == C.INDEX_UNSET || !esYouTube(player.currentMediaItem)) return
         val titulo = player.currentMediaItem?.mediaMetadata?.title ?: "la canción"
-        val permitida = FuentesEnLinea.politica?.permitida() != false
+        val permitida = FuentesEnLinea.politica?.disponible() != false
         val t = player.currentTimeline
         val repetir = if (player.repeatMode == Player.REPEAT_MODE_ALL) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
         val siguiente = ReglasRed.siguientePosible(
@@ -368,13 +370,13 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         ) { i -> permitida || !esYouTube(player.getMediaItemAt(i)) }
         if (siguiente == null) {
             detenerSinRed()
-            _avisosRed.tryEmit("Sin Wi-Fi: «$titulo» es de YouTube Music y no quedan canciones de tu biblioteca en la cola")
+            _avisosRed.tryEmit("${motivoRed()}: «$titulo» es de YouTube Music y no quedan canciones de tu biblioteca en la cola")
             return
         }
         player.seekTo(siguiente, 0)
         player.prepare()
         player.play()
-        _avisosRed.tryEmit("Sin Wi-Fi: se ha saltado «$titulo», de YouTube Music")
+        _avisosRed.tryEmit("${motivoRed()}: se ha saltado «$titulo», de YouTube Music")
     }
 
     /** Semilla de la última radio pedida: una vez por semilla, aunque se vuelva a la última canción. */
@@ -405,6 +407,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             publicar()
         }
     }
+
+    private fun motivoRed(): String = FuentesEnLinea.politica?.motivo ?: "Sin conexión"
 
     /** En pausa y sin el error: al pulsar «play» se vuelve a preparar y sigue donde estaba. */
     private fun detenerSinRed() {

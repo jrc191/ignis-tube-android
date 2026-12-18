@@ -112,6 +112,13 @@ object RedYouTube {
     }
 }
 
+/** Si ahora se pueden oír canciones de YouTube Music (hay red y está permitida); se redibuja si cambia. */
+@Composable
+fun rememberYouTubeDisponible(): Boolean {
+    val red by RedDelMovil.estado.collectAsState()
+    return ReglasRed.disponible(AjustesTube.soloWifi, red)
+}
+
 /** Si ahora se puede usar YouTube Music; se redibuja al cambiar la red o el ajuste «Solo con Wi-Fi». */
 @Composable
 fun rememberYouTubePermitido(): Boolean {
