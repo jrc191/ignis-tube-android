@@ -104,6 +104,22 @@ jobs:
           apk=$(ls tele/build/outputs/apk/release/*.apk | head -n1)
           unzip -p "$apk" 'classes*.dex' | grep -aq 'Ldev/arranque/musica/presentation/AppMusica;' \
             || { echo "El APK de la tele no lleva AppMusica: no compiló el código de la app"; exit 1; }
+      # Lo mismo con el del móvil: pre-release «movil-prueba» (no cuenta para la cuota de artefactos).
+      - name: Pre-release del móvil
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RAMA: ${{ github.ref_name }}
+        run: |
+          apk=$(ls reproductor/build/outputs/apk/release/*.apk | head -n1)
+          cp "$apk" IgnisTube-prueba.apk
+          notas="APK de prueba de Ignis Tube (dev.arranque.tube.prueba). Rama $RAMA, commit ${GITHUB_SHA::7}, ejecución $GITHUB_RUN_NUMBER. Se sustituye en cada push."
+          if gh release view movil-prueba >/dev/null 2>&1; then
+            gh release upload movil-prueba IgnisTube-prueba.apk --clobber
+            gh release edit movil-prueba --prerelease --notes "$notas"
+          else
+            gh release create movil-prueba IgnisTube-prueba.apk --prerelease --target "$GITHUB_SHA" --title "Ignis Tube · prueba" --notes "$notas"
+          fi
       - name: Pre-release de la tele
         env:
           GH_TOKEN: ${{ github.token }}
