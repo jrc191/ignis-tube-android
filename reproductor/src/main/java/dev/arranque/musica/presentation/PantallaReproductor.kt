@@ -299,8 +299,11 @@ private fun FondoDesenfocado(uri: String?, respaldo: Brush) {
     val nativo = android.os.Build.VERSION.SDK_INT >= 31
     Box(Modifier.fillMaxSize().clipToBounds()) {
         if (Ajustes.desenfoque) {
-            val capa = if (Animacion.FONDO_REPRODUCTOR.activa) Modifier.fondoEnMovimiento(nativo) else if (nativo) Modifier.blur(56.dp) else Modifier
-            PortadaLlena(uri, Modifier.fillMaxSize().then(capa), lado = 160, fundidoMs = 350)
+            // Ignis Tube TV: ni ondula ni se difumina. Difuminar la pantalla entera es demasiado para el procesador gráfico
+            // de una tele y se notaba en todo lo demás (el foco, la letra); una portada diminuta estirada ya se ve borrosa.
+            val tele = dev.arranque.musica.tele.Tele.activa
+            val capa = if (Animacion.FONDO_REPRODUCTOR.activa) Modifier.fondoEnMovimiento(nativo) else if (nativo && !tele) Modifier.blur(56.dp) else Modifier
+            PortadaLlena(uri, Modifier.fillMaxSize().then(capa), lado = if (tele) 32 else 160, fundidoMs = 350)
             Box(Modifier.fillMaxSize().background(Paleta.Lienzo.copy(alpha = if (nativo) 0.58f else 0.84f)))
         } else Box(Modifier.fillMaxSize().background(respaldo))
     }
