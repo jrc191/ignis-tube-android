@@ -11,6 +11,8 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Búsqueda completa en Explorar**: primero lo que más coincide (un artista, un disco o una canción, con su botón para
+  abrir o reproducir), luego filas de artistas y de álbumes y sencillos, y después las canciones.
 - **Nueva página de artista**: su foto a lo ancho con su nombre y oyentes, botones de aleatorio, reproducir y seguir,
   su último lanzamiento, «Populares» en páginas de cinco (con una carpeta en las que ya tienes; suena tu archivo), lo que
   tienes de él, sus álbumes y sencillos con su tipo y pistas, y artistas parecidos. Compartir y más opciones arriba.
