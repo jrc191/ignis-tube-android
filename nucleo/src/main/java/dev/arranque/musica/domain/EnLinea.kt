@@ -46,17 +46,35 @@ data class ResultadosEnLinea(val canciones: List<Cancion>)
 /** Un álbum o single del catálogo en línea. `id` es el de su página (browseId); `miniatura`, una URL https. */
 data class AlbumEnLinea(val id: String, val titulo: String, val anio: Int?, val miniatura: String?)
 
-/** Una fila de álbumes de la página de un artista, con el título que le da el catálogo («Álbumes», «Sencillos»…). */
-data class SeccionAlbumes(val titulo: String, val albumes: List<AlbumEnLinea>)
+/** Enlace opaco del catálogo a una página con más elementos («ver todo» de una sección). */
+data class EnlaceEnLinea(val id: String, val params: String?)
 
-/** Lo que el catálogo en línea sabe de un artista: su foto, sus canciones populares y sus discos. */
+/**
+ * Una fila de álbumes de la página de un artista, con el título que le da el catálogo («Álbumes», «Sencillos»…).
+ * `mas`: hay más de los que se ven y se pueden pedir con [CatalogoEnLinea.mas].
+ */
+data class SeccionAlbumes(val titulo: String, val albumes: List<AlbumEnLinea>, val mas: EnlaceEnLinea? = null)
+
+/** Un artista en una lista (similares, seguidos): lo justo para enseñarlo y abrir su página. */
+data class ArtistaResumen(val id: String, val nombre: String, val foto: String?)
+
+/**
+ * Lo que el catálogo en línea sabe de un artista: su foto (cuadrada), el banner de su cabecera (apaisado), sus oyentes
+ * («37,4 M oyentes mensuales», como lo dé el catálogo), sus canciones populares, sus discos y artistas parecidos.
+ */
 data class ArtistaEnLinea(
     val id: String,
     val nombre: String,
     val foto: String?,
     val populares: List<Cancion>,
     val secciones: List<SeccionAlbumes>,
+    val banner: String? = null,
+    val oyentes: String? = null,
+    val similares: List<ArtistaResumen> = emptyList(),
 )
+
+/** Un disco con sus canciones. `tipo` es el que da el catálogo («Álbum», «EP», «Sencillo»…), si lo da. */
+data class DiscoEnLinea(val album: AlbumEnLinea, val tipo: String?, val artista: String, val canciones: List<Cancion>)
 
 /** Catálogo en línea (YouTube Music). Lanza excepción si no hay red o el servicio falla. */
 interface CatalogoEnLinea {
@@ -70,6 +88,10 @@ interface CatalogoEnLinea {
      * ninguno que coincida.
      */
     suspend fun artista(nombre: String): ArtistaEnLinea?
+    /** Un disco (por el id de [AlbumEnLinea]) con sus canciones, o null si no existe. */
+    suspend fun disco(id: String): DiscoEnLinea?
+    /** Todos los discos de una sección que tiene más de los que se ven. */
+    suspend fun mas(enlace: EnlaceEnLinea): List<AlbumEnLinea>
     /** Miniatura de la canción (URL https), si se conoce. */
     fun miniatura(videoId: String): String?
 }
