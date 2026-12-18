@@ -11,6 +11,10 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Ignis Tube TV no se queda parada con una canción que no suena**: si la del móvil no llega (móvil apagado, bloqueado o
+  en otra red) o la tele no puede con su formato, suena la misma desde YouTube Music, con su título y su portada. Si
+  tampoco está allí, se salta sola con un aviso en lugar de quedarse con «Archivo no encontrado»; tras cinco seguidas sin
+  que suene nada, se para.
 - **Actualizarse desde la app** (móvil y tele): Ajustes → Novedades → «Comprobar ahora» y, si hay versión nueva,
   «Descargar e instalar». Se descarga en la propia app y se abre el instalador de Android, sin pasar el APK a mano. La
   versión de prueba sigue las compilaciones de prueba; la tele, su propio APK.
@@ -68,9 +72,25 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **Ignis Tube TV con el mando**: izquierda y derecha ya no cambian de pantalla (las pestañas se eligen en la barra
+  lateral); al abrir o cerrar una pantalla o el reproductor, el foco va a ella, y con el reproductor abierto no se mueve a
+  ciegas lo de detrás. Al entrar en la barra lateral el foco va a la pestaña en la que estás, y el buscador no abre el
+  teclado solo al pasar por él.
+- **El foco se ve desde el sofá**: lo enfocado se tiñe del color de acento con un borde grueso, también en botones,
+  chips y tarjetas redondas, y en las listas lo enfocado se queda hacia el centro mientras la lista se mueve por debajo.
+- **La barra lateral de la tele es más fina** y, al desplegarse, pasa por encima del contenido sin moverlo.
+- **Portadas en la tele**: las del móvil se guardan en la tele y se ven aunque el móvil no esté; una petición que falla
+  ya no deja la portada como «sin portada» hasta reiniciar, se vuelven a pedir cuando el móvil responde, y las de YouTube
+  Music que no llegan se intentan otra vez al rato.
 - Lo que se escucha de YouTube Music cuenta en las estadísticas: más escuchados, «Escuchado recientemente» y las radios
   de Inicio (antes solo contaba la música del móvil).
 - Con el móvil bloqueado, tras la primera canción de YouTube Music (por ejemplo, en una radio) las siguientes ya no se
   paraban ni se saltaban: el Wi-Fi se quedaba dormido y la red se leía mal con la pantalla apagada.
+
+### Rendimiento
+
+- **Ignis Tube TV más fluida**: sin transiciones ni carrusel entre pantallas (con el mando se quedaban a medias, con dos
+  pantallas superpuestas), sin desenfoques de cristal y con las animaciones pesadas apagadas en la tele, fondo del
+  reproductor quieto e Inicio que no recarga el fondo con cada tarjeta por la que pasa el foco.
 
 [Sin publicar]: https://github.com/jrc191/ignis-tube-android/compare/main...HEAD
