@@ -63,12 +63,15 @@ enum class Animacion(val grupo: GrupoAnimacion, val titulo: String, val detalle:
 
     private companion object {
         /**
-         * Ignis Tube TV: apagadas siempre. Unas siguen al dedo y con el mando no hacen nada; las otras desenfocan,
-         * ondulan o recolocan la pantalla entera y el procesador gráfico de una tele no llega (se notaba en el foco).
+         * Ignis Tube TV: apagadas siempre. Unas siguen al dedo y con el mando no hacen nada; otras desenfocan, ondulan o
+         * recolocan la pantalla entera, y el procesador gráfico de una tele no llega (se notaba en el foco). Las barritas
+         * de la canción que suena repintaban la lista sin parar mientras se veía, y los fundidos de portadas, chips y
+         * avisos se sumaban al recorrer las listas con el mando: en la tele aparecen sin más.
          */
         val SIN_TELE = setOf(
             GESTOS_REPRODUCTOR, FONDO_REPRODUCTOR, ATRAS_PREDICTIVO, MARCA_PESTANAS, SUBSECCIONES, VISTAS_CANCIONES,
-            BUSQUEDA, ENTRADAS_DESENFOCADAS, MUELLES, BURBUJA_INDICE, MINI_A_COMPLETO,
+            BUSQUEDA, ENTRADAS_DESENFOCADAS, MUELLES, BURBUJA_INDICE, MINI_A_COMPLETO, FILA_ACTIVA, PORTADAS, CHIPS,
+            BANNERS, AJUSTES_TEMA,
         )
     }
 }

@@ -51,6 +51,7 @@ object Tele : FuenteRemota {
     lateinit var buscador: BuscadorMoviles
         private set
     private lateinit var portadas: PortadasMovil
+    private lateinit var dirPortadas: java.io.File
 
     private val _emparejado = MutableStateFlow<Emparejado?>(null)
     val emparejado: StateFlow<Emparejado?> = _emparejado.asStateFlow()
@@ -64,7 +65,8 @@ object Tele : FuenteRemota {
         val app = contexto.applicationContext
         prefs = app.getSharedPreferences("tele_movil", Context.MODE_PRIVATE)
         buscador = BuscadorMoviles(app)
-        portadas = PortadasMovil(java.io.File(app.cacheDir, "portadas_movil"))
+        dirPortadas = java.io.File(app.cacheDir, "portadas_movil")
+        portadas = PortadasMovil(dirPortadas)
         _emparejado.value = leerEmparejado()
         if (_emparejado.value != null) _estado.value = EstadoMovil.Conectando
         FuenteRemota.actual = this
@@ -158,8 +160,12 @@ object Tele : FuenteRemota {
                 _estado.value = EstadoMovil.Conectado(System.currentTimeMillis())
                 // Vuelve a responder: las portadas que no llegaron se piden otra vez (también las que ya se ven con «♪»).
                 if (antes !is EstadoMovil.Conectado) { portadas.reintentar(); dev.arranque.musica.presentation.CachePortadas.reintentar() }
-                if (b.sinCambios && desde != null && b.rev == desde) return@withContext null
+                if (b.sinCambios && desde != null && b.rev == desde) {
+                    precargarPortadas(e, null)
+                    return@withContext null
+                }
                 prefs.edit().putString("rev", b.rev).putString("rev_base", e.base).apply()
+                precargarPortadas(e, b.canciones.map { it.id })
                 b.canciones.map { it.aDominio(e.base).copy(carpeta = carpeta) }
             }
         } catch (x: ErrorMovil) {
@@ -229,6 +235,17 @@ object Tele : FuenteRemota {
         val id = idDe(uri)
         // Si el móvil no la da (no responde, o la canción no lleva portada) y ya sonó desde YouTube Music, la de allí.
         return portadas.obtener(e, id, lado.coerceIn(64, 1024)) ?: RespaldoYouTube.miniatura(id, lado)
+    }
+
+    /**
+     * Las portadas de la biblioteca del móvil se van guardando en la tele en segundo plano. Sin cambios en la biblioteca
+     * (`ids` null), se usan los ids de la última vez.
+     */
+    private fun precargarPortadas(e: Emparejado, ids: List<String>?) {
+        val archivo = java.io.File(dirPortadas, "ids.txt")
+        val lista = ids?.also { runCatching { dirPortadas.mkdirs(); archivo.writeText(it.joinToString("\n")) } }
+            ?: runCatching { archivo.readLines().filter { it.isNotBlank() } }.getOrNull() ?: return
+        portadas.precargar(e, lista)
     }
 
     override fun sinPortada(uri: String): Boolean = portadas.noTiene(idDe(uri))

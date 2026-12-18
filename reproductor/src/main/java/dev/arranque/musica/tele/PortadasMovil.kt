@@ -9,6 +9,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * Portadas de las canciones del móvil, guardadas también en la tele. Antes se pedían al móvil cada vez y, si una petición
@@ -35,6 +37,28 @@ internal class PortadasMovil(private val dir: File) {
         val bytes = pedir(e, id, tam) ?: return otra?.let { leer(it, lado) }
         guardar(exacta, bytes)
         return decodificar(bytes, lado)
+    }
+
+    private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    @Volatile private var precarga: kotlinx.coroutines.Job? = null
+
+    /**
+     * Trae del móvil, una a una y sin prisa, las portadas pequeñas de `ids` que aún no están en la tele. Así, al recorrer
+     * las listas, cada portada sale del disco en lugar de pedirse por la red mientras se mueve el foco. Si el móvil deja
+     * de responder se para (se retoma en la siguiente sincronización).
+     */
+    fun precargar(e: Emparejado, ids: List<String>) {
+        precarga?.cancel()
+        precarga = ambito.launch {
+            for (id in ids) {
+                if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@launch
+                if (id in sinPortada) continue
+                val f = File(dir, "${nombre(id)}_$PEQUENA.jpg")
+                if (f.isFile) continue
+                if (System.currentTimeMillis() < pausaHastaMs) return@launch
+                pedir(e, id, PEQUENA)?.let { guardar(f, it) }
+            }
+        }
     }
 
     /** Si el móvil ha dicho que esta canción no tiene portada (no hace falta volver a pedirla). */
@@ -81,7 +105,7 @@ internal class PortadasMovil(private val dir: File) {
     /** Como mucho [MAX_BYTES] en disco (las teles tienen poco): se borran las más antiguas. */
     private fun recortarSiHaceFalta() {
         if (++escritas % 50 != 0) return
-        val archivos = dir.listFiles()?.filter { it.isFile } ?: return
+        val archivos = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".jpg") } ?: return
         var total = archivos.sumOf { it.length() }
         if (total <= MAX_BYTES) return
         for (f in archivos.sortedBy { it.lastModified() }) {
