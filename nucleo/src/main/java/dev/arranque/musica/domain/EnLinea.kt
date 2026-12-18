@@ -40,11 +40,23 @@ fun cancionEnLinea(videoId: String, titulo: String, artistas: List<String>, albu
         lrcUri = null,
     )
 
-/** Lo que devuelve una búsqueda en el catálogo en línea. */
-data class ResultadosEnLinea(val canciones: List<Cancion>)
+/** El resultado que el catálogo pone primero en una búsqueda («resultado principal»): una canción, un artista o un disco. */
+sealed interface ElementoEnLinea {
+    data class DeCancion(val cancion: Cancion) : ElementoEnLinea
+    data class DeArtista(val artista: ArtistaResumen) : ElementoEnLinea
+    data class DeDisco(val disco: AlbumEnLinea) : ElementoEnLinea
+}
+
+/** Lo que devuelve una búsqueda en el catálogo en línea: el resultado principal, artistas, discos y canciones. */
+data class ResultadosEnLinea(
+    val canciones: List<Cancion>,
+    val principal: ElementoEnLinea? = null,
+    val artistas: List<ArtistaResumen> = emptyList(),
+    val albumes: List<AlbumEnLinea> = emptyList(),
+)
 
 /** Un álbum o single del catálogo en línea. `id` es el de su página (browseId); `miniatura`, una URL https. */
-data class AlbumEnLinea(val id: String, val titulo: String, val anio: Int?, val miniatura: String?)
+data class AlbumEnLinea(val id: String, val titulo: String, val anio: Int?, val miniatura: String?, val artista: String = "")
 
 /** Enlace opaco del catálogo a una página con más elementos («ver todo» de una sección). */
 data class EnlaceEnLinea(val id: String, val params: String?)
