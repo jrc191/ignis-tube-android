@@ -65,6 +65,8 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- Lo que se escucha de YouTube Music cuenta en las estadísticas: más escuchados, «Escuchado recientemente» y las radios
+  de Inicio (antes solo contaba la música del móvil).
 - Con el móvil bloqueado, tras la primera canción de YouTube Music (por ejemplo, en una radio) las siguientes ya no se
   paraban ni se saltaban: el Wi-Fi se quedaba dormido y la red se leía mal con la pantalla apagada.
 
