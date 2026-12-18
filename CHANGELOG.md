@@ -57,4 +57,9 @@ lo anterior está en su CHANGELOG.
   pestaña «YouTube»), sin cuenta. Al pulsar una suena con el reproductor de siempre (ecualizador, fundido, letras),
   seguida del resto de resultados. Sus portadas son las miniaturas de YouTube.
 
+### Corregido
+
+- Con el móvil bloqueado, tras la primera canción de YouTube Music (por ejemplo, en una radio) las siguientes ya no se
+  paraban ni se saltaban: el Wi-Fi se quedaba dormido y la red se leía mal con la pantalla apagada.
+
 [Sin publicar]: https://github.com/jrc191/ignis-tube-android/compare/main...HEAD
