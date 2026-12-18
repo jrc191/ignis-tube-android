@@ -2,6 +2,7 @@ package dev.arranque.musica.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -76,5 +77,28 @@ class CoincidenciasTest {
         )
         assertEquals(listOf("Despechá", "Saoko"), CoincidenciasEnLinea.sinDuplicados(locales, yt).map { it.titulo })
         assertEquals(yt, CoincidenciasEnLinea.sinDuplicados(emptyList(), yt))
+    }
+
+    @Test fun equivalentePrefiereLaMismaCancion() {
+        val l = local("Hentai", "Rosalía", 160_000)
+        val yt = listOf(
+            enLinea("Hentai", listOf("Rosalía"), 170_000),   // vídeo: dura más
+            enLinea("HENTAI", listOf("ROSALÍA"), 161_000),
+        )
+        assertEquals(161_000L, CoincidenciasEnLinea.equivalente(l, yt)?.duracionMs)
+    }
+
+    @Test fun equivalenteAceptaUnVideoQueDuraUnPocoMas() {
+        val l = local("0 Sentimientos (Remix) [feat. Baby Rasta]", "Jon Z, Noriel", 335_000)
+        val yt = listOf(enLinea("Otra", listOf("Jon Z"), 335_000), enLinea("0 Sentimientos (Remix)", listOf("Jon Z"), 345_000))
+        assertEquals("0 Sentimientos (Remix)", CoincidenciasEnLinea.equivalente(l, yt)?.titulo)
+    }
+
+    @Test fun equivalenteNoPoneOtraCancion() {
+        val l = local("Hentai", "Rosalía", 160_000)
+        assertNull(CoincidenciasEnLinea.equivalente(l, listOf(enLinea("Hentai", listOf("Otro"), 160_000))))
+        assertNull(CoincidenciasEnLinea.equivalente(l, listOf(enLinea("Despechá", listOf("Rosalía"), 160_000))))
+        assertNull(CoincidenciasEnLinea.equivalente(l, listOf(enLinea("Hentai", listOf("Rosalía"), 200_000))))
+        assertNull(CoincidenciasEnLinea.equivalente(l, emptyList()))
     }
 }
