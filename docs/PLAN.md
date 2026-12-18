@@ -148,6 +148,18 @@ pantallas, estética y funciones, en horizontal (la app ya pone las pestañas en
   «Solo con Wi-Fi», solo con red sin coste). Al seguir, lo publicado hasta entonces cuenta como visto.
 - Las reglas (último lanzamiento, tipo, «EP · 2026 · 5 pistas», páginas, prioridad, novedades) van en `:nucleo` con pruebas.
 
+### F · Inicio con radios y listas, guardar como lista y listas sin conexión
+
+- **Inicio**: tras los mixes, «Radios para ti» (de los más escuchados en las estadísticas y de los seguidos; la radio de
+  un artista es su canción más popular y su radio de YouTube Music), «Radios de artistas parecidos» (por turnos entre los
+  parecidos de cada uno) y «Listas actuales» (las listas de la portada de YouTube Music). También sin música local.
+- **Canciones de YouTube en listas**: se guardan en la tabla `canciones` con la carpeta `youtube:`, que la biblioteca no
+  enseña (ni limpia ni vacía). «Guardar como lista» (mixes, radios y listas de YouTube) crea una lista normal con un
+  nombre libre propuesto; «Añadir a listas…» también en las canciones de YouTube.
+- **Sin conexión**: `PoliticaRed.disponible()` (red y permiso). Si no, `DetalleColeccion` atenúa las de YouTube y el
+  motor las salta al llegar a ellas (o pausa si ya sonaba) con el aviso «Sin conexión» o «Sin Wi-Fi». «Ahorro de datos»
+  no bloquea nada: solo baja la calidad.
+
 ## Riesgos
 
 - **YouTube cambia a menudo** (firmas, tokens anti-bot): hay que seguir las versiones de InnerTubeX, que Metrolist fija

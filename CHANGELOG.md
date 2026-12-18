@@ -11,6 +11,12 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Inicio con YouTube Music**: además de los mixes, radios de los artistas que más escuchas y de los que sigues, radios de
+  artistas parecidos y las listas actuales de YouTube Music. Aparecen también si no tienes música en el móvil.
+- **Guardar como lista** mixes, radios y listas de YouTube Music, con el nombre que quieras, para seguir añadiéndoles
+  canciones. Las canciones de YouTube Music ya se pueden añadir a tus listas («Añadir a listas…»).
+- **Listas sin conexión**: sin red (o sin Wi-Fi con «Solo con Wi-Fi»), las canciones de YouTube Music de tus listas salen
+  atenuadas y el reproductor las salta; suena lo que tienes en el móvil y las demás vuelven al volver la conexión.
 - **Búsqueda completa en Explorar**: primero lo que más coincide (un artista, un disco o una canción, con su botón para
   abrir o reproducir), luego filas de artistas y de álbumes y sencillos, y después las canciones.
 - **Nueva página de artista**: su foto a lo ancho con su nombre y oyentes, botones de aleatorio, reproducir y seguir,
