@@ -160,6 +160,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             if (esYouTube(item) && FuentesEnLinea.politica?.permitida() == false) android.os.Handler(android.os.Looper.getMainLooper()).post { saltarSinRed() }
             // Ignis Tube: en la última canción se piden parecidas para que la música no se acabe.
             android.os.Handler(android.os.Looper.getMainLooper()).post { quizaRadio() }
+            // Ignis Tube TV: si ya se sabe que su archivo no llegará, se busca en YouTube Music sin esperar al fallo.
+            android.os.Handler(android.os.Looper.getMainLooper()).post { quizaRespaldoDirecto() }
             // El paso a la canción entrante lo hace la propia mezcla; cualquier otro cambio de canción la corta.
             val esLaEntrante = fase == Fase.MEZCLA && item?.mediaId == idEntrante
             if (!esLaEntrante) { cortarMezcla(); llegoPorMezcla = null }
@@ -195,6 +197,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         override fun onPlayerError(error: PlaybackException) {
             // Sin red permitida, o una de YouTube sin conexión: se salta o se pausa con un aviso, no se queda en error.
             if (error.esRedNoPermitida() || (esYouTube(player.currentMediaItem) && FuentesEnLinea.politica?.disponible() == false)) { alFallarRed(); return }
+            // Ignis Tube TV: la misma canción desde YouTube Music y, si tampoco, la siguiente.
+            if (FuentesEnLinea.respaldo != null) { probarRespaldo(); return }
             // El aviso lleva un botón «Saltar»: no se salta solo para que se vea qué canción falla.
             _estado.update { it.copy(error = "Archivo no encontrado o formato incompatible") }
         }
@@ -254,6 +258,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     }
 
     private fun publicar() {
+        if (player.isPlaying) saltosSeguidos = 0
         val dur = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         _estado.update {
             it.copy(
@@ -514,6 +519,68 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (actual + 1 < player.mediaItemCount) player.removeMediaItems(actual + 1, player.mediaItemCount)
         if (actual > 0) player.removeMediaItems(0, actual)
         publicar()
+    }
+
+    // ---------- Ignis Tube TV: respaldo de YouTube Music y salto automático ----------
+
+    /** Canciones a las que ya se buscó respaldo (no se repite, aunque vuelvan a la cola). */
+    private val conRespaldo = HashSet<String>()
+    private var tareaRespaldo: Job? = null
+    private var buscandoPara: String? = null
+    /** Saltos automáticos seguidos sin que nada llegue a sonar: pasado el límite, se para con el aviso. */
+    private var saltosSeguidos = 0
+
+    private fun quizaRespaldoDirecto() {
+        val c = cola.getOrNull(player.currentMediaItemIndex) ?: return
+        if (FuentesEnLinea.respaldo != null && FuentesEnLinea.inalcanzable?.invoke(c) == true) probarRespaldo()
+    }
+
+    /**
+     * La canción actual no se puede oír: se busca la misma en YouTube Music y se pone en su sitio. Si no se encuentra, ya
+     * era de YouTube o ya se intentó, se salta sola ([saltarSolo]).
+     */
+    private fun probarRespaldo() {
+        val i = player.currentMediaItemIndex
+        val c = cola.getOrNull(i) ?: return
+        // Ya se está buscando la suya (el fallo de la conexión llega mientras tanto): se espera a la búsqueda.
+        if (tareaRespaldo?.isActive == true && buscandoPara == c.id) return
+        val buscar = FuentesEnLinea.respaldo
+        if (buscar == null || UriEnLinea.origen(c.uri) == dev.arranque.musica.domain.Origen.YOUTUBE || !conRespaldo.add(c.id)) { saltarSolo(c); return }
+        _estado.update { it.copy(error = null) }
+        tareaRespaldo?.cancel()
+        buscandoPara = c.id
+        tareaRespaldo = ambito.launch {
+            val yt = try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) { buscar(c) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            // Mientras se buscaba pudo cambiar la cola o la canción: entonces no se toca nada.
+            if (player.currentMediaItemIndex != i || cola.getOrNull(i)?.id != c.id) return@launch
+            if (yt == null) { saltarSolo(c); return@launch }
+            cola = cola.toMutableList().also { it[i] = yt }
+            player.replaceMediaItem(i, item(yt))
+            if (player.currentMediaItemIndex != i) player.seekTo(i, 0)
+            ajustarDespertar()
+            player.prepare()
+            player.play()
+            publicar()
+            _avisosRed.tryEmit("«${c.titulo}» no llega del móvil: suena desde YouTube Music")
+        }
+    }
+
+    /** Se salta la canción que no suena. Tras varias seguidas (sin red ni móvil, por ejemplo), se para con el aviso. */
+    private fun saltarSolo(c: Cancion) {
+        if (saltosSeguidos >= MAX_SALTOS_SEGUIDOS || !player.hasNextMediaItem()) {
+            saltosSeguidos = 0
+            _estado.update { it.copy(error = "No se pudo reproducir «${c.titulo}»") }
+            return
+        }
+        saltosSeguidos++
+        _avisosRed.tryEmit("«${c.titulo}» no se puede reproducir: se salta")
+        saltarError()
     }
 
     override fun saltarError() {
@@ -1128,6 +1195,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     companion object {
         /** Un corte en un punto elegido: un fundido tan corto que suena a corte, pero sin chasquido. */
         private const val CORTE_CON_PUNTOS_MS = 120L
+        /** Ignis Tube TV: canciones que se saltan solas seguidas antes de parar (todas fallan: sin móvil ni red). */
+        private const val MAX_SALTOS_SEGUIDOS = 5
         /** Lo que suena de la preescucha antes y después de la mezcla. */
         private const val PREESCUCHA_ANTES_MS = 5000L
         private const val PREESCUCHA_DESPUES_MS = 5000L
