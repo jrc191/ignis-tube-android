@@ -240,7 +240,11 @@ private fun rememberNovedades(seguidos: List<dev.arranque.musica.domain.ArtistaS
         val salida = mutableListOf<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>>()
         for (s in seguidos.take(12)) {
             val a = try { ArtistasEnLinea.obtener(s.nombre) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: continue
-            dev.arranque.musica.domain.Discografia.ultimoLanzamiento(a.secciones)?.let { salida += a.nombre to it }
+            val disco = dev.arranque.musica.domain.Discografia.ultimoLanzamiento(a.secciones) ?: continue
+            // Una colaboración puede ser la novedad de dos artistas que sigues: una sola tarjeta con los dos nombres
+            // (repetirla daría dos claves iguales en la LazyRow y la app se cerraría).
+            val i = salida.indexOfFirst { it.second.id == disco.id }
+            if (i >= 0) salida[i] = "${salida[i].first} · ${a.nombre}" to salida[i].second else salida += a.nombre to disco
             value = salida.sortedByDescending { it.second.anio ?: 0 }
         }
     }
