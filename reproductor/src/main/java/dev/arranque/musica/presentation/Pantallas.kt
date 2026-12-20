@@ -18,6 +18,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.rememberTransition
 import kotlin.coroutines.cancellation.CancellationException
@@ -97,6 +98,10 @@ private sealed interface Destino {
     /** Ignis Tube: la radio de un artista y una lista de YouTube Music (desde Inicio). */
     data class RadioEnLinea(val artista: String) : Destino
     data class ListaEnLinea(val id: String, val titulo: String) : Destino
+    /** Ignis Tube: un género o momento de YouTube Music (desde Explorar). `color`: ARGB, o -1 si no tiene. */
+    data class GeneroEnLinea(val id: String, val params: String, val titulo: String, val color: Long, val grupo: String) : Destino {
+        fun genero() = dev.arranque.musica.domain.GeneroEnLinea(id, params.ifEmpty { null }, titulo, color.takeIf { it != -1L }, grupo.ifEmpty { null })
+    }
     data class Lista(val id: Long, val nombre: String) : Destino
     data object Carpetas : Destino
     /** Una carpeta del explorador: la carpeta elegida y las subcarpetas hasta ella. */
@@ -134,6 +139,7 @@ private fun Destino.codigo(): String = when (this) {
     is Destino.MasEnLinea -> "mas$SEP$id$SEP$params$SEP$titulo"
     is Destino.RadioEnLinea -> "radio$SEP$artista"
     is Destino.ListaEnLinea -> "listayt$SEP$id$SEP$titulo"
+    is Destino.GeneroEnLinea -> "genero$SEP$id$SEP$params$SEP$titulo$SEP$color$SEP$grupo"
     is Destino.Lista -> "lista$SEP$id$SEP$nombre"
     is Destino.Mix -> "mix$SEP$clave"
     Destino.Carpetas -> "carpetas"
@@ -165,6 +171,9 @@ private fun decodificarDestino(t: String): Destino? {
         "disco" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.DiscoEnLinea(it, p.getOrElse(2) { "" }) }
         "radio" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.RadioEnLinea(it) }
         "listayt" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.ListaEnLinea(it, p.getOrElse(2) { "" }) }
+        "genero" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let {
+            Destino.GeneroEnLinea(it, p.getOrElse(2) { "" }, p.getOrElse(3) { "" }, p.getOrNull(4)?.toLongOrNull() ?: -1L, p.getOrElse(5) { "" })
+        }
         "mas" -> p.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let { Destino.MasEnLinea(p.getOrElse(3) { "" }, it, p.getOrElse(2) { "" }) }
         "lista" -> p.getOrNull(1)?.toLongOrNull()?.let { Destino.Lista(it, p.getOrElse(2) { "" }) }
         "mix" -> Destino.Mix(p.getOrElse(1) { "" })
@@ -524,7 +533,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             TextButton(onClick = { seleccion = canciones.map { it.id }.toSet() }) { Text("TODO", color = Paleta.Secundario, fontWeight = FontWeight.Bold) }
                         }
                         // Ignis Tube: la página de artista lleva su propia barra, encima de la foto.
-                        k.destino is Destino.Artista -> Box(Modifier)
+                        k.destino is Destino.Artista || k.destino is Destino.GeneroEnLinea -> Box(Modifier)
                         // Ignis Tube TV: Inicio va a pantalla completa, con lo enfocado a lo grande.
                         dev.arranque.musica.tele.Tele.activa && k.destino == null && !k.buscando && k.pestana == 0 -> Box(Modifier)
                         k.destino != null -> BarraSuperior(
@@ -621,7 +630,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 CompositionLocalProvider(LocalRellenoInferior provides m.calculateBottomPadding()) {
                 Box(Modifier.fillMaxSize()) {
                 // La página de artista va a pantalla completa, con la foto bajo la barra de estado.
-                Column(Modifier.padding(top = if (destino is Destino.Artista || (dev.arranque.musica.tele.Tele.activa && destino == null && !buscando && pestanaVista == 0)) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
+                Column(Modifier.padding(top = if (destino is Destino.Artista || destino is Destino.GeneroEnLinea || (dev.arranque.musica.tele.Tele.activa && destino == null && !buscando && pestanaVista == 0)) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
                     // Avisos superiores: con la animación activa aparecen y se van plegándose, sin empujar la lista de golpe.
                     val bAnim = Animacion.BANNERS
                     val bEntra = expandVertically(bAnim.specFinita(tween(ms(200)))) + fadeIn(bAnim.specFinita(tween(ms(160))))
@@ -684,7 +693,12 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             }
                             val t = tween<Float>(MS_RAPIDO, easing = suavizado)
                             val ti = tween<androidx.compose.ui.unit.IntOffset>(MS_RAPIDO, easing = suavizado)
-                            when (dir) {
+                            // Ignis Tube: de Explorar a un género, la página crece desde la tarjeta pulsada y Explorar se aleja un poco.
+                            val zoom = dir == 1 && targetState.destino is Destino.GeneroEnLinea && initialState.destino == null && Animacion.TARJETAS.activa
+                            val tz = tween<Float>(ms(320), easing = suavizado)
+                            if (zoom) ((scaleIn(tz, initialScale = 0.6f, transformOrigin = dev.arranque.musica.tube.OrigenZoom.origen) + fadeIn(tween(ms(160)))) togetherWith
+                                (scaleOut(tz, targetScale = 0.94f) + fadeOut(tween(ms(220))))).using(SizeTransform(clip = false))
+                            else when (dir) {
                                 1 -> (slideInHorizontally(ti) { it / 4 } + fadeIn(t)) togetherWith (slideOutHorizontally(ti) { -it / 8 } + fadeOut(tween(MS_RAPIDO / 2)))
                                 // Atrás, en dos tramos. Primero (el que recorre el dedo en el gesto) la pantalla que se va,
                                 // opaca y por encima, encoge y la de debajo aparece. Después sale hacia la derecha y la de
@@ -758,6 +772,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             is Destino.DiscoEnLinea -> dev.arranque.musica.tube.PaginaDisco(d.id, d.titulo, rep, { abrirOpciones(it) }) { abrir(Destino.Artista(it)) }
                             is Destino.RadioEnLinea -> dev.arranque.musica.tube.PaginaRadio(d.artista, rep, { abrirOpciones(it) }) { abrir(Destino.Artista(it)) }
                             is Destino.ListaEnLinea -> dev.arranque.musica.tube.PaginaListaEnLinea(d.id, d.titulo, rep) { abrirOpciones(it) }
+                            is Destino.GeneroEnLinea -> dev.arranque.musica.tube.PaginaGenero(remember(d) { d.genero() }, { volverDestino() }) {
+                                abrir(Destino.ListaEnLinea(it.id, it.titulo))
+                            }
                             is Destino.MasEnLinea -> dev.arranque.musica.tube.PantallaMasEnLinea(dev.arranque.musica.domain.EnlaceEnLinea(d.id, d.params.ifEmpty { null })) {
                                 abrir(Destino.DiscoEnLinea(it.id, it.titulo))
                             }
@@ -828,6 +845,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     { irA(Destino.AjustesYouTube) },
                                     abrirArtista = { irA(Destino.Artista(it)) },
                                     abrirDisco = { irA(Destino.DiscoEnLinea(it.id, it.titulo)) },
+                                    abrirGenero = { g -> irA(Destino.GeneroEnLinea(g.id, g.params.orEmpty(), g.titulo, g.color ?: -1L, g.grupo.orEmpty())) },
                                     estadoLista = listaExplorar,
                                 )
                                 pag == PESTANA_CANCIONES -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)

@@ -37,6 +37,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -139,6 +144,7 @@ fun PantallaExplorar(
     alAjustes: () -> Unit,
     abrirArtista: (String) -> Unit,
     abrirDisco: (dev.arranque.musica.domain.AlbumEnLinea) -> Unit,
+    abrirGenero: (dev.arranque.musica.domain.GeneroEnLinea) -> Unit = {},
     /** Vive fuera, como `consulta`: al volver de un artista o un disco, la lista sigue por donde iba. */
     estadoLista: LazyListState = rememberLazyListState(),
 ) {
@@ -167,28 +173,25 @@ fun PantallaExplorar(
     var sugerir by remember { mutableStateOf(false) }
     val sugerencias = rememberSugerencias(consulta, sugerir).filterNot { it.equals(consulta.trim(), ignoreCase = true) }
     fun elegir(q: String) { sugerir = false; alCambiar(q); recientes.anotar(q); soltarTeclado() }
-    // Al deslizar los resultados también se va: ya se está mirando lo encontrado.
-    LaunchedEffect(estadoLista) { snapshotFlow { estadoLista.isScrollInProgress }.collect { if (it) soltarTeclado() } }
+    // Al deslizar los resultados también se va: ya se está mirando lo encontrado. Con el campo vacío (las búsquedas
+    // recientes a la vista) solo se esconde el teclado: soltar el foco cambiaría la lista bajo el dedo.
+    val consultaActual by androidx.compose.runtime.rememberUpdatedState(consulta)
+    LaunchedEffect(estadoLista) {
+        snapshotFlow { estadoLista.isScrollInProgress }.collect { if (it) { if (consultaActual.isBlank()) teclado?.hide() else soltarTeclado() } }
+    }
     val verArtista: (String) -> Unit = { soltarTeclado(); abrirArtista(it) }
     val verDisco: (dev.arranque.musica.domain.AlbumEnLinea) -> Unit = { soltarTeclado(); abrirDisco(it) }
+    val generos = rememberGeneros()
+    // Como en Apple Music: con el campo tocado y vacío, las búsquedas recientes; si no, artistas, novedades y géneros.
+    var enfocado by remember { mutableStateOf(false) }
+    val columnas = (LocalConfiguration.current.screenWidthDp / 190).coerceIn(2, 5)
+    // El buscador flota sobre la lista: lo de debajo pasa por detrás y se desvanece bajo él.
+    val densidad = LocalDensity.current
+    var altoCampo by remember { mutableStateOf(74.dp) }
 
-    Column(Modifier.fillMaxSize()) {
-        CampoTexto(
-            consulta, { sugerir = true; alCambiar(it) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true,
-            placeholder = { Text("Buscar en YouTube Music", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { Icon(Iconos.Buscar, null, tint = Paleta.TextoSec) },
-            trailingIcon = { if (consulta.isNotEmpty()) IconButton(onClick = { alCambiar("") }) { Icon(Iconos.Cerrar, "Borrar texto") } },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { sugerir = false; recientes.anotar(consulta); soltarTeclado() }),
-            shape = if (esCristal) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Paleta.Superficie, unfocusedContainerColor = Paleta.Superficie,
-                unfocusedBorderColor = if (esCristal) Color.Transparent else Paleta.Borde,
-                focusedBorderColor = if (esCristal) Color.Transparent else Paleta.Primario,
-            ),
-        )
-        LazyColumn(Modifier.fillMaxSize(), state = estadoLista, contentPadding = conInferior(PaddingValues(top = 8.dp, bottom = 16.dp))) {
-            items(sugerencias, key = { "s-$it" }) { q ->
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), state = estadoLista, contentPadding = conInferior(PaddingValues(top = altoCampo - 4.dp, bottom = 16.dp))) {
+            items(sugerencias, key = { "s-$it" }, contentType = { "sugerencia" }) { q ->
                 Row(
                     Modifier.fillMaxWidth().clickable { elegir(q) }.padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -201,8 +204,10 @@ fun PantallaExplorar(
                 }
             }
             if (estado == BusquedaEnLinea.Inactiva) {
-                tusArtistas(seguidos, novedades, verArtista, verDisco)
-                if (recientes.lista.isEmpty()) item(key = "ayuda") {
+                val conGeneros = generos.isNotEmpty() && !enfocado
+                if (!enfocado) tusArtistas(seguidos, novedades, verArtista, verDisco)
+                if (conGeneros) generosEnRejilla(generos, columnas) { soltarTeclado(); abrirGenero(it) }
+                else if (recientes.lista.isEmpty()) item(key = "ayuda") {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(IconosTube.Explorar, null, Modifier.size(48.dp), tint = Paleta.TextoSec)
                         Spacer(Modifier.size(12.dp))
@@ -220,7 +225,7 @@ fun PantallaExplorar(
                             TextButton({ recientes.borrarTodo() }) { Text("Borrar", color = Paleta.Secundario) }
                         }
                     }
-                    items(recientes.lista.toList(), key = { "r-$it" }) { q ->
+                    items(recientes.lista.toList(), key = { "r-$it" }, contentType = { "reciente" }) { q ->
                         Row(
                             Modifier.fillMaxWidth().clickable { elegir(q) }.padding(start = 16.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Start,
@@ -242,6 +247,28 @@ fun PantallaExplorar(
                 cabecera = false,
                 abrirArtista = verArtista,
                 abrirDisco = verDisco,
+            )
+        }
+        Box(
+            Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(0f to Paleta.Lienzo, 0.72f to Paleta.Lienzo, 1f to Color.Transparent))
+                .onSizeChanged { altoCampo = with(densidad) { it.height.toDp() } }
+                .padding(bottom = 10.dp),
+        ) {
+            CampoTexto(
+                consulta, { sugerir = true; alCambiar(it) },
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).onFocusChanged { enfocado = it.hasFocus }, singleLine = true,
+                placeholder = { Text("Buscar en YouTube Music", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Icon(Iconos.Buscar, null, tint = Paleta.TextoSec) },
+                trailingIcon = { if (consulta.isNotEmpty()) IconButton(onClick = { alCambiar("") }) { Icon(Iconos.Cerrar, "Borrar texto") } },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { sugerir = false; recientes.anotar(consulta); soltarTeclado() }),
+                shape = if (esCristal) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Paleta.Superficie, unfocusedContainerColor = Paleta.Superficie,
+                    unfocusedBorderColor = if (esCristal) Color.Transparent else Paleta.Borde,
+                    focusedBorderColor = if (esCristal) Color.Transparent else Paleta.Primario,
+                ),
             )
         }
     }

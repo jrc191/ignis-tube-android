@@ -49,6 +49,8 @@ enum class Animacion(val grupo: GrupoAnimacion, val titulo: String, val detalle:
     BUSQUEDA(GrupoAnimacion.NAVEGACION, "Resultados de búsqueda", "Fundido y recolocación al filtrar"),
     ENTRADAS_DESENFOCADAS(GrupoAnimacion.NAVEGACION, "Entradas desenfocadas (Cristal)", "Títulos, canción y letra aparecen saliendo de un ligero desenfoque (Android 12+)"),
     MUELLES(GrupoAnimacion.NAVEGACION, "Hojas y diálogos con muelle (Cristal)", "Se abren con un rebote corto y elástico"),
+    // Ignis Tube: tarjetas de géneros (y de listas y discos de YouTube Music) y la página del género que crece desde ella.
+    TARJETAS(GrupoAnimacion.LISTAS, "Tarjetas", "Se hunden un poco al pulsarlas, las de géneros aparecen escalonadas y su página crece desde la tarjeta"),
     PORTADAS(GrupoAnimacion.LISTAS, "Aparición de portadas y fotos", "Las imágenes que tardan en cargar aparecen con un fundido corto"),
     FILA_ACTIVA(GrupoAnimacion.LISTAS, "Canción que suena y selección", "Color animado, barritas de audio y casillas que entran deslizándose"),
     CHIPS(GrupoAnimacion.LISTAS, "Chips de filtro", "Color animado al activar y desactivar"),
