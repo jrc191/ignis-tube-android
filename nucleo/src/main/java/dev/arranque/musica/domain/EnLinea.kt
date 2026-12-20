@@ -93,6 +93,15 @@ data class ArtistaEnLinea(
 /** Una lista de reproducción de YouTube Music (de su portada: las de actualidad, las del momento…). */
 data class ListaEnLinea(val id: String, val titulo: String, val autor: String, val miniatura: String?)
 
+/**
+ * Un género o un momento de YouTube Music («Pop latino», «Para entrenar»): lo que abre su página (`id` y `params`), su
+ * nombre, su color (ARGB, si el catálogo lo da) y el grupo en el que sale («Géneros», «Estados de ánimo y momentos»).
+ */
+data class GeneroEnLinea(val id: String, val params: String?, val titulo: String, val color: Long?, val grupo: String?)
+
+/** Una fila de la página de un género: su título y sus listas. */
+data class SeccionListas(val titulo: String, val listas: List<ListaEnLinea>)
+
 /** Un disco con sus canciones. `tipo` es el que da el catálogo («Álbum», «EP», «Sencillo»…), si lo da. */
 data class DiscoEnLinea(val album: AlbumEnLinea, val tipo: String?, val artista: String, val canciones: List<Cancion>)
 
@@ -116,6 +125,10 @@ interface CatalogoEnLinea {
     suspend fun listasActuales(): List<ListaEnLinea>
     /** Las canciones de una lista del catálogo. */
     suspend fun cancionesDeLista(id: String): List<Cancion>
+    /** Los géneros y momentos del catálogo, en su orden. */
+    suspend fun generos(): List<GeneroEnLinea>
+    /** Las filas de listas de la página de un género. */
+    suspend fun paginaGenero(id: String, params: String?): List<SeccionListas>
     /** Miniatura de la canción (URL https), si se conoce. */
     fun miniatura(videoId: String): String?
 }

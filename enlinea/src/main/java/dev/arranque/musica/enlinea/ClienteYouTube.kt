@@ -14,7 +14,9 @@ import com.metrolist.innertubex.pages.SongItem
 import com.metrolist.innertubex.pages.albumPage
 import com.metrolist.innertubex.pages.artistPage
 import com.metrolist.innertubex.pages.PlaylistItem
+import com.metrolist.innertubex.pages.BrowseLink
 import com.metrolist.innertubex.pages.browsePage
+import com.metrolist.innertubex.pages.moodsAndGenres
 import com.metrolist.innertubex.pages.home
 import com.metrolist.innertubex.pages.playlistPage
 import com.metrolist.innertubex.pages.searchPage
@@ -24,6 +26,8 @@ import dev.arranque.musica.domain.ArtistaEnLinea
 import dev.arranque.musica.domain.ArtistaResumen
 import dev.arranque.musica.domain.DiscoEnLinea
 import dev.arranque.musica.domain.ElementoEnLinea
+import dev.arranque.musica.domain.GeneroEnLinea
+import dev.arranque.musica.domain.SeccionListas
 import dev.arranque.musica.domain.ListaEnLinea
 import dev.arranque.musica.domain.ReglasBusqueda
 import dev.arranque.musica.domain.EnlaceEnLinea
@@ -222,6 +226,25 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         comprobarRed()
         val p = tube.playlistPage(id) ?: return emptyList()
         return p.items.items.filterIsInstance<SongItem>().mapNotNull { cancionDe(it) }.distinctBy { it.id }
+    }
+
+    /** «Géneros y momentos» de YouTube Music: cada botón con su color (la franja que el catálogo pinta a su izquierda). */
+    override suspend fun generos(): List<GeneroEnLinea> {
+        comprobarRed()
+        return tube.moodsAndGenres().sections.flatMap { s ->
+            s.items.filterIsInstance<BrowseLink>().map { GeneroEnLinea(it.id, it.params, it.title, it.color, s.title) }
+        }.distinctBy { it.id to it.params }
+    }
+
+    /** La página de un género: sus filas de listas (las que no traen ninguna se quitan). */
+    override suspend fun paginaGenero(id: String, params: String?): List<SeccionListas> {
+        comprobarRed()
+        return tube.browsePage(id, params).sections.mapNotNull { s ->
+            val listas = s.items.filterIsInstance<PlaylistItem>().distinctBy { it.id }.map { p ->
+                ListaEnLinea(p.playlistId, p.title, p.author?.name ?: p.subtitle.orEmpty(), p.thumbnail?.let(::ampliar))
+            }
+            if (listas.isEmpty()) null else SeccionListas(s.title.orEmpty(), listas)
+        }
     }
 
     override suspend fun mas(enlace: EnlaceEnLinea): List<AlbumEnLinea> {
