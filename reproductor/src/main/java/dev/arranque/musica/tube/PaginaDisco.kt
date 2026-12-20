@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.arranque.musica.domain.AlbumEnLinea
+import dev.arranque.musica.domain.Artistas
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.DiscoEnLinea
 import dev.arranque.musica.domain.Discografia
@@ -83,12 +84,15 @@ fun PaginaDisco(id: String, titulo: String, rep: ReproductorViewModel, alMenu: (
         Carga.Fallo -> ConFallo("No se pudo cargar «$titulo» de YouTube Music. ¿Hay conexión?") { reintento++ }
         is Carga.Listo -> {
             val d = carga.valor
+            // Un enlace por artista: en «Feid, Alvaro Diaz» se llega a los dos, no solo al principal.
+            val enlaces = d?.artista?.takeIf { it.isNotBlank() }?.let { Artistas.separar(it) }.orEmpty()
+                .map { a -> "Ver a $a" to { abrirArtista(a) } }
             if (d == null) ConFallo("YouTube Music no tiene este disco.") { reintento++ }
             else DetalleColeccion(
                 titulo = d.album.titulo,
                 subtitulo = listOf(d.artista, Discografia.detalle(d.tipo, d.album.anio, null)).filter { it.isNotBlank() }.joinToString(" · "),
                 canciones = d.canciones, rep = rep, numerar = true, alMenu = alMenu,
-                enlace = d.artista.split(", ").firstOrNull()?.takeIf { it.isNotBlank() }?.let { a -> "Ver a $a" to { abrirArtista(a) } },
+                enlace = enlaces.firstOrNull(), masEnlaces = enlaces.drop(1),
                 portada = d.album.miniatura?.let { m -> @Composable { ImagenEnLinea(m, 200.dp, RoundedCornerShape(14.dp), d.album.titulo) } },
             )
         }

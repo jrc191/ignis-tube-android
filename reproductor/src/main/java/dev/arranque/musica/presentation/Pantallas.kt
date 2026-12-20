@@ -1172,6 +1172,8 @@ internal fun DetalleColeccion(
     rotuloPistas: String = "PISTAS",
     /** Más filas tras las canciones (en la página de artista, lo de YouTube Music). */
     mas: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
+    /** Ignis Tube: más enlaces como `enlace`, debajo de él (en un disco de varios artistas, uno por cada uno). */
+    masEnlaces: List<Pair<String, () -> Unit>> = emptyList(),
 ) {
     val actual by rep.actualId.collectAsState()
     // Las mismas formas de ver las canciones que en la pestaña Canciones (lista, compacta, cuadrícula, por álbum...).
@@ -1261,14 +1263,16 @@ internal fun DetalleColeccion(
             }
         }
         mas?.invoke(this)
-        if (enlace != null) item {
+        val enlaces = listOfNotNull(enlace) + masEnlaces
+        itemsIndexed(enlaces) { i, e ->
             Row(
-                Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie).clickable(onClick = enlace.second).padding(14.dp),
+                Modifier.padding(start = 16.dp, end = 16.dp, top = if (i == 0) 16.dp else 0.dp, bottom = if (i == enlaces.lastIndex) 16.dp else 8.dp)
+                    .fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie).clickable(onClick = e.second).padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Iconos.Persona, null, tint = Paleta.Secundario)
                 Spacer(Modifier.width(12.dp))
-                Text(enlace.first, Modifier.weight(1f))
+                Text(e.first, Modifier.weight(1f))
                 Icon(Iconos.Siguiente, null, tint = Paleta.TextoSec)
             }
         }

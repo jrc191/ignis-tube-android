@@ -283,10 +283,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tusArtistas(
         }
         item(key = "novedades") {
             androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(novedades, key = { it.second.id }) { (artista, a) ->
+                items(novedades, key = { it.second.id }) { (quienes, a) ->
+                    // Todos los artistas del disco en cuanto llega su ficha (la tarjeta la pide); mientras, los que sigues.
+                    val artistas = DiscosEnLinea.vistos[a.id]?.artista?.takeIf { it.isNotBlank() }
+                        ?.let { dev.arranque.musica.domain.Artistas.separar(it).joinToString(" · ") } ?: quienes
                     Column {
                         TarjetaDisco(a, 150.dp) { abrirDisco(a) }
-                        Text(artista, Modifier.width(150.dp), color = Paleta.TextoSec, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(artistas, Modifier.width(150.dp), color = Paleta.TextoSec, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
