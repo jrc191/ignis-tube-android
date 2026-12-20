@@ -508,7 +508,7 @@ fun TarjetaDisco(a: AlbumEnLinea, ancho: Dp = 160.dp, alPulsar: () -> Unit) {
     if (!AjustesTube.ahorroDatos) androidx.compose.runtime.LaunchedEffect(a.id) {
         try { DiscosEnLinea.obtener(a.id) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
-    Column(Modifier.width(ancho).clip(RoundedCornerShape(12.dp)).clickable(onClick = alPulsar).padding(bottom = 6.dp)) {
+    Column(Modifier.width(ancho).pulsacionTarjeta(a.titulo, alPulsar).padding(bottom = 6.dp)) {
         Box {
             PortadaDisco(a.miniatura, ancho, RoundedCornerShape(12.dp))
             Discografia.tipo(disco?.tipo)?.takeIf { it != "Álbum" }?.let { t ->

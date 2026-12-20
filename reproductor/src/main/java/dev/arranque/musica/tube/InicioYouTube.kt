@@ -141,7 +141,7 @@ private fun Radios(masEscuchados: List<String>, abrirRadio: (String) -> Unit) {
 
 @Composable
 private fun TarjetaRadio(artista: String, foto: String?, alPulsar: () -> Unit) {
-    Column(Modifier.width(148.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = alPulsar)) {
+    Column(Modifier.width(148.dp).pulsacionTarjeta("Radio de $artista", alPulsar)) {
         Box {
             if (foto != null) ImagenEnLinea(foto, 148.dp, RoundedCornerShape(18.dp), null)
             else Box(Modifier.size(148.dp).clip(RoundedCornerShape(18.dp)).background(Paleta.Elevada), contentAlignment = Alignment.Center) {
@@ -168,7 +168,7 @@ private fun Listas(abrirLista: (ListaEnLinea) -> Unit) {
         TituloInicio("Listas actuales")
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(listas.take(20), key = { "l-${it.id}" }) { l ->
-                Column(Modifier.width(148.dp).clip(RoundedCornerShape(18.dp)).clickable { abrirLista(l) }) {
+                Column(Modifier.width(148.dp).pulsacionTarjeta(l.titulo) { abrirLista(l) }) {
                     val m = l.miniatura
                     if (m != null) ImagenEnLinea(m, 148.dp, RoundedCornerShape(18.dp), null)
                     else Box(Modifier.size(148.dp).clip(RoundedCornerShape(18.dp)).background(Paleta.Elevada), contentAlignment = Alignment.Center) {
