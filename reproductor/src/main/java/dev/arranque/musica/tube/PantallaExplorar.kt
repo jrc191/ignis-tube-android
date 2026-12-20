@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -134,6 +136,8 @@ fun PantallaExplorar(
     alAjustes: () -> Unit,
     abrirArtista: (String) -> Unit,
     abrirDisco: (dev.arranque.musica.domain.AlbumEnLinea) -> Unit,
+    /** Vive fuera, como `consulta`: al volver de un artista o un disco, la lista sigue por donde iba. */
+    estadoLista: LazyListState = rememberLazyListState(),
 ) {
     // «Solo con Wi-Fi» con datos móviles: no se busca nada; se explica y se lleva a los ajustes.
     if (!rememberYouTubePermitido()) {
@@ -173,7 +177,7 @@ fun PantallaExplorar(
                 focusedBorderColor = if (esCristal) Color.Transparent else Paleta.Primario,
             ),
         )
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(top = 8.dp, bottom = 16.dp))) {
+        LazyColumn(Modifier.fillMaxSize(), state = estadoLista, contentPadding = conInferior(PaddingValues(top = 8.dp, bottom = 16.dp))) {
             items(sugerencias, key = { "s-$it" }) { q ->
                 Row(
                     Modifier.fillMaxWidth().clickable { elegir(q) }.padding(start = 16.dp, end = 4.dp),
@@ -233,20 +237,36 @@ fun PantallaExplorar(
     }
 }
 
-/** El último lanzamiento de cada artista que sigues (como mucho 12), del más nuevo al más viejo. Vacío mientras carga. */
+/**
+ * Añade a `salida` el último lanzamiento de `a`. Una colaboración puede ser la novedad de dos artistas que sigues: una
+ * sola tarjeta con los dos nombres (repetirla daría dos claves iguales en la LazyRow y la app se cerraría).
+ */
+private fun anotarNovedad(salida: MutableList<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>>, a: dev.arranque.musica.domain.ArtistaEnLinea) {
+    val disco = dev.arranque.musica.domain.Discografia.ultimoLanzamiento(a.secciones) ?: return
+    val i = salida.indexOfFirst { it.second.id == disco.id }
+    if (i >= 0) salida[i] = "${salida[i].first} · ${a.nombre}" to salida[i].second else salida += a.nombre to disco
+}
+
+/**
+ * El último lanzamiento de cada artista que sigues (como mucho 12), del más nuevo al más viejo. Vacío mientras carga.
+ * Los artistas ya pedidos salen desde el primer fotograma: al volver a Explorar las novedades no parpadean.
+ */
 @Composable
 private fun rememberNovedades(seguidos: List<dev.arranque.musica.domain.ArtistaSeguido>): List<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>> {
-    val lista by androidx.compose.runtime.produceState(emptyList<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>>(), seguidos.map { it.id }) {
+    val yaPedidas = remember {
+        val salida = mutableListOf<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>>()
+        for (s in seguidos.take(12)) ArtistasEnLinea.enMemoria(s.nombre).second?.let { anotarNovedad(salida, it) }
+        salida.sortedByDescending { it.second.anio ?: 0 }
+    }
+    val lista by androidx.compose.runtime.produceState(yaPedidas, seguidos.map { it.id }) {
         val salida = mutableListOf<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>>()
         for (s in seguidos.take(12)) {
             val a = try { ArtistasEnLinea.obtener(s.nombre) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: continue
-            val disco = dev.arranque.musica.domain.Discografia.ultimoLanzamiento(a.secciones) ?: continue
-            // Una colaboración puede ser la novedad de dos artistas que sigues: una sola tarjeta con los dos nombres
-            // (repetirla daría dos claves iguales en la LazyRow y la app se cerraría).
-            val i = salida.indexOfFirst { it.second.id == disco.id }
-            if (i >= 0) salida[i] = "${salida[i].first} · ${a.nombre}" to salida[i].second else salida += a.nombre to disco
-            value = salida.sortedByDescending { it.second.anio ?: 0 }
+            anotarNovedad(salida, a)
+            // Se enseñan según llegan, sin quitar antes las que ya se veían desde la memoria.
+            if (salida.size >= value.size) value = salida.sortedByDescending { it.second.anio ?: 0 }
         }
+        value = salida.sortedByDescending { it.second.anio ?: 0 }
     }
     return lista
 }

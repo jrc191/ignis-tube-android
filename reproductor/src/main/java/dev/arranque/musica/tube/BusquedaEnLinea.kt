@@ -15,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -44,11 +45,44 @@ sealed interface BusquedaEnLinea {
     data object SinRed : BusquedaEnLinea
 }
 
+/**
+ * Las últimas búsquedas hechas mientras la app está abierta (como mucho 20, de menos de diez minutos): al volver a
+ * Explorar o escribir otra vez lo mismo no se piden de nuevo. Los fallos no se guardan, así «Reintentar» sí pide.
+ */
+private object BusquedasHechas {
+    private const val MAX = 20
+    private const val VIGENCIA_MS = 10 * 60_000L
+    private class Hecha(val resultados: ResultadosEnLinea, val cuando: Long)
+    private val guardadas = object : LinkedHashMap<String, Hecha>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Hecha>?) = size > MAX
+    }
+
+    private fun clave(q: String) = q.trim().lowercase()
+
+    @Synchronized
+    fun guardada(q: String): ResultadosEnLinea? {
+        val h = guardadas[clave(q)] ?: return null
+        if (System.currentTimeMillis() - h.cuando > VIGENCIA_MS) { guardadas.remove(clave(q)); return null }
+        return h.resultados
+    }
+
+    @Synchronized
+    fun guardar(q: String, r: ResultadosEnLinea) { guardadas[clave(q)] = Hecha(r, System.currentTimeMillis()) }
+}
+
+/** Lo de los artistas que sigues va primero (los de modo fan, antes aún); se ordena al enseñarlo, por si sigues a otro. */
+private fun comoLista(r: ResultadosEnLinea): BusquedaEnLinea.Lista {
+    val canciones = dev.arranque.musica.domain.Seguidos.priorizar(r.canciones, ArtistasSeguidos.lista.value)
+    return BusquedaEnLinea.Lista(canciones, r.copy(canciones = canciones))
+}
+
 /** Busca en YouTube Music medio segundo después de la última letra; `reintento` vuelve a pedirlo tras un fallo. */
 @Composable
 fun rememberBusquedaEnLinea(consulta: String, reintento: Int = 0): BusquedaEnLinea {
     val permitido = rememberYouTubePermitido()
-    val estado by produceState<BusquedaEnLinea>(BusquedaEnLinea.Inactiva, consulta, reintento, permitido) {
+    // Si ya se buscó, sale desde el primer fotograma: volver atrás desde un artista o un disco no enseña la rueda.
+    val hecha = remember { if (permitido) BusquedasHechas.guardada(consulta)?.let(::comoLista) else null }
+    val estado by produceState<BusquedaEnLinea>(hecha ?: BusquedaEnLinea.Inactiva, consulta, reintento, permitido) {
         val q = consulta.trim()
         if (q.length < 2) {
             value = BusquedaEnLinea.Inactiva
@@ -58,13 +92,16 @@ fun rememberBusquedaEnLinea(consulta: String, reintento: Int = 0): BusquedaEnLin
             value = BusquedaEnLinea.SinRed
             return@produceState
         }
+        BusquedasHechas.guardada(q)?.let {
+            value = comoLista(it)
+            return@produceState
+        }
         delay(500)
         value = BusquedaEnLinea.Cargando
         value = try {
-            // Lo de los artistas que sigues va primero (los de modo fan, antes aún).
             val r = withContext(Dispatchers.IO) { YouTubeMusic.buscar(q) }
-            val canciones = dev.arranque.musica.domain.Seguidos.priorizar(r.canciones, ArtistasSeguidos.lista.value)
-            BusquedaEnLinea.Lista(canciones, r.copy(canciones = canciones))
+            BusquedasHechas.guardar(q, r)
+            comoLista(r)
         } catch (e: CancellationException) {
             throw e
         } catch (_: RedNoPermitida) {

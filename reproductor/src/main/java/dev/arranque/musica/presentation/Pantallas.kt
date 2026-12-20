@@ -306,6 +306,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     var buscando by rememberSaveable { mutableStateOf(false) }
     // Lo escrito en Explorar: vive aquí para que «Buscar más de…» lleve allí el nombre de un artista.
     var consultaExplorar by rememberSaveable { mutableStateOf("") }
+    // Ignis Tube: también por dónde iba su lista, para volver de un artista o un disco al mismo sitio.
+    val listaExplorar = rememberLazyListState()
     var seleccion by remember { mutableStateOf<Set<String>>(emptySet()) }
     var opciones by remember { mutableStateOf<Pair<Cancion, List<Accion>>?>(null) }
     var paraListas by remember { mutableStateOf<List<Cancion>?>(null) }
@@ -825,6 +827,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     { abrirOpciones(it) },
                                     { irA(Destino.AjustesYouTube) },
                                     abrirArtista = { irA(Destino.Artista(it)) },
+                                    estadoLista = listaExplorar,
                                 ) { irA(Destino.DiscoEnLinea(it.id, it.titulo)) }
                                 pag == PESTANA_CANCIONES -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)
                                     Column(Modifier.fillMaxSize()) {
