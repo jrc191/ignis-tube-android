@@ -11,6 +11,14 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Géneros y momentos en Explorar**, como en Apple Music: sin nada buscado, debajo de tus artistas sale una rejilla de
+  tarjetas con el color de cada género, una foto teñida de ese color y su nombre. Al tocar una, su página crece desde la
+  tarjeta: el nombre en grande, un carrusel con lo destacado y filas de listas. La página ya se pidió al ver la
+  tarjeta, así que se abre al momento. Con ahorro de datos, las tarjetas van solo con su color.
+- Al tocar el buscador de Explorar salen las búsquedas recientes; el buscador flota sobre la lista, que pasa por debajo.
+- Las tarjetas (géneros, listas, discos y radios) se hunden un poco al pulsarlas. Se puede apagar en Ajustes →
+  Animaciones → «Tarjetas», junto con la entrada escalonada y el zoom de la página del género.
+
 - **Actualizarse desde la app** (móvil y tele): Ajustes → Novedades → «Comprobar ahora» y, si hay versión nueva,
   «Descargar e instalar». Se descarga en la propia app y se abre el instalador de Android, sin pasar el APK a mano. La
   versión de prueba sigue las compilaciones de prueba; la tele, su propio APK.
