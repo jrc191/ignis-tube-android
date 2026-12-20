@@ -68,6 +68,13 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- Explorar ya no se cierra al entrar cuando dos artistas que sigues comparten su último disco: sale una sola tarjeta con
+  los dos.
+- Volver atrás desde un artista o un disco a Explorar ya no repite la búsqueda: sale al momento y por donde ibas. Lo
+  buscado en los últimos diez minutos no se vuelve a pedir.
+- El teclado de Explorar se va al buscar, al elegir un resultado o al deslizar la lista.
+- Los discos de varios artistas llevan a todos («Ver a Feid», «Ver a Alvaro Diaz»), no solo al principal, y en las
+  novedades salen todos sus nombres.
 - Lo que se escucha de YouTube Music cuenta en las estadísticas: más escuchados, «Escuchado recientemente» y las radios
   de Inicio (antes solo contaba la música del móvil).
 - Con el móvil bloqueado, tras la primera canción de YouTube Music (por ejemplo, en una radio) las siguientes ya no se
