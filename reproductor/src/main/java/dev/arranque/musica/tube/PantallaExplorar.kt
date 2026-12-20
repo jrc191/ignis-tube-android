@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,6 +35,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +44,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -154,13 +157,20 @@ fun PantallaExplorar(
     val recientes = remember { BusquedasRecientes(ctx) }
     var reintento by remember { mutableIntStateOf(0) }
     val teclado = LocalSoftwareKeyboardController.current
+    val foco = LocalFocusManager.current
+    // Buscado algo, el teclado se va y el campo suelta el foco (si no, Android lo vuelve a sacar). Tocar el campo lo trae.
+    fun soltarTeclado() { foco.clearFocus(); teclado?.hide() }
     val estado = rememberBusquedaEnLinea(consulta, reintento)
     val seguidos by ArtistasSeguidos.lista.collectAsState()
     val novedades = rememberNovedades(seguidos)
     // Sugerencias solo mientras se escribe: elegir una, una reciente o pulsar «buscar» las esconde.
     var sugerir by remember { mutableStateOf(false) }
     val sugerencias = rememberSugerencias(consulta, sugerir).filterNot { it.equals(consulta.trim(), ignoreCase = true) }
-    fun elegir(q: String) { sugerir = false; alCambiar(q); recientes.anotar(q); teclado?.hide() }
+    fun elegir(q: String) { sugerir = false; alCambiar(q); recientes.anotar(q); soltarTeclado() }
+    // Al deslizar los resultados también se va: ya se está mirando lo encontrado.
+    LaunchedEffect(estadoLista) { snapshotFlow { estadoLista.isScrollInProgress }.collect { if (it) soltarTeclado() } }
+    val verArtista: (String) -> Unit = { soltarTeclado(); abrirArtista(it) }
+    val verDisco: (dev.arranque.musica.domain.AlbumEnLinea) -> Unit = { soltarTeclado(); abrirDisco(it) }
 
     Column(Modifier.fillMaxSize()) {
         CampoTexto(
@@ -169,7 +179,7 @@ fun PantallaExplorar(
             leadingIcon = { Icon(Iconos.Buscar, null, tint = Paleta.TextoSec) },
             trailingIcon = { if (consulta.isNotEmpty()) IconButton(onClick = { alCambiar("") }) { Icon(Iconos.Cerrar, "Borrar texto") } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { sugerir = false; recientes.anotar(consulta); teclado?.hide() }),
+            keyboardActions = KeyboardActions(onSearch = { sugerir = false; recientes.anotar(consulta); soltarTeclado() }),
             shape = if (esCristal) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = Paleta.Superficie, unfocusedContainerColor = Paleta.Superficie,
@@ -191,7 +201,7 @@ fun PantallaExplorar(
                 }
             }
             if (estado == BusquedaEnLinea.Inactiva) {
-                tusArtistas(seguidos, novedades, abrirArtista, abrirDisco)
+                tusArtistas(seguidos, novedades, verArtista, verDisco)
                 if (recientes.lista.isEmpty()) item(key = "ayuda") {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(IconosTube.Explorar, null, Modifier.size(48.dp), tint = Paleta.TextoSec)
@@ -226,12 +236,12 @@ fun PantallaExplorar(
             resultadosEnLinea(
                 estado, resumen = false, actual = actual,
                 // Lo que se escucha se recuerda como búsqueda reciente, aunque no se pulsara «buscar» en el teclado.
-                reproducir = { l, i -> recientes.anotar(consulta); reproducir(l, i) },
+                reproducir = { l, i -> recientes.anotar(consulta); soltarTeclado(); reproducir(l, i) },
                 reintentar = { reintento++ },
                 alMenu = alMenu,
                 cabecera = false,
-                abrirArtista = abrirArtista,
-                abrirDisco = abrirDisco,
+                abrirArtista = verArtista,
+                abrirDisco = verDisco,
             )
         }
     }
