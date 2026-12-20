@@ -827,8 +827,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     { abrirOpciones(it) },
                                     { irA(Destino.AjustesYouTube) },
                                     abrirArtista = { irA(Destino.Artista(it)) },
+                                    abrirDisco = { irA(Destino.DiscoEnLinea(it.id, it.titulo)) },
                                     estadoLista = listaExplorar,
-                                ) { irA(Destino.DiscoEnLinea(it.id, it.titulo)) }
+                                )
                                 pag == PESTANA_CANCIONES -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)
                                     Column(Modifier.fillMaxSize()) {
                                     Box(Modifier.weight(1f)) {
