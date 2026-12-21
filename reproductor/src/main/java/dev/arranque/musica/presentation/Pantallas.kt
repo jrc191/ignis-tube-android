@@ -310,6 +310,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     val filtro by bib.filtro.collectAsState()
     val vista = Ajustes.vistaCanciones
     var pestana by rememberSaveable { mutableIntStateOf(0) }
+    // Ignis Tube TV: no tiene «Canciones»; si quedó guardada esa pestaña, se abre Biblioteca.
+    LaunchedEffect(Unit) { if (dev.arranque.musica.tele.Tele.activa && pestana == PESTANA_CANCIONES) pestana = PESTANA_BIBLIOTECA }
     // Guardados con rememberSaveable: al girar el móvil (o si Android recrea la app) se sigue en la misma pantalla.
     var destino by rememberSaveable(stateSaver = SaverDestino) { mutableStateOf<Destino?>(null) }
     // Pantallas por las que se ha pasado: atrás (botón o gesto) vuelve a la anterior, sea Ajustes, Estadísticas o un artista.
@@ -518,6 +520,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == PESTANA_AJUSTES) && !enSeleccion }, estado.actual,
                 alElegir = { i -> pestanaElegida++; elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() },
                 alAbrirReproductor = { rep.abrirReproductor(true) },
+                // «Canciones» sobra en la tele: lo mismo está en Biblioteca, y con el mando es una parada más.
+                ocultas = setOf(PESTANA_CANCIONES),
             )
             else if (horizontal && esCristal) RielCristal(
                 iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == PESTANA_AJUSTES) && !enSeleccion },
