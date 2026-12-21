@@ -13,12 +13,13 @@ import dev.arranque.musica.domain.CatalogoEnLinea
 import dev.arranque.musica.domain.PoliticaRed
 import dev.arranque.musica.domain.ResolutorAudio
 import dev.arranque.musica.domain.ResultadosEnLinea
+import dev.arranque.musica.domain.VideosEnLinea
 
 /**
  * Punto de acceso único a YouTube Music. El cliente (HTTP, InnerTube, descifrado) se crea la primera vez que se usa,
  * no al abrir la app.
  */
-object YouTubeMusic : CatalogoEnLinea, ResolutorAudio {
+object YouTubeMusic : CatalogoEnLinea, ResolutorAudio, VideosEnLinea {
     /** La pone la app al arrancar: «Solo con Wi-Fi» y «Ahorro de datos». Sin ella, todo permitido y calidad normal. */
     @Volatile var politica: PoliticaRed? = null
     private val cliente by lazy { ClienteYouTube { politica } }
@@ -35,4 +36,6 @@ object YouTubeMusic : CatalogoEnLinea, ResolutorAudio {
     override suspend fun paginaGenero(id: String, params: String?): List<SeccionListas> = cliente.paginaGenero(id, params)
     override fun miniatura(videoId: String): String? = cliente.miniatura(videoId)
     override suspend fun resolver(videoId: String, renovar: Boolean): AudioEnLinea = cliente.resolver(videoId, renovar)
+    override suspend fun videoMusical(titulo: String, artistas: List<String>): String? = cliente.videoMusical(titulo, artistas)
+    override suspend fun resolverVideo(videoId: String, renovar: Boolean): AudioEnLinea = cliente.resolverVideo(videoId, renovar)
 }
