@@ -30,7 +30,7 @@ object MiniaturasEnLinea {
         val w = if (politica.ahorro) ancho / 2 else ancho
         val pedida = url.replace(Regex("=w\\d+-h\\d+"), "=w$w-h${w * 5 / 12}")
         val bytes = descargar(pedida) ?: return null
-        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, dev.arranque.musica.tele.opcionesImagen()) ?: return null
         return if (b.width > w) Bitmap.createScaledBitmap(b, w, b.height * w / b.width, true) else b
     }
 
@@ -40,7 +40,7 @@ object MiniaturasEnLinea {
         val politica = RedYouTube.politica
         if (!politica.permitida()) return null
         val bytes = descargar(ReglasRed.miniatura(url, politica.ahorro)) ?: return null
-        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, dev.arranque.musica.tele.opcionesImagen()) ?: return null
         // Las de i.ytimg.com son 4:3 con franjas negras arriba y abajo (vídeo 16:9): se recorta solo la imagen.
         val lado = minOf(b.width, b.height, if ("i.ytimg.com" in url) b.width * 9 / 16 else Int.MAX_VALUE)
         val cuadrada = Bitmap.createBitmap(b, (b.width - lado) / 2, (b.height - lado) / 2, lado, lado)

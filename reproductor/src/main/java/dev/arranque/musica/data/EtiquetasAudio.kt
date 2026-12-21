@@ -98,7 +98,7 @@ object EtiquetasAudio {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
             var muestra = 1
             while (o.outWidth / (muestra * 2) >= maxLado && o.outHeight / (muestra * 2) >= maxLado) muestra *= 2
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, dev.arranque.musica.tele.opcionesImagen(muestra))
         } catch (_: Exception) {
             null
         } finally {

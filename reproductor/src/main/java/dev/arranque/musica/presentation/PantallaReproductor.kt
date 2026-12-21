@@ -293,14 +293,39 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
     }
 }
 
+/**
+ * Fondo del reproductor en la tele: la portada difuminada una sola vez al cambiar de canción (se reduce a 12 px y se
+ * vuelve a ampliar con suavizado, en segundo plano) y luego se pinta quieta. Estirar sin más una portada diminuta
+ * dejaba cuadros a la vista.
+ */
+@Composable
+private fun FondoTele(uri: String?) {
+    val ctx = LocalContext.current.applicationContext
+    val fondo by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, uri) {
+        val b = uri?.let { CachePortadas.conReintentos(ctx, it, 64) } ?: return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val diminuta = android.graphics.Bitmap.createScaledBitmap(b, 12, 12, true)
+            android.graphics.Bitmap.createScaledBitmap(diminuta, 96, 96, true)
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Paleta.Lienzo)) {
+        fondo?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    }
+}
+
 /** Portada difuminada que ocupa toda la pantalla: da el efecto de cristal detrás de los controles. */
 @Composable
 private fun FondoDesenfocado(uri: String?, respaldo: Brush) {
     val nativo = android.os.Build.VERSION.SDK_INT >= 31
     Box(Modifier.fillMaxSize().clipToBounds()) {
         if (Ajustes.desenfoque) {
-            val capa = if (Animacion.FONDO_REPRODUCTOR.activa) Modifier.fondoEnMovimiento(nativo) else if (nativo) Modifier.blur(56.dp) else Modifier
-            PortadaLlena(uri, Modifier.fillMaxSize().then(capa), lado = 160, fundidoMs = 350)
+            // Ignis Tube TV: ni ondula ni se difumina en cada fotograma. Difuminar la pantalla entera es demasiado para el
+            // procesador gráfico de una tele y se notaba en todo lo demás (el foco, la letra): se difumina una vez.
+            if (dev.arranque.musica.tele.Tele.activa) FondoTele(uri)
+            else {
+                val capa = if (Animacion.FONDO_REPRODUCTOR.activa) Modifier.fondoEnMovimiento(nativo) else if (nativo) Modifier.blur(56.dp) else Modifier
+                PortadaLlena(uri, Modifier.fillMaxSize().then(capa), lado = 160, fundidoMs = 350)
+            }
             Box(Modifier.fillMaxSize().background(Paleta.Lienzo.copy(alpha = if (nativo) 0.58f else 0.84f)))
         } else Box(Modifier.fillMaxSize().background(respaldo))
     }
@@ -548,7 +573,7 @@ internal fun BotonAncho(modifier: Modifier, icono: androidx.compose.ui.graphics.
     val esquina by androidx.compose.animation.core.animateDpAsState(if (principal && icono == Iconos.Reproducir) 28.dp else 22.dp, a.spec(tween(ms(220))), label = "esquina")
     Box(
         modifier.height(alto).encogerAlPulsar(interaccion, a).clip(RoundedCornerShape(esquina)).background(if (principal) Paleta.Secundario.copy(alpha = 0.9f) else Paleta.Tonal)
-            .clickable(interaccion, androidx.compose.material3.ripple(), onClick = alPulsar).semantics { contentDescription = descripcion },
+            .clickable(interaccion, androidx.compose.foundation.LocalIndication.current, onClick = alPulsar).semantics { contentDescription = descripcion },
         contentAlignment = Alignment.Center,
     ) {
         if (principal && (icono == Iconos.Pausa || icono == Iconos.Reproducir)) IconoPlayPausa(icono == Iconos.Pausa, Paleta.Lienzo, Modifier.size(28.dp))
@@ -1025,7 +1050,7 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
         val colaSize by rememberUpdatedState(e.cola.size)
         val hapticaCola = androidx.compose.ui.platform.LocalHapticFeedback.current
         LazyColumn(Modifier.fillMaxSize(), state = estadoLista) {
-            itemsIndexed(e.cola, key = { i, c -> "${c.id}#${e.cola.take(i).count { it.id == c.id }}" }) { i, c ->
+            itemsIndexed(e.cola, key = { i, c -> "${c.id}#${e.cola.take(i).count { it.id == c.id }}" }, contentType = { _, _ -> "cancion-cola" }) { i, c ->
                 val actual = i == e.indice
                 val posicion by rememberUpdatedState(i)
                 var acumulado by remember { mutableFloatStateOf(0f) }

@@ -46,7 +46,7 @@ object FotosArtistas {
         val foto = File(dir, "$h.jpg")
         val sinFoto = File(dir, "$h.no")
         if (foto.isFile) {
-            BitmapFactory.decodeFile(foto.path)?.let { memoria.put(clave, it); return@withContext it }
+            BitmapFactory.decodeFile(foto.path, dev.arranque.musica.tele.opcionesImagen())?.let { memoria.put(clave, it); return@withContext it }
             foto.delete()
         }
         if (sinFoto.isFile && System.currentTimeMillis() - sinFoto.lastModified() < REINTENTO_SIN_FOTO_MS) return@withContext null
@@ -109,7 +109,7 @@ object FotosArtistas {
         if (o.outWidth <= 0 || o.outHeight <= 0) return null
         var muestra = 1
         while (o.outWidth / (muestra * 2) >= LADO && o.outHeight / (muestra * 2) >= LADO) muestra *= 2
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, dev.arranque.musica.tele.opcionesImagen(muestra))
     }
 
     private fun hash(clave: String): String =

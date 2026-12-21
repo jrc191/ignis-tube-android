@@ -33,6 +33,17 @@ object FuentesEnLinea {
     @Volatile var cabeceras: ((uri: String) -> Map<String, String>)? = null
     /** Radio al acabar la cola: canciones parecidas a una de YouTube. Null o lista vacía = sin radio. */
     @Volatile var radio: (suspend (semilla: Cancion) -> List<Cancion>)? = null
+    /**
+     * Ignis Tube TV: la misma canción en YouTube Music, para oírla cuando su archivo no se puede (el móvil no responde, o
+     * la tele no lee el formato). Null = sin respaldo. Con respaldo, una canción que no suena de ninguna forma se salta
+     * sola en lugar de quedarse parada con el aviso de error.
+     */
+    @Volatile var respaldo: (suspend (Cancion) -> Cancion?)? = null
+    /**
+     * Ignis Tube TV: si ya se sabe que el archivo de esta canción no va a llegar (el móvil no responde): se pasa al
+     * respaldo sin esperar a que falle la conexión.
+     */
+    @Volatile var inalcanzable: ((Cancion) -> Boolean)? = null
 
     /** Lanza [RedNoPermitida] si ahora no se puede pedir nada a YouTube Music. */
     fun comprobarRed() {

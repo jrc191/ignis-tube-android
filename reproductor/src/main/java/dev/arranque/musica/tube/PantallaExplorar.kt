@@ -321,7 +321,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tusArtistas(
     }
     item(key = "seguidos") {
         androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(seguidos, key = { it.id }) { s ->
+            items(seguidos, key = { it.id }, contentType = { "seguido" }) { s ->
                 Column(Modifier.width(88.dp).clickable { abrirArtista(s.nombre) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     val f = s.foto
                     if (f != null) ImagenEnLinea(f, 80.dp, androidx.compose.foundation.shape.CircleShape, s.nombre)
@@ -340,7 +340,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tusArtistas(
         }
         item(key = "novedades") {
             androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(novedades, key = { it.second.id }) { (quienes, a) ->
+                items(novedades, key = { it.second.id }, contentType = { "novedad" }) { (quienes, a) ->
                     // Todos los artistas del disco en cuanto llega su ficha (la tarjeta la pide); mientras, los que sigues.
                     val artistas = DiscosEnLinea.vistos[a.id]?.artista?.takeIf { it.isNotBlank() }
                         ?.let { dev.arranque.musica.domain.Artistas.separar(it).joinToString(" · ") } ?: quienes

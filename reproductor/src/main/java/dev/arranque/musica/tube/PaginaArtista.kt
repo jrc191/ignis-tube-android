@@ -296,7 +296,7 @@ fun PaginaArtista(
                                 enlace?.let { abrirMas(s.titulo, it) }
                             }
                             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                items(s.albumes, key = { it.id }) { d -> TarjetaDisco(d) { abrirDisco(d) } }
+                                items(s.albumes, key = { it.id }, contentType = { "disco" }) { d -> TarjetaDisco(d) { abrirDisco(d) } }
                             }
                         }
                     }
@@ -305,7 +305,7 @@ fun PaginaArtista(
                     Column {
                         Titulo("Artistas parecidos")
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            items(a.similares, key = { it.id }) { r -> TarjetaArtista(r) { abrirArtista(r.nombre) } }
+                            items(a.similares, key = { it.id }, contentType = { "artista" }) { r -> TarjetaArtista(r) { abrirArtista(r.nombre) } }
                         }
                     }
                 }
@@ -602,7 +602,12 @@ fun ImagenEnLinea(url: String, tamano: Dp, forma: Shape, descripcion: String?) {
     val clave = "$lado|$url"
     val inicial = remember(clave) { imagenes.get(clave) }
     val bmp by produceState(inicial, clave) {
-        if (value == null) value = withContext(Dispatchers.IO) { MiniaturasEnLinea.cargarUrl(url, lado) }?.also { imagenes.put(clave, it) }
+        // Si no llega (red lenta o cortada un momento), se intenta otra vez al rato en lugar de quedarse vacía.
+        for (espera in longArrayOf(0L, 3_000L, 10_000L)) {
+            if (value != null) break
+            if (espera > 0) kotlinx.coroutines.delay(espera)
+            value = withContext(Dispatchers.IO) { MiniaturasEnLinea.cargarUrl(url, lado) }?.also { imagenes.put(clave, it) }
+        }
     }
     Box(Modifier.size(tamano).clip(forma).background(Paleta.Elevada), contentAlignment = Alignment.Center) {
         val b = bmp

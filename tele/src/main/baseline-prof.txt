@@ -1,0 +1,5 @@
+# Perfil de arranque: todo el código de la app se compila antes (AOT) en lugar de interpretarse la primera vez que
+# corre. Tarda algo más en instalarse y prepararse, pero dentro va fluida desde el principio (sobre todo en la tele).
+# Las bibliotecas de Compose traen el suyo; este añade lo nuestro.
+HSPLdev/arranque/musica/**->**(**)**
+Ldev/arranque/musica/**;

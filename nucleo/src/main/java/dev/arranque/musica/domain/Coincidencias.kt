@@ -59,6 +59,27 @@ object CoincidenciasEnLinea {
         return abs(local.duracionMs - enLinea.duracionMs) <= MARGEN_MS
     }
 
+    /** Diferencia de duración que se acepta al buscar la misma canción en el catálogo para oírla en su lugar. */
+    const val MARGEN_RESPALDO_MS = 12_000L
+
+    /**
+     * La versión de `local` en el catálogo, entre los resultados de buscarla (en su orden), para oírla cuando el archivo no
+     * se puede: la misma ([mismaCancion]) o, si no hay, una con el mismo título y algún artista en común a ±
+     * [MARGEN_RESPALDO_MS] (el vídeo oficial dura un poco más o menos). Si ninguna encaja, null: mejor saltar la canción
+     * que poner otra.
+     */
+    fun equivalente(local: Cancion, candidatas: List<Cancion>): Cancion? {
+        candidatas.firstOrNull { mismaCancion(local, it) }?.let { return it }
+        val titulo = NombresMusica.normalizar(local.titulo)
+        if (titulo.isEmpty()) return null
+        val artistasLocal = local.artistas.map(NombresMusica::normalizar).filter { it.isNotEmpty() }.toSet()
+        return candidatas.firstOrNull { c ->
+            NombresMusica.normalizar(c.titulo) == titulo &&
+                c.artistas.any { NombresMusica.normalizar(it) in artistasLocal } &&
+                (local.duracionMs <= 0 || c.duracionMs <= 0 || abs(local.duracionMs - c.duracionMs) <= MARGEN_RESPALDO_MS)
+        }
+    }
+
     /** Las de `enLinea` que no están ya en `locales`, en el mismo orden. */
     fun sinDuplicados(locales: List<Cancion>, enLinea: List<Cancion>): List<Cancion> =
         enLinea.filter { e -> locales.none { mismaCancion(it, e) } }

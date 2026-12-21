@@ -3,6 +3,7 @@ package dev.arranque.musica.tele
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +68,7 @@ import dev.arranque.musica.tube.ImagenEnLinea
 import dev.arranque.musica.tube.ListasActuales
 import dev.arranque.musica.tube.rememberYouTubePermitido
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 /** La imagen de una tarjeta: la portada de una canción (uri) o una imagen de YouTube Music (url). */
 private sealed interface Imagen {
@@ -159,6 +161,13 @@ fun InicioTele(
     }
     var enfocada by remember { mutableStateOf<Tarjeta?>(null) }
     val destacada = enfocada ?: filas.firstOrNull()?.tarjetas?.firstOrNull()
+    // El fondo grande sigue al foco con un poco de retraso: al recorrer una fila manteniendo el mando pulsado no se
+    // carga ni se funde la imagen de cada tarjeta por la que se pasa (era lo que más tironeaba en Inicio).
+    var fondo by remember { mutableStateOf(destacada?.imagen) }
+    LaunchedEffect(destacada?.imagen) {
+        if (fondo != null) delay(350)
+        fondo = destacada?.imagen
+    }
     val primera = remember { FocusRequester() }
     // Al entrar, el foco va a la primera tarjeta (no a la barra lateral), como en las apps de la tele.
     LaunchedEffect(filas.isNotEmpty()) { if (filas.isNotEmpty()) runCatching { primera.requestFocus() } }
@@ -167,7 +176,7 @@ fun InicioTele(
         // Fondo: la imagen de lo enfocado a la derecha, fundida con el fondo hacia la izquierda y hacia abajo.
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val lado = maxHeight * 0.9f
-            Crossfade(destacada?.imagen, Modifier.align(Alignment.TopEnd), label = "fondo-inicio-tele") { img ->
+            Crossfade(fondo, Modifier.align(Alignment.TopEnd), label = "fondo-inicio-tele") { img ->
                 Box(Modifier.size(lado * 1.4f, lado).clipToBounds()) { ImagenFondo(img, lado * 1.4f) }
             }
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.25f to Paleta.Lienzo, 0.7f to Paleta.Lienzo.copy(alpha = 0.35f), 1f to Color.Transparent)))
@@ -190,7 +199,7 @@ fun InicioTele(
                         Column {
                             Text(f.titulo, Modifier.padding(start = 32.dp, top = if (n == 0) 0.dp else 18.dp, bottom = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope)
                             LazyRow(contentPadding = PaddingValues(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                items(f.tarjetas, key = { it.clave }) { t ->
+                                items(f.tarjetas, key = { it.clave }, contentType = { "tarjeta" }) { t ->
                                     val req = if (n == 0 && t === f.tarjetas.first()) Modifier.focusRequester(primera) else Modifier
                                     TarjetaTele(t, req) { enfocada = t }
                                 }
@@ -209,12 +218,15 @@ private fun TarjetaTele(t: Tarjeta, extra: Modifier, alEnfocar: () -> Unit) {
     val escala by animateFloatAsState(if (foco) 1.08f else 1f, label = "escala-tarjeta-tele")
     val forma: Shape = if (t.redonda) CircleShape else RoundedCornerShape(10.dp)
     Column(Modifier.width(150.dp).padding(top = 6.dp)) {
+        // El foco: la tarjeta crece y lleva un aro del color de acento con su misma forma (también en las redondas, donde
+        // el borde cuadrado de la indicación quedaba recortado y casi no se veía).
         Box(
             Modifier.graphicsLayer { scaleX = escala; scaleY = escala }.then(extra)
                 .onFocusChanged { foco = it.isFocused; if (it.isFocused) alEnfocar() }
-                .clip(forma).clickable(onClick = t.alPulsar),
+                .then(if (foco) Modifier.border(3.dp, Paleta.Primario, forma).padding(5.dp) else Modifier.padding(5.dp))
+                .clip(forma).clickable(interactionSource = null, indication = null, onClick = t.alPulsar),
         ) {
-            ImagenTarjeta(t, 150.dp, forma)
+            ImagenTarjeta(t, 140.dp, forma)
             t.icono?.let { ic ->
                 Box(Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Paleta.Lienzo.copy(alpha = 0.75f)).padding(5.dp)) {
                     Icon(ic, null, Modifier.size(16.dp), tint = Paleta.Primario)
@@ -242,7 +254,7 @@ private fun ImagenTarjeta(t: Tarjeta, lado: Dp, forma: Shape) {
 private fun ImagenFondo(img: Imagen?, ancho: Dp) {
     Box(Modifier.fillMaxHeight().width(ancho)) {
         when (img) {
-            is Imagen.DeCancion -> Portada(img.uri, ancho, Modifier.align(Alignment.Center), lado = 900, esquina = 0.dp)
+            is Imagen.DeCancion -> Portada(img.uri, ancho, Modifier.align(Alignment.Center), lado = 640, esquina = 0.dp)
             is Imagen.DeUrl -> img.url?.let { ImagenEnLinea(it, ancho, RoundedCornerShape(0.dp), null) }
             null -> Unit
         }

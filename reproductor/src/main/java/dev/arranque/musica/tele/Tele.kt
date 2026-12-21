@@ -3,7 +3,6 @@ package dev.arranque.musica.tele
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Build
 import dev.arranque.musica.data.FuenteRemota
 import dev.arranque.musica.domain.AnalisisCancion
@@ -21,8 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** El móvil con el que está emparejada la tele. `id` es estable aunque cambie de IP. */
 data class Emparejado(val id: String, val nombre: String, val host: String, val puerto: Int, val token: String) {
@@ -53,6 +50,8 @@ object Tele : FuenteRemota {
     private lateinit var prefs: SharedPreferences
     lateinit var buscador: BuscadorMoviles
         private set
+    private lateinit var portadas: PortadasMovil
+    private lateinit var dirPortadas: java.io.File
 
     private val _emparejado = MutableStateFlow<Emparejado?>(null)
     val emparejado: StateFlow<Emparejado?> = _emparejado.asStateFlow()
@@ -66,16 +65,34 @@ object Tele : FuenteRemota {
         val app = contexto.applicationContext
         prefs = app.getSharedPreferences("tele_movil", Context.MODE_PRIVATE)
         buscador = BuscadorMoviles(app)
+        dirPortadas = java.io.File(app.cacheDir, "portadas_movil")
+        portadas = PortadasMovil(dirPortadas)
         _emparejado.value = leerEmparejado()
         if (_emparejado.value != null) _estado.value = EstadoMovil.Conectando
         FuenteRemota.actual = this
         // El audio del móvil se pide con el token.
         FuentesEnLinea.cabeceras = ::cabeceras
+        // Lo que no llega del móvil (o la tele no puede leer) suena desde YouTube Music; si tampoco, se salta.
+        RespaldoYouTube.iniciar(app)
+        FuentesEnLinea.respaldo = RespaldoYouTube::buscar
+        FuentesEnLinea.inalcanzable = ::inalcanzable
         // El móvil puede mandar lo que suena aquí («Reproducir en la tele»).
         MandoTele.iniciar(app)
     }
 
     private fun cliente(): ClienteMovil? = _emparejado.value?.let { ClienteMovil(it.base, it.token) }
+
+    /**
+     * Si ya se sabe que el audio de `c` no llegará: es del móvil y el móvil no responde (o ya no está emparejado). Así se
+     * busca en YouTube Music enseguida, sin esperar segundos a que falle la conexión con cada canción.
+     */
+    private fun inalcanzable(c: Cancion): Boolean {
+        if (!c.uri.startsWith("http://")) return false
+        val e = _emparejado.value ?: return true
+        if (!c.uri.startsWith(e.base)) return true
+        val s = _estado.value
+        return s is EstadoMovil.SinRespuesta || s is EstadoMovil.SinPermiso
+    }
 
     /** Cabeceras para pedir al móvil una de sus uri (audio, portada); vacías para cualquier otra. */
     fun cabeceras(uri: String): Map<String, String> {
@@ -139,9 +156,16 @@ object Tele : FuenteRemota {
                 // Si cambió la dirección, las uri guardadas ya no valen: se pide entera.
                 val desde = prefs.getString("rev", null)?.takeIf { prefs.getString("rev_base", null) == e.base }
                 val b = c.canciones(desde)
+                val antes = _estado.value
                 _estado.value = EstadoMovil.Conectado(System.currentTimeMillis())
-                if (b.sinCambios && desde != null && b.rev == desde) return@withContext null
+                // Vuelve a responder: las portadas que no llegaron se piden otra vez (también las que ya se ven con «♪»).
+                if (antes !is EstadoMovil.Conectado) { portadas.reintentar(); dev.arranque.musica.presentation.CachePortadas.reintentar() }
+                if (b.sinCambios && desde != null && b.rev == desde) {
+                    precargarPortadas(e, null)
+                    return@withContext null
+                }
                 prefs.edit().putString("rev", b.rev).putString("rev_base", e.base).apply()
+                precargarPortadas(e, b.canciones.map { it.id })
                 b.canciones.map { it.aDominio(e.base).copy(carpeta = carpeta) }
             }
         } catch (x: ErrorMovil) {
@@ -208,24 +232,25 @@ object Tele : FuenteRemota {
     override fun portada(uri: String, lado: Int): Bitmap? {
         val e = _emparejado.value ?: return null
         if (!uri.startsWith(e.base)) return null
-        val id = uri.substringAfterLast('/').substringBefore('?')
-        val url = e.base + ContratoRed.Rutas.portada(id, lado.coerceIn(64, 1024))
-        return try {
-            val con = URL(url).openConnection() as HttpURLConnection
-            con.connectTimeout = 5_000
-            con.readTimeout = 15_000
-            con.setRequestProperty(ContratoRed.CABECERA_AUTH, "Bearer ${e.token}")
-            try {
-                if (con.responseCode != 200) return null
-                val bytes = con.inputStream.use { it.readBytes() }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            } finally {
-                con.disconnect()
-            }
-        } catch (_: IOException) {
-            null
-        }
+        val id = idDe(uri)
+        // Si el móvil no la da (no responde, o la canción no lleva portada) y ya sonó desde YouTube Music, la de allí.
+        return portadas.obtener(e, id, lado.coerceIn(64, 1024)) ?: RespaldoYouTube.miniatura(id, lado)
     }
+
+    /**
+     * Las portadas de la biblioteca del móvil se van guardando en la tele en segundo plano. Sin cambios en la biblioteca
+     * (`ids` null), se usan los ids de la última vez.
+     */
+    private fun precargarPortadas(e: Emparejado, ids: List<String>?) {
+        val archivo = java.io.File(dirPortadas, "ids.txt")
+        val lista = ids?.also { runCatching { dirPortadas.mkdirs(); archivo.writeText(it.joinToString("\n")) } }
+            ?: runCatching { archivo.readLines().filter { it.isNotBlank() } }.getOrNull() ?: return
+        portadas.precargar(e, lista)
+    }
+
+    override fun sinPortada(uri: String): Boolean = portadas.noTiene(idDe(uri))
+
+    private fun idDe(uri: String) = uri.substringAfterLast('/').substringBefore('?')
 
     // ---------- Guardado ----------
 

@@ -24,6 +24,11 @@ interface FuenteRemota {
     suspend fun analisis(c: Cancion): AnalisisCancion?
     /** Portada de una de sus canciones (por la uri del audio), o null. Bloquea: desde un hilo de fondo. */
     fun portada(uri: String, lado: Int): Bitmap?
+    /**
+     * Si que [portada] diera null para `uri` es definitivo (la canción no tiene portada). Si no lo es (no respondió), no
+     * se recuerda como «sin portada» y se vuelve a pedir más adelante.
+     */
+    fun sinPortada(uri: String): Boolean = true
     /** Si la canción es suya (su audio está en el móvil). */
     fun esSuya(c: Cancion): Boolean = c.carpeta == carpeta
 
