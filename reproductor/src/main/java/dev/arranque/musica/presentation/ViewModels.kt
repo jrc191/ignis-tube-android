@@ -166,9 +166,16 @@ data class Aviso(val texto: String)
 
 /** Biblioteca, carpetas y listas de reproducción. */
 class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
-    val canciones: StateFlow<List<Cancion>> = c.biblioteca.canciones.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    // Ignis Tube TV: sin el móvil conectado, lo suyo no carga (ni audio ni portadas), así que no se enseña: ni sus
+    // canciones (ni los mixes y álbumes que salen de ellas) ni sus listas. Vuelve solo en cuanto conecta.
+    private val movilAlAlcance = dev.arranque.musica.tele.Tele.estado.map { dev.arranque.musica.tele.Tele.movilAlAlcance(it) }.distinctUntilChanged()
+    val canciones: StateFlow<List<Cancion>> = combine(c.biblioteca.canciones, movilAlAlcance) { lista, alAlcance ->
+        if (alAlcance) lista else lista.filterNot { it.carpeta == dev.arranque.musica.data.FuenteRemota.CARPETA }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val carpetas: StateFlow<List<String>> = c.biblioteca.carpetas.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val listas: StateFlow<List<ListaReproduccion>> = c.listas.listas.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val listas: StateFlow<List<ListaReproduccion>> = combine(c.listas.listas, movilAlAlcance) { l, alAlcance ->
+        if (alAlcance) l else dev.arranque.musica.tele.Tele.listasDelMovil().let { delMovil -> l.filterNot { it.id in delMovil } }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val escaneando: StateFlow<Boolean> = c.biblioteca.escaneando
     val ignorarCortas: StateFlow<Boolean> = c.biblioteca.ignorarCortas
     val ultimoEscaneo: StateFlow<Long> = c.biblioteca.ultimoEscaneo

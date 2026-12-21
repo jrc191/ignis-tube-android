@@ -58,6 +58,16 @@ object Tele : FuenteRemota {
     private val _estado = MutableStateFlow<EstadoMovil>(EstadoMovil.SinEmparejar)
     val estado: StateFlow<EstadoMovil> = _estado.asStateFlow()
 
+    /**
+     * Si lo del móvil se puede oír y ver ahora: en la tele, solo con el móvil conectado (si no, ni su audio ni sus
+     * portadas llegan); en el móvil, siempre.
+     */
+    fun movilAlAlcance(e: EstadoMovil = _estado.value): Boolean = !activa || e is EstadoMovil.Conectado
+
+    /** Las listas de la tele que son copia de las del móvil (las creadas en la tele no). */
+    fun listasDelMovil(): Set<Long> =
+        if (!activa) emptySet() else prefs.all.filterKeys { it.startsWith("lista_") }.values.mapNotNull { it as? Long }.toSet()
+
     /** Se llama al arrancar el proceso (AppMusica). En el APK del móvil solo comprueba el nombre del paquete. */
     fun iniciar(contexto: Context) {
         if (activa || !contexto.packageName.startsWith(PAQUETE)) return

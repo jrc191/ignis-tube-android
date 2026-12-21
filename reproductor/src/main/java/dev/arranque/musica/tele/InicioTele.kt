@@ -109,6 +109,8 @@ fun InicioTele(
     alExplorar: () -> Unit,
 ) {
     val emparejado by Tele.emparejado.collectAsState()
+    val estadoMovil by Tele.estado.collectAsState()
+    val alAlcance = Tele.movilAlAlcance(estadoMovil)
     val permitido = rememberYouTubePermitido()
     val seguidos by ArtistasSeguidos.lista.collectAsState()
     val semillas = remember(resumen, seguidos) { InicioEnLinea.semillas(resumen.topArtistas.map { it.first }, seguidos.map { it.nombre }) }
@@ -125,18 +127,22 @@ fun InicioTele(
         if (permitido) value = try { ListasActuales.obtener() } catch (e: CancellationException) { throw e } catch (_: Exception) { value }
     }
 
-    val filas = remember(todas, mixes, resumen, artistas, listas, emparejado, semillas) {
+    val filas = remember(todas, mixes, resumen, artistas, listas, emparejado, semillas, alAlcance) {
         buildList {
-            if (todas.isEmpty() && emparejado == null) add(
+            // Sin la música del móvil a mano (sin emparejar, o emparejado pero sin conexión): conectar o explorar.
+            if (todas.isEmpty()) add(
                 Fila(
                     "Empieza aquí",
                     listOf(
-                        Tarjeta("conectar", "Conecta con tu móvil", "Su música, listas y mezclas en la tele", Imagen.DeUrl(null), "Empieza aquí", icono = Iconos.Biblioteca, alPulsar = alConectar),
+                        if (emparejado == null) Tarjeta("conectar", "Conecta con tu móvil", "Su música, listas y mezclas en la tele", Imagen.DeUrl(null), "Empieza aquí", icono = Iconos.Biblioteca, alPulsar = alConectar)
+                        else Tarjeta("conectar", "Tu móvil no está conectado", "Abre Ignis Tube en el móvil y comparte con la tele", Imagen.DeUrl(null), "Empieza aquí", icono = Iconos.Biblioteca, alPulsar = alConectar),
                         Tarjeta("explorar", "Explora YouTube Music", "Busca cualquier canción o artista", Imagen.DeUrl(null), "Empieza aquí", icono = IconosTube.Explorar, alPulsar = alExplorar),
                     ),
                 ),
             )
-            val recientes = resumen.recientes.distinctBy { it.id }.take(15)
+            // Lo escuchado del móvil solo con él conectado: sin él no tendría portada ni sonaría.
+            val recientes = resumen.recientes.distinctBy { it.id }
+                .filter { alAlcance || it.carpeta != dev.arranque.musica.data.FuenteRemota.CARPETA }.take(15)
             if (recientes.isNotEmpty()) add(Fila("Escuchado recientemente", recientes.mapIndexed { i, c ->
                 Tarjeta("rec-${c.id}", c.titulo, c.artista, Imagen.DeCancion(c.uri), "Escuchado recientemente") { rep.reproducir(recientes, i) }
             }))
