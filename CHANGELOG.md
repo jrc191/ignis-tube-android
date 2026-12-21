@@ -76,6 +76,11 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- «Aleatorio» en la página de un artista mezcla sus cien canciones populares (y las tuyas), no solo las cinco de la
+  página: antes, al acabarse esas cinco, entraba la radio y volvían a sonar sus éxitos al poco.
+- La radio automática ya no añade otra versión de una canción que está en la cola (el videoclip de una que sonó como
+  audio, «LUNA (Video Oficial)» tras «LUNA»), y la cola de un artista no lleva dos veces la misma (tu copia y la de
+  YouTube).
 - Explorar ya no se cierra al entrar cuando dos artistas que sigues comparten su último disco: sale una sola tarjeta con
   los dos.
 - Volver atrás desde un artista o un disco a Explorar ya no repite la búsqueda: sale al momento y por donde ibas. Lo
