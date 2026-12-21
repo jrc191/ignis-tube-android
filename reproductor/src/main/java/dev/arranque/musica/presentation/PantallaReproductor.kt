@@ -148,6 +148,34 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
             throw c
         }
     }
+    /** El menú «Más opciones» del reproductor (también el de la tele). */
+    fun menuPrincipal() {
+            onOpciones(
+            c,
+            listOfNotNull(
+                Accion("Temporizador de apagado", Iconos.Reloj) { dialogoTemporizador = true },
+                Accion("Añadir marcador en ${formatearTiempo(rep.posicion.value)}", Iconos.Marcador) {
+                    val ms = rep.posicion.value
+                    val nuevo = Marcadores.anadir(c.id, ms)
+                    ambito.launch { snack.showSnackbar(if (nuevo) "Marcador en ${formatearTiempo(ms)}" else "Ya hay un marcador ahí", duration = SnackbarDuration.Short) }
+                },
+                Marcadores.de(c.id).size.takeIf { it > 0 }?.let { n -> Accion("Marcadores de esta canción ($n)", Iconos.Marcador) { dialogoMarcadores = true } },
+                if (Ajustes.mostrarVelocidad) Accion("Velocidad de reproducción (${"%.2f".format(e.velocidad).trimEnd('0').trimEnd(',', '.')}×)", Iconos.Velocidad) { dialogoVelocidad = true } else null,
+                if (Ajustes.mostrarBucle) Accion(
+                    when {
+                        e.puntoA < 0 -> "Bucle A-B: marcar el inicio"
+                        e.puntoB < 0 -> "Bucle A-B: marcar el fin"
+                        else -> "Quitar el bucle A-B (${formatearTiempo(e.puntoA)} – ${formatearTiempo(e.puntoB)})"
+                    },
+                    Iconos.Repetir,
+                ) { rep.marcarBucle() } else null,
+                if (e.indice in 0 until e.cola.lastIndex) Accion("Transición con la siguiente", Iconos.Orden) { dialogoTransicion = true } else null,
+                Accion("Ecualizador", Iconos.Ecualizador) { sub = SubVista.EQ },
+                Accion("Buscar o escribir letra", Iconos.Letra) { dialogoBuscarLetra = true },
+                letraActual?.let { l -> Accion(if (l.sincronizada) "Ajustar la sincronización de la letra" else "Sincronizar la letra", Iconos.Sincronizar) { escribirLetra = false; sub = SubVista.SINCRONIZAR } },
+            ),
+        )
+    }
     Surface(
         Modifier.fillMaxSize()
             .graphicsLayer {
@@ -230,36 +258,15 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                 label = "subvista",
             ) { subActual ->
             when (subActual) {
-                SubVista.PRINCIPAL -> Principal(
+                // Ignis Tube TV con el estilo Escena: el reproductor de las apps de música de la tele.
+                SubVista.PRINCIPAL -> if (dev.arranque.musica.tele.Tele.activa && esEscena) dev.arranque.musica.tele.ReproductorTeleEscena(
+                    c, e, rep, letraVisible, alCola = { sub = SubVista.COLA }, alArtista = { onArtista(c) },
+                    alMenu = { menuPrincipal() }, alLetra = { letraVisible = !letraVisible },
+                ) { LetraEnPantalla(c, e, rep, { dialogoBuscarLetra = true }, { escribirLetra = true; sub = SubVista.SINCRONIZAR }) }
+                else Principal(
                     c, e, rep, letraVisible, barraVisible, horizontal, compartirPortada = !cerrandoPorGesto,
                     alCerrar = { rep.abrirReproductor(false) }, alCola = { sub = SubVista.COLA }, alArtista = { onArtista(c) },
-                    alMenu = {
-                        onOpciones(
-                            c,
-                            listOfNotNull(
-                                Accion("Temporizador de apagado", Iconos.Reloj) { dialogoTemporizador = true },
-                                Accion("Añadir marcador en ${formatearTiempo(rep.posicion.value)}", Iconos.Marcador) {
-                                    val ms = rep.posicion.value
-                                    val nuevo = Marcadores.anadir(c.id, ms)
-                                    ambito.launch { snack.showSnackbar(if (nuevo) "Marcador en ${formatearTiempo(ms)}" else "Ya hay un marcador ahí", duration = SnackbarDuration.Short) }
-                                },
-                                Marcadores.de(c.id).size.takeIf { it > 0 }?.let { n -> Accion("Marcadores de esta canción ($n)", Iconos.Marcador) { dialogoMarcadores = true } },
-                                if (Ajustes.mostrarVelocidad) Accion("Velocidad de reproducción (${"%.2f".format(e.velocidad).trimEnd('0').trimEnd(',', '.')}×)", Iconos.Velocidad) { dialogoVelocidad = true } else null,
-                                if (Ajustes.mostrarBucle) Accion(
-                                    when {
-                                        e.puntoA < 0 -> "Bucle A-B: marcar el inicio"
-                                        e.puntoB < 0 -> "Bucle A-B: marcar el fin"
-                                        else -> "Quitar el bucle A-B (${formatearTiempo(e.puntoA)} – ${formatearTiempo(e.puntoB)})"
-                                    },
-                                    Iconos.Repetir,
-                                ) { rep.marcarBucle() } else null,
-                                if (e.indice in 0 until e.cola.lastIndex) Accion("Transición con la siguiente", Iconos.Orden) { dialogoTransicion = true } else null,
-                                Accion("Ecualizador", Iconos.Ecualizador) { sub = SubVista.EQ },
-                                Accion("Buscar o escribir letra", Iconos.Letra) { dialogoBuscarLetra = true },
-                                letraActual?.let { l -> Accion(if (l.sincronizada) "Ajustar la sincronización de la letra" else "Sincronizar la letra", Iconos.Sincronizar) { escribirLetra = false; sub = SubVista.SINCRONIZAR } },
-                            ),
-                        )
-                    },
+                    alMenu = { menuPrincipal() },
                     alLetra = { letraVisible = !letraVisible }, alSalida = { dialogoSalida = true },
                     alBuscarLetra = { dialogoBuscarLetra = true }, alEscribirLetra = { escribirLetra = true; sub = SubVista.SINCRONIZAR },
                 )
