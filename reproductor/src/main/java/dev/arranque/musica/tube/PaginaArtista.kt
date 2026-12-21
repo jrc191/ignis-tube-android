@@ -111,6 +111,21 @@ object ArtistasEnLinea {
 }
 
 /**
+ * Las canciones populares de cada artista (las cien de «Ver todo»), por id de lista, mientras la app está abierta. Son
+ * lo que mezcla «Aleatorio»: con solo las cinco de la página, al acabarse entraba la radio y volvían a sonar sus éxitos.
+ */
+object TodasDelArtista {
+    private val guardadas = ConcurrentHashMap<String, List<Cancion>>()
+
+    fun enMemoria(lista: String?): List<Cancion>? = lista?.let { guardadas[it] }
+
+    suspend fun obtener(lista: String): List<Cancion> {
+        guardadas[lista]?.let { return it }
+        return withContext(Dispatchers.IO) { YouTubeMusic.cancionesDeLista(lista) }.also { if (it.isNotEmpty()) guardadas[lista] = it }
+    }
+}
+
+/**
  * Discos ya pedidos (tipo, pistas y canciones) mientras la app está abierta. El mapa es estado de Compose: las tarjetas
  * se completan solas («2026 · 8 pistas») cuando llega su disco.
  */
@@ -194,9 +209,22 @@ fun PaginaArtista(
             locales.firstOrNull { CoincidenciasEnLinea.mismaCancion(it, yt) }?.let { Popular(it, true) } ?: Popular(yt, false)
         }.distinctBy { it.cancion.id }
     }
+    // Sin la misma canción dos veces (tu copia y la de YouTube, o dos archivos de la misma): se queda la primera.
     val cola = remember(locales, populares) {
         val ya = populares.map { it.cancion.id }.toSet()
-        populares.map { it.cancion } + locales.filter { it.id !in ya }
+        CoincidenciasEnLinea.sinRepetir(populares.map { it.cancion } + locales.filter { it.id !in ya })
+    }
+    // Las cien populares del artista para «Aleatorio»: se piden al abrir la página (con ahorro de datos, al pulsarlo).
+    val ahorro = AjustesTube.ahorroDatos
+    val todas by produceState(TodasDelArtista.enMemoria(artista?.todas), artista?.todas, ahorro) {
+        val id = artista?.todas
+        if (value != null || id == null || ahorro) return@produceState
+        value = try { TodasDelArtista.obtener(id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+    }
+    fun aleatorio(extra: List<Cancion>?) {
+        // Las tuyas y las populares primero: si una está repetida en las cien, se queda tu versión.
+        val todasMezcladas = CoincidenciasEnLinea.sinRepetir(cola + extra.orEmpty())
+        if (todasMezcladas.isNotEmpty()) rep.reproducir(mezclar(todasMezcladas), 0)
     }
     val seguidos by ArtistasSeguidos.lista.collectAsState()
     val modo = remember(seguidos, artista) { ArtistasSeguidos.modoDe(artista?.id, nombre) }
@@ -213,7 +241,14 @@ fun PaginaArtista(
             item(key = "cabecera") {
                 Cabecera(
                     nombre, artista, locales.firstOrNull(), altoCabecera, modo,
-                    alAleatorio = { if (cola.isNotEmpty()) rep.reproducir(mezclar(cola), 0) },
+                    alAleatorio = {
+                        val id = artista?.todas
+                        if (todas != null || id == null) aleatorio(todas)
+                        // Aún no han llegado (o hay ahorro de datos): se esperan un poco; si tardan, con lo que hay.
+                        else ambito.launch {
+                            aleatorio(kotlinx.coroutines.withTimeoutOrNull(4_000) { runCatching { TodasDelArtista.obtener(id) }.getOrNull() })
+                        }
+                    },
                     alReproducir = { if (cola.isNotEmpty()) rep.reproducir(cola, 0) },
                     alSeguir = { m -> artista?.let { ArtistasSeguidos.fijar(it, m) } },
                 )

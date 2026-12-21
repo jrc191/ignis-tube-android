@@ -78,6 +78,7 @@ data class ArtistaResumen(val id: String, val nombre: String, val foto: String?)
 /**
  * Lo que el catálogo en línea sabe de un artista: su foto (cuadrada), el banner de su cabecera (apaisado), sus oyentes
  * («37,4 M oyentes mensuales», como lo dé el catálogo), sus canciones populares, sus discos y artistas parecidos.
+ * `todas`: la lista del catálogo con todas sus canciones populares (las de la página son solo las primeras cinco).
  */
 data class ArtistaEnLinea(
     val id: String,
@@ -88,6 +89,7 @@ data class ArtistaEnLinea(
     val banner: String? = null,
     val oyentes: String? = null,
     val similares: List<ArtistaResumen> = emptyList(),
+    val todas: String? = null,
 )
 
 /** Una lista de reproducción de YouTube Music (de su portada: las de actualidad, las del momento…). */

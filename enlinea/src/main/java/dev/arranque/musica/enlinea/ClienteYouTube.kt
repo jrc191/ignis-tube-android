@@ -184,9 +184,12 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         comprobarRed()
         val pagina = tube.artistPage(encontrado.id) ?: return null
         val nombreArtista = pagina.artist.title.ifBlank { encontrado.title }
-        val populares = pagina.sections.firstOrNull { s -> s.items.any { it is SongItem } }?.items.orEmpty()
+        val seccionPopulares = pagina.sections.firstOrNull { s -> s.items.any { it is SongItem } }
+        val populares = seccionPopulares?.items.orEmpty()
             .filterIsInstance<SongItem>().mapNotNull { cancionDe(it, nombreArtista) }
             .distinctBy { it.id }
+        // «Ver todo» de las populares: una lista («VL…») con las cien más escuchadas.
+        val todas = seccionPopulares?.more?.id?.takeIf { it.startsWith("VL") }?.removePrefix("VL")
         val secciones = pagina.sections.mapNotNull { s ->
             val albumes = s.items.filterIsInstance<AlbumItem>().distinctBy { it.id }.map(::albumDe)
             if (albumes.isEmpty()) null
@@ -200,7 +203,7 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         val foto = (encontrado.thumbnail ?: pagina.artist.thumbnail)?.let(::ampliar)
         return ArtistaEnLinea(
             encontrado.id, nombreArtista, foto, populares, secciones,
-            banner = pagina.artist.thumbnail, oyentes = pagina.subscriberCountText, similares = similares,
+            banner = pagina.artist.thumbnail, oyentes = pagina.subscriberCountText, similares = similares, todas = todas,
         )
     }
 
