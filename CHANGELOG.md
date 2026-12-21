@@ -11,6 +11,15 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Estilo Escena**, el de las apps de música de la tele, y el de serie (Ajustes → Apariencia para volver a Material o
+  Cristal): negro, verde intenso y títulos grandes y gruesos. En el móvil, la barra de pestañas sobre un degradado a
+  negro, filtros en píldoras y el mini reproductor del color de la portada.
+- **Ignis Tube TV con el aspecto de las apps de música de la tele** (estilo Escena): barra lateral de iconos con la
+  píldora blanca del foco; Inicio con lo enfocado a lo grande y tarjetas con aro blanco; **reproductor a pantalla
+  completa** con la portada fundida con el negro, botones redondos para el mando, ±10 s en la barra de progreso y los
+  controles que se apartan solos; **buscar con un teclado en pantalla** y los resultados al lado según se escribe;
+  **«Tu biblioteca»** con filtros Todo, Listas, Artistas y Álbumes; y Ajustes con un **perfil** y accesos grandes,
+  entre ellos «Actualizaciones» para instalar la versión nueva desde la propia tele.
 - **Géneros y momentos en Explorar**, como en Apple Music: sin nada buscado, debajo de tus artistas sale una rejilla de
   tarjetas con el color de cada género, una foto teñida de ese color y su nombre. Al tocar una, su página crece desde la
   tarjeta: el nombre en grande, un carrusel con lo destacado y filas de listas. La página ya se pidió al ver la
