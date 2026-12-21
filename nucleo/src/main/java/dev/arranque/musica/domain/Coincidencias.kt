@@ -23,6 +23,17 @@ object NombresMusica {
         return t.replace(signos, " ").trim()
     }
 
+    /** Un paréntesis o corchete de vídeo: «(Video Oficial)», «(Official Music Video)», «[Lyric Video]», «(Audio)». */
+    private val parentesisVideo = Regex("""[(\[][^)\]]*\b(?:video|vídeo|videoclip|audio|lyrics?|letra|visuali[sz]er|visualizador)\b[^)\]]*[)\]]""")
+    /** Lo mismo tras un guion o una barra al final: «LUNA - Video Oficial», «Normal | Official Audio». */
+    private val sufijoVideo = Regex("""\s[-|–]\s*(?:official|oficial)?\s*(?:music\s)?(?:video|vídeo|videoclip|audio|lyric video)(?:\s(?:official|oficial))?\s*$""")
+
+    /**
+     * El título de la canción sin lo que la marca como vídeo o audio, normalizado: «LUNA (Video Oficial)» y «LUNA» son
+     * la misma obra. Un remix o un directo («(Remix)», «(En Vivo)») siguen siendo otra.
+     */
+    fun tituloObra(texto: String): String = normalizar(texto.lowercase().replace(parentesisVideo, " ").replace(sufijoVideo, ""))
+
     /** ¿Es el mismo artista? Compara los nombres normalizados (un nombre vacío no coincide con nada). */
     fun mismoArtista(a: String, b: String): Boolean {
         val na = normalizar(a)
@@ -51,4 +62,38 @@ object CoincidenciasEnLinea {
     /** Las de `enLinea` que no están ya en `locales`, en el mismo orden. */
     fun sinDuplicados(locales: List<Cancion>, enLinea: List<Cancion>): List<Cancion> =
         enLinea.filter { e -> locales.none { mismaCancion(it, e) } }
+
+    /**
+     * La misma canción aunque sea otra grabación o tenga otro id (el videoclip y el audio de YouTube, tu copia y la del
+     * catálogo): mismo título normalizado y algún artista en común, sin mirar la duración. Para no repetirla en una
+     * cola; un remix o un directo llevan otro título y cuentan como otra.
+     */
+    fun mismaObra(a: Cancion, b: Cancion): Boolean {
+        val t = NombresMusica.tituloObra(a.titulo)
+        if (t.isEmpty() || t != NombresMusica.tituloObra(b.titulo)) return false
+        val artistasA = a.artistas.map(NombresMusica::normalizar).filter { it.isNotEmpty() }.toSet()
+        return b.artistas.any { NombresMusica.normalizar(it) in artistasA }
+    }
+
+    /** La lista sin las que repiten una canción anterior según [mismaObra] (se queda la primera), en el mismo orden. */
+    fun sinRepetir(canciones: List<Cancion>): List<Cancion> {
+        val vistas = ObrasVistas()
+        return canciones.filter { vistas.anotar(it) }
+    }
+}
+
+/** Canciones ya vistas según [CoincidenciasEnLinea.mismaObra], por título: comprobar una es rápido aunque haya cientos. */
+class ObrasVistas {
+    private val porTitulo = HashMap<String, MutableList<Set<String>>>()
+
+    /** Apunta la canción; false si ya había otra versión de ella (un título vacío nunca repite). */
+    fun anotar(c: Cancion): Boolean {
+        val t = NombresMusica.tituloObra(c.titulo)
+        if (t.isEmpty()) return true
+        val artistas = c.artistas.map(NombresMusica::normalizar).filter { it.isNotEmpty() }.toSet()
+        val mismas = porTitulo.getOrPut(t) { ArrayList() }
+        if (mismas.any { vistos -> artistas.any { it in vistos } }) return false
+        mismas += artistas
+        return true
+    }
 }

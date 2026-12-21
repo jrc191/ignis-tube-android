@@ -17,9 +17,14 @@ object RadioAutomatica {
         return cola.subList(0, actual + 1).lastOrNull { it.origen == Origen.YOUTUBE }
     }
 
-    /** De lo que propone el catálogo, las que no están ya en la cola, sin repetir y como mucho [MAX]. */
+    /**
+     * De lo que propone el catálogo, las que no están ya en la cola, sin repetir y como mucho [MAX]. «Ya está» cuenta
+     * también otra versión de la misma canción: la radio trae a menudo el videoclip de una que sonó como audio (otro
+     * id), y sonaba repetida al poco.
+     */
     fun nuevas(cola: List<Cancion>, propuestas: List<Cancion>): List<Cancion> {
         val ya = cola.mapTo(HashSet()) { it.id }
-        return propuestas.filter { ya.add(it.id) }.take(MAX)
+        val obras = ObrasVistas().apply { cola.forEach { anotar(it) } }
+        return propuestas.filter { ya.add(it.id) && obras.anotar(it) }.take(MAX)
     }
 }

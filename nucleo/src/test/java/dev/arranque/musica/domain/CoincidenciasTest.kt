@@ -77,4 +77,27 @@ class CoincidenciasTest {
         assertEquals(listOf("Despechá", "Saoko"), CoincidenciasEnLinea.sinDuplicados(locales, yt).map { it.titulo })
         assertEquals(yt, CoincidenciasEnLinea.sinDuplicados(emptyList(), yt))
     }
+
+    @Test fun tituloObraQuitaLoDeVideoPeroNoRemixNiDirecto() {
+        assertEquals("luna", NombresMusica.tituloObra("LUNA (Video Oficial)"))
+        assertEquals("luna", NombresMusica.tituloObra("Luna [Official Music Video]"))
+        assertEquals("luna", NombresMusica.tituloObra("Luna - Video Oficial"))
+        assertEquals("normal", NombresMusica.tituloObra("Normal | Official Audio"))
+        assertEquals("normal", NombresMusica.tituloObra("Normal (Lyric Video)"))
+        assertEquals("normal remix", NombresMusica.tituloObra("Normal (Remix)"))
+        assertEquals("normal en vivo", NombresMusica.tituloObra("Normal (En Vivo)"))
+    }
+
+    @Test fun sinRepetirDejaLaPrimeraVersionDeCadaCancion() {
+        val tuya = local("LUNA", "Feid", 196_000)
+        val lista = listOf(
+            tuya,
+            enLinea("LUNA (Video Oficial)", listOf("Feid", "ATL Jacob"), 230_000),
+            enLinea("Normal", listOf("Feid"), 180_000),
+            enLinea("Luna", listOf("Otro"), 200_000),
+            enLinea("Normal (Remix)", listOf("Feid"), 200_000),
+        )
+        assertEquals(listOf("LUNA", "Normal", "Luna", "Normal (Remix)"), CoincidenciasEnLinea.sinRepetir(lista).map { it.titulo })
+        assertEquals(tuya, CoincidenciasEnLinea.sinRepetir(lista).first())
+    }
 }
