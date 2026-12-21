@@ -92,8 +92,29 @@ private val paletaCristalClara = DatosPaleta(
     Color(0xFFD6E8FF), Color(0xFFE1ECFA), Color(0xFFCFE2FF), Color(0xFFE5E5EA),
 )
 
+/**
+ * Estilo Escena: el de las apps de música de la tele. Siempre oscuro (casi negro, superficies grises sin tinte), verde
+ * intenso de acento con el texto negro encima y gris neutro para lo secundario.
+ */
+private val paletaEscena = DatosPaleta(
+    true, Color(0xFF121212), Color(0xFF181818), Color(0xFF282828), Color(0xFF3E3E3E),
+    Color(0xFF1ED760), Color(0xFF3BE477), Color(0xFF000000),
+    Color(0xFFFFFFFF), Color(0xFFB3B3B3), Color(0xFFF15E6C), Color(0xFF2A1416), Color(0xFFE91429),
+    Color(0xFF0F3D21), Color(0xFF2A2A2A), Color(0xFF1A4D2E), Color(0xFF242424),
+)
+/** En la tele, el lienzo es negro puro: así la imagen de lo enfocado se funde sin borde con el fondo. */
+private val paletaEscenaTele = DatosPaleta(
+    true, Color(0xFF000000), Color(0xFF121212), Color(0xFF242424), Color(0xFF3E3E3E),
+    Color(0xFF1ED760), Color(0xFF3BE477), Color(0xFF000000),
+    Color(0xFFFFFFFF), Color(0xFFB3B3B3), Color(0xFFF15E6C), Color(0xFF2A1416), Color(0xFFE91429),
+    Color(0xFF0F3D21), Color(0xFF2A2A2A), Color(0xFF1A4D2E), Color(0xFF1F1F1F),
+)
+
 /** El estilo Cristal está activo (Ajustes → Apariencia). */
 val esCristal: Boolean get() = Ajustes.estilo == EstiloApp.CRISTAL
+
+/** El estilo Escena está activo (Ajustes → Apariencia): negro, verde y portadas grandes. */
+val esEscena: Boolean get() = Ajustes.estilo == EstiloApp.ESCENA
 
 /** Colores de acento que se pueden elegir en Ajustes → Apariencia (además del propio de cada estilo). */
 object Acentos {
@@ -102,7 +123,7 @@ object Acentos {
         "Azul" to Color(0xFF0A84FF), "Morado" to Color(0xFFBF5AF2), "Rosa" to Color(0xFFFF375F),
     )
     /** El acento propio del estilo, para pintar la opción «Predeterminado». */
-    val delEstilo: Color get() = if (esCristal) Color(0xFF0A84FF) else Color(0xFF76F265)
+    val delEstilo: Color get() = if (esCristal) Color(0xFF0A84FF) else if (esEscena) Color(0xFF1ED760) else Color(0xFF76F265)
     val elegido: Color? get() = lista.getOrNull(Ajustes.acento)?.second
 }
 
@@ -183,6 +204,21 @@ private fun tipografia(): Typography = Typography().let { base ->
         labelLarge = base.labelLarge.copy(letterSpacing = 0.sp), labelMedium = base.labelMedium.copy(letterSpacing = 0.sp),
         labelSmall = base.labelSmall.copy(letterSpacing = 0.sp),
     )
+    // Escena: títulos muy gruesos y apretados, como los de las apps de música de la tele.
+    if (esEscena) return@let t.copy(
+        displayLarge = t.displayLarge.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp),
+        displayMedium = t.displayMedium.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
+        displaySmall = t.displaySmall.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
+        headlineLarge = t.headlineLarge.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
+        headlineMedium = t.headlineMedium.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
+        headlineSmall = t.headlineSmall.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+        titleLarge = t.titleLarge.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+        titleMedium = t.titleMedium.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+        titleSmall = t.titleSmall.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold), bodyLarge = t.bodyLarge.copy(fontFamily = Inter, letterSpacing = 0.sp),
+        bodyMedium = t.bodyMedium.copy(fontFamily = Inter, letterSpacing = 0.sp), bodySmall = t.bodySmall.copy(fontFamily = Inter, letterSpacing = 0.sp),
+        labelLarge = t.labelLarge.copy(fontFamily = Inter, fontWeight = FontWeight.Bold, letterSpacing = 0.sp),
+        labelMedium = t.labelMedium.copy(fontFamily = Inter, letterSpacing = 0.sp), labelSmall = t.labelSmall.copy(fontFamily = Inter, letterSpacing = 0.sp),
+    )
     t.copy(
         displayLarge = t.displayLarge.copy(fontFamily = Manrope), displayMedium = t.displayMedium.copy(fontFamily = Manrope),
         displaySmall = t.displaySmall.copy(fontFamily = Manrope), headlineLarge = t.headlineLarge.copy(fontFamily = Manrope),
@@ -253,6 +289,8 @@ fun TemaMusica(acento: Color? = null, contenido: @Composable () -> Unit) {
     val dinamico = Ajustes.colorDinamico && android.os.Build.VERSION.SDK_INT >= 31
     val cristal = esCristal
     val datos0 = when {
+        // Escena es siempre oscuro y con sus propios colores: ni claro, ni AMOLED, ni color dinámico.
+        esEscena -> if (dev.arranque.musica.tele.Tele.activa) paletaEscenaTele else paletaEscena
         cristal -> if (oscuro) paletaCristalOscura else paletaCristalClara
         dinamico -> paletaDinamica(if (oscuro) androidx.compose.material3.dynamicDarkColorScheme(ctx) else androidx.compose.material3.dynamicLightColorScheme(ctx), oscuro)
         !oscuro -> paletaClara
@@ -261,7 +299,8 @@ fun TemaMusica(acento: Color? = null, contenido: @Composable () -> Unit) {
     }
     // Al cambiar entre claro, oscuro, AMOLED o acento de canción, los colores se funden en una sola pasada (sin doble animación).
     // El de la canción manda; si no, el elegido en Apariencia; si no, el propio del estilo (o el dinámico).
-    val acentoFinal = acento ?: Acentos.elegido
+    // En Escena el verde no cambia con cada canción (salvo que se elija otro acento en Apariencia).
+    val acentoFinal = (if (esEscena) null else acento) ?: Acentos.elegido
     val datos = paletaAnimada(if (acentoFinal != null) paletaConAcento(datos0, acentoFinal, textoBlanco = cristal) else datos0)
     Paleta.datos = datos
     // Iconos de la barra de estado y de navegación legibles sobre el tema (claros en oscuro, oscuros en claro).

@@ -274,6 +274,7 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
 /** Miniatura de cada estilo: Material con su barra de siempre; Cristal, negro con la píldora flotante. */
 @Composable
 private fun MuestraEstilo(e: EstiloApp) {
+    if (e == EstiloApp.ESCENA) { MuestraEscena(); return }
     val cristal = e == EstiloApp.CRISTAL
     val fondo = if (cristal) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color(0xFF121412)
     val acento = if (cristal) androidx.compose.ui.graphics.Color(0xFF0A84FF) else androidx.compose.ui.graphics.Color(0xFF76F265)
@@ -287,6 +288,18 @@ private fun MuestraEstilo(e: EstiloApp) {
         else Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(10.dp).background(androidx.compose.ui.graphics.Color(0xFF1E211E))) {
             Box(Modifier.padding(start = 6.dp, top = 3.dp).size(4.dp).clip(RoundedCornerShape(50)).background(acento))
         }
+    }
+}
+
+/** Miniatura de Escena: negro, una portada grande con su título y el botón verde de reproducir. */
+@Composable
+private fun MuestraEscena() {
+    fun c(v: Long) = androidx.compose.ui.graphics.Color(v)
+    val blanco = androidx.compose.ui.graphics.Color.White
+    Box(Modifier.size(width = 40.dp, height = 56.dp).clip(RoundedCornerShape(8.dp)).background(c(0xFF121212)).border(1.dp, Paleta.Borde, RoundedCornerShape(8.dp))) {
+        Box(Modifier.padding(start = 5.dp, top = 6.dp).size(30.dp, 22.dp).clip(RoundedCornerShape(3.dp)).background(c(0xFF3A3A3A)))
+        Box(Modifier.padding(start = 5.dp, top = 32.dp).size(width = 18.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(blanco))
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 5.dp).size(11.dp).clip(RoundedCornerShape(50)).background(c(0xFF1ED760)))
     }
 }
 

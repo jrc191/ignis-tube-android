@@ -630,6 +630,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             alDesplegar = { plegado.plegada = false },
                             alBuscar = if (destino == null && pestanaVista != PESTANA_AJUSTES && pestanaVista != PESTANA_EXPLORAR) ({ buscando = true }) else null,
                         ) { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = "" }
+                        else if (!horizontal && esEscena) dev.arranque.musica.escena.BarraPestanasEscena(
+                            iconosPestana, titulosPestana, pestanaVista.takeIf { destino == null || it == PESTANA_AJUSTES },
+                        ) { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = "" }
                         else if (!horizontal) NavigationBar(
                             Modifier.background(Paleta.Superficie.copy(alpha = 0.86f))
                                 .then(marca.barra(posicionMarca, { marcaVisible }, 64.dp) { Paleta.ContenedorPrimario }),
