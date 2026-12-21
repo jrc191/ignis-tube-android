@@ -80,7 +80,8 @@ lo anterior está en su CHANGELOG.
 ### Corregido
 
 - **El móvil enseña lo que suena en la tele** aunque se pusiera desde la tele con su mando, con anterior, pausa y
-  siguiente. Antes solo salía si la música se había mandado desde el móvil.
+  siguiente. Antes solo salía si la música se había mandado desde el móvil. «Móvil» sigue en el móvil con la cola de la
+  tele, en la misma canción y el mismo punto, y pausa la tele.
 - En la cola de la tele, quitar, subir y bajar canciones ya se alcanzan con el mando.
 - **La cola se maneja con el mando en la tele**: al abrirla, el foco va a la canción que suena, y cada canción lleva
   botones para subirla y bajarla (arrastrar no se puede con el mando).
