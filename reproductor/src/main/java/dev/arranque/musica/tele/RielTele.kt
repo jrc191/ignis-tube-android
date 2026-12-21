@@ -1,6 +1,7 @@
 package dev.arranque.musica.tele
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -34,7 +36,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +51,7 @@ import dev.arranque.musica.presentation.Iconos
 import dev.arranque.musica.presentation.Manrope
 import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.Portada
+import dev.arranque.musica.presentation.esEscena
 import dev.arranque.musica.presentation.vidrio
 
 /** Ancho de la barra plegada (solo iconos) y desplegada (con los nombres). */
@@ -75,14 +80,24 @@ fun RielTele(
     val estado by Tele.estado.collectAsState()
     val ancho by animateDpAsState(if (abierta) ANCHO_ABIERTA else ANCHO_PLEGADA, tween(140), label = "ancho-riel-tele")
     val pestanas = remember(iconos.size) { List(iconos.size) { FocusRequester() } }
+    // Escena: sin cristal. Plegada, los iconos flotan sobre el negro; desplegada, un velo negro tapa la parte izquierda
+    // del contenido, como el menú de las apps de música de la tele.
+    val escena = esEscena
+    val velo by animateFloatAsState(if (abierta && escena) 1f else 0f, tween(160), label = "velo-riel-tele")
     Box(Modifier.width(HUECO).fillMaxHeight().zIndex(1f)) {
+        if (velo > 0f) Box(
+            Modifier.wrapContentWidth(Alignment.Start, unbounded = true).fillMaxHeight().width(ANCHO_ABIERTA + 260.dp)
+                .graphicsLayer { alpha = velo }
+                .background(Brush.horizontalGradient(0f to Color.Black, 0.55f to Color.Black.copy(alpha = 0.92f), 1f to Color.Transparent)),
+        )
         Column(
             Modifier.wrapContentWidth(Alignment.Start, unbounded = true).fillMaxHeight().padding(start = 8.dp, top = 10.dp, bottom = 10.dp)
                 .onFocusChanged { abierta = it.hasFocus }
                 // Entrar desde el contenido lleva a la pestaña actual.
                 .focusProperties { onEnter = { (seleccionada?.let { pestanas.getOrNull(it) })?.requestFocus() } }
                 .focusGroup()
-                .width(ancho).vidrio(RoundedCornerShape(24.dp)).padding(vertical = 14.dp, horizontal = 6.dp),
+                .width(ancho).then(if (escena) Modifier else Modifier.vidrio(RoundedCornerShape(24.dp)))
+                .padding(vertical = if (escena) 22.dp else 14.dp, horizontal = 6.dp),
         ) {
             Row(Modifier.height(40.dp).padding(start = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Iconos.Llama, null, Modifier.size(26.dp), tint = Paleta.Primario)
@@ -119,17 +134,26 @@ fun RielTele(
 @Composable
 private fun ElementoRiel(icono: ImageVector, titulo: String, activa: Boolean, abierta: Boolean, extra: Modifier, alPulsar: () -> Unit) {
     var foco by remember { mutableStateOf(false) }
-    val forma = RoundedCornerShape(14.dp)
+    val escena = esEscena
+    val forma = if (escena) RoundedCornerShape(50) else RoundedCornerShape(14.dp)
+    // Escena: lo enfocado es una píldora blanca con el icono en negro; la pestaña en la que se está, en blanco; el resto, gris.
     val fondo = when {
+        foco && escena -> Color.White
         foco -> Paleta.Primario.copy(alpha = 0.28f)
-        activa -> Paleta.Texto.copy(alpha = 0.10f)
+        activa && !escena -> Paleta.Texto.copy(alpha = 0.10f)
         else -> Color.Transparent
     }
-    val tinte = if (foco || activa) Paleta.Primario else Paleta.Texto
+    val tinte = when {
+        escena && foco -> Color.Black
+        escena && activa -> Color.White
+        escena -> Paleta.TextoSec
+        foco || activa -> Paleta.Primario
+        else -> Paleta.Texto
+    }
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).height(44.dp).then(extra)
+        Modifier.fillMaxWidth().padding(vertical = if (escena) 4.dp else 2.dp).height(44.dp).then(extra)
             .onFocusChanged { foco = it.isFocused }
-            .clip(forma).background(fondo).then(if (foco) Modifier.border(2.dp, Paleta.Primario, forma) else Modifier)
+            .clip(forma).background(fondo).then(if (foco && !escena) Modifier.border(2.dp, Paleta.Primario, forma) else Modifier)
             .clickable(interactionSource = null, indication = null, onClick = alPulsar)
             .padding(start = 11.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -139,6 +163,8 @@ private fun ElementoRiel(icono: ImageVector, titulo: String, activa: Boolean, ab
             Spacer(Modifier.width(14.dp))
             Text(titulo, fontSize = 16.sp, color = tinte, fontWeight = if (activa || foco) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
         }
+        // Escena plegada: un punto verde bajo el icono de la pestaña en la que se está.
+        if (escena && activa && !abierta && !foco) Box(Modifier.padding(start = 3.dp).size(5.dp).clip(CircleShape).background(Paleta.Primario))
     }
 }
 
@@ -147,10 +173,11 @@ private fun Sonando(c: Cancion, abierta: Boolean, alPulsar: () -> Unit) {
     var foco by remember { mutableStateOf(false) }
     val forma = RoundedCornerShape(14.dp)
     val lado: Dp = 36.dp
+    val escena = esEscena
     Row(
         Modifier.fillMaxWidth().onFocusChanged { foco = it.isFocused }.clip(forma)
-            .background(if (foco) Paleta.Primario.copy(alpha = 0.28f) else Color.Transparent)
-            .then(if (foco) Modifier.border(2.dp, Paleta.Primario, forma) else Modifier)
+            .background(if (foco) (if (escena) Color.White.copy(alpha = 0.16f) else Paleta.Primario.copy(alpha = 0.28f)) else Color.Transparent)
+            .then(if (foco) Modifier.border(2.dp, if (escena) Color.White else Paleta.Primario, forma) else Modifier)
             .clickable(interactionSource = null, indication = null, onClick = alPulsar).padding(4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Start,
     ) {

@@ -61,6 +61,7 @@ import dev.arranque.musica.presentation.Manrope
 import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.Portada
 import dev.arranque.musica.presentation.ReproductorViewModel
+import dev.arranque.musica.presentation.esEscena
 import dev.arranque.musica.tube.ArtistasEnLinea
 import dev.arranque.musica.tube.ArtistasSeguidos
 import dev.arranque.musica.tube.IconosTube
@@ -71,13 +72,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /** La imagen de una tarjeta: la portada de una canción (uri) o una imagen de YouTube Music (url). */
-private sealed interface Imagen {
+internal sealed interface Imagen {
     data class DeCancion(val uri: String?) : Imagen
     data class DeUrl(val url: String?) : Imagen
 }
 
 /** Una tarjeta de Inicio. `etiqueta` es la de su fila («Mixes para ti»): sale encima del título grande al enfocarla. */
-private class Tarjeta(
+internal class Tarjeta(
     val clave: String,
     val titulo: String,
     val subtitulo: String,
@@ -190,20 +191,29 @@ fun InicioTele(
         }
         Column(Modifier.fillMaxSize()) {
             // Lo enfocado, a lo grande.
-            Column(Modifier.fillMaxWidth().height(210.dp).padding(start = 32.dp, top = 40.dp, end = 32.dp)) {
+            Column(Modifier.fillMaxWidth().height(if (esEscena) 250.dp else 210.dp).padding(start = 32.dp, top = if (esEscena) 64.dp else 40.dp, end = 32.dp)) {
                 destacada?.let { d ->
-                    Text(d.etiqueta, fontSize = 15.sp, color = Paleta.TextoSec, fontWeight = FontWeight.SemiBold)
+                    // Escena: el título aún más grande y grueso, apretado, como en las apps de música de la tele.
+                    val escena = esEscena
+                    Text(d.etiqueta, fontSize = if (escena) 17.sp else 15.sp, color = if (escena) Paleta.Texto else Paleta.TextoSec, fontWeight = if (escena) FontWeight.Bold else FontWeight.SemiBold)
                     Spacer(Modifier.height(6.dp))
-                    Text(d.titulo, fontSize = 42.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 46.sp)
+                    Text(
+                        d.titulo, fontSize = if (escena) 54.sp else 42.sp, fontWeight = if (escena) FontWeight.ExtraBold else FontWeight.Bold, fontFamily = Manrope,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = if (escena) 58.sp else 46.sp,
+                        letterSpacing = if (escena) (-1).sp else androidx.compose.ui.unit.TextUnit.Unspecified,
+                    )
                     Spacer(Modifier.height(6.dp))
-                    Text(d.subtitulo, fontSize = 16.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(d.subtitulo, fontSize = if (escena) 17.sp else 16.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 40.dp)) {
                 filas.forEachIndexed { n, f ->
                     item(key = "fila-${f.titulo}") {
                         Column {
-                            Text(f.titulo, Modifier.padding(start = 32.dp, top = if (n == 0) 0.dp else 18.dp, bottom = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope)
+                            Text(
+                                f.titulo, Modifier.padding(start = 32.dp, top = if (n == 0) 0.dp else 18.dp, bottom = 10.dp),
+                                fontSize = if (esEscena) 22.sp else 20.sp, fontWeight = if (esEscena) FontWeight.ExtraBold else FontWeight.Bold, fontFamily = Manrope,
+                            )
                             LazyRow(contentPadding = PaddingValues(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(f.tarjetas, key = { it.clave }, contentType = { "tarjeta" }) { t ->
                                     val req = if (n == 0 && t === f.tarjetas.first()) Modifier.focusRequester(primera) else Modifier
@@ -219,20 +229,23 @@ fun InicioTele(
 }
 
 @Composable
-private fun TarjetaTele(t: Tarjeta, extra: Modifier, alEnfocar: () -> Unit) {
+internal fun TarjetaTele(t: Tarjeta, extra: Modifier, alEnfocar: () -> Unit) {
     var foco by remember { mutableStateOf(false) }
-    val escala by animateFloatAsState(if (foco) 1.08f else 1f, label = "escala-tarjeta-tele")
-    val forma: Shape = if (t.redonda) CircleShape else RoundedCornerShape(10.dp)
+    val escena = esEscena
+    val escala by animateFloatAsState(if (foco) (if (escena) 1.05f else 1.08f) else 1f, label = "escala-tarjeta-tele")
+    val forma: Shape = if (t.redonda) CircleShape else RoundedCornerShape(if (escena) 6.dp else 10.dp)
+    // Escena: el foco es un aro blanco, como en las apps de música de la tele (el verde se reserva para lo que suena).
+    val aro = if (escena) Color.White else Paleta.Primario
     Column(Modifier.width(150.dp).padding(top = 6.dp)) {
         // El foco: la tarjeta crece y lleva un aro del color de acento con su misma forma (también en las redondas, donde
         // el borde cuadrado de la indicación quedaba recortado y casi no se veía).
         Box(
             Modifier.graphicsLayer { scaleX = escala; scaleY = escala }.then(extra)
                 .onFocusChanged { foco = it.isFocused; if (it.isFocused) alEnfocar() }
-                .then(if (foco) Modifier.border(3.dp, Paleta.Primario, forma).padding(5.dp) else Modifier.padding(5.dp))
+                .then(if (foco) Modifier.border(3.dp, aro, forma).padding(5.dp) else Modifier.padding(5.dp))
                 .clip(forma).clickable(interactionSource = null, indication = null, onClick = t.alPulsar),
         ) {
-            ImagenTarjeta(t, 140.dp, forma)
+            ImagenTarjeta(t, 140.dp, if (t.redonda) forma else RoundedCornerShape(if (escena) 4.dp else 10.dp))
             t.icono?.let { ic ->
                 Box(Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Paleta.Lienzo.copy(alpha = 0.75f)).padding(5.dp)) {
                     Icon(ic, null, Modifier.size(16.dp), tint = Paleta.Primario)
@@ -248,7 +261,7 @@ private fun TarjetaTele(t: Tarjeta, extra: Modifier, alEnfocar: () -> Unit) {
 @Composable
 private fun ImagenTarjeta(t: Tarjeta, lado: Dp, forma: Shape) {
     when (val i = t.imagen) {
-        is Imagen.DeCancion -> Portada(i.uri, lado, lado = 300, esquina = if (t.redonda) lado / 2 else 10.dp)
+        is Imagen.DeCancion -> Portada(i.uri, lado, lado = 300, esquina = if (t.redonda) lado / 2 else if (esEscena) 4.dp else 10.dp)
         is Imagen.DeUrl -> if (i.url != null) ImagenEnLinea(i.url, lado, forma, null)
         else Box(Modifier.size(lado).clip(forma).background(Brush.linearGradient(listOf(Paleta.Primario.copy(alpha = 0.55f), Paleta.Elevada))), contentAlignment = Alignment.Center) {
             Icon(t.icono ?: Iconos.Nota, null, Modifier.size(lado / 3), tint = Paleta.Texto)
