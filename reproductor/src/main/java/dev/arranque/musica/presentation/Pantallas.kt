@@ -4,6 +4,7 @@ package dev.arranque.musica.presentation
 
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -387,6 +388,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     // quedaba en la que ya no está y el mando no respondía hasta pulsar varias veces; y la barra se quedaba desplegada).
     val focoContenido = remember { androidx.compose.ui.focus.FocusRequester() }
     val focoReproductor = remember { androidx.compose.ui.focus.FocusRequester() }
+    var focoPerdidoReproductor by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var pestanaElegida by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     LaunchedEffect(destino, buscando, pestanaElegida) {
         if (!tele) return@LaunchedEffect
@@ -905,10 +907,22 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
             ) {
                 CompositionLocalProvider(LocalVisibilidadAnimada provides this) {
                     // Ignis Tube TV: mientras está abierto, el foco no sale de él (antes el mando movía a ciegas lo de detrás).
-                    Box(if (tele) Modifier.focusRequester(focoReproductor).focusProperties { onExit = { cancelFocusChange() } }.focusGroup() else Modifier) {
+                    // Y si se pierde (el botón enfocado deja de existir: otra canción, la letra, volver de la cola), vuelve
+                    // a él: sin nada enfocado, el mando no hacía nada o movía lo de detrás.
+                    Box(
+                        if (tele) Modifier.focusRequester(focoReproductor).focusProperties { onExit = { cancelFocusChange() } }
+                            .onFocusChanged { if (!it.hasFocus) focoPerdidoReproductor++ }.focusGroup()
+                        else Modifier,
+                    ) {
                         PantallaReproductorVivo(rep, onAnadir = { paraListas = listOf(it) }, onOpciones = { c, extra -> abrirOpciones(c, extra) }, onArtista = { irAlArtistaDe(it) })
                     }
                 }
+            }
+            LaunchedEffect(focoPerdidoReproductor) {
+                if (!tele || focoPerdidoReproductor == 0 || !(mostrar && estado.actual != null)) return@LaunchedEffect
+                // Unos fotogramas: lo nuevo (la otra canción, la cola) ya está compuesto; si algo tomó el foco, se deja.
+                repeat(3) { androidx.compose.runtime.withFrameNanos { } }
+                if (mostrar && estado.actual != null) runCatching { focoReproductor.requestFocus() }
             }
             // Ignis Tube TV: al abrir el reproductor el foco va a él y, al cerrarlo, vuelve a la pantalla.
             LaunchedEffect(mostrar && estado.actual != null) {
