@@ -75,7 +75,34 @@ data class EstadoTeleRed(
     val duracionMs: Long = 0,
     /** Para enseñar la portada en el móvil: la uri de la canción en la tele (yt://… o la del móvil). */
     val uri: String? = null,
+    /**
+     * Su cola alrededor de lo que suena ([ColaTele.trozo]), para seguirla en el móvil. Solo va cuando cambió (o de vez en
+     * cuando); null = la misma que la última vez, la de [firmaCola]. [indiceCola] es la que suena dentro del trozo.
+     */
+    val cola: List<CancionMando>? = null,
+    val indiceCola: Int = -1,
+    val firmaCola: Int = 0,
 )
+
+/** La cola de la tele que se cuenta al móvil: no entera (puede ser muy larga), sino lo que rodea a la que suena. */
+object ColaTele {
+    /** Las que van antes de la que suena (por si se vuelve atrás) y las que van después. */
+    const val ANTES = 20
+    const val DESPUES = 300
+    /** Cada cuánto se manda aunque no cambie: el móvil pudo reiniciarse y perderla. */
+    const val REPETIR_MS = 30_000L
+
+    /** El trozo de `cola` alrededor de `indice` y dónde queda `indice` dentro de él; vacío si no suena nada. */
+    fun trozo(cola: List<CancionMando>, indice: Int): Pair<List<CancionMando>, Int> {
+        if (indice !in cola.indices) return emptyList<CancionMando>() to -1
+        val desde = (indice - ANTES).coerceAtLeast(0)
+        val hasta = (indice + DESPUES + 1).coerceAtMost(cola.size)
+        return cola.subList(desde, hasta).toList() to indice - desde
+    }
+
+    /** Lo que identifica un trozo: si no cambia, no hace falta volver a mandarlo. */
+    fun firma(trozo: List<CancionMando>): Int = trozo.map { it.id }.hashCode()
+}
 
 /** Órdenes pendientes de una tele, numeradas. Guarda solo las últimas: una tele que se pierde muchas no las necesita. */
 class ColaOrdenes(private val max: Int = 50) {
