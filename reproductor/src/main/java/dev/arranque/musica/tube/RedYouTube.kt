@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Ajustes propios de Ignis Tube (sección «YouTube Music»). Van aparte de los de Ignis, en su propio archivo de
  * preferencias, para que traer cambios de Ignis Música no choque aquí. Los dos interruptores empiezan apagados.
+ * En la tele no existen: está siempre en la red de casa y, sin el móvil, todo sale de YouTube Music.
  */
 object AjustesTube {
     private lateinit var prefs: SharedPreferences
@@ -32,16 +33,22 @@ object AjustesTube {
     /** Al acabar la cola sigue sonando música parecida a la última canción de YouTube. */
     var radioAutomatica by mutableStateOf(true); private set
 
+    /** Si es la app de la tele (paquete dev.arranque.tube.tele…): sin ahorro de datos ni «Solo con Wi-Fi». */
+    var enTele = false
+        private set
+
     fun iniciar(contexto: Context) {
         if (::prefs.isInitialized) return
         prefs = contexto.applicationContext.getSharedPreferences("tube_ajustes", Context.MODE_PRIVATE)
-        ahorroDatos = prefs.getBoolean("ahorro_datos", false)
-        soloWifi = prefs.getBoolean("solo_wifi", false)
+        enTele = contexto.packageName.startsWith("dev.arranque.tube.tele")
+        // En la tele se ignora lo guardado: si alguna vez se encendieron, la dejaban sin portadas ni música por adelantado.
+        ahorroDatos = !enTele && prefs.getBoolean("ahorro_datos", false)
+        soloWifi = !enTele && prefs.getBoolean("solo_wifi", false)
         radioAutomatica = prefs.getBoolean("radio_automatica", true)
     }
 
-    fun fijarAhorroDatos(v: Boolean) { ahorroDatos = v; prefs.edit().putBoolean("ahorro_datos", v).apply() }
-    fun fijarSoloWifi(v: Boolean) { soloWifi = v; prefs.edit().putBoolean("solo_wifi", v).apply() }
+    fun fijarAhorroDatos(v: Boolean) { if (enTele) return; ahorroDatos = v; prefs.edit().putBoolean("ahorro_datos", v).apply() }
+    fun fijarSoloWifi(v: Boolean) { if (enTele) return; soloWifi = v; prefs.edit().putBoolean("solo_wifi", v).apply() }
     fun fijarRadioAutomatica(v: Boolean) { radioAutomatica = v; prefs.edit().putBoolean("radio_automatica", v).apply() }
 }
 
@@ -52,6 +59,8 @@ object AjustesTube {
  */
 object RedDelMovil {
     private var cm: ConnectivityManager? = null
+    /** Si el sistema avisa de los cambios: entonces manda lo avisado (ver [actual]). */
+    @Volatile private var conAvisos = false
     private val _estado = MutableStateFlow(EstadoRed(conectada = true, dePago = false))
     val estado: StateFlow<EstadoRed> = _estado.asStateFlow()
 
@@ -63,16 +72,22 @@ object RedDelMovil {
         try {
             c.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { _estado.value = deCapacidades(caps) }
-                override fun onLost(network: Network) { _estado.value = actual() }
-                override fun onAvailable(network: Network) { _estado.value = actual() }
+                override fun onLost(network: Network) { _estado.value = preguntar() }
+                override fun onAvailable(network: Network) { c.getNetworkCapabilities(network)?.let { _estado.value = deCapacidades(it) } }
             })
+            conAvisos = true
         } catch (_: RuntimeException) {
             // Sin aviso de cambios (límite de callbacks): se sigue leyendo al consultar.
         }
     }
 
-    /** La red de ahora mismo, preguntando al sistema. */
-    fun actual(): EstadoRed {
+    /**
+     * La red de ahora. Con los avisos del sistema, la última avisada: preguntar al momento no vale con la pantalla
+     * bloqueada, porque Android puede decir que no hay red activa aunque la haya (y se saltaban las canciones de YouTube).
+     */
+    fun actual(): EstadoRed = if (conAvisos) _estado.value else preguntar()
+
+    private fun preguntar(): EstadoRed {
         val c = cm ?: return _estado.value
         return try {
             deCapacidades(c.getNetworkCapabilities(c.activeNetwork))
@@ -96,6 +111,7 @@ object RedYouTube {
 
     fun iniciar(contexto: Context) {
         AjustesTube.iniciar(contexto)
+        ArtistasSeguidos.iniciar(contexto)
         RedDelMovil.iniciar(contexto)
         dev.arranque.musica.enlinea.YouTubeMusic.politica = politica
         dev.arranque.musica.player.FuentesEnLinea.politica = politica
@@ -109,6 +125,13 @@ object RedYouTube {
             if (politica.permitida()) dev.arranque.musica.enlinea.YouTubeMusic.miniatura(id) else null
         }
     }
+}
+
+/** Si ahora se pueden oír canciones de YouTube Music (hay red y está permitida); se redibuja si cambia. */
+@Composable
+fun rememberYouTubeDisponible(): Boolean {
+    val red by RedDelMovil.estado.collectAsState()
+    return ReglasRed.disponible(AjustesTube.soloWifi, red)
 }
 
 /** Si ahora se puede usar YouTube Music; se redibuja al cambiar la red o el ajuste «Solo con Wi-Fi». */

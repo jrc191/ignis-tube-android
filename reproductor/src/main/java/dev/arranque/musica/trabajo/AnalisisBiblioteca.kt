@@ -55,7 +55,8 @@ class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : Coro
         /** Activa (o quita) el análisis periódico mientras carga. Se puede llamar siempre: si ya está programado, no cambia. */
         fun programar(contexto: Context, activo: Boolean) {
             val wm = WorkManager.getInstance(contexto)
-            if (!activo) { wm.cancelUniqueWork(PERIODICO); return }
+            // En la tele (Ignis Tube TV) analiza el móvil: aquí no se decodifica nada.
+            if (!activo || dev.arranque.musica.tele.Tele.activa) { wm.cancelUniqueWork(PERIODICO); return }
             val peticion = PeriodicWorkRequestBuilder<AnalisisBiblioteca>(6, TimeUnit.HOURS).setConstraints(alCargar).build()
             wm.enqueueUniquePeriodicWork(PERIODICO, ExistingPeriodicWorkPolicy.KEEP, peticion)
         }
@@ -85,6 +86,7 @@ class AnalisisBiblioteca(contexto: Context, parametros: WorkerParameters) : Coro
          * (la que está en marcha pudo empezar antes de que llegaran las nuevas).
          */
         fun analizarNuevas(contexto: Context) {
+            if (dev.arranque.musica.tele.Tele.activa) return
             val peticion = OneTimeWorkRequestBuilder<AnalisisBiblioteca>()
                 .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
                 .setInputData(androidx.work.workDataOf(SEGUIR to true)).build()

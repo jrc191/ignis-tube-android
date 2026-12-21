@@ -94,7 +94,7 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
             item { Seccion("YouTube Music") }
             item {
                 Tarjeta {
-                    FilaAjuste(dev.arranque.musica.tube.IconosTube.Explorar, "YouTube Music", "Ahorro de datos y «Solo con Wi-Fi»", alYouTube)
+                    FilaAjuste(dev.arranque.musica.tube.IconosTube.Explorar, "YouTube Music", if (dev.arranque.musica.tube.AjustesTube.enTele) "Artistas que sigues y radio al acabar la cola" else "Ahorro de datos y «Solo con Wi-Fi»", alYouTube)
                 }
             }
             item { Seccion("Ignis") }
@@ -102,13 +102,15 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
         item {
             Tarjeta {
                 FilaAjuste(Iconos.Paleta, "Apariencia", "Tema, colores, fuente, tamaño y animaciones", alApariencia)
-                FilaAjuste(Iconos.Carpeta, "Librería local", "Carpetas, escaneo y limpieza", alLibreria)
+                // Ignis Tube TV: la biblioteca es la del móvil emparejado.
+                if (dev.arranque.musica.tele.Tele.activa) FilaAjuste(Iconos.Biblioteca, "Tu móvil", "Emparejar, sincronizar y olvidar", alLibreria)
+                else FilaAjuste(Iconos.Carpeta, "Librería local", "Carpetas, escaneo y limpieza", alLibreria)
                 FilaAjuste(Iconos.Letra, "Letra", "Tamaño, desfase y pantalla encendida", alLetra)
                 FilaAjuste(Iconos.Altavoz, "Sonido", "Normalización, fundido, silencios, velocidad y salida USB", alSonido)
                 if (alOverlay != null) FilaAjuste(Iconos.Siguiente, "Mini controlador flotante", "Anterior, pausa y siguiente sobre Waze, Google Maps…", alOverlay)
                 FilaAjuste(Iconos.Ecualizador, "Ecualizador", "Presets y ajuste por bandas", alEcualizador)
                 FilaAjuste(Iconos.Estadisticas, "Estadísticas de escucha", "Lo que más escuchas, solo en este móvil", alEstadisticas)
-                FilaAjuste(Iconos.Compartir, "Compartir con la tele", "Tu biblioteca en Google TV por la red de casa", alTele)
+                if (!dev.arranque.musica.tele.Tele.activa) FilaAjuste(Iconos.Compartir, "Compartir con la tele", "Tu biblioteca en Google TV por la red de casa", alTele)
             }
         }
         item { Seccion("Novedades") }
@@ -272,6 +274,7 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
 /** Miniatura de cada estilo: Material con su barra de siempre; Cristal, negro con la píldora flotante. */
 @Composable
 private fun MuestraEstilo(e: EstiloApp) {
+    if (e == EstiloApp.ESCENA) { MuestraEscena(); return }
     val cristal = e == EstiloApp.CRISTAL
     val fondo = if (cristal) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color(0xFF121412)
     val acento = if (cristal) androidx.compose.ui.graphics.Color(0xFF0A84FF) else androidx.compose.ui.graphics.Color(0xFF76F265)
@@ -285,6 +288,18 @@ private fun MuestraEstilo(e: EstiloApp) {
         else Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(10.dp).background(androidx.compose.ui.graphics.Color(0xFF1E211E))) {
             Box(Modifier.padding(start = 6.dp, top = 3.dp).size(4.dp).clip(RoundedCornerShape(50)).background(acento))
         }
+    }
+}
+
+/** Miniatura de Escena: negro, una portada grande con su título y el botón verde de reproducir. */
+@Composable
+private fun MuestraEscena() {
+    fun c(v: Long) = androidx.compose.ui.graphics.Color(v)
+    val blanco = androidx.compose.ui.graphics.Color.White
+    Box(Modifier.size(width = 40.dp, height = 56.dp).clip(RoundedCornerShape(8.dp)).background(c(0xFF121212)).border(1.dp, Paleta.Borde, RoundedCornerShape(8.dp))) {
+        Box(Modifier.padding(start = 5.dp, top = 6.dp).size(30.dp, 22.dp).clip(RoundedCornerShape(3.dp)).background(c(0xFF3A3A3A)))
+        Box(Modifier.padding(start = 5.dp, top = 32.dp).size(width = 18.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(blanco))
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 5.dp).size(11.dp).clip(RoundedCornerShape(50)).background(c(0xFF1ED760)))
     }
 }
 
@@ -817,11 +832,29 @@ fun PantallaAjustesTele() {
 
 /** Ignis Tube: «Ahorro de datos» y «Solo con Wi-Fi», independientes y apagados de serie. */
 @Composable
-fun PantallaAjustesYouTube() {
+fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
     val t = dev.arranque.musica.tube.AjustesTube
+    val seguidos by dev.arranque.musica.tube.ArtistasSeguidos.lista.collectAsState()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
-        item { Seccion("Datos") }
+        // Se siguen desde la estrella de la página de cada artista; aquí se ven todos y se abre su página.
+        item { Seccion("Artistas que sigues") }
         item {
+            Tarjeta {
+                if (seguidos.isEmpty()) Text(
+                    "Ninguno todavía. Pulsa la estrella en la página de un artista: como seguidor, lo suyo sale antes en las búsquedas y en Explorar; como fan, además te avisa de sus novedades.",
+                    Modifier.padding(16.dp), fontSize = 13.sp, color = Paleta.TextoSec,
+                )
+                seguidos.forEach { s ->
+                    FilaAjuste(
+                        if (s.modo == dev.arranque.musica.domain.ModoSeguir.FAN) dev.arranque.musica.tube.IconosTube.Campana else dev.arranque.musica.tube.IconosTube.EstrellaLlena,
+                        s.nombre, if (s.modo == dev.arranque.musica.domain.ModoSeguir.FAN) "Fan: te avisa de sus novedades" else "Seguidor",
+                    ) { abrirArtista(s.nombre) }
+                }
+            }
+        }
+        // En la tele no hay datos que ahorrar: siempre en la red de casa.
+        if (!t.enTele) item { Seccion("Datos") }
+        if (!t.enTele) item {
             Tarjeta {
                 FilaInterruptor(
                     Iconos.Altavoz, "Ahorro de datos",

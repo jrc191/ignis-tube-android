@@ -9,6 +9,11 @@ enum class Origen { LOCAL, YOUTUBE }
  */
 object UriEnLinea {
     const val ESQUEMA = "yt://"
+    /**
+     * Carpeta con que se guardan en la base las canciones de YouTube Music que se ponen en listas. No es una carpeta del
+     * móvil: esas canciones no salen en la biblioteca, solo en sus listas.
+     */
+    const val CARPETA = "youtube:"
 
     /** Un id de vídeo de YouTube: 11 caracteres de base64 para URL. */
     private val idValido = Regex("[A-Za-z0-9_-]{11}")
@@ -40,23 +45,67 @@ fun cancionEnLinea(videoId: String, titulo: String, artistas: List<String>, albu
         lrcUri = null,
     )
 
-/** Lo que devuelve una búsqueda en el catálogo en línea. */
-data class ResultadosEnLinea(val canciones: List<Cancion>)
+/** El resultado que el catálogo pone primero en una búsqueda («resultado principal»): una canción, un artista o un disco. */
+sealed interface ElementoEnLinea {
+    data class DeCancion(val cancion: Cancion) : ElementoEnLinea
+    data class DeArtista(val artista: ArtistaResumen) : ElementoEnLinea
+    data class DeDisco(val disco: AlbumEnLinea) : ElementoEnLinea
+}
+
+/** Lo que devuelve una búsqueda en el catálogo en línea: el resultado principal, artistas, discos y canciones. */
+data class ResultadosEnLinea(
+    val canciones: List<Cancion>,
+    val principal: ElementoEnLinea? = null,
+    val artistas: List<ArtistaResumen> = emptyList(),
+    val albumes: List<AlbumEnLinea> = emptyList(),
+)
 
 /** Un álbum o single del catálogo en línea. `id` es el de su página (browseId); `miniatura`, una URL https. */
-data class AlbumEnLinea(val id: String, val titulo: String, val anio: Int?, val miniatura: String?)
+data class AlbumEnLinea(val id: String, val titulo: String, val anio: Int?, val miniatura: String?, val artista: String = "")
 
-/** Una fila de álbumes de la página de un artista, con el título que le da el catálogo («Álbumes», «Sencillos»…). */
-data class SeccionAlbumes(val titulo: String, val albumes: List<AlbumEnLinea>)
+/** Enlace opaco del catálogo a una página con más elementos («ver todo» de una sección). */
+data class EnlaceEnLinea(val id: String, val params: String?)
 
-/** Lo que el catálogo en línea sabe de un artista: su foto, sus canciones populares y sus discos. */
+/**
+ * Una fila de álbumes de la página de un artista, con el título que le da el catálogo («Álbumes», «Sencillos»…).
+ * `mas`: hay más de los que se ven y se pueden pedir con [CatalogoEnLinea.mas].
+ */
+data class SeccionAlbumes(val titulo: String, val albumes: List<AlbumEnLinea>, val mas: EnlaceEnLinea? = null)
+
+/** Un artista en una lista (similares, seguidos): lo justo para enseñarlo y abrir su página. */
+data class ArtistaResumen(val id: String, val nombre: String, val foto: String?)
+
+/**
+ * Lo que el catálogo en línea sabe de un artista: su foto (cuadrada), el banner de su cabecera (apaisado), sus oyentes
+ * («37,4 M oyentes mensuales», como lo dé el catálogo), sus canciones populares, sus discos y artistas parecidos.
+ * `todas`: la lista del catálogo con todas sus canciones populares (las de la página son solo las primeras cinco).
+ */
 data class ArtistaEnLinea(
     val id: String,
     val nombre: String,
     val foto: String?,
     val populares: List<Cancion>,
     val secciones: List<SeccionAlbumes>,
+    val banner: String? = null,
+    val oyentes: String? = null,
+    val similares: List<ArtistaResumen> = emptyList(),
+    val todas: String? = null,
 )
+
+/** Una lista de reproducción de YouTube Music (de su portada: las de actualidad, las del momento…). */
+data class ListaEnLinea(val id: String, val titulo: String, val autor: String, val miniatura: String?)
+
+/**
+ * Un género o un momento de YouTube Music («Pop latino», «Para entrenar»): lo que abre su página (`id` y `params`), su
+ * nombre, su color (ARGB, si el catálogo lo da) y el grupo en el que sale («Géneros», «Estados de ánimo y momentos»).
+ */
+data class GeneroEnLinea(val id: String, val params: String?, val titulo: String, val color: Long?, val grupo: String?)
+
+/** Una fila de la página de un género: su título y sus listas. */
+data class SeccionListas(val titulo: String, val listas: List<ListaEnLinea>)
+
+/** Un disco con sus canciones. `tipo` es el que da el catálogo («Álbum», «EP», «Sencillo»…), si lo da. */
+data class DiscoEnLinea(val album: AlbumEnLinea, val tipo: String?, val artista: String, val canciones: List<Cancion>)
 
 /** Catálogo en línea (YouTube Music). Lanza excepción si no hay red o el servicio falla. */
 interface CatalogoEnLinea {
@@ -70,6 +119,18 @@ interface CatalogoEnLinea {
      * ninguno que coincida.
      */
     suspend fun artista(nombre: String): ArtistaEnLinea?
+    /** Un disco (por el id de [AlbumEnLinea]) con sus canciones, o null si no existe. */
+    suspend fun disco(id: String): DiscoEnLinea?
+    /** Todos los discos de una sección que tiene más de los que se ven. */
+    suspend fun mas(enlace: EnlaceEnLinea): List<AlbumEnLinea>
+    /** Las listas que destaca ahora el catálogo en su portada. */
+    suspend fun listasActuales(): List<ListaEnLinea>
+    /** Las canciones de una lista del catálogo. */
+    suspend fun cancionesDeLista(id: String): List<Cancion>
+    /** Los géneros y momentos del catálogo, en su orden. */
+    suspend fun generos(): List<GeneroEnLinea>
+    /** Las filas de listas de la página de un género. */
+    suspend fun paginaGenero(id: String, params: String?): List<SeccionListas>
     /** Miniatura de la canción (URL https), si se conoce. */
     fun miniatura(videoId: String): String?
 }

@@ -108,13 +108,13 @@ private fun LazyListScope.contenidoCarpeta(
 ) {
     if (contenido.subcarpetas.isNotEmpty()) {
         item(key = "titulo-carpetas") { Encabezado("CARPETAS  ${contenido.subcarpetas.size}") }
-        items(contenido.subcarpetas, key = { "c|" + it.ruta.partes.joinToString("/") + "|" + it.ruta.raiz }) { s ->
+        items(contenido.subcarpetas, key = { "c|" + it.ruta.partes.joinToString("/") + "|" + it.ruta.raiz }, contentType = { "carpeta" }) { s ->
             FilaCarpeta(s, { alAbrir(s.ruta) }) { rep.reproducir(s.canciones, 0) }
         }
     }
     if (contenido.canciones.isNotEmpty()) {
         item(key = "titulo-canciones") { Encabezado("CANCIONES  ${contenido.canciones.size}") }
-        itemsIndexed(contenido.canciones, key = { _, c -> "s|" + c.id }) { i, c ->
+        itemsIndexed(contenido.canciones, key = { _, c -> "s|" + c.id }, contentType = { _, _ -> "cancion" }) { i, c ->
             FilaCancion(c, c.id == actual, { rep.reproducir(contenido.canciones, i) }, { alMenu(c) })
         }
     }

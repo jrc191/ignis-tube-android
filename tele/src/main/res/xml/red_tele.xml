@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El móvil sirve la biblioteca por HTTP en la red de casa (contrato v1), en una IP que no se conoce de antemano: se
+     permite HTTP sin cifrar. Lo de Internet (YouTube Music) va siempre por HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

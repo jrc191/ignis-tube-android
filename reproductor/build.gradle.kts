@@ -24,7 +24,8 @@ android {
         applicationId = "dev.arranque.tube"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        // La CI numera cada APK de prueba con su ejecución (-PcodigoVersion): así la app sabe si hay uno más nuevo.
+        versionCode = (project.findProperty("codigoVersion") as String?)?.toIntOrNull() ?: 1
         versionName = "0.1.0-dev"
         // Para compilar rápido en local solo se empaqueta arm64 (FFmpeg pesa mucho). -PabiTodas mete las cuatro
         // arquitecturas en un solo APK y -PporAbi (lo usa la publicación) saca un APK por arquitectura más el universal.

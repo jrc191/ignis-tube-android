@@ -88,6 +88,8 @@ object EtiquetasAudio {
     fun portada(contexto: Context, uri: Uri, maxLado: Int): Bitmap? {
         // Ignis Tube: las canciones de YouTube no tienen archivo; su portada es la miniatura.
         if (uri.scheme == "yt") return dev.arranque.musica.tube.MiniaturasEnLinea.cargar(uri.toString(), maxLado)
+        // Ignis Tube TV: las del móvil emparejado, se piden al móvil.
+        if (uri.scheme == "http") return FuenteRemota.actual?.portada(uri.toString(), maxLado)
         val r = MediaMetadataRetriever()
         return try {
             r.setDataSource(contexto, uri)
@@ -96,7 +98,7 @@ object EtiquetasAudio {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
             var muestra = 1
             while (o.outWidth / (muestra * 2) >= maxLado && o.outHeight / (muestra * 2) >= maxLado) muestra *= 2
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = muestra })
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, dev.arranque.musica.tele.opcionesImagen(muestra))
         } catch (_: Exception) {
             null
         } finally {

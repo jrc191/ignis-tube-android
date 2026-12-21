@@ -21,6 +21,7 @@ enum class PulsacionAuriculares(val etiqueta: String) {
 enum class EstiloApp(val etiqueta: String, val descripcion: String) {
     MATERIAL("Material", "El aspecto de siempre de Ignis, con Material 3"),
     CRISTAL("Cristal", "Títulos grandes, barra de pestañas flotante de vidrio y ajustes en tarjetas"),
+    ESCENA("Escena", "Negro, verde y portadas a lo grande, como las apps de música de la tele"),
 }
 
 /**
@@ -65,7 +66,13 @@ object Ajustes {
         animacionesApagadas = prefs.getStringSet("animaciones_apagadas", emptySet()).orEmpty()
             .mapNotNull { n -> Animacion.entries.firstOrNull { it.name == n } }.toSet()
         pararAlQuitar = prefs.getBoolean("parar_al_quitar", false)
-        estilo = EstiloApp.entries.firstOrNull { it.name == prefs.getString("estilo", "") } ?: EstiloApp.MATERIAL
+        estilo = EstiloApp.entries.firstOrNull { it.name == prefs.getString("estilo", "") } ?: EstiloApp.ESCENA
+        // Ignis Tube: el estilo Escena llega como el de serie. Se pone una sola vez también a quien ya tenía otro; si luego
+        // se cambia en Apariencia, se respeta.
+        if (!prefs.getBoolean("estilo_escena_puesto", false)) {
+            estilo = EstiloApp.ESCENA
+            prefs.edit().putString("estilo", EstiloApp.ESCENA.name).putBoolean("estilo_escena_puesto", true).apply()
+        }
         acento = prefs.getInt("acento", -1)
         transparenciaVidrio = prefs.getFloat("transparencia_vidrio", 0.6f)
         letraPorPalabras = prefs.getBoolean("letra_palabras", true)
@@ -119,7 +126,7 @@ object Ajustes {
     var pararAlQuitar by mutableStateOf(false); private set
     fun fijarPararAlQuitar(v: Boolean) { pararAlQuitar = v; prefs.edit().putBoolean("parar_al_quitar", v).apply() }
 
-    var estilo by mutableStateOf(EstiloApp.MATERIAL); private set
+    var estilo by mutableStateOf(EstiloApp.ESCENA); private set
     fun fijarEstilo(v: EstiloApp) { estilo = v; prefs.edit().putString("estilo", v.name).apply() }
     /** Color de acento elegido (índice en [Acentos.lista]); -1 = el del estilo (verde en Material, azul en Cristal). */
     var acento by mutableStateOf(-1); private set

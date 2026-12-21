@@ -92,8 +92,29 @@ private val paletaCristalClara = DatosPaleta(
     Color(0xFFD6E8FF), Color(0xFFE1ECFA), Color(0xFFCFE2FF), Color(0xFFE5E5EA),
 )
 
+/**
+ * Estilo Escena: el de las apps de música de la tele. Siempre oscuro (casi negro, superficies grises sin tinte), verde
+ * intenso de acento con el texto negro encima y gris neutro para lo secundario.
+ */
+private val paletaEscena = DatosPaleta(
+    true, Color(0xFF121212), Color(0xFF181818), Color(0xFF282828), Color(0xFF3E3E3E),
+    Color(0xFF1ED760), Color(0xFF3BE477), Color(0xFF000000),
+    Color(0xFFFFFFFF), Color(0xFFB3B3B3), Color(0xFFF15E6C), Color(0xFF2A1416), Color(0xFFE91429),
+    Color(0xFF0F3D21), Color(0xFF2A2A2A), Color(0xFF1A4D2E), Color(0xFF242424),
+)
+/** En la tele, el lienzo es negro puro: así la imagen de lo enfocado se funde sin borde con el fondo. */
+private val paletaEscenaTele = DatosPaleta(
+    true, Color(0xFF000000), Color(0xFF121212), Color(0xFF242424), Color(0xFF3E3E3E),
+    Color(0xFF1ED760), Color(0xFF3BE477), Color(0xFF000000),
+    Color(0xFFFFFFFF), Color(0xFFB3B3B3), Color(0xFFF15E6C), Color(0xFF2A1416), Color(0xFFE91429),
+    Color(0xFF0F3D21), Color(0xFF2A2A2A), Color(0xFF1A4D2E), Color(0xFF1F1F1F),
+)
+
 /** El estilo Cristal está activo (Ajustes → Apariencia). */
 val esCristal: Boolean get() = Ajustes.estilo == EstiloApp.CRISTAL
+
+/** El estilo Escena está activo (Ajustes → Apariencia): negro, verde y portadas grandes. */
+val esEscena: Boolean get() = Ajustes.estilo == EstiloApp.ESCENA
 
 /** Colores de acento que se pueden elegir en Ajustes → Apariencia (además del propio de cada estilo). */
 object Acentos {
@@ -102,7 +123,7 @@ object Acentos {
         "Azul" to Color(0xFF0A84FF), "Morado" to Color(0xFFBF5AF2), "Rosa" to Color(0xFFFF375F),
     )
     /** El acento propio del estilo, para pintar la opción «Predeterminado». */
-    val delEstilo: Color get() = if (esCristal) Color(0xFF0A84FF) else Color(0xFF76F265)
+    val delEstilo: Color get() = if (esCristal) Color(0xFF0A84FF) else if (esEscena) Color(0xFF1ED760) else Color(0xFF76F265)
     val elegido: Color? get() = lista.getOrNull(Ajustes.acento)?.second
 }
 
@@ -183,6 +204,21 @@ private fun tipografia(): Typography = Typography().let { base ->
         labelLarge = base.labelLarge.copy(letterSpacing = 0.sp), labelMedium = base.labelMedium.copy(letterSpacing = 0.sp),
         labelSmall = base.labelSmall.copy(letterSpacing = 0.sp),
     )
+    // Escena: títulos muy gruesos y apretados, como los de las apps de música de la tele.
+    if (esEscena) return@let t.copy(
+        displayLarge = t.displayLarge.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp),
+        displayMedium = t.displayMedium.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
+        displaySmall = t.displaySmall.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
+        headlineLarge = t.headlineLarge.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
+        headlineMedium = t.headlineMedium.copy(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
+        headlineSmall = t.headlineSmall.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+        titleLarge = t.titleLarge.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+        titleMedium = t.titleMedium.copy(fontFamily = Manrope, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+        titleSmall = t.titleSmall.copy(fontFamily = Inter, fontWeight = FontWeight.SemiBold), bodyLarge = t.bodyLarge.copy(fontFamily = Inter, letterSpacing = 0.sp),
+        bodyMedium = t.bodyMedium.copy(fontFamily = Inter, letterSpacing = 0.sp), bodySmall = t.bodySmall.copy(fontFamily = Inter, letterSpacing = 0.sp),
+        labelLarge = t.labelLarge.copy(fontFamily = Inter, fontWeight = FontWeight.Bold, letterSpacing = 0.sp),
+        labelMedium = t.labelMedium.copy(fontFamily = Inter, letterSpacing = 0.sp), labelSmall = t.labelSmall.copy(fontFamily = Inter, letterSpacing = 0.sp),
+    )
     t.copy(
         displayLarge = t.displayLarge.copy(fontFamily = Manrope), displayMedium = t.displayMedium.copy(fontFamily = Manrope),
         displaySmall = t.displaySmall.copy(fontFamily = Manrope), headlineLarge = t.headlineLarge.copy(fontFamily = Manrope),
@@ -253,6 +289,8 @@ fun TemaMusica(acento: Color? = null, contenido: @Composable () -> Unit) {
     val dinamico = Ajustes.colorDinamico && android.os.Build.VERSION.SDK_INT >= 31
     val cristal = esCristal
     val datos0 = when {
+        // Escena es siempre oscuro y con sus propios colores: ni claro, ni AMOLED, ni color dinámico.
+        esEscena -> if (dev.arranque.musica.tele.Tele.activa) paletaEscenaTele else paletaEscena
         cristal -> if (oscuro) paletaCristalOscura else paletaCristalClara
         dinamico -> paletaDinamica(if (oscuro) androidx.compose.material3.dynamicDarkColorScheme(ctx) else androidx.compose.material3.dynamicLightColorScheme(ctx), oscuro)
         !oscuro -> paletaClara
@@ -261,7 +299,8 @@ fun TemaMusica(acento: Color? = null, contenido: @Composable () -> Unit) {
     }
     // Al cambiar entre claro, oscuro, AMOLED o acento de canción, los colores se funden en una sola pasada (sin doble animación).
     // El de la canción manda; si no, el elegido en Apariencia; si no, el propio del estilo (o el dinámico).
-    val acentoFinal = acento ?: Acentos.elegido
+    // En Escena el verde no cambia con cada canción (salvo que se elija otro acento en Apariencia).
+    val acentoFinal = (if (esEscena) null else acento) ?: Acentos.elegido
     val datos = paletaAnimada(if (acentoFinal != null) paletaConAcento(datos0, acentoFinal, textoBlanco = cristal) else datos0)
     Paleta.datos = datos
     // Iconos de la barra de estado y de navegación legibles sobre el tema (claros en oscuro, oscuros en claro).
@@ -277,7 +316,11 @@ fun TemaMusica(acento: Color? = null, contenido: @Composable () -> Unit) {
     val base = LocalDensity.current
     val densidad = Density(base.density * Ajustes.tamanoUi, base.fontScale)
     CompositionLocalProvider(LocalDensity provides densidad) {
-        MaterialTheme(colorScheme = esquemaMaterial(datos), typography = tipografia(), content = contenido)
+        MaterialTheme(colorScheme = esquemaMaterial(datos), typography = tipografia()) {
+            // Ignis Tube TV: con el mando, el foco tiene que verse bien.
+            if (dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.tele.FocoTele(contenido)
+            else contenido()
+        }
     }
 }
 
@@ -303,15 +346,15 @@ object Iconos {
     val Reproducir = v("play", "M8 5v14l11-7z")
     val Pausa = v("pause", "M6 19h4V5H6v14zm8-14v14h4V5h-4z")
     val Siguiente = v("next", "M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z")
-    val Anterior = v("prev", "M6 6h2v12H6zm3.5 6l8.5 6V6z")
+    val Anterior = v("prev", "M6 6h2v12H6zM9.5 12l8.5 6V6z")
     val Aleatorio = v("shuffle", "M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z")
     val Repetir = v("repeat", "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z")
     val RepetirUna = v("repeat1", "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z", "M13 15V9h-1l-2 1v1h1.5v4H13z")
     val Cola = v("queue", "M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z")
     val ColaMusica = v("queue_music", "M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z")
-    val Letra = v("lyrics", "M4 4h16v2H4zm0 4h16v2H4zm0 4h10v2H4zm0 4h16v2H4z")
+    val Letra = v("lyrics", "M4 4h16v2H4zM4 8h16v2H4zM4 12h10v2H4zM4 16h16v2H4z")
     val Ecualizador = v("tune", "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z")
-    val Velocidad = v("speed", "M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44zm-9.79 6.84a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z")
+    val Velocidad = v("speed", "M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44zM10.59 15.41a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z")
     val Sincronizar = v("av_timer", "M11 17c0 .55.45 1 1 1s1-.45 1-1-.45-1-1-1-1 .45-1 1zm0-14v4h2V5.08c3.39.49 6 3.39 6 6.92 0 3.87-3.13 7-7 7s-7-3.13-7-7c0-1.68.59-3.22 1.58-4.42L12 13l1.41-1.41-6.8-6.8v.02C4.42 6.45 3 9.05 3 12c0 4.97 4.02 9 9 9 4.97 0 9-4.03 9-9s-4.03-9-9-9h-1zm7 9c0-.55-.45-1-1-1s-1 .45-1 1 .45 1 1 1 1-.45 1-1zM6 12c0 .55.45 1 1 1s1-.45 1-1-.45-1-1-1-1 .45-1 1z")
     val ColaNueva = v("library_add", "M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4h-2v-4H9V9h4V5h2v4h4v2z")
     val Historial = v("history", "M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z")
@@ -330,7 +373,7 @@ object Iconos {
     val Carpeta = v("folder", "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z")
     val CarpetaMas = v("create_new_folder", "M20 6h-8l-2-2H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3v2z")
     val Borrar = v("delete", "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z")
-    val Limpiar = v("delete_sweep", "M15 16h4v2h-4zm0-8h7v2h-7zm0 4h6v2h-6zM3 18c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2V8H3v10zM14 5h-3l-1-1H6L5 5H2v2h12z")
+    val Limpiar = v("delete_sweep", "M15 16h4v2h-4zM15 8h7v2h-7zM15 12h6v2h-6zM3 18c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2V8H3v10zM14 5h-3l-1-1H6L5 5H2v2h12z")
     val Refrescar = v("refresh", "M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z")
     val Altavoz = v("speaker", "M17 2H7c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-5 2c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 16c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z")
     val VolBajo = v("volume_down", "M18.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z")
@@ -371,7 +414,10 @@ object Iconos {
 
 /** Portadas: se leen del fichero en segundo plano y se guardan en una caché pequeña. */
 object CachePortadas {
-    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    // Ignis Tube TV: más portadas en memoria (hasta un 15 % del montón; en RGB_565 caben el doble): al volver a una
+    // lista no se leen ni se decodifican otra vez, que era lo que más se notaba al recorrerlas con el mando.
+    private val bytesCache = if (dev.arranque.musica.tele.Tele.activa) (Runtime.getRuntime().maxMemory() * 3 / 20).coerceIn(24L shl 20, 64L shl 20).toInt() else 24 * 1024 * 1024
+    private val cache = object : LruCache<String, Bitmap>(bytesCache) {
         override fun sizeOf(clave: String, valor: Bitmap) = valor.byteCount
     }
     private val sinPortada = HashSet<String>()
@@ -383,14 +429,50 @@ object CachePortadas {
     /** Portada ya en memoria (sin tocar disco), para pintarla en el mismo fotograma sin parpadeo. */
     fun enMemoria(uri: String, lado: Int): Bitmap? = cache.get("$lado|$uri")
 
+    /**
+     * Sube cada vez que conviene volver a pedir las que faltaban (Ignis Tube TV: el móvil vuelve a responder). Las
+     * portadas la leen: las que se ven con «♪» lo intentan de nuevo solas.
+     */
+    val ronda = androidx.compose.runtime.mutableIntStateOf(0)
+
+    fun reintentar() {
+        synchronized(sinPortada) { sinPortada.clear() }
+        ronda.intValue++
+    }
+
     suspend fun obtener(contexto: android.content.Context, uri: String, lado: Int): Bitmap? {
         val clave = "$lado|$uri"
         cache.get(clave)?.let { return it }
         if (synchronized(sinPortada) { clave in sinPortada }) return null
         return withContext(lectores) {
             cache.get(clave) ?: EtiquetasAudio.portada(contexto, Uri.parse(uri), lado)?.also { cache.put(clave, it) }
-                ?: run { synchronized(sinPortada) { sinPortada.add(clave) }; null }
+                ?: run { if (faltaDefinitiva(uri)) synchronized(sinPortada) { sinPortada.add(clave) }; null }
         }
+    }
+
+    /**
+     * Como [obtener], pero si no llega y no es seguro que no exista (una de YouTube o del móvil que no respondió a tiempo),
+     * lo vuelve a intentar un par de veces al rato, en lugar de quedarse con el «♪» hasta salir de la pantalla. Se cancela
+     * sola si la portada deja de verse.
+     */
+    suspend fun conReintentos(contexto: android.content.Context, uri: String, lado: Int): Bitmap? {
+        enMemoria(uri, lado)?.let { return it }
+        for (espera in longArrayOf(0L, 3_000L, 10_000L)) {
+            if (espera > 0) kotlinx.coroutines.delay(espera)
+            obtener(contexto, uri, lado)?.let { return it }
+            if (synchronized(sinPortada) { "$lado|$uri" in sinPortada }) return null
+        }
+        return null
+    }
+
+    /**
+     * Solo se recuerda que una portada no existe si es seguro: en un archivo del aparato, siempre; en una del móvil
+     * emparejado, si el móvil lo dice (un fallo de red no cuenta); en una de YouTube, nunca (sin red tampoco llega).
+     */
+    private fun faltaDefinitiva(uri: String): Boolean = when {
+        uri.startsWith("http") -> dev.arranque.musica.data.FuenteRemota.actual?.sinPortada(uri) ?: true
+        uri.startsWith(dev.arranque.musica.domain.UriEnLinea.ESQUEMA) -> false
+        else -> true
     }
 }
 
@@ -398,8 +480,9 @@ object CachePortadas {
 fun Portada(uri: String?, tamano: Dp, modifier: Modifier = Modifier, lado: Int = 256, esquina: Dp = 10.dp) {
     val ctx = LocalContext.current.applicationContext
     val inicial = remember(uri, lado) { uri?.let { CachePortadas.enMemoria(it, lado) } }
-    val bmp by produceState(inicial, uri) {
-        value = if (uri == null) null else CachePortadas.enMemoria(uri, lado) ?: CachePortadas.obtener(ctx, uri, lado)
+    val ronda = CachePortadas.ronda.intValue
+    val bmp by produceState(inicial, uri, lado, ronda) {
+        value = if (uri == null) null else CachePortadas.conReintentos(ctx, uri, lado)
     }
     Box(
         modifier.size(tamano).clip(RoundedCornerShape(esquina)).background(MaterialTheme.colorScheme.surfaceVariant),
@@ -436,8 +519,9 @@ fun PortadaLlena(uri: String?, modifier: Modifier = Modifier, lado: Int = 900, f
     val ctx = LocalContext.current.applicationContext
     var bmp by remember { mutableStateOf<Bitmap?>(uri?.let { CachePortadas.enMemoria(it, lado) }) }
     var listo by remember { mutableStateOf(uri == null || bmp != null) }
-    LaunchedEffect(uri) {
-        val nuevo = if (uri == null) null else CachePortadas.enMemoria(uri, lado) ?: CachePortadas.obtener(ctx, uri, lado)
+    val ronda = CachePortadas.ronda.intValue
+    LaunchedEffect(uri, ronda) {
+        val nuevo = if (uri == null) null else CachePortadas.conReintentos(ctx, uri, lado)
         bmp = nuevo; listo = true
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {

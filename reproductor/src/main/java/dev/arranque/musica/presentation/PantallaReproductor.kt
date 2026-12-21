@@ -41,6 +41,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -146,6 +148,34 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
             throw c
         }
     }
+    /** El menú «Más opciones» del reproductor (también el de la tele). */
+    fun menuPrincipal() {
+            onOpciones(
+            c,
+            listOfNotNull(
+                Accion("Temporizador de apagado", Iconos.Reloj) { dialogoTemporizador = true },
+                Accion("Añadir marcador en ${formatearTiempo(rep.posicion.value)}", Iconos.Marcador) {
+                    val ms = rep.posicion.value
+                    val nuevo = Marcadores.anadir(c.id, ms)
+                    ambito.launch { snack.showSnackbar(if (nuevo) "Marcador en ${formatearTiempo(ms)}" else "Ya hay un marcador ahí", duration = SnackbarDuration.Short) }
+                },
+                Marcadores.de(c.id).size.takeIf { it > 0 }?.let { n -> Accion("Marcadores de esta canción ($n)", Iconos.Marcador) { dialogoMarcadores = true } },
+                if (Ajustes.mostrarVelocidad) Accion("Velocidad de reproducción (${"%.2f".format(e.velocidad).trimEnd('0').trimEnd(',', '.')}×)", Iconos.Velocidad) { dialogoVelocidad = true } else null,
+                if (Ajustes.mostrarBucle) Accion(
+                    when {
+                        e.puntoA < 0 -> "Bucle A-B: marcar el inicio"
+                        e.puntoB < 0 -> "Bucle A-B: marcar el fin"
+                        else -> "Quitar el bucle A-B (${formatearTiempo(e.puntoA)} – ${formatearTiempo(e.puntoB)})"
+                    },
+                    Iconos.Repetir,
+                ) { rep.marcarBucle() } else null,
+                if (e.indice in 0 until e.cola.lastIndex) Accion("Transición con la siguiente", Iconos.Orden) { dialogoTransicion = true } else null,
+                Accion("Ecualizador", Iconos.Ecualizador) { sub = SubVista.EQ },
+                Accion("Buscar o escribir letra", Iconos.Letra) { dialogoBuscarLetra = true },
+                letraActual?.let { l -> Accion(if (l.sincronizada) "Ajustar la sincronización de la letra" else "Sincronizar la letra", Iconos.Sincronizar) { escribirLetra = false; sub = SubVista.SINCRONIZAR } },
+            ),
+        )
+    }
     Surface(
         Modifier.fillMaxSize()
             .graphicsLayer {
@@ -228,36 +258,15 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                 label = "subvista",
             ) { subActual ->
             when (subActual) {
-                SubVista.PRINCIPAL -> Principal(
+                // Ignis Tube TV con el estilo Escena: el reproductor de las apps de música de la tele.
+                SubVista.PRINCIPAL -> if (dev.arranque.musica.tele.Tele.activa && esEscena) dev.arranque.musica.tele.ReproductorTeleEscena(
+                    c, e, rep, letraVisible, alCola = { sub = SubVista.COLA }, alArtista = { onArtista(c) },
+                    alMenu = { menuPrincipal() }, alLetra = { letraVisible = !letraVisible },
+                ) { LetraEnPantalla(c, e, rep, { dialogoBuscarLetra = true }, { escribirLetra = true; sub = SubVista.SINCRONIZAR }) }
+                else Principal(
                     c, e, rep, letraVisible, barraVisible, horizontal, compartirPortada = !cerrandoPorGesto,
                     alCerrar = { rep.abrirReproductor(false) }, alCola = { sub = SubVista.COLA }, alArtista = { onArtista(c) },
-                    alMenu = {
-                        onOpciones(
-                            c,
-                            listOfNotNull(
-                                Accion("Temporizador de apagado", Iconos.Reloj) { dialogoTemporizador = true },
-                                Accion("Añadir marcador en ${formatearTiempo(rep.posicion.value)}", Iconos.Marcador) {
-                                    val ms = rep.posicion.value
-                                    val nuevo = Marcadores.anadir(c.id, ms)
-                                    ambito.launch { snack.showSnackbar(if (nuevo) "Marcador en ${formatearTiempo(ms)}" else "Ya hay un marcador ahí", duration = SnackbarDuration.Short) }
-                                },
-                                Marcadores.de(c.id).size.takeIf { it > 0 }?.let { n -> Accion("Marcadores de esta canción ($n)", Iconos.Marcador) { dialogoMarcadores = true } },
-                                if (Ajustes.mostrarVelocidad) Accion("Velocidad de reproducción (${"%.2f".format(e.velocidad).trimEnd('0').trimEnd(',', '.')}×)", Iconos.Velocidad) { dialogoVelocidad = true } else null,
-                                if (Ajustes.mostrarBucle) Accion(
-                                    when {
-                                        e.puntoA < 0 -> "Bucle A-B: marcar el inicio"
-                                        e.puntoB < 0 -> "Bucle A-B: marcar el fin"
-                                        else -> "Quitar el bucle A-B (${formatearTiempo(e.puntoA)} – ${formatearTiempo(e.puntoB)})"
-                                    },
-                                    Iconos.Repetir,
-                                ) { rep.marcarBucle() } else null,
-                                if (e.indice in 0 until e.cola.lastIndex) Accion("Transición con la siguiente", Iconos.Orden) { dialogoTransicion = true } else null,
-                                Accion("Ecualizador", Iconos.Ecualizador) { sub = SubVista.EQ },
-                                Accion("Buscar o escribir letra", Iconos.Letra) { dialogoBuscarLetra = true },
-                                letraActual?.let { l -> Accion(if (l.sincronizada) "Ajustar la sincronización de la letra" else "Sincronizar la letra", Iconos.Sincronizar) { escribirLetra = false; sub = SubVista.SINCRONIZAR } },
-                            ),
-                        )
-                    },
+                    alMenu = { menuPrincipal() },
                     alLetra = { letraVisible = !letraVisible }, alSalida = { dialogoSalida = true },
                     alBuscarLetra = { dialogoBuscarLetra = true }, alEscribirLetra = { escribirLetra = true; sub = SubVista.SINCRONIZAR },
                 )
@@ -293,14 +302,39 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
     }
 }
 
+/**
+ * Fondo del reproductor en la tele: la portada difuminada una sola vez al cambiar de canción (se reduce a 12 px y se
+ * vuelve a ampliar con suavizado, en segundo plano) y luego se pinta quieta. Estirar sin más una portada diminuta
+ * dejaba cuadros a la vista.
+ */
+@Composable
+private fun FondoTele(uri: String?) {
+    val ctx = LocalContext.current.applicationContext
+    val fondo by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, uri) {
+        val b = uri?.let { CachePortadas.conReintentos(ctx, it, 64) } ?: return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val diminuta = android.graphics.Bitmap.createScaledBitmap(b, 12, 12, true)
+            android.graphics.Bitmap.createScaledBitmap(diminuta, 96, 96, true)
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Paleta.Lienzo)) {
+        fondo?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    }
+}
+
 /** Portada difuminada que ocupa toda la pantalla: da el efecto de cristal detrás de los controles. */
 @Composable
 private fun FondoDesenfocado(uri: String?, respaldo: Brush) {
     val nativo = android.os.Build.VERSION.SDK_INT >= 31
     Box(Modifier.fillMaxSize().clipToBounds()) {
         if (Ajustes.desenfoque) {
-            val capa = if (Animacion.FONDO_REPRODUCTOR.activa) Modifier.fondoEnMovimiento(nativo) else if (nativo) Modifier.blur(56.dp) else Modifier
-            PortadaLlena(uri, Modifier.fillMaxSize().then(capa), lado = 160, fundidoMs = 350)
+            // Ignis Tube TV: ni ondula ni se difumina en cada fotograma. Difuminar la pantalla entera es demasiado para el
+            // procesador gráfico de una tele y se notaba en todo lo demás (el foco, la letra): se difumina una vez.
+            if (dev.arranque.musica.tele.Tele.activa) FondoTele(uri)
+            else {
+                val capa = if (Animacion.FONDO_REPRODUCTOR.activa) Modifier.fondoEnMovimiento(nativo) else if (nativo) Modifier.blur(56.dp) else Modifier
+                PortadaLlena(uri, Modifier.fillMaxSize().then(capa), lado = 160, fundidoMs = 350)
+            }
             Box(Modifier.fillMaxSize().background(Paleta.Lienzo.copy(alpha = if (nativo) 0.58f else 0.84f)))
         } else Box(Modifier.fillMaxSize().background(respaldo))
     }
@@ -548,7 +582,7 @@ internal fun BotonAncho(modifier: Modifier, icono: androidx.compose.ui.graphics.
     val esquina by androidx.compose.animation.core.animateDpAsState(if (principal && icono == Iconos.Reproducir) 28.dp else 22.dp, a.spec(tween(ms(220))), label = "esquina")
     Box(
         modifier.height(alto).encogerAlPulsar(interaccion, a).clip(RoundedCornerShape(esquina)).background(if (principal) Paleta.Secundario.copy(alpha = 0.9f) else Paleta.Tonal)
-            .clickable(interaccion, androidx.compose.material3.ripple(), onClick = alPulsar).semantics { contentDescription = descripcion },
+            .clickable(interaccion, androidx.compose.foundation.LocalIndication.current, onClick = alPulsar).semantics { contentDescription = descripcion },
         contentAlignment = Alignment.Center,
     ) {
         if (principal && (icono == Iconos.Pausa || icono == Iconos.Reproducir)) IconoPlayPausa(icono == Iconos.Pausa, Paleta.Lienzo, Modifier.size(28.dp))
@@ -996,7 +1030,18 @@ private fun SelectorColas(e: EstadoReproductor, rep: ReproductorViewModel) {
 private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar: (Cancion, Int) -> Unit) {
     val estadoLista = rememberLazyListState()
     val filaPx = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
-    LaunchedEffect(Unit) { if (e.indice > 0) estadoLista.scrollToItem(e.indice) }
+    // Ignis Tube TV: con el mando, al abrir la cola el foco va a la canción que suena (si no, se quedaba sin foco: el
+    // botón de la cola ya no está) y cada fila lleva subir y bajar, porque arrastrar no se puede.
+    val tele = dev.arranque.musica.tele.Tele.activa
+    val focoActual = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (e.indice > 0) estadoLista.scrollToItem(e.indice)
+        if (tele) {
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { focoActual.requestFocus() }
+        }
+    }
     val ordenando by rep.ordenando.collectAsState()
     val analisis by rep.analisisCola.collectAsState()
     val mensaje by rep.mensajeCola.collectAsState()
@@ -1025,7 +1070,7 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
         val colaSize by rememberUpdatedState(e.cola.size)
         val hapticaCola = androidx.compose.ui.platform.LocalHapticFeedback.current
         LazyColumn(Modifier.fillMaxSize(), state = estadoLista) {
-            itemsIndexed(e.cola, key = { i, c -> "${c.id}#${e.cola.take(i).count { it.id == c.id }}" }) { i, c ->
+            itemsIndexed(e.cola, key = { i, c -> "${c.id}#${e.cola.take(i).count { it.id == c.id }}" }, contentType = { _, _ -> "cancion-cola" }) { i, c ->
                 val actual = i == e.indice
                 val posicion by rememberUpdatedState(i)
                 var acumulado by remember { mutableFloatStateOf(0f) }
@@ -1043,9 +1088,19 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
                         }
                         .fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp))
                         .background(if (arrastrando) Paleta.Elevada else if (actual) Paleta.Superficie else Color.Transparent)
-                        .clickable { rep.saltarA(i) }.padding(start = 8.dp),
+                        // En la tele la fila no es un solo botón: con el mando, lo que hay dentro (quitar, subir, bajar) no
+                        // se alcanzaba, porque el foco solo salta a lo que está al lado, no a lo que está dentro.
+                        .then(if (!tele) Modifier.clickable { rep.saltarA(i) } else Modifier).padding(start = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Row(
+                        Modifier.weight(1f).fillMaxHeight().then(
+                            if (tele) Modifier.then(if (actual) Modifier.focusRequester(focoActual) else Modifier)
+                                .clip(RoundedCornerShape(10.dp)).clickable { rep.saltarA(i) }
+                            else Modifier,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                     Portada(c.uri, 44.dp, lado = 96)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -1055,10 +1110,21 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
                         Text((listOf(c.artista) + datos).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
                     }
                     Text(formatearTiempo(c.duracionMs), fontSize = 12.sp, color = Paleta.TextoSec)
+                    if (tele) Spacer(Modifier.width(8.dp))
+                    }
                     if (!actual) IconButton(onClick = { alQuitar(c, i); rep.quitarDeCola(i) }) { Icon(Iconos.Cerrar, "Quitar ${c.titulo} de la cola", tint = Paleta.TextoSec) }
                     else Spacer(Modifier.width(48.dp))
+                    // En la tele: subir y bajar con el mando.
+                    if (tele) {
+                        IconButton(onClick = { if (posicion > 0) rep.moverEnCola(posicion, posicion - 1) }, enabled = i > 0) {
+                            Icon(Iconos.Arriba, "Subir ${c.titulo}", tint = Paleta.TextoSec)
+                        }
+                        IconButton(onClick = { if (posicion < colaSize - 1) rep.moverEnCola(posicion, posicion + 1) }, enabled = i < e.cola.lastIndex) {
+                            Icon(Iconos.Arriba, "Bajar ${c.titulo}", Modifier.rotate(180f), tint = Paleta.TextoSec)
+                        }
+                    }
                     // Asa: mantener pulsado y arrastrar para reordenar.
-                    Box(
+                    else Box(
                         Modifier.size(48.dp).semantics { contentDescription = "Reordenar ${c.titulo}: mantén pulsado y arrastra" }
                             .pointerInput(Unit) {
                                 detectDragGesturesAfterLongPress(

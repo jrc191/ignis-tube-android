@@ -105,7 +105,7 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
 
     suspend fun importar(origen: Uri): String = withContext(Dispatchers.IO) {
         val raiz = try {
-            val texto = contexto.contentResolver.openInputStream(origen)?.use { String(it.readNBytes(MAX_BYTES), Charsets.UTF_8) } ?: return@withContext "No se pudo abrir el archivo"
+            val texto = contexto.contentResolver.openInputStream(origen)?.use { String(it.leerHasta(MAX_BYTES), Charsets.UTF_8) } ?: return@withContext "No se pudo abrir el archivo"
             JSONObject(texto)
         } catch (_: Exception) {
             return@withContext "Ese archivo no es una copia de Ignis Música"
@@ -270,7 +270,7 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
     /** Crea una lista con lo que se reconozca de un `.m3u` (por «Artista - Título» o por nombre de archivo). */
     suspend fun importarM3u(origen: Uri, nombreLista: String, canciones: List<Cancion>, crearLista: (String) -> Long, anadir: (Long, String) -> Unit): String = withContext(Dispatchers.IO) {
         val texto = try {
-            contexto.contentResolver.openInputStream(origen)?.use { String(it.readNBytes(4 * 1024 * 1024), Charsets.UTF_8) } ?: return@withContext "No se pudo abrir el archivo"
+            contexto.contentResolver.openInputStream(origen)?.use { String(it.leerHasta(4 * 1024 * 1024), Charsets.UTF_8) } ?: return@withContext "No se pudo abrir el archivo"
         } catch (_: Exception) {
             return@withContext "No se pudo leer el archivo"
         }

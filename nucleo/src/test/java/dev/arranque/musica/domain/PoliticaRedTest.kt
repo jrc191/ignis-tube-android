@@ -24,6 +24,19 @@ class PoliticaRedTest {
         assertFalse(ReglasRed.permitida(true, sinRed))
     }
 
+    @Test fun disponibleNecesitaRedYPermiso() {
+        assertTrue(ReglasRed.disponible(false, wifi))
+        assertTrue(ReglasRed.disponible(false, datos))
+        assertFalse(ReglasRed.disponible(false, sinRed))
+        assertFalse(ReglasRed.disponible(true, datos))
+        assertTrue(ReglasRed.disponible(true, wifi))
+    }
+
+    @Test fun motivo() {
+        assertEquals("Sin conexión", ReglasRed.motivo(sinRed))
+        assertEquals("Sin Wi-Fi", ReglasRed.motivo(datos))
+    }
+
     @Test fun politicaLeeLosAjustesEnCadaConsulta() {
         var solo = false
         var red = datos

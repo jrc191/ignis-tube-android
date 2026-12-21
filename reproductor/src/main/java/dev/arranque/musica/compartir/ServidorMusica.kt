@@ -72,7 +72,10 @@ class ServidorMusica(
                 ruta == ContratoRed.Rutas.INFO -> info()
                 ruta == ContratoRed.Rutas.EMPAREJAR -> if (s.method == Method.POST) emparejar(s) else error(Response.Status.METHOD_NOT_ALLOWED, "Usa POST")
                 !autorizado(s) -> error(Response.Status.UNAUTHORIZED, "Hace falta emparejar con el código que muestra el móvil")
+                // Ignis Tube: el móvil como mando de la tele (la tele cuenta qué suena y pide órdenes).
+                ruta == dev.arranque.musica.red.RutasMando.ESTADO_TELE && s.method == Method.POST -> estadoTele(s)
                 s.method != Method.GET -> error(Response.Status.METHOD_NOT_ALLOWED, "Solo GET")
+                ruta == dev.arranque.musica.red.RutasMando.MANDO -> mando(s)
                 ruta == ContratoRed.Rutas.CANCIONES -> canciones(s.parameters["desde"]?.firstOrNull())
                 ruta == ContratoRed.Rutas.LISTAS -> ok(runBlocking { c.listas.listas.first() }.map(ListaRed::de), ListSerializer(ListaRed.serializer()))
                 ruta == ContratoRed.Rutas.TRANSICIONES -> ok(
@@ -109,6 +112,20 @@ class ServidorMusica(
         val p = try { json.decodeFromString(PeticionEmparejar.serializer(), cuerpo) } catch (_: Exception) { return error(Response.Status.BAD_REQUEST, "JSON no válido") }
         val token = emparejamiento.emparejar(p.codigo, p.nombreDispositivo) ?: return error(Response.Status.UNAUTHORIZED, "Código incorrecto")
         return ok(RespuestaEmparejar(token), RespuestaEmparejar.serializer())
+    }
+
+    private fun estadoTele(s: IHTTPSession): Response {
+        val cuerpo = HashMap<String, String>().also { s.parseBody(it) }["postData"] ?: return error(Response.Status.BAD_REQUEST, "Falta el cuerpo")
+        val e = try { json.decodeFromString(dev.arranque.musica.red.EstadoTeleRed.serializer(), cuerpo) } catch (_: Exception) { return error(Response.Status.BAD_REQUEST, "JSON no válido") }
+        MandoTeles.recibir(e)
+        return ok(ErrorRed("ok"), ErrorRed.serializer())
+    }
+
+    private fun mando(s: IHTTPSession): Response {
+        val tele = s.parameters["tele"]?.firstOrNull()?.takeIf { it.isNotBlank() } ?: return error(Response.Status.BAD_REQUEST, "Falta la tele")
+        val desde = s.parameters["desde"]?.firstOrNull()?.toLongOrNull() ?: -1L
+        val espera = s.parameters["espera"]?.firstOrNull()?.toLongOrNull() ?: 0L
+        return ok(MandoTeles.esperar(tele, desde, espera), dev.arranque.musica.red.MandoRed.serializer())
     }
 
     private fun canciones(desde: String?): Response {

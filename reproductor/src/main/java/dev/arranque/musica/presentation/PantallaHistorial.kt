@@ -60,7 +60,7 @@ internal fun PantallaHistorial(bib: BibliotecaViewModel, rep: ReproductorViewMod
                     }
                 }
             }
-            itemsIndexed(g.entradas, key = { i, e -> "${g.titulo}|$i|${e.cancion.id}" }) { i, e ->
+            itemsIndexed(g.entradas, key = { i, e -> "${g.titulo}|$i|${e.cancion.id}" }, contentType = { _, _ -> "cancion" }) { i, e ->
                 val cuando = remember(e) { HistorialPorDias.cuando(e) }
                 val sonando = e.cancion.id == actual
                 Row(

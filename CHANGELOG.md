@@ -11,6 +11,54 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Estilo Escena**, el de las apps de música de la tele, y el de serie (Ajustes → Apariencia para volver a Material o
+  Cristal): negro, verde intenso y títulos grandes y gruesos. En el móvil, la barra de pestañas sobre un degradado a
+  negro, filtros en píldoras y el mini reproductor del color de la portada.
+- **Ignis Tube TV con el aspecto de las apps de música de la tele** (estilo Escena): barra lateral de iconos con la
+  píldora blanca del foco; Inicio con lo enfocado a lo grande y tarjetas con aro blanco; **reproductor a pantalla
+  completa** con la portada fundida con el negro, botones redondos para el mando, ±10 s en la barra de progreso y los
+  controles que se apartan solos; **buscar con un teclado en pantalla** y los resultados al lado según se escribe;
+  **«Tu biblioteca»** con filtros Todo, Listas, Artistas y Álbumes; y Ajustes con un **perfil** y accesos grandes,
+  entre ellos «Actualizaciones» para instalar la versión nueva desde la propia tele.
+- **Géneros y momentos en Explorar**, como en Apple Music: sin nada buscado, debajo de tus artistas sale una rejilla de
+  tarjetas con el color de cada género, una foto teñida de ese color y su nombre. Al tocar una, su página crece desde la
+  tarjeta: el nombre en grande, un carrusel con lo destacado y filas de listas. La página ya se pidió al ver la
+  tarjeta, así que se abre al momento. Con ahorro de datos, las tarjetas van solo con su color.
+- Al tocar el buscador de Explorar salen las búsquedas recientes; el buscador flota sobre la lista, que pasa por debajo.
+- Las tarjetas (géneros, listas, discos y radios) se hunden un poco al pulsarlas. Se puede apagar en Ajustes →
+  Animaciones → «Tarjetas», junto con la entrada escalonada y el zoom de la página del género.
+- **Ignis Tube TV no se queda parada con una canción que no suena**: si la del móvil no llega (móvil apagado, bloqueado o
+  en otra red) o la tele no puede con su formato, suena la misma desde YouTube Music, con su título y su portada. Si
+  tampoco está allí, se salta sola con un aviso en lugar de quedarse con «Archivo no encontrado»; tras cinco seguidas sin
+  que suene nada, se para.
+- **Actualizarse desde la app** (móvil y tele): Ajustes → Novedades → «Comprobar ahora» y, si hay versión nueva,
+  «Descargar e instalar». Se descarga en la propia app y se abre el instalador de Android, sin pasar el APK a mano. La
+  versión de prueba sigue las compilaciones de prueba; la tele, su propio APK.
+- **El móvil controla la tele**: con la tele abierta y emparejada (y el móvil compartiendo), encima del mini reproductor
+  sale «Reproducir en <tele>». Lo que suena pasa a la tele y desde el móvil se pone cualquier lista, se pausa, se pasa de
+  canción o se busca; una barra enseña lo que suena allí. «Móvil» lo devuelve al móvil por donde iba.
+- **Ignis Tube TV con aspecto de app de tele**: barra lateral de cristal que se despliega con el mando (con lo que suena y
+  si va con tu móvil o sola), e Inicio con lo enfocado a lo grande sobre su imagen y filas de tarjetas: lo último que
+  sonó, mixes, radios, artistas parecidos, listas actuales y álbumes.
+- **Inicio con YouTube Music**: además de los mixes, radios de los artistas que más escuchas y de los que sigues, radios de
+  artistas parecidos y las listas actuales de YouTube Music. Aparecen también si no tienes música en el móvil.
+- **Guardar como lista** mixes, radios y listas de YouTube Music, con el nombre que quieras, para seguir añadiéndoles
+  canciones. Las canciones de YouTube Music ya se pueden añadir a tus listas («Añadir a listas…»).
+- **Listas sin conexión**: sin red (o sin Wi-Fi con «Solo con Wi-Fi»), las canciones de YouTube Music de tus listas salen
+  atenuadas y el reproductor las salta; suena lo que tienes en el móvil y las demás vuelven al volver la conexión.
+- **Búsqueda completa en Explorar**: primero lo que más coincide (un artista, un disco o una canción, con su botón para
+  abrir o reproducir), luego filas de artistas y de álbumes y sencillos, y después las canciones.
+- **Nueva página de artista**: su foto a lo ancho con su nombre y oyentes, botones de aleatorio, reproducir y seguir,
+  su último lanzamiento, «Populares» en páginas de cinco (con una carpeta en las que ya tienes; suena tu archivo), lo que
+  tienes de él, sus álbumes y sencillos con su tipo y pistas, y artistas parecidos. Compartir y más opciones arriba.
+- **Página de disco**: al pulsar un álbum o sencillo de YouTube Music se ven sus canciones; «→» abre la discografía entera.
+- **Seguir artistas** con la estrella de su página: como seguidor, lo suyo sale antes en las búsquedas y Explorar enseña
+  tus artistas y sus novedades; en **modo fan**, además, una notificación cuando sacan un disco o una canción nueva.
+  Los que sigues están en Ajustes → YouTube Music.
+- **Ignis Tube para Google TV** (app aparte, «Ignis Tube TV»): la misma app que la del móvil, con su estética y sus
+  funciones, en horizontal y para el mando. Se empareja con el móvil con un código (en «Tu móvil») y usa su biblioteca
+  por la red de casa: canciones, listas, letras, portadas y las mezclas del editor. YouTube Music funciona igual que en
+  el móvil.
 - **Radio al acabar la cola**: cuando suena la última canción, se añaden otras parecidas a la última de YouTube Music
   de la cola. Se puede apagar en Ajustes → YouTube Music.
 - **Portada en la notificación** (y en la pantalla de bloqueo) para las canciones de YouTube Music.
@@ -37,5 +85,71 @@ lo anterior está en su CHANGELOG.
 - **Buscar en YouTube Music**: la búsqueda enseña también canciones de YouTube Music (al final de «Todo» y en la
   pestaña «YouTube»), sin cuenta. Al pulsar una suena con el reproductor de siempre (ecualizador, fundido, letras),
   seguida del resto de resultados. Sus portadas son las miniaturas de YouTube.
+
+### Corregido
+
+- **El móvil enseña lo que suena en la tele** aunque se pusiera desde la tele con su mando, con anterior, pausa y
+  siguiente. Antes solo salía si la música se había mandado desde el móvil. «Móvil» sigue en el móvil con la cola de la
+  tele, en la misma canción y el mismo punto, y pausa la tele.
+- En la cola de la tele, quitar, subir y bajar canciones ya se alcanzan con el mando.
+- **La cola se maneja con el mando en la tele**: al abrirla, el foco va a la canción que suena, y cada canción lleva
+  botones para subirla y bajarla (arrastrar no se puede con el mando).
+- **El reproductor de la tele ya no se queda sin foco**: si lo enfocado desaparece (cambia la canción, se abre la letra
+  o se vuelve de la cola), el foco vuelve al reproductor.
+- **Con el mando ya se baja del buscador de Explorar a los resultados**: el foco se perdía al moverse la lista y volvía
+  al buscador o a la barra lateral. «Buscar» en el teclado de la tele lleva a los resultados.
+- **Sin el móvil conectado, la tele no enseña lo del móvil** (canciones, mixes, álbumes, listas ni lo escuchado desde
+  él), que ni sonaba ni tenía portada: solo YouTube Music y lo creado en la tele. Vuelve en cuanto el móvil conecta.
+- Ni el móvil ni la tele tienen ya la pestaña «Canciones», que repetía lo de Biblioteca (álbumes, artistas, listas y
+  carpetas).
+- **Ignis Tube TV vuelve a salir en «Tus aplicaciones» y vuelve a ir fluida**: los APK de prueba de la tele se
+  compilaban sin los arreglos del 18 de diciembre (banner, perfil de compilación y fluidez).
+- **En la tele no hay ahorro de datos ni «Solo con Wi-Fi»**: está siempre en la red de casa y, sin el móvil, todo sale de
+  YouTube Music. Si se habían encendido, se ignoran.
+- «Aleatorio» en la página de un artista mezcla sus cien canciones populares (y las tuyas), no solo las cinco de la
+  página: antes, al acabarse esas cinco, entraba la radio y volvían a sonar sus éxitos al poco.
+- La radio automática ya no añade otra versión de una canción que está en la cola (el videoclip de una que sonó como
+  audio, «LUNA (Video Oficial)» tras «LUNA»), y la cola de un artista no lleva dos veces la misma (tu copia y la de
+  YouTube).
+- Explorar ya no se cierra al entrar cuando dos artistas que sigues comparten su último disco: sale una sola tarjeta con
+  los dos.
+- Volver atrás desde un artista o un disco a Explorar ya no repite la búsqueda: sale al momento y por donde ibas. Lo
+  buscado en los últimos diez minutos no se vuelve a pedir.
+- El teclado de Explorar se va al buscar, al elegir un resultado o al deslizar la lista.
+- Los discos de varios artistas llevan a todos («Ver a Feid», «Ver a Alvaro Diaz»), no solo al principal, y en las
+  novedades salen todos sus nombres.
+- **Ignis Tube TV con el mando**: izquierda y derecha ya no cambian de pantalla (las pestañas se eligen en la barra
+  lateral); al abrir o cerrar una pantalla o el reproductor, el foco va a ella, y con el reproductor abierto no se mueve a
+  ciegas lo de detrás. Al entrar en la barra lateral el foco va a la pestaña en la que estás, y el buscador no abre el
+  teclado solo al pasar por él.
+- **El foco se ve desde el sofá**: lo enfocado se tiñe del color de acento con un borde grueso, también en botones,
+  chips y tarjetas redondas, y en las listas lo enfocado se queda hacia el centro mientras la lista se mueve por debajo.
+- **La barra lateral de la tele es más fina** y, al desplegarse, pasa por encima del contenido sin moverlo. Al elegir
+  una pestaña se pliega sola y el foco pasa a la pantalla.
+- **El foco ya no tapa lo enfocado**: en portadas, discos y artistas, la tarjeta encoge un poco dentro del aro en lugar
+  de pintarlo encima (cortaba el texto y apagaba la portada), y el aro lleva una línea blanca para verse también sobre
+  los botones azules del reproductor.
+- **Ignis Tube TV aparece en «Tus aplicaciones»** de Google TV: su banner es ahora una imagen normal con el nombre de la
+  app (antes solo se podía abrir desde Ajustes → Aplicaciones).
+- Iconos que se dibujaban torcidos en algunas teles y móviles con Android antiguo: «Anterior» del reproductor, «Letra»,
+  «Velocidad» y «Limpiar».
+- **Portadas en la tele**: las del móvil se guardan en la tele y se ven aunque el móvil no esté; una petición que falla
+  ya no deja la portada como «sin portada» hasta reiniciar, se vuelven a pedir cuando el móvil responde, y las de YouTube
+  Music que no llegan se intentan otra vez al rato.
+- Lo que se escucha de YouTube Music cuenta en las estadísticas: más escuchados, «Escuchado recientemente» y las radios
+  de Inicio (antes solo contaba la música del móvil).
+- Con el móvil bloqueado, tras la primera canción de YouTube Music (por ejemplo, en una radio) las siguientes ya no se
+  paraban ni se saltaban: el Wi-Fi se quedaba dormido y la red se leía mal con la pantalla apagada.
+
+### Rendimiento
+
+- **Ignis Tube TV más fluida**: sin transiciones ni carrusel entre pantallas (con el mando se quedaban a medias, con dos
+  pantallas superpuestas), sin desenfoques de cristal y con las animaciones pesadas apagadas en la tele, fondo del
+  reproductor quieto e Inicio que no recarga el fondo con cada tarjeta por la que pasa el foco.
+- **Ignis Tube TV prioriza la fluidez a arrancar rápido**: la app trae un perfil para que Android compile todo su
+  código por adelantado, guarda en la tele todas las portadas del móvil en segundo plano y tiene más portadas en
+  memoria, y se apagan en la tele las barritas de la canción que suena y los fundidos de portadas, chips y avisos.
+- **Portadas más ligeras en la tele**: ocupan la mitad de memoria y suben antes a la pantalla, y las listas reutilizan
+  mejor sus filas al recorrerlas con el mando.
 
 [Sin publicar]: https://github.com/jrc191/ignis-tube-android/compare/main...HEAD

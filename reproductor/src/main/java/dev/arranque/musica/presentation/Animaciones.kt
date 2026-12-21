@@ -49,6 +49,8 @@ enum class Animacion(val grupo: GrupoAnimacion, val titulo: String, val detalle:
     BUSQUEDA(GrupoAnimacion.NAVEGACION, "Resultados de búsqueda", "Fundido y recolocación al filtrar"),
     ENTRADAS_DESENFOCADAS(GrupoAnimacion.NAVEGACION, "Entradas desenfocadas (Cristal)", "Títulos, canción y letra aparecen saliendo de un ligero desenfoque (Android 12+)"),
     MUELLES(GrupoAnimacion.NAVEGACION, "Hojas y diálogos con muelle (Cristal)", "Se abren con un rebote corto y elástico"),
+    // Ignis Tube: tarjetas de géneros (y de listas y discos de YouTube Music) y la página del género que crece desde ella.
+    TARJETAS(GrupoAnimacion.LISTAS, "Tarjetas", "Se hunden un poco al pulsarlas, las de géneros aparecen escalonadas y su página crece desde la tarjeta"),
     PORTADAS(GrupoAnimacion.LISTAS, "Aparición de portadas y fotos", "Las imágenes que tardan en cargar aparecen con un fundido corto"),
     FILA_ACTIVA(GrupoAnimacion.LISTAS, "Canción que suena y selección", "Color animado, barritas de audio y casillas que entran deslizándose"),
     CHIPS(GrupoAnimacion.LISTAS, "Chips de filtro", "Color animado al activar y desactivar"),
@@ -58,8 +60,24 @@ enum class Animacion(val grupo: GrupoAnimacion, val titulo: String, val detalle:
     ESTADISTICAS(GrupoAnimacion.OTRAS, "Estadísticas y duplicados", "Podio, mapa de calor y periodo animados; grupos de duplicados que se recolocan"),
     OVERLAY(GrupoAnimacion.OTRAS, "Mini controlador flotante", "Entrada, salida y respuesta al pulsar sobre las apps de navegación");
 
-    /** Está encendida si lo están ella y el interruptor general. */
-    val activa: Boolean get() = Ajustes.animaciones && this !in Ajustes.animacionesApagadas
+    /** Está encendida si lo están ella y el interruptor general (y, en la tele, si no es de las que allí sobran). */
+    val activa: Boolean get() = Ajustes.animaciones && this !in Ajustes.animacionesApagadas && !(dev.arranque.musica.tele.Tele.activa && this in SIN_TELE)
+
+    private companion object {
+        /**
+         * Ignis Tube TV: apagadas siempre. Unas siguen al dedo y con el mando no hacen nada; otras desenfocan, ondulan o
+         * recolocan la pantalla entera, y el procesador gráfico de una tele no llega (se notaba en el foco). Las barritas
+         * de la canción que suena repintaban la lista sin parar mientras se veía, y los fundidos de portadas, chips y
+         * avisos se sumaban al recorrer las listas con el mando: en la tele aparecen sin más.
+         */
+        val SIN_TELE = setOf(
+            GESTOS_REPRODUCTOR, FONDO_REPRODUCTOR, ATRAS_PREDICTIVO, MARCA_PESTANAS, SUBSECCIONES, VISTAS_CANCIONES,
+            BUSQUEDA, ENTRADAS_DESENFOCADAS, MUELLES, BURBUJA_INDICE, MINI_A_COMPLETO, FILA_ACTIVA, PORTADAS, CHIPS,
+            BANNERS, AJUSTES_TEMA,
+            // Ignis Tube: el zoom de la página del género y la entrada escalonada de sus tarjetas.
+            TARJETAS,
+        )
+    }
 }
 
 /** La especificación indicada si la animación está activa; si no, un cambio instantáneo. */

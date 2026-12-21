@@ -78,10 +78,13 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         base.readableDatabase.rawQuery("SELECT uri FROM carpetas ORDER BY uri", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
     }.flowOn(Dispatchers.IO).distinctUntilChanged()
 
-    private fun consultarCanciones(listaId: Long?): List<Cancion> {
+    /** `conEnLinea`: también las de YouTube guardadas (para las estadísticas, que cuentan todo lo que suena). */
+    private fun consultarCanciones(listaId: Long?, conEnLinea: Boolean = false): List<Cancion> {
         val sql = if (listaId == null)
             "SELECT $COLUMNAS FROM canciones c LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id " +
+                // Ignis Tube: las de YouTube guardadas (en listas o porque sonaron) no son de la biblioteca.
                 "WHERE c.id NOT IN (SELECT cancion_id FROM ocultas) " +
+                (if (conEnLinea) "" else "AND c.carpeta<>'${dev.arranque.musica.domain.UriEnLinea.CARPETA}' ") +
                 (if (_ignorarCortas.value) "AND (c.duracion=0 OR c.duracion>=30000) " else "") + "ORDER BY COALESCE(e.titulo,c.titulo) COLLATE NOCASE"
         else
             "SELECT $COLUMNAS " +
@@ -119,6 +122,8 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     override suspend fun sincronizar(): List<ResultadoEscaneo> = exclusion.withLock {
         _escaneando.value = true
         try {
+            // Ignis Tube TV: la biblioteca es la del móvil emparejado, no carpetas del aparato.
+            FuenteRemota.actual?.let { return@withLock sincronizarRemota(it) }
             withContext(Dispatchers.IO) {
                 val carpetas = base.readableDatabase.rawQuery("SELECT uri FROM carpetas ORDER BY uri", null)
                     .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
@@ -132,6 +137,65 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         } finally {
             _escaneando.value = false
         }
+    }
+
+    /**
+     * Ignis Tube: guarda canciones de YouTube Music para poder ponerlas en listas (las listas apuntan a filas de esta
+     * tabla). No salen en la biblioteca. Si ya estaban, no se tocan.
+     */
+    suspend fun guardarEnLinea(canciones: List<Cancion>) = withContext(Dispatchers.IO) {
+        val db = base.writableDatabase
+        var nuevas = 0
+        db.beginTransaction()
+        try {
+            for (c in canciones) {
+                if (dev.arranque.musica.domain.UriEnLinea.videoId(c.uri) == null) continue
+                val v = ContentValues()
+                v.put("id", c.id); v.put("uri", c.uri); v.put("titulo", c.titulo); v.put("artista", c.artista)
+                v.put("album", c.album); v.put("duracion", c.duracionMs); v.put("pista", c.pista); v.put("formato", c.formato)
+                v.put("carpeta", dev.arranque.musica.domain.UriEnLinea.CARPETA); v.putNull("lrc_uri"); v.put("modificado", 0L); v.put("tamano", 0L)
+                v.put("anio", c.anio); v.put("genero", c.genero)
+                if (db.insertWithOnConflict("canciones", null, v, android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE) != -1L) nuevas++
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        // Solo si había alguna nueva: se llama cada vez que suena una canción de YouTube.
+        if (nuevas > 0) avisar()
+    }
+
+    /** Ignis Tube TV: guarda la biblioteca del móvil (si cambió) como si fuera local, y luego sus listas y transiciones. */
+    private suspend fun sincronizarRemota(f: FuenteRemota): List<ResultadoEscaneo> {
+        val remotas = f.canciones()
+        val resultado = withContext(Dispatchers.IO) {
+            val db = base.writableDatabase
+            val conocidas = db.rawQuery("SELECT id FROM canciones WHERE carpeta=?", arrayOf(f.carpeta)).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+            if (remotas == null) return@withContext ResultadoEscaneo(f.carpeta, 0, 0, conocidas.size, true)
+            db.beginTransaction()
+            try {
+                for (c in remotas) {
+                    val v = ContentValues()
+                    v.put("id", c.id); v.put("uri", c.uri); v.put("titulo", c.titulo); v.put("artista", c.artista)
+                    v.put("album", c.album); v.put("duracion", c.duracionMs); v.put("pista", c.pista); v.put("formato", c.formato)
+                    v.put("carpeta", f.carpeta); v.putNull("lrc_uri"); v.put("modificado", c.anadida); v.put("tamano", 0L)
+                    v.put("anio", c.anio); v.put("genero", c.genero)
+                    db.insertWithOnConflict("canciones", null, v, 5)
+                }
+                val vistas = remotas.mapTo(HashSet()) { it.id }
+                for (id in conocidas - vistas) db.delete("canciones", "id=?", arrayOf(id))
+                db.setTransactionSuccessful()
+                ResultadoEscaneo(f.carpeta, (vistas - conocidas).size, (conocidas - vistas).size, vistas.size, true)
+            } finally {
+                db.endTransaction()
+            }
+        }
+        val ahora = System.currentTimeMillis()
+        prefs.edit().putLong("ultimo_escaneo", ahora).apply()
+        _ultimoEscaneo.value = ahora
+        avisar()
+        f.despuesDeSincronizar(this, this)
+        return listOf(resultado)
     }
 
     private class Fila(val id: String, val h: Hallazgo, val titulo: String, val artista: String, val album: String, val duracion: Long, val pista: Int, val anio: Int, val genero: String)
@@ -214,10 +278,12 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         val propia = base.readableDatabase.rawQuery("SELECT texto FROM letras WHERE cancion_id=?", arrayOf(cancion.id))
             .use { if (it.moveToFirst()) it.getString(0) else null }
         if (propia != null) return@withContext LectorLrc.leer(propia)
+        // Ignis Tube TV: la letra de las canciones del móvil la da el móvil.
+        FuenteRemota.actual?.takeIf { it.esSuya(cancion) }?.let { return@withContext it.letra(cancion) }
         val uri = cancion.lrcUri ?: return@withContext null
         try {
             contexto.contentResolver.openInputStream(Uri.parse(uri))?.use { s ->
-                LectorLrc.leer(String(s.readNBytes(256 * 1024), Charsets.UTF_8))
+                LectorLrc.leer(String(s.leerHasta(256 * 1024), Charsets.UTF_8))
             }
         } catch (_: Exception) {
             null
@@ -231,7 +297,8 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
 
     override suspend fun limpiarFaltantes(): Int = withContext(Dispatchers.IO) {
         val db = base.writableDatabase
-        val ids = db.rawQuery("SELECT id,uri FROM canciones", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) } }
+        // Las del móvil emparejado (Ignis Tube TV) no son archivos de aquí: las quita la sincronización.
+        val ids = db.rawQuery("SELECT id,uri FROM canciones WHERE carpeta<>? AND carpeta<>?", arrayOf(FuenteRemota.CARPETA, dev.arranque.musica.domain.UriEnLinea.CARPETA)).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) } }
         var quitadas = 0
         for ((id, uri) in ids) {
             val existe = try { contexto.contentResolver.openFileDescriptor(Uri.parse(uri), "r")?.use { true } ?: false } catch (_: Exception) { false }
@@ -242,7 +309,8 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     }
 
     override suspend fun limpiarBiblioteca() = withContext(Dispatchers.IO) {
-        base.writableDatabase.delete("canciones", null, null)
+        // Las de YouTube guardadas en listas (Ignis Tube) no son de la biblioteca: se quedan.
+        base.writableDatabase.delete("canciones", "carpeta<>?", arrayOf(dev.arranque.musica.domain.UriEnLinea.CARPETA))
         avisar()
     }
 
@@ -362,7 +430,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     }
 
     override val resumen: Flow<ResumenEscucha> = cambios.map {
-        val porId = consultarCanciones(null).associateBy { it.id }
+        val porId = consultarCanciones(null, conEnLinea = true).associateBy { it.id }
         val filas = base.readableDatabase.rawQuery("SELECT cancion_id,veces,ms,ultima FROM escuchas", null).use { c ->
             buildList { while (c.moveToNext()) add(FilaEscucha(c.getString(0), c.getInt(1), c.getLong(2), c.getLong(3))) }
         }
@@ -373,7 +441,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         if (periodo == Periodo.TODO) return resumen
         return cambios.map {
             val desde = java.time.LocalDate.now().toEpochDay() - periodo.dias + 1
-            val porId = consultarCanciones(null).associateBy { it.id }
+            val porId = consultarCanciones(null, conEnLinea = true).associateBy { it.id }
             val filas = base.readableDatabase.rawQuery(
                 "SELECT cancion_id,SUM(veces),SUM(ms),MAX(dia) FROM escuchas_dia WHERE dia>=? GROUP BY cancion_id", arrayOf(desde.toString()),
             ).use { c -> buildList { while (c.moveToNext()) add(FilaEscucha(c.getString(0), c.getInt(1), c.getLong(2), c.getLong(3) * 86_400_000L)) } }
@@ -514,7 +582,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
 
     /** Lee la imagen elegida (máx. 12 MB), la recorta en cuadrado y la reduce a 800 px. */
     private fun prepararPortada(uri: Uri): android.graphics.Bitmap? = try {
-        val bytes = contexto.contentResolver.openInputStream(uri)?.use { it.readNBytes(12 * 1024 * 1024) } ?: return null
+        val bytes = contexto.contentResolver.openInputStream(uri)?.use { it.leerHasta(12 * 1024 * 1024) } ?: return null
         val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
         var muestra = 1
@@ -748,8 +816,12 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
 
     override suspend fun analizar(cancion: Cancion, actualizar: Boolean): AnalisisCancion {
         if (!actualizar || !necesitaAnalisis(cancion.id)) guardado(cancion.id)?.let { return it }
+        // Ignis Tube TV: lo analiza el móvil; aquí solo se lee (y, si aún no lo tiene, nada: no se guarda).
+        val remota = FuenteRemota.actual?.takeIf { it.esSuya(cancion) }
+        val delMovil = remota?.analisis(cancion)
+        if (remota != null && delMovil == null) return AnalisisCancion()
         return withContext(Dispatchers.IO) {
-            val a = AnalizadorArchivo.analizar(contexto, cancion)
+            val a = delMovil ?: AnalizadorArchivo.analizar(contexto, cancion)
             base.writableDatabase.insertWithOnConflict("analisis", null, ContentValues().apply {
                 put("cancion_id", cancion.id)
                 put("version", AnalizadorArchivo.VERSION)

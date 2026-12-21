@@ -11,6 +11,13 @@ interface PoliticaRed {
     val ahorro: Boolean
     /** Si ahora se puede pedir algo a YouTube Music. */
     fun permitida(): Boolean
+    /**
+     * Si ahora se pueden oír canciones de YouTube Music: permitido y con red. Si no, en las listas salen atenuadas y el
+     * reproductor las salta (vuelven a sonar al volver la conexión).
+     */
+    fun disponible(): Boolean = permitida()
+    /** Por qué no está disponible, para los avisos: «Sin conexión» o «Sin Wi-Fi». */
+    val motivo: String get() = "Sin Wi-Fi"
 }
 
 /** La red tal como la ve el sistema: si hay conexión y si es de pago por uso (datos móviles, punto de acceso). */
@@ -37,6 +44,12 @@ object ReglasRed {
 
     /** Con «Solo con Wi-Fi» hace falta red y que no sea de pago por uso; sin él, siempre (si no hay red, fallará sola). */
     fun permitida(soloWifi: Boolean, red: EstadoRed): Boolean = !soloWifi || (red.conectada && !red.dePago)
+
+    /** Si se pueden oír canciones de YouTube Music: hay red y está permitida. */
+    fun disponible(soloWifi: Boolean, red: EstadoRed): Boolean = red.conectada && permitida(soloWifi, red)
+
+    /** Por qué no se pueden oír: sin red, «Sin conexión»; con red de pago y «Solo con Wi-Fi», «Sin Wi-Fi». */
+    fun motivo(red: EstadoRed): String = if (!red.conectada) "Sin conexión" else "Sin Wi-Fi"
 
     /** Las miniaturas de YouTube Music llevan el tamaño en la URL («=w120-h120…»): pequeñas con ahorro, grandes sin él. */
     fun miniatura(url: String, ahorro: Boolean): String =
@@ -76,4 +89,6 @@ class PoliticaRedAjustes(
 ) : PoliticaRed {
     override val ahorro: Boolean get() = ahorroDatos()
     override fun permitida(): Boolean = ReglasRed.permitida(soloWifi(), red())
+    override fun disponible(): Boolean = ReglasRed.disponible(soloWifi(), red())
+    override val motivo: String get() = ReglasRed.motivo(red())
 }

@@ -52,6 +52,8 @@ private fun saludo(): String {
 fun PantallaInicio(
     todas: List<Cancion>, mixes: List<Mix>, resumen: ResumenEscucha, estado: EstadoReproductor, rep: ReproductorViewModel,
     alMix: (Mix) -> Unit, alEcualizador: () -> Unit, alEstadisticas: () -> Unit, alCarpetas: () -> Unit, alHistorial: () -> Unit = {},
+    /** Ignis Tube: lo de YouTube Music (radios, listas actuales), tras los mixes. */
+    enLinea: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
 ) {
     if (todas.isEmpty()) {
         EstadoVacio(Iconos.CarpetaMas, "Tu biblioteca está vacía", "Elige la carpeta donde tienes tu música. Se mantendrá sincronizada sola.", "Elegir carpeta", alCarpetas)
@@ -107,7 +109,7 @@ fun PantallaInicio(
             item { Titulo("Mixes para ti") }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(mixes, key = { it.clave }) { m ->
+                    items(mixes, key = { it.clave }, contentType = { "mix" }) { m ->
                         Column(Modifier.width(148.dp).clickable { alMix(m) }) {
                             Box {
                                 Portada(m.portadaUri, 148.dp, lado = 300, esquina = 18.dp)
@@ -124,10 +126,12 @@ fun PantallaInicio(
             }
         }
 
+        enLinea()
+
         item { Titulo("Reproducción rápida") }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(albumes, key = { it.key }) { e ->
+                items(albumes, key = { it.key }, contentType = { "album" }) { e ->
                     Column(Modifier.width(120.dp).clickable { rep.reproducir(e.value.sortedBy { it.pista }, 0) }) {
                         Portada(e.value.firstOrNull()?.uri, 120.dp, lado = 240, esquina = 14.dp)
                         Spacer(Modifier.height(6.dp))

@@ -103,7 +103,8 @@ jobs:
 
       - name: Compilar los APK firmados
         # -PporAbi: un APK por arquitectura (arm64, armv7, x86_64, x86) y uno universal.
-        run: bash ./gradlew :reproductor:assembleRelease -PporAbi --stacktrace
+        # Y la de la tele (Ignis Tube TV), con la misma clave.
+        run: bash ./gradlew :reproductor:assembleRelease :tele:assembleRelease -PporAbi --stacktrace
 
       - name: Comprobar la firma
         run: |
@@ -140,6 +141,9 @@ jobs:
             cp "reproductor/build/outputs/apk/release/reproductor-$abi-release.apk" "dist/$apk"
             (cd dist && sha256sum "$apk" > "$apk.sha256")
           done
+          tv="IgnisTubeTV-v$VERSION.apk"
+          cp "$(ls tele/build/outputs/apk/release/*.apk | head -n1)" "dist/$tv"
+          (cd dist && sha256sum "$tv" > "$tv.sha256")
           ls -la dist
           {
             bash scripts/notas-version.sh "$VERSION"
@@ -152,6 +156,7 @@ jobs:
             echo '| `armv7` | Móviles antiguos o muy básicos de 32 bits. |'
             echo '| `x86_64` / `x86` | Emuladores, Chromebooks y tabletas con procesador Intel o AMD. |'
             echo '| `universal` | Funciona en todos, pero pesa unas tres veces más. |'
+            echo '| `IgnisTubeTV` | Ignis Tube TV, para Google TV y Android TV. |'
           } > "$RUNNER_TEMP/notas.md"
           cat "$RUNNER_TEMP/notas.md"
 
@@ -177,3 +182,14 @@ jobs:
       - name: Borrar la clave
         if: always()
         run: rm -f keystore.properties "$RUNNER_TEMP/publicacion.jks"
+
+      # La app se actualiza desde el repo público de versiones (el de este código es privado): se publica también allí.
+      - name: Publicar en el repo de versiones
+        env:
+          GH_TOKEN: ${{ secrets.TOKEN_VERSIONES }}
+          GH_REPO: jrc191/ignis-tube-versiones
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::warning::Sin TOKEN_VERSIONES: la app no verá esta versión para actualizarse."; exit 0; fi
+          previa=()
+          [[ "$VERSION" == *-* ]] && previa=(--prerelease)
+          gh release create "v$VERSION" dist/* --title "Ignis Tube $VERSION" --notes-file "$RUNNER_TEMP/notas.md" "${previa[@]}"

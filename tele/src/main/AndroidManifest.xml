@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ignis Tube TV: la app del móvil (mismo código) con el lanzador de Google TV. Sin widgets, sin mini controlador y sin
+     compartir (la tele es la que se conecta al móvil). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Internet: el móvil en la red de casa, YouTube Music y letras. Multicast: encontrar el móvil por NSD (mDNS). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Actualizarse desde la propia app (Ajustes → Novedades): sin pasar el APK a mano. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <!-- Es una app de tele: con mando, sin pantalla táctil. -->
+    <uses-feature android:name="android.software.leanback" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- Hay teles conectadas por cable: el Wi-Fi no es obligatorio (lo pedía de rebote el permiso de multicast). -->
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+
+    <application
+        android:name=".presentation.AppMusica"
+        android:allowBackup="false"
+        android:banner="${bannerApp}"
+        android:enableOnBackInvokedCallback="true"
+        android:icon="${iconoApp}"
+        android:label="${nombreApp}"
+        android:networkSecurityConfig="@xml/red_tele"
+        android:supportsRtl="true"
+        android:theme="@style/Tema">
+
+        <activity
+            android:name=".presentation.MusicaActivity"
+            android:banner="${bannerApp}"
+            android:icon="${iconoApp}"
+            android:label="${nombreApp}"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Se puede medir con Perfetto o el CPU Profiler aunque sea la versión optimizada (no la hace depurable). -->
+        <profileable android:shell="true" />
+
+        <!-- Para compartir la imagen del resumen: solo expone la carpeta «compartir» de la caché. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.compartir"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/rutas_compartir" />
+        </provider>
+
+        <service
+            android:name=".player.ServicioMusica"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

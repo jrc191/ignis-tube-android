@@ -36,6 +36,18 @@ class RadioAutomaticaTest {
         assertEquals(listOf("yt-bbbbbbbbbbb", "yt-ccccccccccc"), RadioAutomatica.nuevas(cola, propuestas).map { it.id })
     }
 
+    @Test fun nuevasSinOtraVersionDeLoQueYaEsta() {
+        // El videoclip de una que ya sonó como audio (otro id) no vuelve a entrar; otra canción del mismo artista, sí.
+        val cola = listOf(cancionEnLinea("aaaaaaaaaaa", "LUNA", listOf("Feid", "ATL Jacob"), null, 196_000))
+        val propuestas = listOf(
+            cancionEnLinea("bbbbbbbbbbb", "Luna (Video Oficial)", listOf("Feid"), null, 230_000),
+            cancionEnLinea("ccccccccccc", "LUNA", listOf("Feid"), null, 230_000),
+            cancionEnLinea("ddddddddddd", "Normal", listOf("Feid"), null, 180_000),
+            cancionEnLinea("eeeeeeeeeee", "Normal", listOf("Feid"), null, 182_000),
+        )
+        assertEquals(listOf("yt-ddddddddddd"), RadioAutomatica.nuevas(cola, propuestas).map { it.id })
+    }
+
     @Test fun nuevasComoMuchoMax() {
         val propuestas = (0 until 30).map { yt("v" + it.toString().padStart(10, '0')) }
         assertEquals(RadioAutomatica.MAX, RadioAutomatica.nuevas(emptyList(), propuestas).size)

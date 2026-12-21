@@ -14,6 +14,10 @@ import androidx.lifecycle.ViewModelProvider
 class MusicaActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Ignis Tube TV: el error de la vez anterior, en pantalla, antes de arrancar nada.
+        if (dev.arranque.musica.tele.InformeFallo.activo(this)) {
+            dev.arranque.musica.tele.InformeFallo.pendiente(this)?.let { dev.arranque.musica.tele.InformeFallo.mostrar(this, it); return }
+        }
         enableEdgeToEdge()
         Ajustes.iniciar(this)
         // Fondo de la ventana con el lienzo del tema elegido en la app: sin destellos de otro color al girar o volver.
@@ -32,6 +36,8 @@ class MusicaActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
+        // Ignis Tube: abierta desde la notificación de novedades de un artista.
+        dev.arranque.musica.tube.Aperturas.desde(intent)
         val proveedor = ViewModelProvider(this, ContenedorMusica.fabrica(this))
         val bib = proveedor[BibliotecaViewModel::class.java]
         val rep = proveedor[ReproductorViewModel::class.java]
@@ -49,5 +55,10 @@ class MusicaActivity : ComponentActivity() {
                 AvisoActualizacion()
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        dev.arranque.musica.tube.Aperturas.desde(intent)
     }
 }

@@ -24,8 +24,13 @@ fun Throwable.esRedNoPermitida(): Boolean = generateSequence(this) { it.cause }.
 /** Sin red permitida no se reintenta: así se salta o se pausa enseguida, en lugar de esperar varios segundos. */
 @OptIn(UnstableApi::class)
 private class ErroresConRed : DefaultLoadErrorHandlingPolicy() {
-    override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
-        if (info.exception.esRedNoPermitida()) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+    override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        if (info.exception.esRedNoPermitida()) return C.TIME_UNSET
+        // Una de YouTube sin conexión: tampoco se reintenta, para saltarla enseguida (vuelve a sonar con conexión).
+        val deYouTube = listOf(info.loadEventInfo.uri, info.loadEventInfo.dataSpec.uri).any { it.toString().startsWith(UriEnLinea.ESQUEMA) }
+        if (deYouTube && FuentesEnLinea.politica?.disponible() == false) return C.TIME_UNSET
+        return super.getRetryDelayMsFor(info)
+    }
 }
 
 /** Fábrica de fuentes de todos los reproductores del motor: archivos, canciones `yt://` y la política de red. */

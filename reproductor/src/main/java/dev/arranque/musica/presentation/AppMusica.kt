@@ -20,6 +20,13 @@ import kotlinx.coroutines.CoroutineScope
 class AppMusica : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Ignis Tube TV: si la vez anterior se cerró por un error, no se arranca nada; la actividad lo enseña.
+        if (dev.arranque.musica.tele.InformeFallo.activo(this)) {
+            dev.arranque.musica.tele.InformeFallo.instalar(this)
+            if (dev.arranque.musica.tele.InformeFallo.pendiente(this) != null) return
+        }
+        // Ignis Tube TV (mismo código, otro APK): la biblioteca sale del móvil emparejado. En el móvil no hace nada.
+        dev.arranque.musica.tele.Tele.iniciar(this)
         MotorMusica.integraciones = IntegracionesMovil
         // Ignis Tube: las canciones yt:// las resuelve YouTube Music.
         dev.arranque.musica.player.FuentesEnLinea.resolutor = dev.arranque.musica.enlinea.YouTubeMusic
@@ -43,7 +50,7 @@ private object IntegracionesMovil : IntegracionesMotor {
 
     override fun alCrear(contexto: Context, motor: MotorMusica, ambito: CoroutineScope) {
         // Mini controlador flotante (apagado salvo que el usuario lo active y dé permiso).
-        OverlayNavegacion.iniciar(contexto, motor, ambito)
+        if (!dev.arranque.musica.tele.Tele.activa) OverlayNavegacion.iniciar(contexto, motor, ambito)
         // Verso de la letra en la notificación y el widget grande (Ajustes → Letra).
         dev.arranque.musica.player.LetraFuera.iniciar(contexto, motor, ambito)
     }

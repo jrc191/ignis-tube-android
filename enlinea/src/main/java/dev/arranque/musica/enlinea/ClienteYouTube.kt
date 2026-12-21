@@ -11,11 +11,26 @@ import com.metrolist.innertubex.pages.AlbumItem
 import com.metrolist.innertubex.pages.ArtistItem
 import com.metrolist.innertubex.pages.SearchFilter
 import com.metrolist.innertubex.pages.SongItem
+import com.metrolist.innertubex.pages.albumPage
 import com.metrolist.innertubex.pages.artistPage
+import com.metrolist.innertubex.pages.PlaylistItem
+import com.metrolist.innertubex.pages.BrowseLink
+import com.metrolist.innertubex.pages.browsePage
+import com.metrolist.innertubex.pages.moodsAndGenres
+import com.metrolist.innertubex.pages.home
+import com.metrolist.innertubex.pages.playlistPage
 import com.metrolist.innertubex.pages.searchPage
 import com.metrolist.innertubex.pages.watchQueue
 import dev.arranque.musica.domain.AlbumEnLinea
 import dev.arranque.musica.domain.ArtistaEnLinea
+import dev.arranque.musica.domain.ArtistaResumen
+import dev.arranque.musica.domain.DiscoEnLinea
+import dev.arranque.musica.domain.ElementoEnLinea
+import dev.arranque.musica.domain.GeneroEnLinea
+import dev.arranque.musica.domain.SeccionListas
+import dev.arranque.musica.domain.ListaEnLinea
+import dev.arranque.musica.domain.ReglasBusqueda
+import dev.arranque.musica.domain.EnlaceEnLinea
 import dev.arranque.musica.domain.AudioEnLinea
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.CatalogoEnLinea
@@ -29,6 +44,9 @@ import dev.arranque.musica.domain.SeccionAlbumes
 import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.domain.cancionEnLinea
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.compression.ContentEncoding
@@ -87,11 +105,33 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         if (politica()?.permitida() == false) throw RedNoPermitida()
     }
 
-    override suspend fun buscar(consulta: String): ResultadosEnLinea {
+    /**
+     * Dos búsquedas a la vez: la general (resultado principal, artistas, discos), que trae pocas canciones, y la de
+     * canciones. Si la general falla, quedan las canciones.
+     */
+    override suspend fun buscar(consulta: String): ResultadosEnLinea = coroutineScope {
         comprobarRed()
-        val pagina = tube.searchPage(consulta, SearchFilter.SONGS)
-        return ResultadosEnLinea(pagina.items.filterIsInstance<SongItem>().mapNotNull { cancionDe(it) })
+        val general = async {
+            try { tube.searchPage(consulta) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        }
+        val canciones = tube.searchPage(consulta, SearchFilter.SONGS).items.filterIsInstance<SongItem>().mapNotNull { cancionDe(it) }
+        val secciones = general.await()?.sections.orEmpty()
+        val elementos = secciones.flatMap { it.items }
+        // El catálogo pone primero su «resultado principal».
+        val principal = when (val p = secciones.firstOrNull()?.items?.firstOrNull()) {
+            is ArtistItem -> ElementoEnLinea.DeArtista(resumenDe(p))
+            is AlbumItem -> ElementoEnLinea.DeDisco(albumDe(p))
+            is SongItem -> cancionDe(p)?.let { ElementoEnLinea.DeCancion(it) }
+            else -> null
+        }
+        ReglasBusqueda.componer(
+            consulta, canciones, principal,
+            elementos.filterIsInstance<ArtistItem>().map(::resumenDe),
+            elementos.filterIsInstance<AlbumItem>().map(::albumDe),
+        )
     }
+
+    private fun resumenDe(a: ArtistItem) = ArtistaResumen(a.id, a.title, a.thumbnail?.let(::ampliar))
 
     /** La radio de YouTube Music del vídeo (la lista automática «RDAMVM…», como la de Metrolist), sin él mismo. */
     override suspend fun radio(videoId: String): List<Cancion> {
@@ -144,17 +184,76 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         comprobarRed()
         val pagina = tube.artistPage(encontrado.id) ?: return null
         val nombreArtista = pagina.artist.title.ifBlank { encontrado.title }
-        val populares = pagina.sections.firstOrNull { s -> s.items.any { it is SongItem } }?.items.orEmpty()
+        val seccionPopulares = pagina.sections.firstOrNull { s -> s.items.any { it is SongItem } }
+        val populares = seccionPopulares?.items.orEmpty()
             .filterIsInstance<SongItem>().mapNotNull { cancionDe(it, nombreArtista) }
             .distinctBy { it.id }
+        // «Ver todo» de las populares: una lista («VL…») con las cien más escuchadas.
+        val todas = seccionPopulares?.more?.id?.takeIf { it.startsWith("VL") }?.removePrefix("VL")
         val secciones = pagina.sections.mapNotNull { s ->
-            val albumes = s.items.filterIsInstance<AlbumItem>().distinctBy { it.id }
-                .map { a -> AlbumEnLinea(a.id, a.title, a.year, a.thumbnail?.let(::ampliar)) }
-            if (albumes.isEmpty()) null else SeccionAlbumes(s.title?.takeIf { it.isNotBlank() } ?: "Álbumes", albumes)
+            val albumes = s.items.filterIsInstance<AlbumItem>().distinctBy { it.id }.map(::albumDe)
+            if (albumes.isEmpty()) null
+            else SeccionAlbumes(s.title?.takeIf { it.isNotBlank() } ?: "Álbumes", albumes, s.more?.let { EnlaceEnLinea(it.id, it.params) })
         }
-        // La de la búsqueda es el retrato cuadrado; la de la página, el banner apaisado de la cabecera.
+        val similares = pagina.sections.flatMap { s -> s.items.filterIsInstance<ArtistItem>() }
+            .filter { it.id != encontrado.id }.distinctBy { it.id }
+            .map(::resumenDe)
+        // La de la búsqueda es el retrato cuadrado; la de la página, el banner apaisado de la cabecera (va tal cual:
+        // ampliar() la haría cuadrada).
         val foto = (encontrado.thumbnail ?: pagina.artist.thumbnail)?.let(::ampliar)
-        return ArtistaEnLinea(encontrado.id, nombreArtista, foto, populares, secciones)
+        return ArtistaEnLinea(
+            encontrado.id, nombreArtista, foto, populares, secciones,
+            banner = pagina.artist.thumbnail, oyentes = pagina.subscriberCountText, similares = similares, todas = todas,
+        )
+    }
+
+    private fun albumDe(a: AlbumItem) = AlbumEnLinea(a.id, a.title, a.year, a.thumbnail?.let(::ampliar), a.artists.joinToString(", ") { it.name })
+
+    override suspend fun disco(id: String): DiscoEnLinea? {
+        comprobarRed()
+        val p = tube.albumPage(id) ?: return null
+        val artista = p.album.artists.joinToString(", ") { it.name }
+        val canciones = p.songs.mapNotNull { cancionDe(it, artista.ifBlank { null }) }.distinctBy { it.id }
+        return DiscoEnLinea(albumDe(p.album), p.type, artista, canciones)
+    }
+
+    /** Las listas de la portada de YouTube Music (sin cuenta: las de actualidad, géneros, éxitos del momento…). */
+    override suspend fun listasActuales(): List<ListaEnLinea> {
+        comprobarRed()
+        return tube.home().sections.flatMap { it.items }.filterIsInstance<PlaylistItem>().distinctBy { it.id }.map { p ->
+            ListaEnLinea(p.playlistId, p.title, p.author?.name ?: p.subtitle.orEmpty(), p.thumbnail?.let(::ampliar))
+        }
+    }
+
+    override suspend fun cancionesDeLista(id: String): List<Cancion> {
+        comprobarRed()
+        val p = tube.playlistPage(id) ?: return emptyList()
+        return p.items.items.filterIsInstance<SongItem>().mapNotNull { cancionDe(it) }.distinctBy { it.id }
+    }
+
+    /** «Géneros y momentos» de YouTube Music: cada botón con su color (la franja que el catálogo pinta a su izquierda). */
+    override suspend fun generos(): List<GeneroEnLinea> {
+        comprobarRed()
+        return tube.moodsAndGenres().sections.flatMap { s ->
+            s.items.filterIsInstance<BrowseLink>().map { GeneroEnLinea(it.id, it.params, it.title, it.color, s.title) }
+        }.distinctBy { it.id to it.params }
+    }
+
+    /** La página de un género: sus filas de listas (las que no traen ninguna se quitan). */
+    override suspend fun paginaGenero(id: String, params: String?): List<SeccionListas> {
+        comprobarRed()
+        return tube.browsePage(id, params).sections.mapNotNull { s ->
+            val listas = s.items.filterIsInstance<PlaylistItem>().distinctBy { it.id }.map { p ->
+                ListaEnLinea(p.playlistId, p.title, p.author?.name ?: p.subtitle.orEmpty(), p.thumbnail?.let(::ampliar))
+            }
+            if (listas.isEmpty()) null else SeccionListas(s.title.orEmpty(), listas)
+        }
+    }
+
+    override suspend fun mas(enlace: EnlaceEnLinea): List<AlbumEnLinea> {
+        comprobarRed()
+        return tube.browsePage(enlace.id, enlace.params).sections.flatMap { it.items }
+            .filterIsInstance<AlbumItem>().distinctBy { it.id }.map(::albumDe)
     }
 
     /** La canción de un resultado, recordando su miniatura; null si el id no es de un vídeo. */

@@ -197,9 +197,17 @@ fun ChipFiltro(texto: String, seleccionado: Boolean, icono: ImageVector? = null,
     val forma = RoundedCornerShape(50)
     val anim = Animacion.CHIPS
     val t = anim.spec(androidx.compose.animation.core.tween<Color>(ms(180)))
-    val fondo by androidx.compose.animation.animateColorAsState(if (relleno) Paleta.Primario else Paleta.Superficie, t, label = "chip-fondo")
-    val color by androidx.compose.animation.animateColorAsState(if (relleno) Paleta.Lienzo else if (seleccionado) Paleta.Texto else Paleta.TextoSec, t, label = "chip-texto")
-    val borde by androidx.compose.animation.animateColorAsState(if (seleccionado && !relleno) Paleta.Primario else Paleta.Borde.copy(alpha = if (relleno) 0f else 0.7f), t, label = "chip-borde")
+    // Escena: píldoras grises sin borde; la elegida, verde con el texto negro.
+    val escena = esEscena
+    val fondo by androidx.compose.animation.animateColorAsState(
+        if (relleno || (escena && seleccionado)) Paleta.Primario else if (escena) Paleta.Tonal else Paleta.Superficie, t, label = "chip-fondo",
+    )
+    val color by androidx.compose.animation.animateColorAsState(
+        if (relleno || (escena && seleccionado)) Paleta.SobrePrimario else if (seleccionado || escena) Paleta.Texto else Paleta.TextoSec, t, label = "chip-texto",
+    )
+    val borde by androidx.compose.animation.animateColorAsState(
+        if (escena) Color.Transparent else if (seleccionado && !relleno) Paleta.Primario else Paleta.Borde.copy(alpha = if (relleno) 0f else 0.7f), t, label = "chip-borde",
+    )
     Row(
         Modifier.height(36.dp).clip(forma).background(fondo)
             .border(1.dp, borde, forma)
@@ -319,12 +327,19 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
             } else desX.snapTo(0f)
         }
     }
+    // Escena: la tarjeta toma el color de la portada, oscurecido, como el mini reproductor de las apps de música.
+    val tonoEscena = if (esEscena) colorDePortada(c.uri) else Color.Unspecified
+    val fondoEscena by androidx.compose.animation.animateColorAsState(
+        if (esEscena) Color(tonoEscena.red * 0.42f, tonoEscena.green * 0.42f, tonoEscena.blue * 0.42f) else Color.Transparent,
+        androidx.compose.animation.core.tween(ms(450)), label = "mini-escena",
+    )
     Column(
-        Modifier.padding(horizontal = if (esCristal) 20.dp else 12.dp, vertical = 6.dp).fillMaxWidth()
+        Modifier.padding(horizontal = if (esCristal) 20.dp else if (esEscena) 8.dp else 12.dp, vertical = 6.dp).fillMaxWidth()
             .graphicsLayer { translationY = desY.value }
             // En Cristal, del mismo vidrio que la barra de pestañas; en Material, la tarjeta elevada de siempre.
             .then(
-                if (esCristal) Modifier.vidrio(RoundedCornerShape(24.dp))
+                if (esEscena) Modifier.clip(RoundedCornerShape(8.dp)).background(fondoEscena)
+                else if (esCristal) Modifier.vidrio(RoundedCornerShape(24.dp))
                 else Modifier.clip(RoundedCornerShape(16.dp)).background(Paleta.Elevada.copy(alpha = 0.88f))
                     .border(1.dp, Paleta.Borde.copy(alpha = 0.6f), RoundedCornerShape(16.dp)),
             )
@@ -429,7 +444,7 @@ fun BotonPlay(reproduciendo: Boolean, tamano: Int, alPulsar: () -> Unit) {
     val interaccion = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         Modifier.size(tamano.dp).encogerAlPulsar(interaccion, a).clip(CircleShape).background(Paleta.Primario)
-            .clickable(interaccion, androidx.compose.material3.ripple(), onClick = alPulsar)
+            .clickable(interaccion, androidx.compose.foundation.LocalIndication.current, onClick = alPulsar)
             .semantics { contentDescription = if (reproduciendo) "Pausa" else "Reproducir" },
         contentAlignment = Alignment.Center,
     ) {
