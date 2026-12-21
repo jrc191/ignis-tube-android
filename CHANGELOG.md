@@ -79,6 +79,10 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **Ignis Tube TV vuelve a salir en «Tus aplicaciones» y vuelve a ir fluida**: los APK de prueba de la tele se
+  compilaban sin los arreglos del 18 de diciembre (banner, perfil de compilación y fluidez).
+- **En la tele no hay ahorro de datos ni «Solo con Wi-Fi»**: está siempre en la red de casa y, sin el móvil, todo sale de
+  YouTube Music. Si se habían encendido, se ignoran.
 - «Aleatorio» en la página de un artista mezcla sus cien canciones populares (y las tuyas), no solo las cinco de la
   página: antes, al acabarse esas cinco, entraba la radio y volvían a sonar sus éxitos al poco.
 - La radio automática ya no añade otra versión de una canción que está en la cola (el videoclip de una que sonó como
