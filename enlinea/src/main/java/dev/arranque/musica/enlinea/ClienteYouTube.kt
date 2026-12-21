@@ -42,6 +42,9 @@ import dev.arranque.musica.domain.ResolutorAudio
 import dev.arranque.musica.domain.ResultadosEnLinea
 import dev.arranque.musica.domain.SeccionAlbumes
 import dev.arranque.musica.domain.UriEnLinea
+import dev.arranque.musica.domain.CandidatoVideo
+import dev.arranque.musica.domain.ReglasVideo
+import dev.arranque.musica.domain.VideosEnLinea
 import dev.arranque.musica.domain.cancionEnLinea
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
@@ -67,7 +70,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Sin tokens de atestación (PO token): InnerTubeX prueba los clientes que no los necesitan. `politica` se consulta antes
  * de cada petición: si la red no está permitida, lanza [RedNoPermitida]; con ahorro, pide el audio de menos calidad.
  */
-class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea, ResolutorAudio {
+class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea, ResolutorAudio, VideosEnLinea {
     private val json = Json { ignoreUnknownKeys = true }
     private val http = HttpClient(OkHttp) {
         install(ContentNegotiation) { json(json) }
@@ -97,6 +100,17 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         allowBoundedRange = true,
         allowProgressive = false,
     )
+
+    /** Para el vídeo del reproductor: imagen y sin audio que haga falta, como mucho 480 p para no gastar de más. */
+    private val pistasVideo = ContentHints(wantVideo = true, maxVideoHeight = 480).withStreamCapabilities(
+        allowHls = false,
+        allowSabr = false,
+        allowBoundedRange = true,
+        allowProgressive = false,
+    )
+    /** Videoclip hallado por canción («título|artistas»); vacío si no tiene. */
+    private val videoclips = ConcurrentHashMap<String, String>()
+    private val videosResueltos = ConcurrentHashMap<String, AudioEnLinea>()
 
     private val miniaturas = ConcurrentHashMap<String, String>()
     private val resueltos = ConcurrentHashMap<String, AudioEnLinea>()
@@ -291,6 +305,37 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         )
         resueltos[clave] = audio
         return audio
+    }
+
+    override suspend fun videoMusical(titulo: String, artistas: List<String>): String? {
+        comprobarRed()
+        val clave = "$titulo|${artistas.joinToString(",")}"
+        videoclips[clave]?.let { return it.ifEmpty { null } }
+        val q = listOf(titulo, artistas.firstOrNull().orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
+        val candidatos = tube.searchPage(q, SearchFilter.VIDEOS).items.filterIsInstance<SongItem>().take(8)
+            .map { CandidatoVideo(it.id, it.title, it.artists.map { a -> a.name }, it.musicVideoType) }
+        val id = ReglasVideo.elegir(titulo, artistas, candidatos)
+        videoclips[clave] = id.orEmpty()
+        return id
+    }
+
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    override suspend fun resolverVideo(videoId: String, renovar: Boolean): AudioEnLinea {
+        comprobarRed()
+        if (!renovar) videosResueltos[videoId]?.takeIf { it.vigente(System.currentTimeMillis()) }?.let { return it }
+        val s = extractor.extract(videoId, pistasVideo, audioQuality = AudioQuality.LOW) ?: throw IOException("YouTube no da vídeo para $videoId")
+        val url = s.videoUrl ?: throw IOException("$videoId no tiene vídeo que se pueda leer")
+        val v = AudioEnLinea(
+            videoId = videoId,
+            url = url,
+            cabeceras = s.headers,
+            tamano = s.videoContentLengthBytes?.takeIf { it > 0 },
+            trozo = s.rangeChunkSizeBytes.coerceIn(64L * 1024, 1024L * 1024),
+            caducaMs = s.expiresAt?.toEpochMilliseconds(),
+            mime = s.videoMimeType,
+        )
+        videosResueltos[videoId] = v
+        return v
     }
 
     companion object {

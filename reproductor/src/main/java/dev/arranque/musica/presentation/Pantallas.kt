@@ -72,6 +72,9 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -1225,8 +1228,33 @@ internal fun DetalleColeccion(
     val columnas = if (androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 5 else 3
     val grupos = remember(canciones, vista) { if (vista.agrupada) agruparVista(canciones, vista) else emptyList() }
     var cerrados by remember(vista) { mutableStateOf(emptySet<String>()) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(bottom = 8.dp))) {
-        item {
+    // Estilo Escena: al bajar, la portada se difumina y encoge y el título pasa a la barra (ver CabeceraEscena).
+    val escena = esEscena && !esArtista
+    val estadoDetalle = androidx.compose.foundation.lazy.rememberLazyListState()
+    var altoCabecera by remember { mutableIntStateOf(1) }
+    if (escena) {
+        val tono = colorDePortada(canciones.firstOrNull()?.uri)
+        val tinte = Color(tono.red * 0.5f, tono.green * 0.5f, tono.blue * 0.5f)
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            dev.arranque.musica.escena.CabeceraEscena.abrir()
+            onDispose { dev.arranque.musica.escena.CabeceraEscena.cerrar() }
+        }
+        LaunchedEffect(tinte) { dev.arranque.musica.escena.CabeceraEscena.tinte = tinte }
+        LaunchedEffect(estadoDetalle) {
+            snapshotFlow {
+                if (estadoDetalle.firstVisibleItemIndex > 0) 1f
+                else (estadoDetalle.firstVisibleItemScrollOffset / (altoCabecera * 0.62f)).coerceIn(0f, 1f)
+            }.collect { dev.arranque.musica.escena.CabeceraEscena.progreso = it }
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), state = estadoDetalle, contentPadding = conInferior(PaddingValues(bottom = 8.dp))) {
+        if (escena) item(key = "cabecera-escena") {
+            CabeceraDetalleEscena(
+                titulo, subtitulo, canciones, cola, esArtista, portada, extra, debajo, rep,
+                Modifier.onSizeChanged { altoCabecera = it.height.coerceAtLeast(1) },
+            ) { estadoDetalle.firstVisibleItemScrollOffset.toFloat() / altoCabecera }
+        }
+        if (!escena) item {
             Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 // La ficha de un artista lleva su foto de perfil, la misma que en el podio de estadísticas.
                 if (portada != null) portada()
@@ -1317,6 +1345,56 @@ internal fun DetalleColeccion(
                 Icon(Iconos.Siguiente, null, tint = Paleta.TextoSec)
             }
         }
+    }
+}
+
+/**
+ * Cabecera de álbum o lista en el estilo Escena: el color de la portada fundiéndose con el negro, la portada grande
+ * en el centro (al bajar se difumina, encoge y se queda atrás), el título a la izquierda, los datos y, a la derecha,
+ * aleatorio y el botón verde redondo de reproducir.
+ */
+@Composable
+private fun CabeceraDetalleEscena(
+    titulo: String, subtitulo: String, canciones: List<Cancion>, cola: List<Cancion>, esArtista: Boolean,
+    portada: (@Composable () -> Unit)?, extra: (@Composable ColumnScope.() -> Unit)?, debajo: (@Composable ColumnScope.() -> Unit)?,
+    rep: ReproductorViewModel, modifier: Modifier, desplazado: () -> Float,
+) {
+    val tinte = dev.arranque.musica.escena.CabeceraEscena.tinte.takeIf { it != Color.Unspecified } ?: Paleta.Lienzo
+    Column(
+        modifier.fillMaxWidth().background(Brush.verticalGradient(0f to tinte, 0.75f to Paleta.Lienzo))
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+    ) {
+        Box(
+            Modifier.align(Alignment.CenterHorizontally).graphicsLayer {
+                val p = desplazado().coerceIn(0f, 1f)
+                alpha = (1f - p * 1.6f).coerceIn(0f, 1f)
+                val s = 1f - 0.22f * p
+                scaleX = s; scaleY = s
+                translationY = p * size.height * 0.35f
+            },
+        ) {
+            if (portada != null) portada()
+            else if (esArtista) FotoArtista(titulo, 240.dp, respaldo = canciones.firstOrNull()?.uri)
+            else Portada(canciones.firstOrNull()?.uri, 240.dp, lado = 600, esquina = 4.dp)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(titulo, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, maxLines = 2, overflow = TextOverflow.Ellipsis, letterSpacing = (-0.6).sp, lineHeight = 30.sp)
+        if (subtitulo.isNotEmpty()) Text(subtitulo, Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text("${cola.size} canciones · ${formatearDuracionLarga(cola.sumOf { it.duracionMs })}", Modifier.padding(top = 4.dp), color = Paleta.TextoSec, fontSize = 14.sp)
+        extra?.invoke(this)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { if (cola.isNotEmpty()) rep.reproducir(mezclar(cola), 0) }) {
+                Icon(Iconos.Aleatorio, "Aleatorio", Modifier.size(28.dp), tint = Paleta.Primario)
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier.size(58.dp).clip(CircleShape).background(Paleta.Primario)
+                    .clickable(onClickLabel = "Reproducir") { if (cola.isNotEmpty()) rep.reproducir(cola, 0) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Iconos.Reproducir, null, Modifier.size(30.dp), tint = Paleta.SobrePrimario) }
+        }
+        debajo?.invoke(this)
     }
 }
 

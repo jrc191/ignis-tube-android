@@ -53,14 +53,14 @@ object FuentesEnLinea {
 
 /** Fábrica de datos del reproductor: los archivos de siempre y, además, las canciones `yt://`. */
 @UnstableApi
-class FabricaDatos(contexto: Context) : DataSource.Factory {
+class FabricaDatos(contexto: Context, private val resolutor: ResolutorAudio? = null) : DataSource.Factory {
     private val normal = DefaultDataSource.Factory(contexto)
     private val http = DefaultHttpDataSource.Factory()
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(15_000)
         .setReadTimeoutMs(30_000)
 
-    override fun createDataSource(): DataSource = DatosEnLinea(normal.createDataSource(), http)
+    override fun createDataSource(): DataSource = DatosEnLinea(normal.createDataSource(), http, resolutor)
 }
 
 /**
@@ -70,7 +70,12 @@ class FabricaDatos(contexto: Context) : DataSource.Factory {
  * [DataSource] normal.
  */
 @UnstableApi
-class DatosEnLinea(private val normal: DataSource, private val http: HttpDataSource.Factory) : DataSource {
+class DatosEnLinea(
+    private val normal: DataSource,
+    private val http: HttpDataSource.Factory,
+    /** Quién resuelve `yt://…` en esta fuente; null = el de siempre ([FuentesEnLinea.resolutor]). El vídeo usa otro. */
+    private val propio: ResolutorAudio? = null,
+) : DataSource {
     private val oyentes = mutableListOf<TransferListener>()
     private var actual: DataSource? = null
     private var uri: Uri? = null
@@ -178,7 +183,7 @@ class DatosEnLinea(private val normal: DataSource, private val http: HttpDataSou
 
     private fun resolver(renovar: Boolean): AudioEnLinea {
         val id = checkNotNull(videoId)
-        val r = FuentesEnLinea.resolutor ?: throw IOException("No hay catálogo en línea para abrir $id")
+        val r = propio ?: FuentesEnLinea.resolutor ?: throw IOException("No hay catálogo en línea para abrir $id")
         FuentesEnLinea.comprobarRed()
         val a = try {
             runBlocking { r.resolver(id, renovar) }

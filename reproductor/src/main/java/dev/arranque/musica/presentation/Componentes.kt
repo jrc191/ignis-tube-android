@@ -475,10 +475,21 @@ fun AvisoError(texto: String, alSaltar: () -> Unit) {
 @Composable
 fun BarraSuperior(titulo: String, alAtras: (() -> Unit)? = null, acciones: @Composable RowScope.() -> Unit = {}) {
     if (esCristal) return BarraSuperiorCristal(titulo, alAtras, acciones)
-    Row(Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Escena, en un álbum o una lista: la barra lleva el color de la portada y el título aparece al bajar.
+    val cabecera = esEscena && alAtras != null && dev.arranque.musica.escena.CabeceraEscena.activa
+    val c = dev.arranque.musica.escena.CabeceraEscena
+    Row(
+        Modifier.fillMaxWidth().then(if (cabecera && c.tinte != Color.Unspecified) Modifier.background(c.tinte) else Modifier)
+            .statusBarsPadding().height(64.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (alAtras != null) IconButton(onClick = alAtras) { Icon(Iconos.Atras, "Atrás") }
         else Spacer(Modifier.width(8.dp))
-        Text(titulo, Modifier.weight(1f), fontSize = if (alAtras == null) 28.sp else 22.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            titulo, Modifier.weight(1f).graphicsLayer { alpha = if (cabecera) ((c.progreso - 0.55f) / 0.45f).coerceIn(0f, 1f) else 1f },
+            fontSize = if (alAtras == null) 28.sp else if (cabecera) 18.sp else 22.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
         acciones()
     }
 }

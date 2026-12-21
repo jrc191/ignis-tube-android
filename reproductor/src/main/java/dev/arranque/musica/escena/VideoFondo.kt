@@ -1,0 +1,148 @@
+package dev.arranque.musica.escena
+
+import android.view.TextureView
+import androidx.annotation.OptIn
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import dev.arranque.musica.domain.AudioEnLinea
+import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.ReglasVideo
+import dev.arranque.musica.domain.ResolutorAudio
+import dev.arranque.musica.domain.UriEnLinea
+import dev.arranque.musica.enlinea.YouTubeMusic
+import dev.arranque.musica.player.FabricaDatos
+import dev.arranque.musica.tube.AjustesTube
+import dev.arranque.musica.tube.RedDelMovil
+import dev.arranque.musica.tube.RedYouTube
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlin.math.abs
+
+/** El vídeo se pide por trozos como el audio, pero con el enlace de la imagen. */
+private object ResolutorVideo : ResolutorAudio {
+    override suspend fun resolver(videoId: String, renovar: Boolean): AudioEnLinea = YouTubeMusic.resolverVideo(videoId, renovar)
+}
+
+/**
+ * El videoclip de la canción detrás del reproductor del estilo Escena, sin sonido y recortado para llenar la pantalla.
+ * Se busca por título y artistas (también para la música local) y solo si [ReglasVideo.permitido]: nunca con ahorro de
+ * datos y, con «Solo con Wi-Fi», solo en una red sin coste. Aparece fundido cuando ya hay imagen; si no hay vídeo o
+ * falla, no se ve nada y queda lo de debajo. Si dura casi lo mismo que la canción, va a su compás (se corrige si se
+ * desvía); si no, en bucle por su cuenta. Se pausa con la canción y al salir de la app.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+fun VideoFondo(c: Cancion, reproduciendo: Boolean, duracionMs: Long, posicion: () -> Long, modifier: Modifier = Modifier) {
+    val red by RedDelMovil.estado.collectAsState()
+    val permitido = !dev.arranque.musica.tele.Tele.activa &&
+        ReglasVideo.permitido(AjustesTube.modoVideo, AjustesTube.ahorroDatos, RedYouTube.politica.permitida(), red)
+    val id by produceState<String?>(null, c.titulo, c.artista, permitido) {
+        value = null
+        if (!permitido) return@produceState
+        value = try {
+            YouTubeMusic.videoMusical(c.titulo, c.artistas.ifEmpty { listOf(c.artista) })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val v = id ?: return
+    val ctx = LocalContext.current
+    var visible by remember(v) { mutableStateOf(false) }
+    var aspecto by remember(v) { mutableFloatStateOf(16f / 9f) }
+    val jugador = remember(v) {
+        ExoPlayer.Builder(ctx)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(FabricaDatos(ctx, ResolutorVideo)))
+            .build().apply {
+                volume = 0f
+                repeatMode = Player.REPEAT_MODE_ONE
+                setMediaItem(MediaItem.fromUri(UriEnLinea.ESQUEMA + v))
+                prepare()
+            }
+    }
+    DisposableEffect(jugador) {
+        val oyente = object : Player.Listener {
+            override fun onRenderedFirstFrame() { visible = true }
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) aspecto = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+            }
+            override fun onPlayerError(error: PlaybackException) { visible = false }
+        }
+        jugador.addListener(oyente)
+        onDispose { jugador.removeListener(oyente); jugador.release() }
+    }
+    // Fuera de la app (o con la pantalla apagada) no se decodifica nada.
+    var enPrimerPlano by remember { mutableStateOf(true) }
+    val ciclo = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(ciclo) {
+        val o = LifecycleEventObserver { _, ev ->
+            if (ev == Lifecycle.Event.ON_STOP) enPrimerPlano = false
+            if (ev == Lifecycle.Event.ON_START) enPrimerPlano = true
+        }
+        ciclo.addObserver(o)
+        onDispose { ciclo.removeObserver(o) }
+    }
+    val sonando by rememberUpdatedState(reproduciendo && enPrimerPlano)
+    val duracion by rememberUpdatedState(duracionMs)
+    val posicionActual by rememberUpdatedState(posicion)
+    LaunchedEffect(jugador) {
+        var primera = true
+        while (true) {
+            val dv = jugador.duration
+            val alCompas = ReglasVideo.sincronizar(duracion, dv)
+            jugador.repeatMode = if (alCompas) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
+            if (alCompas) {
+                val p = posicionActual()
+                if (primera || abs(jugador.currentPosition - p) > 700) { jugador.seekTo(p); primera = false }
+            }
+            jugador.playWhenReady = sonando
+            delay(1000)
+        }
+    }
+    val alfa by animateFloatAsState(if (visible) 1f else 0f, tween(700), label = "video-fondo")
+    Box(modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = alfa }) {
+        AndroidView(
+            factory = { TextureView(it).also(jugador::setVideoTextureView) },
+            modifier = Modifier.align(Alignment.Center).layout { m, r ->
+                // Recorta para llenar la caja (como ContentScale.Crop) manteniendo la proporción del vídeo.
+                val w = r.maxWidth.toFloat(); val h = r.maxHeight.toFloat()
+                val (ancho, alto) = if (w / h > aspecto) w to w / aspecto else h * aspecto to h
+                val p = m.measure(Constraints.fixed(ancho.toInt(), alto.toInt()))
+                layout(r.maxWidth, r.maxHeight) { p.place(((w - ancho) / 2).toInt(), ((h - alto) / 2).toInt()) }
+            },
+            update = { jugador.setVideoTextureView(it) },
+        )
+    }
+}
