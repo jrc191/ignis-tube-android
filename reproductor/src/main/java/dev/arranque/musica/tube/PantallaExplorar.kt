@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,6 +64,7 @@ import dev.arranque.musica.presentation.Iconos
 import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.conInferior
 import dev.arranque.musica.presentation.esCristal
+import dev.arranque.musica.presentation.esEscena
 
 /** Iconos propios de Ignis Tube (los de Ignis están en Tema.kt; aquí para no tocar ese fichero al traer cambios). */
 object IconosTube {
@@ -193,8 +195,16 @@ fun PantallaExplorar(
     val densidad = LocalDensity.current
     var altoCampo by remember { mutableStateOf(74.dp) }
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = estadoLista, contentPadding = conInferior(PaddingValues(top = altoCampo - 4.dp, bottom = 16.dp))) {
+    // Ignis Tube TV con el estilo Escena: teclado en rejilla a la izquierda y los resultados a la derecha, sin campo de
+    // texto (el teclado de Android tapaba media pantalla y con el mando costaba).
+    val conTeclado = tele && esEscena
+    Row(Modifier.fillMaxSize()) {
+    if (conTeclado) dev.arranque.musica.tele.TecladoTele(
+        consulta, { sugerir = true; alCambiar(it) }, recientes.lista.toList(), { elegir(it) },
+        Modifier.width(400.dp).fillMaxHeight(),
+    )
+    Box(Modifier.weight(1f).fillMaxHeight()) {
+        LazyColumn(Modifier.fillMaxSize(), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (conTeclado) 32.dp else altoCampo - 4.dp, bottom = 16.dp))) {
             items(sugerencias, key = { "s-$it" }, contentType = { "sugerencia" }) { q ->
                 Row(
                     Modifier.fillMaxWidth().clickable { elegir(q) }.padding(start = 16.dp, end = 4.dp),
@@ -255,7 +265,7 @@ fun PantallaExplorar(
                 abrirDisco = verDisco,
             )
         }
-        Box(
+        if (!conTeclado) Box(
             Modifier.fillMaxWidth()
                 .background(Brush.verticalGradient(0f to Paleta.Lienzo, 0.72f to Paleta.Lienzo, 1f to Color.Transparent))
                 .onSizeChanged { altoCampo = with(densidad) { it.height.toDp() } }
@@ -276,11 +286,12 @@ fun PantallaExplorar(
                 shape = if (esCristal) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = Paleta.Superficie, unfocusedContainerColor = Paleta.Superficie,
-                    unfocusedBorderColor = if (esCristal) Color.Transparent else Paleta.Borde,
+                    unfocusedBorderColor = if (esCristal || esEscena) Color.Transparent else Paleta.Borde,
                     focusedBorderColor = if (esCristal) Color.Transparent else Paleta.Primario,
                 ),
             )
         }
+    }
     }
 }
 
