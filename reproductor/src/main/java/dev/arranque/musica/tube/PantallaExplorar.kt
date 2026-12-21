@@ -165,7 +165,10 @@ fun PantallaExplorar(
     val teclado = LocalSoftwareKeyboardController.current
     val foco = LocalFocusManager.current
     // Buscado algo, el teclado se va y el campo suelta el foco (si no, Android lo vuelve a sacar). Tocar el campo lo trae.
-    fun soltarTeclado() { foco.clearFocus(); teclado?.hide() }
+    // En la tele no se suelta el foco: con el mando siempre tiene que haber algo enfocado (si no, el siguiente botón
+    // del mando lo devolvía al buscador o a la barra lateral y no se podía bajar a los resultados).
+    val tele = dev.arranque.musica.tele.Tele.activa
+    fun soltarTeclado() { if (!tele) foco.clearFocus(); teclado?.hide() }
     val estado = rememberBusquedaEnLinea(consulta, reintento)
     val seguidos by ArtistasSeguidos.lista.collectAsState()
     val novedades = rememberNovedades(seguidos)
@@ -176,7 +179,8 @@ fun PantallaExplorar(
     // Al deslizar los resultados también se va: ya se está mirando lo encontrado. Con el campo vacío (las búsquedas
     // recientes a la vista) solo se esconde el teclado: soltar el foco cambiaría la lista bajo el dedo.
     val consultaActual by androidx.compose.runtime.rememberUpdatedState(consulta)
-    LaunchedEffect(estadoLista) {
+    // En la tele la lista se mueve sola al bajar con el mando: no tiene que tocar ni el teclado ni el foco.
+    if (!tele) LaunchedEffect(estadoLista) {
         snapshotFlow { estadoLista.isScrollInProgress }.collect { if (it) { if (consultaActual.isBlank()) teclado?.hide() else soltarTeclado() } }
     }
     val verArtista: (String) -> Unit = { soltarTeclado(); abrirArtista(it) }
@@ -204,8 +208,10 @@ fun PantallaExplorar(
                 }
             }
             if (estado == BusquedaEnLinea.Inactiva) {
-                val conGeneros = generos.isNotEmpty() && !enfocado
-                if (!enfocado) tusArtistas(seguidos, novedades, verArtista, verDisco)
+                // En la tele, pasar por el campo con el mando no cambia lo de debajo (se movería todo a cada paso).
+                val soloRecientes = enfocado && !tele
+                val conGeneros = generos.isNotEmpty() && !soloRecientes
+                if (!soloRecientes) tusArtistas(seguidos, novedades, verArtista, verDisco)
                 if (conGeneros) generosEnRejilla(generos, columnas) { soltarTeclado(); abrirGenero(it) }
                 else if (recientes.lista.isEmpty()) item(key = "ayuda") {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -262,7 +268,11 @@ fun PantallaExplorar(
                 leadingIcon = { Icon(Iconos.Buscar, null, tint = Paleta.TextoSec) },
                 trailingIcon = { if (consulta.isNotEmpty()) IconButton(onClick = { alCambiar("") }) { Icon(Iconos.Cerrar, "Borrar texto") } },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { sugerir = false; recientes.anotar(consulta); soltarTeclado() }),
+                keyboardActions = KeyboardActions(onSearch = {
+                    sugerir = false; recientes.anotar(consulta); soltarTeclado()
+                    // Con el mando, «buscar» lleva a los resultados.
+                    if (tele) foco.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
+                }),
                 shape = if (esCristal) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = Paleta.Superficie, unfocusedContainerColor = Paleta.Superficie,
