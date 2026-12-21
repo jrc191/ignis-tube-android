@@ -79,6 +79,10 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **La cola se maneja con el mando en la tele**: al abrirla, el foco va a la canción que suena, y cada canción lleva
+  botones para subirla y bajarla (arrastrar no se puede con el mando).
+- **El reproductor de la tele ya no se queda sin foco**: si lo enfocado desaparece (cambia la canción, se abre la letra
+  o se vuelve de la cola), el foco vuelve al reproductor.
 - **Con el mando ya se baja del buscador de Explorar a los resultados**: el foco se perdía al moverse la lista y volvía
   al buscador o a la barra lateral. «Buscar» en el teclado de la tele lleva a los resultados.
 - **Sin el móvil conectado, la tele no enseña lo del móvil** (canciones, mixes, álbumes, listas ni lo escuchado desde
