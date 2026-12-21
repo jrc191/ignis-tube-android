@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * Ajustes propios de Ignis Tube (sección «YouTube Music»). Van aparte de los de Ignis, en su propio archivo de
  * preferencias, para que traer cambios de Ignis Música no choque aquí. Los dos interruptores empiezan apagados.
+ * En la tele no existen: está siempre en la red de casa y, sin el móvil, todo sale de YouTube Music.
  */
 object AjustesTube {
     private lateinit var prefs: SharedPreferences
@@ -32,16 +33,22 @@ object AjustesTube {
     /** Al acabar la cola sigue sonando música parecida a la última canción de YouTube. */
     var radioAutomatica by mutableStateOf(true); private set
 
+    /** Si es la app de la tele (paquete dev.arranque.tube.tele…): sin ahorro de datos ni «Solo con Wi-Fi». */
+    var enTele = false
+        private set
+
     fun iniciar(contexto: Context) {
         if (::prefs.isInitialized) return
         prefs = contexto.applicationContext.getSharedPreferences("tube_ajustes", Context.MODE_PRIVATE)
-        ahorroDatos = prefs.getBoolean("ahorro_datos", false)
-        soloWifi = prefs.getBoolean("solo_wifi", false)
+        enTele = contexto.packageName.startsWith("dev.arranque.tube.tele")
+        // En la tele se ignora lo guardado: si alguna vez se encendieron, la dejaban sin portadas ni música por adelantado.
+        ahorroDatos = !enTele && prefs.getBoolean("ahorro_datos", false)
+        soloWifi = !enTele && prefs.getBoolean("solo_wifi", false)
         radioAutomatica = prefs.getBoolean("radio_automatica", true)
     }
 
-    fun fijarAhorroDatos(v: Boolean) { ahorroDatos = v; prefs.edit().putBoolean("ahorro_datos", v).apply() }
-    fun fijarSoloWifi(v: Boolean) { soloWifi = v; prefs.edit().putBoolean("solo_wifi", v).apply() }
+    fun fijarAhorroDatos(v: Boolean) { if (enTele) return; ahorroDatos = v; prefs.edit().putBoolean("ahorro_datos", v).apply() }
+    fun fijarSoloWifi(v: Boolean) { if (enTele) return; soloWifi = v; prefs.edit().putBoolean("solo_wifi", v).apply() }
     fun fijarRadioAutomatica(v: Boolean) { radioAutomatica = v; prefs.edit().putBoolean("radio_automatica", v).apply() }
 }
 

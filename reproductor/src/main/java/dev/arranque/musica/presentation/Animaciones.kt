@@ -74,6 +74,8 @@ enum class Animacion(val grupo: GrupoAnimacion, val titulo: String, val detalle:
             GESTOS_REPRODUCTOR, FONDO_REPRODUCTOR, ATRAS_PREDICTIVO, MARCA_PESTANAS, SUBSECCIONES, VISTAS_CANCIONES,
             BUSQUEDA, ENTRADAS_DESENFOCADAS, MUELLES, BURBUJA_INDICE, MINI_A_COMPLETO, FILA_ACTIVA, PORTADAS, CHIPS,
             BANNERS, AJUSTES_TEMA,
+            // Ignis Tube: el zoom de la página del género y la entrada escalonada de sus tarjetas.
+            TARJETAS,
         )
     }
 }

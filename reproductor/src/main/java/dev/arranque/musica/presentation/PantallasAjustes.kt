@@ -94,7 +94,7 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
             item { Seccion("YouTube Music") }
             item {
                 Tarjeta {
-                    FilaAjuste(dev.arranque.musica.tube.IconosTube.Explorar, "YouTube Music", "Ahorro de datos y «Solo con Wi-Fi»", alYouTube)
+                    FilaAjuste(dev.arranque.musica.tube.IconosTube.Explorar, "YouTube Music", if (dev.arranque.musica.tube.AjustesTube.enTele) "Artistas que sigues y radio al acabar la cola" else "Ahorro de datos y «Solo con Wi-Fi»", alYouTube)
                 }
             }
             item { Seccion("Ignis") }
@@ -839,8 +839,9 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
                 }
             }
         }
-        item { Seccion("Datos") }
-        item {
+        // En la tele no hay datos que ahorrar: siempre en la red de casa.
+        if (!t.enTele) item { Seccion("Datos") }
+        if (!t.enTele) item {
             Tarjeta {
                 FilaInterruptor(
                     Iconos.Altavoz, "Ahorro de datos",
