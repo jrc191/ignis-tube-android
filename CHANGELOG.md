@@ -83,7 +83,8 @@ lo anterior está en su CHANGELOG.
   al buscador o a la barra lateral. «Buscar» en el teclado de la tele lleva a los resultados.
 - **Sin el móvil conectado, la tele no enseña lo del móvil** (canciones, mixes, álbumes, listas ni lo escuchado desde
   él), que ni sonaba ni tenía portada: solo YouTube Music y lo creado en la tele. Vuelve en cuanto el móvil conecta.
-- La tele ya no tiene la pestaña «Canciones», que repetía lo de Biblioteca.
+- Ni el móvil ni la tele tienen ya la pestaña «Canciones», que repetía lo de Biblioteca (álbumes, artistas, listas y
+  carpetas).
 - **Ignis Tube TV vuelve a salir en «Tus aplicaciones» y vuelve a ir fluida**: los APK de prueba de la tele se
   compilaban sin los arreglos del 18 de diciembre (banner, perfil de compilación y fluidez).
 - **En la tele no hay ahorro de datos ni «Solo con Wi-Fi»**: está siempre en la red de casa y, sin el móvil, todo sale de
