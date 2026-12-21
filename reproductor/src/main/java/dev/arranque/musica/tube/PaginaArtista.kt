@@ -617,7 +617,7 @@ fun ImagenEnLinea(url: String, tamano: Dp, forma: Shape, descripcion: String?) {
 
 /** Imagen que llena su caja (la cabecera del artista): el banner apaisado o, si no hay, la foto cuadrada. */
 @Composable
-private fun ImagenLlena(url: String, esBanner: Boolean) {
+internal fun ImagenLlena(url: String, esBanner: Boolean) {
     val clave = "llena|$url"
     val inicial = remember(clave) { imagenes.get(clave) }
     val bmp by produceState(inicial, clave) {

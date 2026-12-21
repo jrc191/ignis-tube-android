@@ -33,6 +33,9 @@ object AjustesTube {
     /** Al acabar la cola sigue sonando música parecida a la última canción de YouTube. */
     var radioAutomatica by mutableStateOf(true); private set
 
+    /** Estilo Escena: cuándo va el videoclip detrás del reproductor del móvil (nunca con ahorro de datos). */
+    var modoVideo by mutableStateOf(dev.arranque.musica.domain.ModoVideo.CON_WIFI); private set
+
     /** Si es la app de la tele (paquete dev.arranque.tube.tele…): sin ahorro de datos ni «Solo con Wi-Fi». */
     var enTele = false
         private set
@@ -45,10 +48,13 @@ object AjustesTube {
         ahorroDatos = !enTele && prefs.getBoolean("ahorro_datos", false)
         soloWifi = !enTele && prefs.getBoolean("solo_wifi", false)
         radioAutomatica = prefs.getBoolean("radio_automatica", true)
+        modoVideo = dev.arranque.musica.domain.ModoVideo.entries.firstOrNull { it.name == prefs.getString("modo_video", null) }
+            ?: dev.arranque.musica.domain.ModoVideo.CON_WIFI
     }
 
     fun fijarAhorroDatos(v: Boolean) { if (enTele) return; ahorroDatos = v; prefs.edit().putBoolean("ahorro_datos", v).apply() }
     fun fijarSoloWifi(v: Boolean) { if (enTele) return; soloWifi = v; prefs.edit().putBoolean("solo_wifi", v).apply() }
+    fun fijarModoVideo(v: dev.arranque.musica.domain.ModoVideo) { modoVideo = v; prefs.edit().putString("modo_video", v.name).apply() }
     fun fijarRadioAutomatica(v: Boolean) { radioAutomatica = v; prefs.edit().putBoolean("radio_automatica", v).apply() }
 }
 

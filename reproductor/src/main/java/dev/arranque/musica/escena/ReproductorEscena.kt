@@ -1,0 +1,491 @@
+package dev.arranque.musica.escena
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.arranque.musica.domain.ArtistaEnLinea
+import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.EstadoReproductor
+import dev.arranque.musica.domain.ModoSeguir
+import dev.arranque.musica.domain.NombresMusica
+import dev.arranque.musica.domain.UriEnLinea
+import dev.arranque.musica.domain.formatearTiempo
+import dev.arranque.musica.presentation.Colas
+import dev.arranque.musica.presentation.Iconos
+import dev.arranque.musica.presentation.Manrope
+import dev.arranque.musica.presentation.Paleta
+import dev.arranque.musica.presentation.Portada
+import dev.arranque.musica.presentation.PortadaLlena
+import dev.arranque.musica.presentation.ReproductorViewModel
+import dev.arranque.musica.presentation.colorDePortada
+import dev.arranque.musica.tube.ArtistasEnLinea
+import dev.arranque.musica.tube.ArtistasSeguidos
+import dev.arranque.musica.tube.ImagenLlena
+import dev.arranque.musica.tube.rememberYouTubePermitido
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+/**
+ * Reproductor del móvil con el estilo Escena, como el de las apps de música: la primera pantalla es el videoclip de la
+ * canción sin sonido (si se puede, ver [VideoFondo]) o, si no, la foto del artista o la portada, a pantalla completa; abajo
+ * la portada pequeña con el título, ⊕ para favoritas, la barra fina, los botones (aleatorio, anterior, reproducir en un
+ * círculo blanco, siguiente, temporizador) y la salida de audio, compartir y la cola. Al bajar aparecen tarjetas: la
+ * letra, el artista, sus conciertos, los créditos y lo que suena a continuación; y arriba se queda una barra del color de
+ * la portada con lo que suena.
+ */
+@Composable
+fun ReproductorEscena(
+    c: Cancion,
+    e: EstadoReproductor,
+    rep: ReproductorViewModel,
+    alCerrar: () -> Unit,
+    alCola: () -> Unit,
+    alArtista: () -> Unit,
+    alMenu: () -> Unit,
+    alSalida: () -> Unit,
+    alTemporizador: () -> Unit,
+    alBuscarLetra: () -> Unit,
+    letra: @Composable () -> Unit,
+) {
+    val tinteBase = colorDePortada(c.uri)
+    val tinte by animateColorAsState(Color(tinteBase.red * 0.45f, tinteBase.green * 0.45f, tinteBase.blue * 0.45f), tween(450), label = "tinte-escena")
+    val permitido = rememberYouTubePermitido()
+    val principal = c.artistas.firstOrNull() ?: c.artista
+    val artista by produceState<ArtistaEnLinea?>(ArtistasEnLinea.enMemoria(principal).second, principal, permitido) {
+        if (permitido) value = try { ArtistasEnLinea.obtener(principal) } catch (x: CancellationException) { throw x } catch (_: Exception) { value }
+    }
+    var letraAbierta by remember { mutableStateOf(false) }
+    BackHandler(letraAbierta) { letraAbierta = false }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Paleta.Lienzo)) {
+        val alto = maxHeight
+        val altoPx = with(LocalDensity.current) { alto.toPx() }
+        val lista = rememberLazyListState()
+        val plegada by remember { derivedStateOf { lista.firstVisibleItemIndex > 0 || lista.firstVisibleItemScrollOffset > altoPx * 0.72f } }
+        LazyColumn(Modifier.fillMaxSize(), state = lista) {
+            item(key = "principal") {
+                Principal(c, e, rep, artista, alto, alCerrar, alMenu, alArtista, alSalida, alTemporizador, alCola)
+            }
+            item(key = "tarjetas") {
+                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    TarjetaLetra(rep, tinte, { letraAbierta = true }, alBuscarLetra)
+                    artista?.let { TarjetaArtista(it, alArtista) }
+                    TarjetaConciertos(principal, artista)
+                    TarjetaCreditos(c)
+                    TarjetaSiguientes(e, rep, alCola)
+                }
+            }
+        }
+        // Al bajar, una barra del color de la portada con lo que suena.
+        AnimatedVisibility(plegada, enter = fadeIn(tween(160)) + slideInVertically { -it / 2 }, exit = fadeOut(tween(120)) + slideOutVertically { -it / 2 }) {
+            BarraPlegada(c, e, rep, tinte)
+        }
+        // La letra a pantalla completa, sobre el color de la portada.
+        AnimatedVisibility(letraAbierta, enter = fadeIn(tween(200)) + slideInVertically { it / 6 }, exit = fadeOut(tween(160))) {
+            Column(Modifier.fillMaxSize().background(tinte).statusBarsPadding().navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { letraAbierta = false }) { Icon(Iconos.Abajo, "Cerrar la letra", tint = Color.White) }
+                    Column(Modifier.weight(1f)) {
+                        Text(c.titulo, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
+                        Text(c.artista, fontSize = 13.sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) { letra() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Principal(
+    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, artista: ArtistaEnLinea?, alto: Dp,
+    alCerrar: () -> Unit, alMenu: () -> Unit, alArtista: () -> Unit, alSalida: () -> Unit, alTemporizador: () -> Unit, alCola: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val favoritos by rep.favoritos.collectAsState()
+    val favorita = c.id in favoritos
+    Box(Modifier.fillMaxWidth().height(alto)) {
+        // Fondo: la foto del artista (o la portada) y, encima, el videoclip si lo hay.
+        val foto = artista?.banner ?: artista?.foto
+        if (foto != null) ImagenLlena(foto, esBanner = artista?.banner != null)
+        else PortadaLlena(c.uri, Modifier.fillMaxSize(), lado = 900)
+        VideoFondo(c, e.reproduciendo, e.duracionMs, { rep.posicion.value })
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.55f), 0.22f to Color.Transparent, 0.52f to Color.Transparent,
+                    0.78f to Color.Black.copy(alpha = 0.72f), 1f to Paleta.Lienzo,
+                ),
+            ),
+        )
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
+            Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor", Modifier.size(30.dp), tint = Color.White) }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val (cabecera, origen) = when {
+                        c.album.isNotBlank() -> "Reproduciendo desde el álbum" to c.album
+                        else -> "Reproduciendo desde" to Colas.estado.actual.nombre
+                    }
+                    Text(cabecera, fontSize = 12.sp, color = Color.White, maxLines = 1)
+                    Text(origen, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                }
+                IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones", tint = Color.White) }
+            }
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Portada(c.uri, 52.dp, lado = 200, esquina = 4.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        c.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500),
+                        fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, maxLines = 1, color = Color.White, letterSpacing = (-0.5).sp,
+                    )
+                    Text(
+                        c.artista, Modifier.clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista),
+                        fontSize = 17.sp, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BotonFavoritaEscena(favorita) { rep.alternarFavorito(c.id) }
+            }
+            Spacer(Modifier.height(18.dp))
+            BarraFina(e, rep)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                BotonEstado(Iconos.Aleatorio, "Aleatorio", e.aleatorio, alPulsar = rep::aleatorio)
+                IconButton(onClick = rep::anterior, Modifier.size(56.dp)) { Icon(Iconos.Anterior, "Anterior", Modifier.size(38.dp), tint = Color.White) }
+                Box(
+                    Modifier.size(72.dp).clip(CircleShape).background(Color.White)
+                        .clickable(onClickLabel = if (e.reproduciendo) "Pausa" else "Reproducir", onClick = rep::alternar),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(if (e.reproduciendo) Iconos.Pausa else Iconos.Reproducir, null, Modifier.size(36.dp), tint = Color.Black) }
+                IconButton(onClick = rep::siguiente, Modifier.size(56.dp)) { Icon(Iconos.Siguiente, "Siguiente", Modifier.size(38.dp), tint = Color.White) }
+                BotonEstado(Iconos.Reloj, "Temporizador de apagado", e.temporizadorRestanteMs > 0 || e.temporizadorFinPista || e.temporizadorCanciones > 0, alPulsar = alTemporizador)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = alSalida) { Icon(Iconos.Altavoz, "Salida de audio", tint = Color.White) }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = { compartir(ctx, c) }) { Icon(Iconos.Compartir, "Compartir", tint = Color.White) }
+                IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción", tint = Color.White) }
+            }
+        }
+    }
+}
+
+private fun compartir(ctx: android.content.Context, c: Cancion) {
+    val enlace = UriEnLinea.videoId(c.uri)?.let { "\nhttps://music.youtube.com/watch?v=$it" }.orEmpty()
+    runCatching {
+        ctx.startActivity(
+            Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${c.titulo} · ${c.artista}$enlace"), null)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+/** ⊕ para añadir a favoritas; ya en favoritas, un círculo verde con la marca. */
+@Composable
+private fun BotonFavoritaEscena(favorita: Boolean, alPulsar: () -> Unit) {
+    IconButton(onClick = alPulsar) {
+        Box(
+            Modifier.size(30.dp).clip(CircleShape)
+                .then(if (favorita) Modifier.background(Paleta.Primario) else Modifier.border(2.dp, Color.White, CircleShape)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (favorita) Iconos.Check else Iconos.Mas, if (favorita) "Quitar de favoritas" else "Añadir a favoritas",
+                Modifier.size(20.dp), tint = if (favorita) Color.Black else Color.White,
+            )
+        }
+    }
+}
+
+/** Aleatorio o temporizador: en verde con un punto debajo cuando está puesto. */
+@Composable
+private fun BotonEstado(icono: ImageVector, descripcion: String, activo: Boolean, alPulsar: () -> Unit) {
+    IconButton(onClick = alPulsar) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icono, descripcion, Modifier.size(28.dp), tint = if (activo) Paleta.Primario else Color.White)
+            if (activo) Box(Modifier.align(Alignment.BottomCenter).padding(top = 34.dp).size(4.dp).clip(CircleShape).background(Paleta.Primario))
+        }
+    }
+}
+
+/** Barra de progreso fina con el punto blanco; se toca o se arrastra para ir a otro momento. */
+@Composable
+private fun BarraFina(e: EstadoReproductor, rep: ReproductorViewModel) {
+    val posicion by rep.posicion.collectAsState()
+    val dur = e.duracionMs.coerceAtLeast(1)
+    var arrastre by remember { mutableStateOf<Float?>(null) }
+    val fraccion = arrastre ?: (posicion.toFloat() / dur).coerceIn(0f, 1f)
+    Column {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().height(24.dp)
+                .pointerInput(dur) { detectTapGestures { o -> rep.buscar(((o.x / size.width).coerceIn(0f, 1f) * dur).toLong()) } }
+                .pointerInput(dur) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { o -> arrastre = (o.x / size.width).coerceIn(0f, 1f) },
+                        onDragEnd = { arrastre?.let { rep.buscar((it * dur).toLong()) }; arrastre = null },
+                        onDragCancel = { arrastre = null },
+                    ) { cambio, _ -> arrastre = (cambio.position.x / size.width).coerceIn(0f, 1f) }
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val ancho = maxWidth
+            val grueso = if (arrastre != null) 6.dp else 4.dp
+            Box(Modifier.fillMaxWidth().height(grueso).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.3f)))
+            Box(Modifier.width(ancho * fraccion).height(grueso).clip(RoundedCornerShape(50)).background(Color.White))
+            Box(Modifier.padding(start = (ancho * fraccion - 6.dp).coerceAtLeast(0.dp)).size(12.dp).clip(CircleShape).background(Color.White))
+        }
+        val pos = arrastre?.let { (it * dur).toLong() } ?: posicion
+        Row(Modifier.fillMaxWidth()) {
+            Text(formatearTiempo(pos), fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
+            Spacer(Modifier.weight(1f))
+            Text(formatearTiempo(e.duracionMs), fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
+        }
+    }
+}
+
+/** La barra que se queda arriba al bajar: el color de la portada, título, ⊕, reproducir y una línea de progreso. */
+@Composable
+private fun BarraPlegada(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, tinte: Color) {
+    val favoritos by rep.favoritos.collectAsState()
+    val posicion by rep.posicion.collectAsState()
+    Column(Modifier.fillMaxWidth().background(tinte).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(c.titulo, fontSize = 17.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.artista, fontSize = 14.sp, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            BotonFavoritaEscena(c.id in favoritos) { rep.alternarFavorito(c.id) }
+            IconButton(onClick = rep::alternar) {
+                Icon(if (e.reproduciendo) Iconos.Pausa else Iconos.Reproducir, if (e.reproduciendo) "Pausa" else "Reproducir", Modifier.size(30.dp), tint = Color.White)
+            }
+        }
+        val f = (posicion.toFloat() / e.duracionMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.25f))) {
+            Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Color.White))
+        }
+    }
+}
+
+/** Tarjeta gris de las de debajo del reproductor, con su título. */
+@Composable
+private fun Tarjeta(titulo: String?, fondo: Color = Paleta.Neutro, alPulsar: (() -> Unit)? = null, accion: (@Composable () -> Unit)? = null, contenido: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(fondo)
+            .then(if (alPulsar != null) Modifier.clickable(onClick = alPulsar) else Modifier),
+    ) {
+        if (titulo != null) Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(titulo, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, color = Color.White)
+            accion?.invoke()
+        }
+        contenido()
+    }
+}
+
+/** La letra: los versos de alrededor del momento actual sobre el color de la portada; se abre a pantalla completa. */
+@Composable
+private fun TarjetaLetra(rep: ReproductorViewModel, tinte: Color, alAbrir: () -> Unit, alBuscar: () -> Unit) {
+    val letra by rep.letra.collectAsState()
+    val posicion by rep.posicion.collectAsState()
+    val l = letra
+    if (l == null) {
+        Tarjeta("Letra", tinte, alBuscar) {
+            Text("Esta canción aún no tiene letra. Toca para buscarla o escribirla.", Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp), fontSize = 15.sp, color = Color.White.copy(alpha = 0.8f))
+        }
+        return
+    }
+    val actual = if (l.sincronizada) l.lineas.indexOfLast { it.ms <= posicion }.coerceAtLeast(0) else 0
+    val desde = (actual - 1).coerceAtLeast(0)
+    Tarjeta("Letra", tinte, alAbrir) {
+        Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp)) {
+            l.lineas.drop(desde).take(6).forEachIndexed { i, linea ->
+                val sonando = l.sincronizada && desde + i == actual
+                Text(
+                    linea.texto.ifBlank { "♪" }, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 26.sp,
+                    color = if (sonando || !l.sincronizada) Color.White else Color.Black.copy(alpha = 0.55f),
+                )
+            }
+        }
+    }
+}
+
+/** El artista: su foto o banner, el nombre, los oyentes y seguir. Toda la tarjeta lleva a su página. */
+@Composable
+private fun TarjetaArtista(a: ArtistaEnLinea, alAbrir: () -> Unit) {
+    val seguidos by ArtistasSeguidos.lista.collectAsState()
+    val siguiendo = seguidos.any { it.id == a.id || NombresMusica.mismoArtista(it.nombre, a.nombre) }
+    Tarjeta(null, alPulsar = alAbrir) {
+        Box(Modifier.fillMaxWidth().height(220.dp)) {
+            val foto = a.banner ?: a.foto
+            if (foto != null) ImagenLlena(foto, esBanner = a.banner != null)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.4f to Color.Transparent)))
+            Text("Información sobre el/la artista", Modifier.padding(18.dp), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        }
+        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(a.nombre, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, color = Color.White)
+                a.oyentes?.let { Text(it, fontSize = 14.sp, color = Paleta.TextoSec) }
+            }
+            BotonSeguir(siguiendo) { ArtistasSeguidos.fijar(a, if (siguiendo) null else ModoSeguir.SEGUIDOR) }
+        }
+    }
+}
+
+@Composable
+private fun BotonSeguir(siguiendo: Boolean, alPulsar: () -> Unit) {
+    Text(
+        if (siguiendo) "Siguiendo" else "Seguir",
+        Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color.White.copy(alpha = if (siguiendo) 0.5f else 1f), RoundedCornerShape(50))
+            .clickable(role = Role.Button, onClick = alPulsar).padding(horizontal = 18.dp, vertical = 8.dp),
+        fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White,
+    )
+}
+
+/**
+ * Conciertos: YouTube Music no da las fechas, así que la tarjeta lleva a buscarlos en Songkick (fechas y entradas) en
+ * el navegador.
+ */
+@Composable
+private fun TarjetaConciertos(nombre: String, a: ArtistaEnLinea?) {
+    val ctx = LocalContext.current
+    val abrir = {
+        runCatching {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.songkick.com/search?query=${Uri.encode(nombre)}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        Unit
+    }
+    Tarjeta("Conciertos", alPulsar = abrir) {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 18.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)).background(Paleta.Tonal)) {
+                a?.foto?.let { ImagenLlena(it, esBanner = false) }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("De gira", fontSize = 13.sp, color = Paleta.TextoSec)
+                Text(nombre, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Fechas y entradas en Songkick", fontSize = 13.sp, color = Paleta.TextoSec)
+            }
+            Text(
+                "Buscar entradas",
+                Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color.White, RoundedCornerShape(50)).clickable(onClick = abrir).padding(horizontal = 14.dp, vertical = 8.dp),
+                fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White,
+            )
+        }
+    }
+}
+
+/** Créditos: cada artista (con seguir) y el álbum. */
+@Composable
+private fun TarjetaCreditos(c: Cancion) {
+    val seguidos by ArtistasSeguidos.lista.collectAsState()
+    val ambito = rememberCoroutineScope()
+    val artistas = c.artistas.ifEmpty { listOf(c.artista) }.filter { it.isNotBlank() }
+    Tarjeta("Créditos") {
+        Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp)) {
+            artistas.forEachIndexed { i, nombre ->
+                val siguiendo = seguidos.any { NombresMusica.mismoArtista(it.nombre, nombre) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(nombre, fontSize = 17.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (i == 0) "Artista principal" else "Artista", fontSize = 14.sp, color = Paleta.TextoSec)
+                    }
+                    BotonSeguir(siguiendo) {
+                        ambito.launch {
+                            val a = try { ArtistasEnLinea.obtener(nombre) } catch (x: CancellationException) { throw x } catch (_: Exception) { null } ?: return@launch
+                            ArtistasSeguidos.fijar(a, if (siguiendo) null else ModoSeguir.SEGUIDOR)
+                        }
+                    }
+                }
+            }
+            if (c.album.isNotBlank()) Column(Modifier.padding(vertical = 8.dp)) {
+                Text(c.album, fontSize = 17.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Álbum", fontSize = 14.sp, color = Paleta.TextoSec)
+            }
+        }
+    }
+}
+
+/** Lo que suena después (hasta cinco); tocar una salta a ella. */
+@Composable
+private fun TarjetaSiguientes(e: EstadoReproductor, rep: ReproductorViewModel, alCola: () -> Unit) {
+    val siguientes = e.cola.withIndex().drop(e.indice + 1).take(5)
+    if (siguientes.isEmpty()) return
+    Tarjeta("A continuación", accion = { Text("Ver la cola", Modifier.clickable(onClick = alCola).padding(6.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Paleta.Primario) }) {
+        Column(Modifier.padding(bottom = 10.dp)) {
+            siguientes.forEach { (i, s) ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { rep.saltarA(i) }.padding(horizontal = 18.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Portada(s.uri, 44.dp, lado = 160, esquina = 4.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(s.titulo, fontSize = 15.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(s.artista, fontSize = 13.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}

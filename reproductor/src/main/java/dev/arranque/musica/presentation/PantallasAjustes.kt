@@ -868,6 +868,22 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
                 )
             }
         }
+        // Estilo Escena: el videoclip detrás del reproductor, sin sonido.
+        if (!t.enTele) item { Seccion("Vídeo en el reproductor") }
+        if (!t.enTele) item {
+            Tarjeta {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "Con el estilo Escena, el videoclip de la canción suena sin audio detrás del reproductor (hasta 480p). Con «Ahorro de datos» no se pone nunca.",
+                        fontSize = 13.sp, color = Paleta.TextoSec,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dev.arranque.musica.domain.ModoVideo.entries.forEach { m -> ChipFiltro(m.etiqueta, t.modoVideo == m) { t.fijarModoVideo(m) } }
+                    }
+                }
+            }
+        }
         item { Seccion("Reproducción") }
         item {
             Tarjeta {
