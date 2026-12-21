@@ -41,6 +41,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -1021,7 +1023,18 @@ private fun SelectorColas(e: EstadoReproductor, rep: ReproductorViewModel) {
 private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar: (Cancion, Int) -> Unit) {
     val estadoLista = rememberLazyListState()
     val filaPx = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toPx() }
-    LaunchedEffect(Unit) { if (e.indice > 0) estadoLista.scrollToItem(e.indice) }
+    // Ignis Tube TV: con el mando, al abrir la cola el foco va a la canción que suena (si no, se quedaba sin foco: el
+    // botón de la cola ya no está) y cada fila lleva subir y bajar, porque arrastrar no se puede.
+    val tele = dev.arranque.musica.tele.Tele.activa
+    val focoActual = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) {
+        if (e.indice > 0) estadoLista.scrollToItem(e.indice)
+        if (tele) {
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { focoActual.requestFocus() }
+        }
+    }
     val ordenando by rep.ordenando.collectAsState()
     val analisis by rep.analisisCola.collectAsState()
     val mensaje by rep.mensajeCola.collectAsState()
@@ -1068,6 +1081,7 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
                         }
                         .fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp))
                         .background(if (arrastrando) Paleta.Elevada else if (actual) Paleta.Superficie else Color.Transparent)
+                        .then(if (actual && tele) Modifier.focusRequester(focoActual) else Modifier)
                         .clickable { rep.saltarA(i) }.padding(start = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1082,8 +1096,17 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
                     Text(formatearTiempo(c.duracionMs), fontSize = 12.sp, color = Paleta.TextoSec)
                     if (!actual) IconButton(onClick = { alQuitar(c, i); rep.quitarDeCola(i) }) { Icon(Iconos.Cerrar, "Quitar ${c.titulo} de la cola", tint = Paleta.TextoSec) }
                     else Spacer(Modifier.width(48.dp))
+                    // En la tele: subir y bajar con el mando.
+                    if (tele) {
+                        IconButton(onClick = { if (posicion > 0) rep.moverEnCola(posicion, posicion - 1) }, enabled = i > 0) {
+                            Icon(Iconos.Arriba, "Subir ${c.titulo}", tint = Paleta.TextoSec)
+                        }
+                        IconButton(onClick = { if (posicion < colaSize - 1) rep.moverEnCola(posicion, posicion + 1) }, enabled = i < e.cola.lastIndex) {
+                            Icon(Iconos.Arriba, "Bajar ${c.titulo}", Modifier.rotate(180f), tint = Paleta.TextoSec)
+                        }
+                    }
                     // Asa: mantener pulsado y arrastrar para reordenar.
-                    Box(
+                    else Box(
                         Modifier.size(48.dp).semantics { contentDescription = "Reordenar ${c.titulo}: mantén pulsado y arrastra" }
                             .pointerInput(Unit) {
                                 detectDragGesturesAfterLongPress(
