@@ -11,6 +11,13 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Reproductor del móvil con el estilo Escena**, como el de las apps de música: el **videoclip de la canción** sin
+  sonido detrás (o la foto del artista), la portada pequeña con el título, ⊕ para favoritas y el botón blanco de
+  reproducir. Al bajar salen la letra, el artista con «Seguir», sus conciertos, los créditos y lo que suena a
+  continuación. El vídeo se elige en Ajustes → YouTube Music → «Vídeo en el reproductor» (nunca, solo con Wi-Fi o
+  siempre) y no se pone nunca con «Ahorro de datos».
+- **Álbumes y listas con el estilo Escena**: la portada grande sobre su color y, al bajar, se difumina mientras el
+  título pasa a la barra de arriba; botón verde redondo para reproducir.
 - **Estilo Escena**, el de las apps de música de la tele, y el de serie (Ajustes → Apariencia para volver a Material o
   Cristal): negro, verde intenso y títulos grandes y gruesos. En el móvil, la barra de pestañas sobre un degradado a
   negro, filtros en píldoras y el mini reproductor del color de la portada.
