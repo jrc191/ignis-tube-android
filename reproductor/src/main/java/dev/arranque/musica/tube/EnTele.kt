@@ -99,7 +99,8 @@ object EnTele {
 
 /**
  * Encima del mini reproductor del móvil: si hay una tele conectada, «Reproducir en <tele>»; si ya suena en ella, lo que
- * suena allí con sus controles y «Volver al móvil».
+ * suena allí con sus controles y «Volver al móvil». Lo que se puso desde la propia tele (con su mando) también sale, con
+ * sus controles, aunque el móvil no lo mandara; eso no cambia lo que suena en el móvil.
  */
 @Composable
 fun BarraTele(motor: ReproductorControl) {
@@ -107,9 +108,18 @@ fun BarraTele(motor: ReproductorControl) {
     // Las teles avisan cada pocos segundos: se mira cuáles siguen vivas cada 3 s.
     val vivas by produceState(MandoTeles.vivas()) { while (true) { value = MandoTeles.vivas(); delay(3_000) } }
     val suena by motor.estado.collectAsState()
+    val teles by MandoTeles.teles.collectAsState()
     val t = elegida
-    if (t != null) {
-        val tele = MandoTeles.teles.collectAsState().value[t]?.estado
+    // Una tele viva con algo puesto desde ella: se enseña si suena, o si está en pausa y el móvil no suena.
+    val desdeLaTele = if (t != null) null else vivas.firstNotNullOfOrNull { v ->
+        teles[v.estado.tele]?.estado?.takeIf { it.cancion != null && (it.reproduciendo || !suena.reproduciendo) }
+    }
+    if (t != null || desdeLaTele != null) {
+        val tele = if (t != null) teles[t]?.estado else desdeLaTele
+        // Las órdenes van a la tele elegida desde el móvil o, si no, a la que tiene algo puesto.
+        fun ordenar(tipo: TipoOrden) {
+            if (t != null) EnTele.orden(tipo) else desdeLaTele?.let { MandoTeles.ordenar(it.tele, tipo) }
+        }
         Row(
             Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.ContenedorPrimario).padding(start = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -123,10 +133,12 @@ fun BarraTele(motor: ReproductorControl) {
                 Text("En ${tele?.nombre ?: "la tele"}", fontSize = 11.sp, color = Paleta.Primario, fontWeight = FontWeight.Bold)
                 Text(tele?.cancion?.titulo ?: "Conectando…", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(onClick = { EnTele.orden(TipoOrden.ANTERIOR) }) { Icon(Iconos.Anterior, "Anterior") }
-            IconButton(onClick = { EnTele.orden(TipoOrden.ALTERNAR) }) { Icon(if (tele?.reproduciendo == true) Iconos.Pausa else Iconos.Reproducir, "Reproducir o pausar") }
-            IconButton(onClick = { EnTele.orden(TipoOrden.SIGUIENTE) }) { Icon(Iconos.Siguiente, "Siguiente") }
-            TextButton(onClick = { EnTele.volver(motor) }) { Text("Móvil", fontSize = 13.sp) }
+            IconButton(onClick = { ordenar(TipoOrden.ANTERIOR) }) { Icon(Iconos.Anterior, "Anterior") }
+            IconButton(onClick = { ordenar(TipoOrden.ALTERNAR) }) { Icon(if (tele?.reproduciendo == true) Iconos.Pausa else Iconos.Reproducir, "Reproducir o pausar") }
+            IconButton(onClick = { ordenar(TipoOrden.SIGUIENTE) }) { Icon(Iconos.Siguiente, "Siguiente") }
+            // «Móvil» solo si se mandó desde aquí: lo puesto desde la tele puede no estar en el móvil para seguirlo.
+            if (t != null) TextButton(onClick = { EnTele.volver(motor) }) { Text("Móvil", fontSize = 13.sp) }
+            else Spacer(Modifier.width(8.dp))
         }
     } else if (vivas.isNotEmpty() && suena.cola.isNotEmpty()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {
