@@ -17,8 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
  * (la tele espera en [esperar] a que haya alguna) y lo último que contó cada tele de lo que suena.
  */
 object MandoTeles {
-    /** Lo que contó una tele y cuándo (hora del móvil). */
-    class Tele(val estado: EstadoTeleRed, val avisoMs: Long)
+    /** Lo que contó una tele y cuándo (hora del móvil), con la última cola que mandó (para seguirla en el móvil). */
+    class Tele(val estado: EstadoTeleRed, val avisoMs: Long, val cola: List<CancionMando> = emptyList())
 
     private val colas = ConcurrentHashMap<String, ColaOrdenes>()
     private val cerrojo = Object()
@@ -47,6 +47,11 @@ object MandoTeles {
     }
 
     fun recibir(e: EstadoTeleRed) {
-        _teles.update { it + (e.tele to Tele(e, System.currentTimeMillis())) }
+        _teles.update { m ->
+            // Sin cola en el aviso: sigue la de antes si es la misma (misma firma); si no, aún no se sabe.
+            val antes = m[e.tele]
+            val cola = e.cola ?: antes?.cola?.takeIf { antes.estado.firmaCola == e.firmaCola }.orEmpty()
+            m + (e.tele to Tele(e.copy(cola = null), System.currentTimeMillis(), cola))
+        }
     }
 }

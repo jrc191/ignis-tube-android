@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.sp
 import dev.arranque.musica.compartir.EstadoCompartir
 import dev.arranque.musica.compartir.MandoTeles
 import dev.arranque.musica.domain.Cancion
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import dev.arranque.musica.domain.ReproductorControl
 import dev.arranque.musica.presentation.Iconos
 import dev.arranque.musica.presentation.Paleta
@@ -80,6 +82,28 @@ object EnTele {
         if (!motor.estado.value.reproduciendo) motor.alternar()
     }
 
+    /**
+     * Sigue en el móvil lo que suena en una tele aunque se pusiera desde ella: su cola (la que mandó la tele), en la
+     * misma canción y el mismo punto, y pausa la tele. Las de YouTube suenan desde YouTube; las del móvil, desde su
+     * biblioteca. false si la que suena no se puede oír aquí (entonces la tele sigue sonando).
+     */
+    fun traer(tele: String, motor: ReproductorControl, biblioteca: List<Cancion>): Boolean {
+        val t = MandoTeles.teles.value[tele] ?: return false
+        val porId = biblioteca.associateBy { it.id }
+        fun aquí(m: CancionMando): Cancion? = if (m.videoId == null) porId[m.id] else m.aDominio(null)
+        val i = t.estado.indiceCola
+        val (fuente, suena) = if (i in t.cola.indices && t.cola[i].id == t.estado.cancion?.id) t.cola to i else listOfNotNull(t.estado.cancion) to 0
+        val lista = ArrayList<Cancion>(fuente.size)
+        var indice = -1
+        fuente.forEachIndexed { n, m -> aquí(m)?.let { if (n == suena) indice = lista.size; lista += it } }
+        if (indice < 0) return false
+        MandoTeles.ordenar(tele, TipoOrden.PAUSAR)
+        if (_tele.value == tele) _tele.value = null
+        motor.reproducir(lista, indice)
+        if (t.estado.posicionMs > 0) motor.buscar(t.estado.posicionMs)
+        return true
+    }
+
     /** Lo último que se mandó a sonar en la tele desde el móvil (para seguirlo aquí al volver). */
     private var ultimaLista: List<Cancion> = emptyList()
 
@@ -109,6 +133,8 @@ fun BarraTele(motor: ReproductorControl) {
     val vivas by produceState(MandoTeles.vivas()) { while (true) { value = MandoTeles.vivas(); delay(3_000) } }
     val suena by motor.estado.collectAsState()
     val teles by MandoTeles.teles.collectAsState()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ambito = androidx.compose.runtime.rememberCoroutineScope()
     val t = elegida
     // Una tele viva con algo puesto desde ella: se enseña si suena, o si está en pausa y el móvil no suena.
     val desdeLaTele = if (t != null) null else vivas.firstNotNullOfOrNull { v ->
@@ -136,9 +162,15 @@ fun BarraTele(motor: ReproductorControl) {
             IconButton(onClick = { ordenar(TipoOrden.ANTERIOR) }) { Icon(Iconos.Anterior, "Anterior") }
             IconButton(onClick = { ordenar(TipoOrden.ALTERNAR) }) { Icon(if (tele?.reproduciendo == true) Iconos.Pausa else Iconos.Reproducir, "Reproducir o pausar") }
             IconButton(onClick = { ordenar(TipoOrden.SIGUIENTE) }) { Icon(Iconos.Siguiente, "Siguiente") }
-            // «Móvil» solo si se mandó desde aquí: lo puesto desde la tele puede no estar en el móvil para seguirlo.
+            // «Móvil»: lo mandado desde aquí se sigue con lo que ya tenía el móvil; lo puesto desde la tele, con su cola.
             if (t != null) TextButton(onClick = { EnTele.volver(motor) }) { Text("Móvil", fontSize = 13.sp) }
-            else Spacer(Modifier.width(8.dp))
+            else if (desdeLaTele != null) TextButton(onClick = {
+                ambito.launch {
+                    val biblioteca = dev.arranque.musica.presentation.ContenedorMusica.obtener(ctx).biblioteca.canciones.first()
+                    if (!EnTele.traer(desdeLaTele.tele, motor, biblioteca))
+                        android.widget.Toast.makeText(ctx, "Lo que suena en la tele no se puede oír en el móvil", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }) { Text("Móvil", fontSize = 13.sp) }
         }
     } else if (vivas.isNotEmpty() && suena.cola.isNotEmpty()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 2.dp)) {

@@ -88,6 +88,9 @@ internal object MandoTele {
     }
 
     private suspend fun contar() {
+        // La cola se manda solo si cambió o de vez en cuando (el móvil pudo reiniciarse): puede llevar cientos.
+        var firmaEnviada = 0
+        var enviadaMs = 0L
         while (true) {
             withTimeoutOrNull(3_000) { contarYa.receive() }
             val e = Tele.emparejado.value ?: continue
@@ -97,6 +100,10 @@ internal object MandoTele {
                 motor.estado.value
             }
             val actual = estado.actual
+            val (trozo, indiceTrozo) = dev.arranque.musica.red.ColaTele.trozo(estado.cola.map(CancionMando::de), estado.indice)
+            val firma = dev.arranque.musica.red.ColaTele.firma(trozo)
+            val ahora = System.currentTimeMillis()
+            val conCola = firma != firmaEnviada || ahora - enviadaMs > dev.arranque.musica.red.ColaTele.REPETIR_MS
             try {
                 ClienteMovil(e.base, e.token).estado(
                     EstadoTeleRed(
@@ -107,8 +114,10 @@ internal object MandoTele {
                         posicionMs = estado.posicionMs,
                         duracionMs = estado.duracionMs,
                         uri = actual?.uri?.takeIf { it.startsWith(UriEnLinea.ESQUEMA) },
+                        cola = if (conCola) trozo else null, indiceCola = indiceTrozo, firmaCola = firma,
                     ),
                 )
+                if (conCola) { firmaEnviada = firma; enviadaMs = ahora }
             } catch (_: IOException) {
                 // El móvil no responde: se volverá a intentar.
             }
