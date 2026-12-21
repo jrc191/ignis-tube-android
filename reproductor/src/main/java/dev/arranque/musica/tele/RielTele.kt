@@ -69,8 +69,6 @@ fun RielTele(
     sonando: Cancion?,
     alElegir: (Int) -> Unit,
     alAbrirReproductor: () -> Unit,
-    /** Pestañas que no salen (en la tele, «Canciones»: lo mismo que Biblioteca). Se conservan los índices. */
-    ocultas: Set<Int> = emptySet(),
 ) {
     var abierta by remember { mutableStateOf(false) }
     val emparejado by Tele.emparejado.collectAsState()
@@ -95,7 +93,7 @@ fun RielTele(
             }
             Spacer(Modifier.height(14.dp))
             iconos.forEachIndexed { i, ic ->
-                if (i !in ocultas) ElementoRiel(ic, titulos[i], i == seleccionada, abierta, Modifier.focusRequester(pestanas[i])) { alElegir(i) }
+                ElementoRiel(ic, titulos[i], i == seleccionada, abierta, Modifier.focusRequester(pestanas[i])) { alElegir(i) }
             }
             Spacer(Modifier.weight(1f))
             // Lo que suena: pulsarlo abre el reproductor (con la letra y la cola).

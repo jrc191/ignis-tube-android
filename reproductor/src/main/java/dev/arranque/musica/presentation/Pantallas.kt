@@ -283,11 +283,11 @@ private class MarcaPestanas(n: Int) {
 
 // Ignis Tube: Explorar (YouTube Music) en segundo lugar. Las demás se nombran por su constante, no por su número.
 private const val PESTANA_EXPLORAR = 1
-private const val PESTANA_CANCIONES = 2
-private const val PESTANA_BIBLIOTECA = 3
-private const val PESTANA_AJUSTES = 4
-private val titulosPestana = listOf("Inicio", "Explorar", "Canciones", "Biblioteca", "Ajustes")
-private val iconosPestana get() = listOf(Iconos.Inicio, dev.arranque.musica.tube.IconosTube.Explorar, Iconos.Nota, Iconos.Biblioteca, Iconos.Ajustes)
+// Ignis Tube: sin pestaña «Canciones», que repetía Biblioteca (álbumes, artistas, listas y carpetas).
+private const val PESTANA_BIBLIOTECA = 2
+private const val PESTANA_AJUSTES = 3
+private val titulosPestana = listOf("Inicio", "Explorar", "Biblioteca", "Ajustes")
+private val iconosPestana get() = listOf(Iconos.Inicio, dev.arranque.musica.tube.IconosTube.Explorar, Iconos.Biblioteca, Iconos.Ajustes)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -310,8 +310,6 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     val filtro by bib.filtro.collectAsState()
     val vista = Ajustes.vistaCanciones
     var pestana by rememberSaveable { mutableIntStateOf(0) }
-    // Ignis Tube TV: no tiene «Canciones»; si quedó guardada esa pestaña, se abre Biblioteca.
-    LaunchedEffect(Unit) { if (dev.arranque.musica.tele.Tele.activa && pestana == PESTANA_CANCIONES) pestana = PESTANA_BIBLIOTECA }
     // Guardados con rememberSaveable: al girar el móvil (o si Android recrea la app) se sigue en la misma pantalla.
     var destino by rememberSaveable(stateSaver = SaverDestino) { mutableStateOf<Destino?>(null) }
     // Pantallas por las que se ha pasado: atrás (botón o gesto) vuelve a la anterior, sea Ajustes, Estadísticas o un artista.
@@ -520,8 +518,6 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == PESTANA_AJUSTES) && !enSeleccion }, estado.actual,
                 alElegir = { i -> pestanaElegida++; elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() },
                 alAbrirReproductor = { rep.abrirReproductor(true) },
-                // «Canciones» sobra en la tele: lo mismo está en Biblioteca, y con el mando es una parada más.
-                ocultas = setOf(PESTANA_CANCIONES),
             )
             else if (horizontal && esCristal) RielCristal(
                 iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == PESTANA_AJUSTES) && !enSeleccion },
@@ -874,57 +870,6 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     abrirGenero = { g -> irA(Destino.GeneroEnLinea(g.id, g.params.orEmpty(), g.titulo, g.color ?: -1L, g.grupo.orEmpty())) },
                                     estadoLista = listaExplorar,
                                 )
-                                pag == PESTANA_CANCIONES -> if (todas.isEmpty() && !bib.escaneando.collectAsState().value)
-                                    Column(Modifier.fillMaxSize()) {
-                                    Box(Modifier.weight(1f)) {
-                                        if (dev.arranque.musica.tele.Tele.activa) EstadoVacio(Iconos.Biblioteca, "Conecta con tu móvil", "Empareja la tele con Ignis Tube del móvil y su música aparecerá aquí.", "Conectar") { destino = Destino.Carpetas }
-                                        else EstadoVacio(Iconos.CarpetaMas, "Tu biblioteca está vacía", "Elige la carpeta donde tienes tu música. Se mantendrá sincronizada sola.", "Elegir carpeta") { destino = Destino.Carpetas }
-                                    }
-                                    Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).border(1.dp, Paleta.Borde, RoundedCornerShape(16.dp)).padding(16.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Iconos.Check, null, tint = Paleta.Primario)
-                                            Spacer(Modifier.width(8.dp))
-                                            Text("Reproductor local seguro · Sin telemetría", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                        }
-                                        Spacer(Modifier.height(6.dp))
-                                        Text("Reproduce tu colección directamente desde tu dispositivo, con ecualizador integrado. Sin cuentas, sin anuncios y sin necesidad de internet.", fontSize = 12.sp, color = Paleta.TextoSec)
-                                        Spacer(Modifier.height(10.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Insignia("MicroSD / OTG"); Insignia("100% PRIVADO"); Insignia("AUTO-SYNC") }
-                                    }
-                                }
-                                else Column(Modifier.fillMaxSize()) {
-                                    Text("${canciones.size} canciones · ${formatearDuracionLarga(canciones.sumOf { it.duracionMs })}", Modifier.padding(horizontal = 20.dp), color = Paleta.TextoSec, fontSize = 14.sp)
-                                    Spacer(Modifier.height(10.dp))
-                                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        item { ChipFiltro("Aleatorio", false, Iconos.Aleatorio, relleno = true) { if (canciones.isNotEmpty()) rep.reproducir(mezclar(canciones), 0) } }
-                                        item {
-                                            var menuOrden by remember { mutableStateOf(false) }
-                                            Box {
-                                                ChipFiltro("Ordenar: ${orden.etiqueta} ▾", true, Iconos.Orden) { menuOrden = true }
-                                                Menu(menuOrden, { menuOrden = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
-                                                    Orden.entries.forEach { o ->
-                                                        OpcionMenu(o.etiqueta, o == orden) { bib.orden.value = o; menuOrden = false }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        item {
-                                            var menuVista by remember { mutableStateOf(false) }
-                                            Box {
-                                                ChipFiltro("Vista: ${vista.etiqueta} ▾", true, Iconos.Cuadricula) { menuVista = true }
-                                                Menu(menuVista, { menuVista = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
-                                                    VistaCanciones.entries.forEach { v ->
-                                                        OpcionMenu(v.etiqueta, v == vista) { Ajustes.fijarVistaCanciones(v); menuVista = false }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        item { ChipFiltro("Sin pérdida", filtro == FiltroFormato.SIN_PERDIDA) { bib.filtro.value = if (filtro == FiltroFormato.SIN_PERDIDA) FiltroFormato.TODOS else FiltroFormato.SIN_PERDIDA } }
-                                    }
-                                    Spacer(Modifier.height(8.dp))
-                                    if (canciones.isEmpty()) EstadoVacio(Iconos.Nota, "Sin canciones", "Ninguna canción cumple el filtro actual.")
-                                    else ContenidoCanciones(vista, canciones, orden == Orden.NOMBRE, rep, seleccion, { seleccion = it }, { abrirOpciones(it) })
-                                }
                                 pag == PESTANA_BIBLIOTECA -> PestanaBiblioteca(
                                     todas, listas, bib, automaticas, { destino = Destino.Mix(it.clave) }, { destino = Destino.Album(it) }, { abrir(Destino.Artista(it)) },
                                     { destino = Destino.Lista(it.id, it.nombre) }, { dialogoNuevaLista = true }, { abrir(Destino.Descubrir(it.id, null)) },
