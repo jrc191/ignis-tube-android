@@ -1081,10 +1081,19 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
                         }
                         .fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp))
                         .background(if (arrastrando) Paleta.Elevada else if (actual) Paleta.Superficie else Color.Transparent)
-                        .then(if (actual && tele) Modifier.focusRequester(focoActual) else Modifier)
-                        .clickable { rep.saltarA(i) }.padding(start = 8.dp),
+                        // En la tele la fila no es un solo botón: con el mando, lo que hay dentro (quitar, subir, bajar) no
+                        // se alcanzaba, porque el foco solo salta a lo que está al lado, no a lo que está dentro.
+                        .then(if (!tele) Modifier.clickable { rep.saltarA(i) } else Modifier).padding(start = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Row(
+                        Modifier.weight(1f).fillMaxHeight().then(
+                            if (tele) Modifier.then(if (actual) Modifier.focusRequester(focoActual) else Modifier)
+                                .clip(RoundedCornerShape(10.dp)).clickable { rep.saltarA(i) }
+                            else Modifier,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                     Portada(c.uri, 44.dp, lado = 96)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -1094,6 +1103,8 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
                         Text((listOf(c.artista) + datos).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
                     }
                     Text(formatearTiempo(c.duracionMs), fontSize = 12.sp, color = Paleta.TextoSec)
+                    if (tele) Spacer(Modifier.width(8.dp))
+                    }
                     if (!actual) IconButton(onClick = { alQuitar(c, i); rep.quitarDeCola(i) }) { Icon(Iconos.Cerrar, "Quitar ${c.titulo} de la cola", tint = Paleta.TextoSec) }
                     else Spacer(Modifier.width(48.dp))
                     // En la tele: subir y bajar con el mando.
