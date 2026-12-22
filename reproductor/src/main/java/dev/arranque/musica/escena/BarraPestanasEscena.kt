@@ -6,6 +6,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,21 +51,31 @@ fun BarraPestanasEscena(iconos: List<ImageVector>, titulos: List<String>, selecc
             .navigationBarsPadding().padding(top = 14.dp).height(58.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        iconos.forEachIndexed { i, ic ->
-            val fuente = remember { MutableInteractionSource() }
-            val pulsada by fuente.collectIsPressedAsState()
-            val escala by animateFloatAsState(if (pulsada) 0.86f else 1f, label = "pestana-escena")
-            val activa = i == seleccionada
-            val color = if (activa) Paleta.Texto else Paleta.TextoSec
-            Column(
-                Modifier.weight(1f).fillMaxHeight()
-                    .clickable(fuente, indication = null, role = Role.Tab, onClickLabel = titulos[i]) { alElegir(i) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(ic, null, Modifier.size(26.dp).graphicsLayer { scaleX = escala; scaleY = escala }, tint = color)
-                Spacer(Modifier.height(4.dp))
-                Text(titulos[i], fontSize = 11.sp, color = color, fontWeight = if (activa) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-            }
-        }
+        iconos.forEachIndexed { i, ic -> PestanaEscena(ic, titulos[i], i == seleccionada, Modifier.weight(1f).fillMaxHeight()) { alElegir(i) } }
+    }
+}
+
+/** La misma barra en horizontal: a un lado, sin fondo ni marca, con la pestaña elegida en blanco. */
+@Composable
+fun RielEscena(iconos: List<ImageVector>, titulos: List<String>, seleccionada: Int?, alElegir: (Int) -> Unit) {
+    Column(
+        Modifier.fillMaxHeight().background(Paleta.Lienzo).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)).width(84.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) { iconos.forEachIndexed { i, ic -> PestanaEscena(ic, titulos[i], i == seleccionada, Modifier.fillMaxWidth().height(62.dp).padding(top = 6.dp)) { alElegir(i) } } }
+}
+
+@Composable
+private fun PestanaEscena(icono: ImageVector, titulo: String, activa: Boolean, modifier: Modifier, alPulsar: () -> Unit) {
+    val fuente = remember { MutableInteractionSource() }
+    val pulsada by fuente.collectIsPressedAsState()
+    val escala by animateFloatAsState(if (pulsada) 0.86f else 1f, label = "pestana-escena")
+    val color = if (activa) Paleta.Texto else Paleta.TextoSec
+    Column(
+        modifier.clickable(fuente, indication = null, role = Role.Tab, onClickLabel = titulo, onClick = alPulsar),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icono, null, Modifier.size(26.dp).graphicsLayer { scaleX = escala; scaleY = escala }, tint = color)
+        Spacer(Modifier.height(4.dp))
+        Text(titulo, fontSize = 11.sp, color = color, fontWeight = if (activa) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
 }

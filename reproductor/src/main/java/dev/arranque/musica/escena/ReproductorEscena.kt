@@ -17,6 +17,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -26,7 +32,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -129,21 +134,31 @@ fun ReproductorEscena(
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Paleta.Lienzo)) {
         val alto = maxHeight
+        val apaisado = maxWidth > maxHeight
         val altoPx = with(LocalDensity.current) { alto.toPx() }
         val lista = rememberLazyListState()
         val plegada by remember { derivedStateOf { lista.firstVisibleItemIndex > 0 || lista.firstVisibleItemScrollOffset > altoPx * 0.72f } }
         LazyColumn(Modifier.fillMaxSize(), state = lista) {
             item(key = "principal") {
-                Principal(c, e, rep, artista, videoclip, alto, alCerrar, alMenu, alArtista, alSalida, alTemporizador, alCola, { compartiendo = true })
+                Principal(c, e, rep, videoclip, alto, apaisado, alCerrar, alMenu, alArtista, alSalida, alTemporizador, alCola, { compartiendo = true })
             }
             item(key = "tarjetas") {
-                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                val primeras: @Composable () -> Unit = {
                     TarjetaLetra(rep, tinte, { letraAbierta = true }, alBuscarLetra)
                     artista?.let { TarjetaArtista(it, alArtista) }
+                }
+                val segundas: @Composable () -> Unit = {
                     TarjetaConciertos(principal, artista)
                     TarjetaCreditos(c)
                     TarjetaSiguientes(e, rep, alCola)
                 }
+                val hueco = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(horizontal = 16.dp).padding(bottom = 24.dp)
+                // En horizontal, en dos columnas.
+                if (apaisado) Row(hueco, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) { primeras() }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) { segundas() }
+                }
+                else Column(hueco, verticalArrangement = Arrangement.spacedBy(14.dp)) { primeras(); segundas() }
             }
         }
         // Al bajar, una barra del color de la portada con lo que suena.
@@ -152,7 +167,7 @@ fun ReproductorEscena(
         }
         // La letra a pantalla completa, sobre el color de la portada.
         AnimatedVisibility(letraAbierta, enter = fadeIn(tween(200)) + slideInVertically { it / 6 }, exit = fadeOut(tween(160))) {
-            Column(Modifier.fillMaxSize().background(tinte).statusBarsPadding().navigationBarsPadding()) {
+            Column(Modifier.fillMaxSize().background(tinte).windowInsetsPadding(WindowInsets.safeDrawing)) {
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { letraAbierta = false }) { Icon(Iconos.Abajo, "Cerrar la letra", tint = Color.White) }
                     Column(Modifier.weight(1f)) {
@@ -168,7 +183,7 @@ fun ReproductorEscena(
 
 @Composable
 private fun Principal(
-    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, artista: ArtistaEnLinea?, videoclip: String?, alto: Dp,
+    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, videoclip: String?, alto: Dp, apaisado: Boolean,
     alCerrar: () -> Unit, alMenu: () -> Unit, alArtista: () -> Unit, alSalida: () -> Unit, alTemporizador: () -> Unit, alCola: () -> Unit,
     alCompartir: () -> Unit,
 ) {
@@ -184,8 +199,8 @@ private fun Principal(
                 ),
             ),
         )
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
-            Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp)) {
+            Row(Modifier.fillMaxWidth().height(if (apaisado) 52.dp else 60.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor", Modifier.size(30.dp), tint = Color.White) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     val origen = OrigenCola.de(e.cola, e.indice, Colas.estado.actual.nombre, rep.origenElegido)
@@ -210,28 +225,45 @@ private fun Principal(
                 }
                 BotonFavoritaEscena(favorita) { rep.alternarFavorito(c.id) }
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(if (apaisado) 8.dp else 18.dp))
             BarraFina(e, rep)
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                BotonEstado(Iconos.Aleatorio, "Aleatorio", e.aleatorio, alPulsar = rep::aleatorio)
-                IconButton(onClick = rep::anterior, Modifier.size(56.dp)) { Icon(Iconos.Anterior, "Anterior", Modifier.size(38.dp), tint = Color.White) }
-                Box(
-                    Modifier.size(72.dp).clip(CircleShape).background(Color.White)
-                        .clickable(onClickLabel = if (e.reproduciendo) "Pausa" else "Reproducir", onClick = rep::alternar),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(if (e.reproduciendo) Iconos.Pausa else Iconos.Reproducir, null, Modifier.size(36.dp), tint = Color.Black) }
-                IconButton(onClick = rep::siguiente, Modifier.size(56.dp)) { Icon(Iconos.Siguiente, "Siguiente", Modifier.size(38.dp), tint = Color.White) }
-                BotonEstado(Iconos.Reloj, "Temporizador de apagado", e.temporizadorRestanteMs > 0 || e.temporizadorFinPista || e.temporizadorCanciones > 0, alPulsar = alTemporizador)
+            Spacer(Modifier.height(if (apaisado) 2.dp else 10.dp))
+            // En horizontal todo cabe en una fila: la salida a la izquierda, los controles en el centro y lo demás a la derecha.
+            if (apaisado) Box(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentAlignment = Alignment.Center) {
+                BotonSalidaEscena(e.salidaId, Modifier.align(Alignment.CenterStart).offset(x = (-12).dp).widthIn(max = 200.dp), alSalida)
+                Transporte(e, rep, alTemporizador, Modifier.width(330.dp), 60.dp)
+                Row(Modifier.align(Alignment.CenterEnd)) { CompartirYCola(alCompartir, alCola) }
             }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { BotonSalidaEscena(e.salidaId, Modifier.offset(x = (-12).dp), alSalida) }
-                IconButton(onClick = alCompartir) { Icon(Iconos.Compartir, "Compartir", tint = Color.White) }
-                IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción", tint = Color.White) }
+            else {
+                Transporte(e, rep, alTemporizador, Modifier.fillMaxWidth(), 72.dp)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { BotonSalidaEscena(e.salidaId, Modifier.offset(x = (-12).dp), alSalida) }
+                    CompartirYCola(alCompartir, alCola)
+                }
             }
         }
     }
+}
+
+@Composable
+private fun Transporte(e: EstadoReproductor, rep: ReproductorViewModel, alTemporizador: () -> Unit, modifier: Modifier, play: Dp) =
+    Row(modifier, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        BotonEstado(Iconos.Aleatorio, "Aleatorio", e.aleatorio, alPulsar = rep::aleatorio)
+        IconButton(onClick = rep::anterior, Modifier.size(56.dp)) { Icon(Iconos.Anterior, "Anterior", Modifier.size(38.dp), tint = Color.White) }
+        Box(
+            Modifier.size(play).clip(CircleShape).background(Color.White)
+                .clickable(onClickLabel = if (e.reproduciendo) "Pausa" else "Reproducir", onClick = rep::alternar),
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (e.reproduciendo) Iconos.Pausa else Iconos.Reproducir, null, Modifier.size(play / 2), tint = Color.Black) }
+        IconButton(onClick = rep::siguiente, Modifier.size(56.dp)) { Icon(Iconos.Siguiente, "Siguiente", Modifier.size(38.dp), tint = Color.White) }
+        BotonEstado(Iconos.Reloj, "Temporizador de apagado", e.temporizadorRestanteMs > 0 || e.temporizadorFinPista || e.temporizadorCanciones > 0, alPulsar = alTemporizador)
+    }
+
+@Composable
+private fun CompartirYCola(alCompartir: () -> Unit, alCola: () -> Unit) {
+    IconButton(onClick = alCompartir) { Icon(Iconos.Compartir, "Compartir", tint = Color.White) }
+    IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción", tint = Color.White) }
 }
 
 /** ⊕ para añadir a favoritas; ya en favoritas, un círculo verde con la marca. */
@@ -303,7 +335,7 @@ private fun BarraPlegada(c: Cancion, e: EstadoReproductor, rep: ReproductorViewM
     val favoritos by rep.favoritos.collectAsState()
     val posicion by rep.posicion.collectAsState()
     Column(Modifier.fillMaxWidth().background(tinte).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).height(64.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(c.titulo, fontSize = 17.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(c.artista, fontSize = 14.sp, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)

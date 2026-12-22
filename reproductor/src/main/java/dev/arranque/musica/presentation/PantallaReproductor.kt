@@ -2,7 +2,6 @@ package dev.arranque.musica.presentation
 
 import android.content.Context
 import android.content.Intent
-import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
@@ -248,7 +247,7 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
     ) {
         Box(Modifier.fillMaxSize().background(Paleta.Lienzo)) {
             // En Escena, la cola y el ecualizador van sobre el gris plano; la portada difuminada es de los otros estilos.
-            if (!esEscena || horizontal || dev.arranque.musica.tele.Tele.activa) FondoDesenfocado(c.uri, fondo)
+            if (!esEscena || dev.arranque.musica.tele.Tele.activa) FondoDesenfocado(c.uri, fondo)
             AnimatedContent(
                 targetState = sub,
                 transitionSpec = {
@@ -266,8 +265,8 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                     c, e, rep, letraVisible, alCola = { sub = SubVista.COLA }, alArtista = { onArtista(c) },
                     alMenu = { menuPrincipal() }, alLetra = { letraVisible = !letraVisible },
                 ) { LetraEnPantalla(c, e, rep, { dialogoBuscarLetra = true }, { escribirLetra = true; sub = SubVista.SINCRONIZAR }) }
-                // Estilo Escena en el móvil (en vertical): el reproductor de las apps de música, con tarjetas al bajar.
-                else if (esEscena && !horizontal) dev.arranque.musica.escena.ReproductorEscena(
+                // Estilo Escena en el móvil: el reproductor de las apps de música, con tarjetas al bajar.
+                else if (esEscena) dev.arranque.musica.escena.ReproductorEscena(
                     c, e, rep, alCerrar = { rep.abrirReproductor(false) }, alCola = { sub = SubVista.COLA }, alArtista = { onArtista(c) },
                     alMenu = { menuPrincipal() }, alSalida = { dialogoSalida = true }, alTemporizador = { dialogoTemporizador = true },
                     alBuscarLetra = { dialogoBuscarLetra = true },
@@ -428,24 +427,22 @@ private fun Principal(
             }
             // Cuatro filas que se reparten la altura disponible: título y accesos, progreso, botones, y volumen con extras.
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
-                // El título va centrado respecto a toda la columna (no entre los botones, que son 1 a un lado y 2 al otro).
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Box(Modifier.fillMaxWidth().height(48.dp)) {
-                    // El título va en el centro exacto de la fila de iconos; si es largo, se desplaza solo en vez de cortarse.
-                    TextoCambiante(c, Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 150.dp)) { cc ->
-                        Text(
-                            cc.titulo, Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500),
-                            fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-                        )
-                    }
-                    IconButton(onClick = alCerrar, Modifier.align(Alignment.CenterStart)) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
-                    Row(Modifier.align(Alignment.CenterEnd)) {
-                        val favs by rep.favoritos.collectAsState()
-                        val favorita = c.id in favs
-                        BotonFavorito(favorita, LocalContentColor.current) { rep.alternarFavorito(c.id) }
-                        IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
-                        IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
-                    }
+                // Los iconos, arriba; el título, debajo y a todo el ancho: entre ellos no cabía y se cortaba.
+                Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
+                    Spacer(Modifier.weight(1f))
+                    val favs by rep.favoritos.collectAsState()
+                    val favorita = c.id in favs
+                    BotonFavorito(favorita, LocalContentColor.current) { rep.alternarFavorito(c.id) }
+                    IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
+                    IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
+                }
+                TextoCambiante(c, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { cc ->
+                    Text(
+                        cc.titulo, Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500),
+                        fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                    )
                 }
                 Text(c.artista, Modifier.fillMaxWidth().padding(horizontal = 24.dp).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 14.sp, color = Paleta.TextoSec, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
                 }

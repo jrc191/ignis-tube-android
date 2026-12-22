@@ -480,7 +480,7 @@ object CachePortadas {
 }
 
 @Composable
-fun Portada(uri: String?, tamano: Dp, modifier: Modifier = Modifier, lado: Int = 256, esquina: Dp = 10.dp) {
+fun Portada(uri: String?, tamano: Dp, modifier: Modifier = Modifier, lado: Int = 256, esquina: Dp = if (esEscena) 4.dp else 10.dp) {
     val ctx = LocalContext.current.applicationContext
     val inicial = remember(uri, lado) { uri?.let { CachePortadas.enMemoria(it, lado) } }
     val ronda = CachePortadas.ronda.intValue
