@@ -1,0 +1,48 @@
+# Reproductor
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/reproductor-escena.webp" width="240" alt="Escena">
+  <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/reproductor-material.webp" width="240" alt="Material">
+  <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/transparente-cristal.webp" width="240" alt="Cristal con controles transparentes">
+</p>
+
+## Gestos
+
+| Gesto | Qué hace |
+|---|---|
+| Arrastrar el reproductor hacia abajo | Lo cierra (Material y Cristal) |
+| Deslizar hacia arriba en Escena | Enseña la letra, el artista, sus conciertos, los créditos y lo siguiente |
+| Tocar el vídeo en horizontal | Esconde o devuelve los controles |
+| Mantener pulsada la letra y arrastrar | La cambia de sitio |
+| Deslizar la letra entera hacia abajo | La quita |
+| Mini reproductor a los lados | Canción anterior o siguiente |
+| Mini reproductor hacia arriba | Abre el reproductor |
+
+La cabecera se esconde sola a los pocos segundos.
+
+## Videoclip
+
+Se pone el videoclip oficial de la canción, sin sonido. Si no lo hay, se queda la portada. En **Ajustes → YouTube Music → Vídeo
+en el reproductor** se elige nunca, solo con Wi-Fi o siempre. Con «Ahorro de datos» no se pone nunca.
+
+## En horizontal
+
+En Material y Cristal, el botón que hay sobre el vídeo lo cambia entre **a un lado** y **de fondo**. En Escena va siempre de
+fondo. Esconder los controles con un toque funciona con el vídeo de fondo.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/horizontal-lado-cristal.webp" width="400" alt="Vídeo a un lado">
+  <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/horizontal-transparente-escena.webp" width="400" alt="Controles transparentes">
+</p>
+
+## Menú ⋮
+
+- Buscar o escribir la letra, sincronizarla y devolverla a su sitio.
+- Ecualizador y temporizador de apagado, por tiempo o por canciones.
+- Transición con la siguiente canción.
+- Marcadores, velocidad y bucle A-B (los dos últimos se activan en Ajustes → Sonido).
+
+## Compartir
+
+La canción se comparte como **tarjeta para historias**: su portada o 15 segundos de su videoclip, con el fondo que elijas. En
+Instagram, la música se añade con su sticker, porque el vídeo va sin sonido.

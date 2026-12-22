@@ -1,0 +1,30 @@
+# Biblioteca y listas
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/biblioteca-material.webp" width="240" alt="Biblioteca">
+  <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/disco-escena.webp" width="240" alt="Un álbum">
+  <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/estadisticas.webp" width="240" alt="Estadísticas">
+</p>
+
+## Añadir tu música
+
+En **Ajustes → Librería local → Carpetas de la biblioteca**. La app lee solo las carpetas que elijas y busca cambios al abrirse.
+Los audios de menos de 30 segundos se omiten, salvo que lo cambies.
+
+Se puede ver por álbumes, artistas, listas y carpetas, y filtrar por formato.
+
+## Listas y mezclas
+
+- Una lista admite archivos tuyos y canciones de YouTube Music.
+- **Mezclar** ordena una lista por tempo y tonalidad. El editor deja elegir cada transición.
+- **Mixes** automáticos por artista y género en Inicio.
+
+## Historial y estadísticas
+
+El historial enseña lo escuchado por días, de tu biblioteca y de YouTube Music. Las estadísticas suman artistas, canciones, horas
+y géneros, y en diciembre y enero sale **tu año en música**. Se guarda solo en el móvil.
+
+## Copia de seguridad
+
+En Ajustes → Librería local. Guarda listas, mezclas, transiciones, favoritas, etiquetas corregidas, estadísticas y letras. Al
+restaurarla se suma a lo que ya tienes. No incluye los archivos de audio.
