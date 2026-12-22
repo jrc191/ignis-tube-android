@@ -103,7 +103,8 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
 
     /** Para el vídeo del reproductor: imagen y sin audio que haga falta, como mucho 480 p para no gastar de más. */
     private val pistasVideo = ContentHints(wantVideo = true, maxVideoHeight = 480).withStreamCapabilities(
-        allowHls = false,
+        // Si ningún cliente da el vídeo por trozos, vale su lista HLS: el vídeo la lee con otra fuente.
+        allowHls = true,
         allowSabr = false,
         allowBoundedRange = true,
         allowProgressive = false,
@@ -312,7 +313,7 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         val clave = "$titulo|${artistas.joinToString(",")}"
         videoclips[clave]?.let { return it.ifEmpty { null } }
         val q = listOf(titulo, artistas.firstOrNull().orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
-        val candidatos = tube.searchPage(q, SearchFilter.VIDEOS).items.filterIsInstance<SongItem>().take(8)
+        val candidatos = tube.searchPage(q, SearchFilter.VIDEOS).items.filterIsInstance<SongItem>().take(12)
             .map { CandidatoVideo(it.id, it.title, it.artists.map { a -> a.name }, it.musicVideoType) }
         val id = ReglasVideo.elegir(titulo, artistas, candidatos)
         videoclips[clave] = id.orEmpty()
@@ -324,7 +325,9 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         comprobarRed()
         if (!renovar) videosResueltos[videoId]?.takeIf { it.vigente(System.currentTimeMillis()) }?.let { return it }
         val s = extractor.extract(videoId, pistasVideo, audioQuality = AudioQuality.LOW) ?: throw IOException("YouTube no da vídeo para $videoId")
-        val url = s.videoUrl ?: throw IOException("$videoId no tiene vídeo que se pueda leer")
+        // Una lista HLS llega en el hueco del audio, con su propio tipo.
+        val hls = s.videoUrl == null && s.mimeType == VideosEnLinea.HLS
+        val url = s.videoUrl ?: s.audioUrl.takeIf { hls } ?: throw IOException("$videoId no tiene vídeo que se pueda leer")
         val v = AudioEnLinea(
             videoId = videoId,
             url = url,
@@ -332,7 +335,7 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
             tamano = s.videoContentLengthBytes?.takeIf { it > 0 },
             trozo = s.rangeChunkSizeBytes.coerceIn(64L * 1024, 1024L * 1024),
             caducaMs = s.expiresAt?.toEpochMilliseconds(),
-            mime = s.videoMimeType,
+            mime = if (hls) VideosEnLinea.HLS else s.videoMimeType,
         )
         videosResueltos[videoId] = v
         return v
