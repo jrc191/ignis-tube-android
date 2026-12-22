@@ -307,8 +307,8 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                     alAnimaciones,
                 )
                 if (!dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
-                    Iconos.Ampliar, "Controles transparentes en horizontal",
-                    "En horizontal, con el vídeo de fondo, los botones van sin panel, sin fondo y sin oscurecer la imagen",
+                    Iconos.Ampliar, "Controles transparentes",
+                    "Los botones del reproductor y los versos van sin panel, sin fondo y sin oscurecer la imagen, para que se vea mejor el vídeo",
                     Ajustes.controlesTransparentes, Ajustes::fijarControlesTransparentes,
                 )
                 FilaInterruptor(

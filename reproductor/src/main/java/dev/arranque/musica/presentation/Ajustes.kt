@@ -170,7 +170,7 @@ object Ajustes {
     /** Escena: la letra se abre sobre el vídeo o la portada, con los botones a la vista, y no en una hoja aparte. */
     var letraSobreVideo by mutableStateOf(false); private set
     fun fijarLetraSobreVideo(v: Boolean) { letraSobreVideo = v; prefs.edit().putBoolean("letra_sobre_video", v).apply() }
-    /** En horizontal con el vídeo de fondo, los controles sin panel, velo ni fondo. */
+    /** Los controles del reproductor y los versos, sin panel, velo ni fondo. */
     var controlesTransparentes by mutableStateOf(false); private set
     fun fijarControlesTransparentes(v: Boolean) { controlesTransparentes = v; prefs.edit().putBoolean("controles_transparentes", v).apply() }
     var letraAlineacion by mutableStateOf(AlineacionLetra.ESTILO); private set

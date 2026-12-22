@@ -252,18 +252,23 @@ private fun Principal(
     val favorita = c.id in favoritos
     val datosLetra by rep.letra.collectAsState()
     val hayVersos = datosLetra?.sincronizada == true
-    val libres = apaisado && Ajustes.controlesTransparentes
+    val libres = Ajustes.controlesTransparentes
     // Con los versos encima, el velo de abajo sube para que se lean sobre cualquier imagen.
     val velo by animateFloatAsState(if (Ajustes.versoEnVivo && Ajustes.versosVisibles && hayVersos && !letraEncima && !libres) 1f else 0f, tween(300), label = "velo-versos")
     // Sin cabecera, arriba solo queda el velo justo para la hora y la batería.
     val controles = conControles || !apaisado
     val presencia by animateFloatAsState(if (controles && !libres) 1f else 0f, tween(260), label = "controles")
     val veloArriba by animateFloatAsState(if (barraVisible) 0.55f else if (apaisado) 0.15f else 0.3f, tween(300), label = "velo-cabecera")
+    // En vertical sigue más contenido debajo: sin velo, la imagen se funde solo en el último tramo.
+    val remate by animateFloatAsState(if (libres && !apaisado) 1f else 0f, tween(260), label = "remate")
     val apagado by animateFloatAsState(if (letraEncima) 0.66f else 0f, tween(260), label = "velo-letra")
     val tocar by rememberUpdatedState(alTocar)
     Box(Modifier.fillMaxWidth().height(alto).pointerInput(Unit) { detectTapGestures { tocar() } }) {
         FondoReproductor(c, e, rep, videoclip)
-        Box(Modifier.fillMaxSize().drawBehind { if (apagado > 0f) drawRect(Color.Black, alpha = apagado) })
+        Box(Modifier.fillMaxSize().drawBehind {
+            if (apagado > 0f) drawRect(Color.Black, alpha = apagado)
+            if (remate > 0f) drawRect(Brush.verticalGradient(0.94f to Color.Transparent, 1f to Paleta.Lienzo), alpha = remate)
+        })
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
@@ -328,7 +333,7 @@ private fun Principal(
                 Row(Modifier.align(Alignment.CenterEnd)) { BotonEstado(Iconos.Letra, if (letraEncima) "Cerrar la letra" else "Letra", letraEncima, alPulsar = alLetra); CompartirYCola(alCompartir, alCola) }
             }
             else {
-                Transporte(e, rep, alTemporizador, Modifier.fillMaxWidth(), 72.dp)
+                Transporte(e, rep, alTemporizador, Modifier.fillMaxWidth(), 72.dp, libre = libres)
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { BotonSalidaEscena(e.salidaId, Modifier.offset(x = (-12).dp), alSalida) }

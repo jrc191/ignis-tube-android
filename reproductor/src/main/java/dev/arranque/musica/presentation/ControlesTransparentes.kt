@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.unit.dp
 
-/** Dentro de los controles en horizontal con «Controles transparentes»: el color de los botones, que van sin fondo ni caja. Nulo, los de siempre. */
+/** Dentro de los controles del reproductor con «Controles transparentes»: el color de los botones, que van sin fondo ni caja. Nulo, los de siempre. */
 internal val LocalControlesTransparentes = staticCompositionLocalOf<Color?> { null }
 
 /** Una sombra difusa con la forma de lo que hay dentro (iconos, textos y barra), para que se lea sobre cualquier imagen sin taparla. */

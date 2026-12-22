@@ -61,7 +61,7 @@ internal fun hayVersoEnVivo(rep: ReproductorViewModel): Boolean {
 /**
  * Experimental: el verso que suena, con el anterior y el siguiente, sobre el vídeo o la portada del reproductor. Solo con
  * letra sincronizada; tocarlo abre la letra entera. Cada estilo a su manera: en Escena, suelto a la izquierda; en Cristal,
- * centrado sobre vidrio; en Material, en una tarjeta con el siguiente debajo. `compacto`: solo el verso que suena.
+ * centrado sobre vidrio; en Material, en una tarjeta con el siguiente debajo. Con «Controles transparentes», sin vidrio ni tarjeta en los tres. `compacto`: solo el verso que suena.
  */
 @Composable
 fun VersoEnVivo(rep: ReproductorViewModel, modifier: Modifier = Modifier, compacto: Boolean = false, alAbrir: () -> Unit) {
@@ -73,10 +73,12 @@ fun VersoEnVivo(rep: ReproductorViewModel, modifier: Modifier = Modifier, compac
     val actual by remember(l, desfase) { derivedStateOf { l.indiceEn(posicion.value + desfase) } }
     val caja = when {
         esEscena -> Modifier
+        // A la altura del título.
+        Ajustes.controlesTransparentes -> Modifier.padding(horizontal = 16.dp)
         esCristal -> Modifier.vidrio(RoundedCornerShape(28.dp)).padding(horizontal = 18.dp, vertical = 14.dp)
         else -> Modifier.clip(RoundedCornerShape(20.dp)).background(Paleta.Superficie.copy(alpha = 0.92f)).padding(horizontal = 18.dp, vertical = 14.dp)
     }
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(if (esEscena) 8.dp else 28.dp)).clickable(onClickLabel = "Abrir la letra", onClick = alAbrir).then(caja)) {
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(if (esEscena || Ajustes.controlesTransparentes) 8.dp else 28.dp)).clickable(onClickLabel = "Abrir la letra", onClick = alAbrir).then(caja)) {
         AnimatedContent(
             actual, Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomStart, label = "verso-en-vivo",
             transitionSpec = {
@@ -91,10 +93,12 @@ fun VersoEnVivo(rep: ReproductorViewModel, modifier: Modifier = Modifier, compac
 
 @Composable
 private fun Versos(l: Letra, i: Int, compacto: Boolean, momento: () -> Long) {
-    val claro = if (esEscena) Color.White else Paleta.Texto
-    val apagado = claro.copy(alpha = if (esEscena) 0.55f else 0.5f)
-    // En Escena van directos sobre la imagen: la sombra los separa de lo que haya detrás.
-    val sombra = if (esEscena) TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 14f)) else TextStyle.Default
+    // Sin caja detrás, en blanco.
+    val suelto = esEscena || Ajustes.controlesTransparentes
+    val claro = if (suelto) Color.White else Paleta.Texto
+    val apagado = claro.copy(alpha = if (Ajustes.controlesTransparentes) 0.7f else if (esEscena) 0.55f else 0.5f)
+    // Sueltos van directos sobre la imagen: la sombra los separa de lo que haya detrás.
+    val sombra = if (suelto) TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 14f)) else TextStyle.Default
     val alinear = Ajustes.letraAlineacion.texto(if (esCristal) TextAlign.Center else TextAlign.Start)
     val escala = Ajustes.letraTamano.coerceAtMost(1.3f)
     @Composable fun vecino(linea: LineaLetra?) {
@@ -113,7 +117,7 @@ private fun Versos(l: Letra, i: Int, compacto: Boolean, momento: () -> Long) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!compacto && (esEscena || esCristal)) vecino(l.lineas.getOrNull(i - 1))
         Text(
-            texto, Modifier.fillMaxWidth(), color = if (esEscena || esCristal) claro else Paleta.Secundario, fontSize = (23 * escala).sp, lineHeight = (29 * escala).sp,
+            texto, Modifier.fillMaxWidth(), color = if (suelto || esCristal) claro else Paleta.Secundario, fontSize = (23 * escala).sp, lineHeight = (29 * escala).sp,
             fontWeight = if (esCristal) FontWeight.Bold else FontWeight.ExtraBold, fontFamily = Manrope, textAlign = alinear, maxLines = 2, overflow = TextOverflow.Ellipsis, style = sombra,
         )
         if (!compacto) vecino(l.lineas.getOrNull(i + 1))
