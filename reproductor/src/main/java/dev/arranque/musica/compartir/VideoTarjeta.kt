@@ -6,11 +6,51 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.view.TextureView
 import androidx.annotation.OptIn
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -21,6 +61,7 @@ import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
@@ -28,19 +69,24 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import dev.arranque.musica.domain.TrozoVideo
 import dev.arranque.musica.domain.VideoEnDisco
+import dev.arranque.musica.domain.formatearTiempo
 import dev.arranque.musica.enlinea.YouTubeMusic
+import dev.arranque.musica.escena.DatosVideo
+import dev.arranque.musica.presentation.Paleta
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -50,69 +96,86 @@ class EstadoVideoTarjeta(val progreso: Float = 0f, val archivo: File? = null, va
 }
 
 /**
- * El vídeo de la tarjeta «Vídeo musical», en formato historia: un trozo del videoclip dentro de la tarjeta. Se descarga
- * solo hasta donde hace falta y se monta en el móvil. Va sin sonido, como el videoclip del reproductor: la canción se
- * añade en Instagram con su sticker de música.
+ * El videoclip que se baja para la tarjeta. Dura lo que la hoja de compartir, así que al elegir otro trozo no se empieza de cero,
+ * y solo llega hasta donde haga falta ([pedirHasta]).
+ */
+class DescargaTarjeta(ctx: Context, private val videoclip: String) : Closeable {
+    internal val bruto: File = File.createTempFile("videoclip", ".tmp", ctx.cacheDir)
+    internal val video = VideoEnDisco(bruto)
+    private val meta = AtomicLong()
+    @Volatile internal var error: Exception? = null
+        private set
+    /** Ya no llegará más: está entero, se ha cortado o ha fallado. */
+    @Volatile internal var acabada = false
+        private set
+
+    fun pedirHasta(ms: Long) { meta.updateAndGet { maxOf(it, ms) } }
+
+    fun tiene(hastaMs: Long) = video.hastaMs >= hastaMs || acabada
+
+    /** Baja mientras no se cancele. Llamar una vez. */
+    suspend fun descargar() = withContext(Dispatchers.IO) {
+        try {
+            // Mientras falte lo pedido, como si se fuera viendo justo por detrás de lo que llega; luego, parado: no se baja de más.
+            YouTubeMusic.descargarVideo(videoclip, video) {
+                (if (video.hastaMs < meta.get()) video.hastaMs - 5_000 else meta.get() - TrozoVideo.DURACION_MS).coerceAtLeast(0)
+            }
+            video.terminar(entero = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e
+            video.terminar(entero = false)
+        } finally {
+            acabada = true
+        }
+    }
+
+    override fun close() = video.close()
+}
+
+/**
+ * El vídeo de la tarjeta «Vídeo musical», en formato historia: el trozo elegido del videoclip dentro de la tarjeta, montado en
+ * el móvil. Va sin sonido, como el videoclip del reproductor: la canción se añade en Instagram con su sticker de música.
  */
 @OptIn(UnstableApi::class)
 object VideoTarjeta {
-    /** Lo que dura una historia sin que Instagram la parta. */
-    private const val DURACION_MS = 15_000L
-    /** El principio de un videoclip suele ser la introducción o el logotipo. */
-    private const val INICIO_MS = 30_000L
     private const val MINIMO_MS = 3_000L
 
-    /** `marco`: la tarjeta con el hueco del vídeo transparente ([TarjetaCancion.marcoVideo]). Llamar en el hilo principal. */
-    suspend fun crear(ctx: Context, videoclip: String, marco: Bitmap, alAvanzar: (Float) -> Unit): File {
+    /**
+     * Monta el trozo que empieza en `inicioMs`; si aún no ha llegado, lo espera. `marco`: la tarjeta con el hueco del vídeo
+     * transparente ([TarjetaCancion.marcoVideo]). Llamar en el hilo principal.
+     */
+    suspend fun crear(ctx: Context, descarga: DescargaTarjeta, inicioMs: Long, marco: Bitmap, alAvanzar: (Float) -> Unit): File {
         val dir = File(ctx.cacheDir, "compartir").apply { mkdirs() }
         dir.listFiles { f -> f.name.startsWith("cancion-") }?.forEach { it.delete() }
-        val bruto = File.createTempFile("videoclip", ".tmp", ctx.cacheDir)
         val salida = File(dir, "cancion-${System.currentTimeMillis()}.mp4")
-        val video = VideoEnDisco(bruto)
         var bien = false
         try {
-            val hasta = descargar(videoclip, video) { alAvanzar(it * 0.5f) }
+            val meta = inicioMs + TrozoVideo.DURACION_MS + 1_000
+            descarga.pedirHasta(meta)
+            while (!descarga.tiene(meta)) {
+                alAvanzar((descarga.video.hastaMs.toFloat() / meta).coerceIn(0f, 1f) * 0.5f)
+                delay(100)
+            }
+            if (descarga.video.hastaMs <= 0) throw descarga.error ?: IOException("YouTube no ha dado el vídeo")
             // Si YouTube lo corta antes, lo último que haya llegado.
-            val fin = minOf(hasta, INICIO_MS + DURACION_MS)
-            val inicio = (fin - DURACION_MS).coerceAtLeast(0)
+            val fin = minOf(descarga.video.hastaMs, inicioMs + TrozoVideo.DURACION_MS)
+            val inicio = if (fin - inicioMs >= MINIMO_MS) inicioMs else (fin - TrozoVideo.DURACION_MS).coerceAtLeast(0)
             if (fin - inicio < MINIMO_MS) throw IOException("YouTube no ha dado el vídeo")
             val avance = { p: Float -> alAvanzar(0.5f + p * 0.5f) }
             try {
-                montar(ctx, bruto, inicio, fin, marco, salida, avance)
+                montar(ctx, descarga.bruto, inicio, fin, marco, salida, avance)
             } catch (e: IOException) {
                 // Hay vídeos en los que no se puede saltar a la mitad: entonces, desde el principio.
                 if (inicio == 0L) throw e
-                montar(ctx, bruto, 0, minOf(fin, DURACION_MS), marco, salida, avance)
+                montar(ctx, descarga.bruto, 0, minOf(fin, TrozoVideo.DURACION_MS), marco, salida, avance)
             }
             bien = true
             return salida
         } finally {
-            video.close()
             if (!bien) salida.delete()
         }
-    }
-
-    /** Descarga hasta pasar el final del trozo y devuelve hasta qué momento hay vídeo. */
-    private suspend fun descargar(videoclip: String, video: VideoEnDisco, alAvanzar: (Float) -> Unit): Long = coroutineScope {
-        val meta = INICIO_MS + DURACION_MS + 1_000
-        var error: Exception? = null
-        val descarga = launch(Dispatchers.IO, CoroutineStart.DEFAULT) {
-            try {
-                // Como si se fuera viendo justo por detrás de lo que llega: así no se espera a nadie.
-                YouTubeMusic.descargarVideo(videoclip, video) { (video.hastaMs - 5_000).coerceAtLeast(0) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = e
-            }
-        }
-        while (descarga.isActive && video.hastaMs < meta) {
-            alAvanzar((video.hastaMs.toFloat() / meta).coerceIn(0f, 1f))
-            delay(100)
-        }
-        descarga.cancelAndJoin()
-        if (video.hastaMs <= 0) throw error ?: IOException("YouTube no ha dado el vídeo")
-        video.hastaMs
     }
 
     private suspend fun montar(ctx: Context, bruto: File, inicio: Long, fin: Long, marco: Bitmap, salida: File, alAvanzar: (Float) -> Unit) = coroutineScope {
@@ -159,17 +222,96 @@ object VideoTarjeta {
     }
 }
 
-/** El vídeo ya montado, en bucle, en la vista previa de la hoja de compartir. */
+/**
+ * El trozo elegido, en bucle y dentro del hueco de la tarjeta, sin esperar a que esté montado. `alDurar` dice cuánto vídeo
+ * hay para elegir en cuanto se sabe. Mientras no ha llegado esa parte, se ve la miniatura de la tarjeta con un aviso.
+ */
 @OptIn(UnstableApi::class)
 @Composable
-internal fun VistaVideoTarjeta(archivo: File, modifier: Modifier) {
+internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Modifier, alDurar: (Long) -> Unit) {
     val ctx = LocalContext.current
-    val jugador = remember(archivo) {
+    val jugador = remember(descarga) {
         ExoPlayer.Builder(ctx).build().apply {
             volume = 0f; repeatMode = Player.REPEAT_MODE_ONE
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(archivo))); prepare(); play()
+            setMediaSource(ProgressiveMediaSource.Factory { DatosVideo(descarga.video) }.createMediaSource(MediaItem.fromUri("videoclip:tarjeta")))
+            prepare(); play()
         }
     }
     DisposableEffect(jugador) { onDispose { jugador.release() } }
-    AndroidView({ TextureView(it).also(jugador::setVideoTextureView) }, modifier, update = { jugador.setVideoTextureView(it) })
+    val inicio by rememberUpdatedState(inicioMs)
+    val durar by rememberUpdatedState(alDurar)
+    var listo by remember(descarga) { mutableStateOf(false) }
+    LaunchedEffect(jugador) {
+        while (true) {
+            // Si YouTube lo ha cortado, solo se puede elegir entre lo que llegó.
+            val total = if (descarga.acabada && !descarga.video.entero) descarga.video.hastaMs else jugador.duration.coerceAtLeast(0)
+            if (total > 0) durar(total)
+            val i = TrozoVideo.inicio(inicio, total)
+            descarga.pedirHasta(i + TrozoVideo.DURACION_MS + 1_000)
+            // Con un segundo por delante ya se puede empezar a ver.
+            if (descarga.video.hastaMs > i + 1_000) {
+                if (jugador.currentPosition !in i - 250..i + TrozoVideo.DURACION_MS) jugador.seekTo(i)
+                listo = jugador.playbackState == Player.STATE_READY || listo && jugador.playbackState != Player.STATE_IDLE
+            } else listo = false
+            delay(120)
+        }
+    }
+    val alfa by animateFloatAsState(if (listo) 1f else 0f, label = "trozo")
+    Box(modifier, contentAlignment = Alignment.Center) {
+        AndroidView({ TextureView(it).also(jugador::setVideoTextureView) }, Modifier.fillMaxSize().graphicsLayer { alpha = alfa }, update = { jugador.setVideoTextureView(it) })
+        if (!listo && !(descarga.acabada && descarga.video.hastaMs <= 0)) Box(Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Text("Cargando esa parte…", color = Color.White, fontSize = 12.sp)
+        }
+    }
+}
+
+/**
+ * La barra para elegir el trozo: el vídeo entero a lo largo y, encima, la ventana que se comparte. Se arrastra, se toca donde
+ * se quiera o se afina de segundo en segundo.
+ */
+@Composable
+internal fun SelectorTrozo(inicioMs: Long, totalMs: Long, modifier: Modifier = Modifier, alMover: (Long) -> Unit) {
+    val inicio = TrozoVideo.inicio(inicioMs, totalMs)
+    val dura = TrozoVideo.dura(totalMs)
+    val actual by rememberUpdatedState(inicio)
+    val mover by rememberUpdatedState(alMover)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp)).background(Paleta.Tonal)
+                .semantics {
+                    contentDescription = "Parte del vídeo que se comparte"
+                    stateDescription = "De ${formatearTiempo(inicio)} a ${formatearTiempo(inicio + dura)}"
+                    if (totalMs > dura) {
+                        progressBarRangeInfo = ProgressBarRangeInfo(inicio.toFloat(), 0f..(totalMs - dura).toFloat())
+                        setProgress { mover(TrozoVideo.inicio(it.toLong(), totalMs)); true }
+                    }
+                }
+                .pointerInput(totalMs) { if (totalMs > 0) detectTapGestures { mover(TrozoVideo.centrado((it.x / size.width * totalMs).toLong(), totalMs)) } }
+                .pointerInput(totalMs) {
+                    if (totalMs <= 0) return@pointerInput
+                    var exacto = 0f
+                    detectHorizontalDragGestures(onDragStart = { exacto = actual.toFloat() }) { c, dx ->
+                        c.consume()
+                        exacto = (exacto + dx / size.width * totalMs).coerceIn(0f, (totalMs - dura).coerceAtLeast(0).toFloat())
+                        mover(exacto.toLong())
+                    }
+                },
+        ) {
+            if (totalMs > 0) {
+                val ancho = (maxWidth * (dura.toFloat() / totalMs)).coerceAtLeast(18.dp)
+                Box(
+                    Modifier.offset(x = (maxWidth - ancho) * (if (totalMs > dura) inicio.toFloat() / (totalMs - dura) else 0f)).width(ancho).fillMaxHeight()
+                        .clip(RoundedCornerShape(12.dp)).background(Paleta.Primario.copy(alpha = 0.3f)).border(2.dp, Paleta.Primario, RoundedCornerShape(12.dp)),
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            TextButton(onClick = { alMover(TrozoVideo.inicio(inicio - 1_000, totalMs)) }, enabled = totalMs > 0 && inicio > 0) { Text("−1 s") }
+            Text(
+                if (totalMs > 0) "${formatearTiempo(inicio)} – ${formatearTiempo(inicio + dura)} de ${formatearTiempo(totalMs)}" else "Cargando el vídeo…",
+                Modifier.widthIn(min = 150.dp), fontSize = 13.sp, color = Paleta.TextoSec, textAlign = TextAlign.Center,
+            )
+            TextButton(onClick = { alMover(TrozoVideo.inicio(inicio + 1_000, totalMs)) }, enabled = totalMs > 0 && inicio + dura < totalMs) { Text("+1 s") }
+        }
+    }
 }

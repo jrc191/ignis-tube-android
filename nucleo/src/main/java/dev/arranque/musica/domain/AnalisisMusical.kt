@@ -444,7 +444,7 @@ object AnalisisMusical {
     }
 
     /** FFT iterativa (radix 2) en el sitio. `re.size` debe ser potencia de 2. */
-    private fun fft(re: DoubleArray, im: DoubleArray) {
+    internal fun fft(re: DoubleArray, im: DoubleArray) {
         val n = re.size
         var j = 0
         for (i in 1 until n) {

@@ -27,6 +27,10 @@ class VideoEnDisco(private val archivo: File) : Closeable {
     @Volatile var cortadoEnMs: Long? = null
         private set
 
+    /** Ya está todo. */
+    @Volatile var entero = false
+        private set
+
     fun escribir(trozo: ByteArray, finMs: Long) = cerrojo.withLock {
         if (cerrado) return@withLock
         datos.seek(tamano)
@@ -40,6 +44,7 @@ class VideoEnDisco(private val archivo: File) : Closeable {
     fun terminar(entero: Boolean) = cerrojo.withLock {
         acabado = true
         if (!entero) cortadoEnMs = hastaMs
+        this.entero = entero
         cambio.signalAll()
     }
 
