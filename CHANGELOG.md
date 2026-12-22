@@ -11,6 +11,12 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Compartir una canción como tarjeta para historias** (formato vertical), desde el reproductor o el menú de cualquier
+  canción: la portada o una escena de su videoclip, con el fondo que elijas (imagen, color, degradado, difuminado o una
+  foto tuya). Va a las historias de Instagram, WhatsApp, SMS u otra app, o se guarda en la galería. El enlace se copia
+  para pegarlo en la historia.
+- **Escenas del videoclip de fondo** en el reproductor Escena mientras carga el vídeo, o si YouTube no lo da. Ajustes →
+  YouTube Music dice por qué no se ve el vídeo.
 - **Reproductor del móvil con el estilo Escena**, como el de las apps de música: el **videoclip de la canción** sin
   sonido detrás (o la foto del artista), la portada pequeña con el título, ⊕ para favoritas y el botón blanco de
   reproducir. Al bajar salen la letra, el artista con «Seguir», sus conciertos, los créditos y lo que suena a
@@ -95,6 +101,15 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **Cada estilo tiene ya sus propias ventanas**, no solo su color: salida de audio, letra, temporizador, velocidad,
+  marcadores, transición, cola y ecualizador del reproductor, y los menús, diálogos, avisos, botones y Ajustes de toda la
+  app. En Escena no salen las opciones de color y tema que no le afectan.
+- **La foto de fondo del reproductor Escena cambia con la canción**: se quedaba la del artista anterior. También en las
+  demás imágenes de YouTube Music.
+- **El videoclip es el de la canción**: solo vale el oficial, no vídeos de aficionados con la letra o la portada quieta.
+  Si no hay, se queda la foto del artista.
+- Las canciones sin álbum ya no dicen «Reproduciendo desde el álbum: Álbum desconocido»: sale de dónde suenan (la lista,
+  el artista, el mix o el sencillo). Tampoco sale «Álbum desconocido» en la notificación, el widget, la tele ni el Recap.
 - **El móvil enseña lo que suena en la tele** aunque se pusiera desde la tele con su mando, con anterior, pausa y
   siguiente. Antes solo salía si la música se había mandado desde el móvil. «Móvil» sigue en el móvil con la cola de la
   tele, en la misma canción y el mismo punto, y pausa la tele.
