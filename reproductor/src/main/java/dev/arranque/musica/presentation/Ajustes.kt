@@ -35,6 +35,9 @@ object Ajustes {
     fun iniciar(contexto: Context) {
         if (::prefs.isInitialized) return
         prefs = contexto.applicationContext.getSharedPreferences("musica_ajustes", Context.MODE_PRIVATE)
+        // La primera vez que se abre no hay nada guardado. Quien actualiza ya tiene ajustes: no le sale la bienvenida.
+        if (!prefs.contains("intro_pendiente")) prefs.edit().putBoolean("intro_pendiente", prefs.all.isEmpty()).apply()
+        introPendiente = prefs.getBoolean("intro_pendiente", false)
         Marcadores.iniciar(contexto)
         Colas.iniciar(contexto)
         tema = ModoTema.entries.firstOrNull { it.name == prefs.getString("tema", "") } ?: ModoTema.SISTEMA
@@ -92,6 +95,10 @@ object Ajustes {
         }
         vistaCanciones = VistaCanciones.entries.firstOrNull { it.name == prefs.getString("vista_canciones", "") } ?: VistaCanciones.LISTA
     }
+
+    /** Móvil: aún no se ha visto la intro con la bienvenida. */
+    var introPendiente = false; private set
+    fun introVista() { introPendiente = false; prefs.edit().putBoolean("intro_pendiente", false).apply() }
 
     var tema by mutableStateOf(ModoTema.SISTEMA); private set
     var amoled by mutableStateOf(false); private set
