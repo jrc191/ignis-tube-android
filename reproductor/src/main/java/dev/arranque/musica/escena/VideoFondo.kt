@@ -107,18 +107,21 @@ fun rememberVideoclip(c: Cancion): String? {
 }
 
 /**
- * El videoclip de la canción detrás del reproductor del estilo Escena, sin sonido y recortado para llenar la pantalla.
+ * El videoclip de la canción en el reproductor, sin sonido y recortado para llenar su sitio.
  * `v` sale de [rememberVideoclip] (nunca con ahorro de datos y, con «Solo con Wi-Fi», solo en una red sin coste). Se
  * descarga a un archivo temporal según se ve. Aparece fundido cuando ya hay imagen; si no hay vídeo o falla, no se ve nada
  * y queda lo de debajo. Si dura casi lo mismo que la canción, va a su compás (se corrige si se desvía); si no, o si
- * YouTube lo corta a mitad, en bucle por su cuenta. Se pausa con la canción y al salir de la app.
+ * YouTube lo corta a mitad, en bucle por su cuenta. Se pausa con la canción y al salir de la app. `alVerse` dice si se ve.
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoFondo(v: String, titulo: String, reproduciendo: Boolean, duracionMs: Long, posicion: () -> Long, modifier: Modifier = Modifier) {
+fun VideoFondo(v: String, titulo: String, reproduciendo: Boolean, duracionMs: Long, posicion: () -> Long, modifier: Modifier = Modifier, alVerse: (Boolean) -> Unit = {}) {
     val ctx = LocalContext.current
     val video = remember(v) { VideoEnDisco(File.createTempFile("videoclip", null, ctx.cacheDir)) }
     var visible by remember(v) { mutableStateOf(false) }
+    val avisar by rememberUpdatedState(alVerse)
+    LaunchedEffect(visible) { avisar(visible) }
+    DisposableEffect(v) { onDispose { avisar(false) } }
     var aspecto by remember(v) { mutableFloatStateOf(16f / 9f) }
     // Por dónde va el vídeo, para que la descarga no se adelante de más.
     val visto = remember(v) { AtomicLong() }

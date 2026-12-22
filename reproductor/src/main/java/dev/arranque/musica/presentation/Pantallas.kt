@@ -926,6 +926,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     { abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) },
                                     { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, { abrir(Destino.AjustesTele) }, alOverlay,
                                     { abrir(Destino.AjustesYouTube) },
+                                    alAnimaciones = { abrir(Destino.AjustesAnimaciones) },
                                 )
                             } }
                             if (tele) key(pestana) { Box(Modifier.fillMaxSize()) { pagina(pestana) } }

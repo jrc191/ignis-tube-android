@@ -28,15 +28,21 @@ import kotlinx.coroutines.withContext
 fun FondoReproductor(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, videoclip: String?) {
     Box(Modifier.fillMaxSize().clipToBounds()) {
         PortadaLlena(c.uri, Modifier.fillMaxSize(), lado = 900)
-        if (videoclip != null) androidx.compose.runtime.key(videoclip) {
-            // Algunos «vídeos» son una imagen quieta con el audio: se sabe comparando sus fotogramas, y entonces no se ponen.
-            val conMovimiento by produceState(false) {
-                val fotogramas = coroutineScope { ReglasVideo.fotogramas(videoclip).map { async { imagenApaisada(it) } }.awaitAll() }.filterNotNull()
-                value = !withContext(Dispatchers.Default) { ReglasVideo.imagenFija(fotogramas.map(::puntos)) }
-                if (!value) EstadoVideo.texto = "El vídeo de «${c.titulo}» es una imagen fija: queda la portada"
-            }
-            if (conMovimiento) VideoFondo(videoclip, c.titulo, e.reproduciendo, e.duracionMs, { rep.posicion.value })
+        CapaVideoclip(c, e, rep, videoclip)
+    }
+}
+
+/** Solo el videoclip, transparente mientras no se ve: cada estilo lo pone en su sitio. */
+@Composable
+fun CapaVideoclip(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, videoclip: String?, modifier: Modifier = Modifier, alVerse: (Boolean) -> Unit = {}) {
+    if (videoclip != null) androidx.compose.runtime.key(videoclip) {
+        // Algunos «vídeos» son una imagen quieta con el audio: se sabe comparando sus fotogramas, y entonces no se ponen.
+        val conMovimiento by produceState(false) {
+            val fotogramas = coroutineScope { ReglasVideo.fotogramas(videoclip).map { async { imagenApaisada(it) } }.awaitAll() }.filterNotNull()
+            value = !withContext(Dispatchers.Default) { ReglasVideo.imagenFija(fotogramas.map(::puntos)) }
+            if (!value) EstadoVideo.texto = "El vídeo de «${c.titulo}» es una imagen fija: queda la portada"
         }
+        if (conMovimiento) VideoFondo(videoclip, c.titulo, e.reproduciendo, e.duracionMs, { rep.posicion.value }, modifier, alVerse)
     }
 }
 

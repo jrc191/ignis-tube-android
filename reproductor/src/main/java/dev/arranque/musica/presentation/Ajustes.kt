@@ -85,6 +85,16 @@ object Ajustes {
         transparenciaVidrio = prefs.getFloat("transparencia_vidrio", 0.6f)
         letraPorPalabras = prefs.getBoolean("letra_palabras", true)
         letraFuera = prefs.getBoolean("letra_fuera", true)
+        versoEnVivo = prefs.getBoolean("verso_en_vivo", false)
+        versosVisibles = prefs.getBoolean("versos_visibles", true)
+        letraSobreVideo = prefs.getBoolean("letra_sobre_video", false)
+        videoDeFondo = prefs.getBoolean("video_de_fondo", false)
+        controlesTransparentes = prefs.getBoolean("controles_transparentes", false)
+        letraAlineacion = AlineacionLetra.entries.firstOrNull { it.name == prefs.getString("letra_alineacion", null) } ?: AlineacionLetra.ESTILO
+        pistasMover = prefs.getInt("pistas_mover", 0)
+        sitios.clear()
+        for (k in SITIOS) prefs.getString("sitio_$k", null)?.split(' ')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 2 }
+            ?.let { sitios[k] = androidx.compose.ui.geometry.Offset(it[0], it[1]) }
         letraNetease = prefs.getBoolean("letra_netease", true)
         botonAuriculares = prefs.getBoolean("boton_auriculares", true)
         avisarVersiones = prefs.getBoolean("avisar_versiones", false)
@@ -152,6 +162,36 @@ object Ajustes {
     fun fijarLetraPorPalabras(v: Boolean) { letraPorPalabras = v; prefs.edit().putBoolean("letra_palabras", v).apply() }
     /** Muestra el verso que suena en la notificación y en el widget grande. */
     var letraFuera by mutableStateOf(true); private set
+    /** Experimental: el verso que suena sobre el vídeo o la portada del reproductor ([VersoEnVivo]). */
+    var versoEnVivo by mutableStateOf(false); private set
+    fun fijarVersoEnVivo(v: Boolean) { versoEnVivo = v; prefs.edit().putBoolean("verso_en_vivo", v).apply(); if (v) fijarVersosVisibles(true) }
+    /** Con lo anterior activado, si ahora se enseñan (se cambia desde el propio reproductor). */
+    var versosVisibles by mutableStateOf(true); private set
+    /** Escena: la letra se abre sobre el vídeo o la portada, con los botones a la vista, y no en una hoja aparte. */
+    var letraSobreVideo by mutableStateOf(false); private set
+    fun fijarLetraSobreVideo(v: Boolean) { letraSobreVideo = v; prefs.edit().putBoolean("letra_sobre_video", v).apply() }
+    /** En horizontal con el vídeo de fondo, los controles sin panel, velo ni fondo. */
+    var controlesTransparentes by mutableStateOf(false); private set
+    fun fijarControlesTransparentes(v: Boolean) { controlesTransparentes = v; prefs.edit().putBoolean("controles_transparentes", v).apply() }
+    var letraAlineacion by mutableStateOf(AlineacionLetra.ESTILO); private set
+    fun fijarLetraAlineacion(v: AlineacionLetra) { letraAlineacion = v; prefs.edit().putString("letra_alineacion", v.name).apply() }
+    /** Dónde se ha dejado la letra al arrastrarla ([claveSitio]); sin entrada, en su sitio de siempre. */
+    val sitios = androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.geometry.Offset>()
+    private val SITIOS = listOf("verso_v", "verso_h", "letra_v", "letra_h")
+    fun fijarSitio(clave: String, s: androidx.compose.ui.geometry.Offset) {
+        sitios[clave] = s
+        pistasMover = PISTAS_MOVER
+        prefs.edit().putString("sitio_$clave", "${s.x} ${s.y}").putInt("pistas_mover", pistasMover).apply()
+    }
+    fun olvidarSitios() { sitios.clear(); prefs.edit().apply { SITIOS.forEach { remove("sitio_$it") } }.apply() }
+    private const val PISTAS_MOVER = 3
+    private var pistasMover by mutableStateOf(0)
+    val tocaPistaMover get() = pistasMover < PISTAS_MOVER
+    fun pistaMoverVista() { pistasMover++; prefs.edit().putInt("pistas_mover", pistasMover).apply() }
+    /** Material y Cristal en horizontal: el vídeo llena la pantalla en vez de ir a un lado. */
+    var videoDeFondo by mutableStateOf(false); private set
+    fun fijarVideoDeFondo(v: Boolean) { videoDeFondo = v; prefs.edit().putBoolean("video_de_fondo", v).apply() }
+    fun fijarVersosVisibles(v: Boolean) { versosVisibles = v; prefs.edit().putBoolean("versos_visibles", v).apply() }
     fun fijarLetraFuera(v: Boolean) { letraFuera = v; prefs.edit().putBoolean("letra_fuera", v).apply() }
     /** Si LRCLIB no tiene la letra sincronizada, se prueba también en NetEase Cloud Music (solo título, artista y duración). */
     var letraNetease by mutableStateOf(true); private set
@@ -163,6 +203,9 @@ object Ajustes {
     /** Avisar de nuevas versiones (consulta las publicadas en GitHub una vez al día). Apagado de serie: sin conexiones que no se pidan. */
     var avisarVersiones by mutableStateOf(false); private set
     fun fijarAvisarVersiones(v: Boolean) { avisarVersiones = v; prefs.edit().putBoolean("avisar_versiones", v).apply() }
+    /** La última versión de la que ya se mandó notificación. */
+    val versionAvisada: String? get() = prefs.getString("version_avisada", null)
+    fun fijarVersionAvisada(v: String) { prefs.edit().putString("version_avisada", v).apply() }
     var versionOmitida by mutableStateOf<String?>(null); private set
     fun fijarVersionOmitida(v: String?) { versionOmitida = v; prefs.edit().putString("version_omitida", v).apply() }
     var ultimaComprobacionVersiones by mutableStateOf(0L); private set

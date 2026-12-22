@@ -23,9 +23,9 @@ import kotlinx.coroutines.launch
 
 @Composable
 private fun Seccion(texto: String) =
-    if (esCristal) Text(texto, Modifier.padding(start = 16.dp, top = 22.dp, bottom = 6.dp), fontSize = 15.sp, color = Paleta.TextoSec)
-    else if (esEscena) Text(texto, Modifier.padding(start = 16.dp, top = 26.dp, bottom = 8.dp), fontSize = 19.sp, color = Paleta.Texto, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope)
-    else Text(texto, Modifier.padding(start = 8.dp, top = 18.dp, bottom = 6.dp), fontSize = 13.sp, color = Paleta.Secundario, fontWeight = FontWeight.SemiBold)
+    if (esCristal) Text(texto, Modifier.fillMaxWidth().resaltable(texto).padding(start = 16.dp, top = 22.dp, bottom = 6.dp), fontSize = 15.sp, color = Paleta.TextoSec)
+    else if (esEscena) Text(texto, Modifier.fillMaxWidth().resaltable(texto).padding(start = 16.dp, top = 26.dp, bottom = 8.dp), fontSize = 19.sp, color = Paleta.Texto, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope)
+    else Text(texto, Modifier.fillMaxWidth().resaltable(texto).padding(start = 8.dp, top = 18.dp, bottom = 6.dp), fontSize = 13.sp, color = Paleta.Secundario, fontWeight = FontWeight.SemiBold)
 
 /**
  * Tarjeta de ajustes. En Cristal, sin borde y más redondeada; las filas llevan una separación fina debajo y una tira del
@@ -48,7 +48,7 @@ private val tinteIcono get() = if (esCristal) Paleta.Primario else Paleta.TextoS
 
 @Composable
 private fun FilaAjuste(icono: ImageVector, titulo: String, detalle: String?, alPulsar: () -> Unit) {
-    Row(Modifier.fillMaxWidth().then(separacion).clickable(onClick = alPulsar).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(separacion).resaltable(titulo).clickable(onClick = alPulsar).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icono, null, tint = tinteIcono)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
@@ -61,7 +61,7 @@ private fun FilaAjuste(icono: ImageVector, titulo: String, detalle: String?, alP
 
 @Composable
 private fun FilaInterruptor(icono: ImageVector, titulo: String, detalle: String?, valor: Boolean, alCambiar: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().then(separacion).clickable { alCambiar(!valor) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(separacion).resaltable(titulo).clickable { alCambiar(!valor) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icono, null, tint = tinteIcono)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
@@ -75,7 +75,7 @@ private fun FilaInterruptor(icono: ImageVector, titulo: String, detalle: String?
 
 @Composable
 private fun FilaDeslizador(titulo: String, valorTexto: String, valor: Float, rango: ClosedFloatingPointRange<Float>, pasos: Int, alCambiar: (Float) -> Unit, alRestablecer: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().resaltable(titulo).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(titulo, Modifier.weight(1f), fontSize = 16.sp)
             Text(valorTexto, Modifier.clip(RoundedCornerShape(50)).background(Paleta.Elevada).padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 13.sp)
@@ -88,11 +88,57 @@ private fun FilaDeslizador(titulo: String, valorTexto: String, valor: Float, ran
     }
 }
 
+/** Un resultado del buscador: el ajuste, su descripción y en qué pantalla está. */
+@Composable
+private fun FilaResultado(a: AjusteBuscable, alPulsar: () -> Unit) {
+    Column(Modifier.fillMaxWidth().then(separacion).clickable(onClick = alPulsar).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(a.titulo, fontSize = 16.sp)
+        if (a.detalle.isNotEmpty()) Text(a.detalle, fontSize = 13.sp, color = Paleta.TextoSec, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(a.pantalla.titulo, Modifier.padding(top = 2.dp), fontSize = 12.sp, color = Paleta.Primario)
+    }
+}
+
 /** Menú principal de Ajustes. */
 @Composable
-fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: () -> Unit, alEstadisticas: () -> Unit, alEcualizador: () -> Unit, alSonido: () -> Unit, alTele: () -> Unit, alOverlay: (() -> Unit)? = null, alYouTube: (() -> Unit)? = null, cabecera: (@Composable () -> Unit)? = null) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: () -> Unit, alEstadisticas: () -> Unit, alEcualizador: () -> Unit, alSonido: () -> Unit, alTele: () -> Unit, alOverlay: (() -> Unit)? = null, alYouTube: (() -> Unit)? = null, alAnimaciones: (() -> Unit)? = null, cabecera: (@Composable () -> Unit)? = null) {
+    // En la tele no hay buscador: con el mando se llega antes recorriendo la lista que escribiendo.
+    val conBuscador = !dev.arranque.musica.tele.Tele.activa
+    var consulta by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val lista = androidx.compose.foundation.lazy.rememberLazyListState()
+    val ambitoLista = rememberCoroutineScope()
+    val resultados = if (consulta.isBlank()) emptyList() else buscarAjustes(consulta, conFlotante = alOverlay != null)
+    androidx.activity.compose.BackHandler(consulta.isNotEmpty()) { consulta = "" }
+    LazyColumn(Modifier.fillMaxSize(), state = lista, contentPadding = conInferior(PaddingValues(16.dp))) {
         if (cabecera != null) item(key = "cabecera") { cabecera() }
+        if (conBuscador) item(key = "buscador") { CampoBuscarAjustes(consulta) { consulta = it } }
+        if (consulta.isNotBlank()) {
+            if (resultados.isEmpty()) item { Text("Ningún ajuste con «${consulta.trim()}»", Modifier.padding(horizontal = 16.dp, vertical = 24.dp), color = Paleta.TextoSec) }
+            else item {
+                Spacer(Modifier.height(12.dp))
+                Tarjeta {
+                    resultados.forEach { a ->
+                        FilaResultado(a) {
+                            AjusteElegido.titulo = a.titulo.takeIf { a.enPantalla }
+                            when (a.pantalla) {
+                                PantallaAjuste.APARIENCIA -> alApariencia()
+                                PantallaAjuste.ANIMACIONES -> (alAnimaciones ?: alApariencia)()
+                                PantallaAjuste.LIBRERIA -> alLibreria()
+                                PantallaAjuste.LETRA -> alLetra()
+                                PantallaAjuste.SONIDO -> alSonido()
+                                PantallaAjuste.FLOTANTE -> alOverlay?.invoke()
+                                PantallaAjuste.ECUALIZADOR -> alEcualizador()
+                                PantallaAjuste.ESTADISTICAS -> alEstadisticas()
+                                PantallaAjuste.TELE -> alTele()
+                                PantallaAjuste.YOUTUBE -> alYouTube?.invoke()
+                                // Está en esta misma pantalla, al final.
+                                PantallaAjuste.NOVEDADES -> { consulta = ""; ambitoLista.launch { androidx.compose.runtime.withFrameNanos { }; lista.animateScrollToItem(lista.layoutInfo.totalItemsCount - 1) } }
+                            }
+                        }
+                    }
+                }
+            }
+            return@LazyColumn
+        }
         // Ignis Tube: ajustes de YouTube Music, en su propia sección.
         if (alYouTube != null) {
             item { Seccion("YouTube Music") }
@@ -124,9 +170,10 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
             Tarjeta {
                 FilaInterruptor(
                     Iconos.Info, "Avisar de nuevas versiones",
-                    "Mira una vez al día si hay una versión publicada en GitHub y te enseña sus novedades. No envía ningún dato tuyo",
+                    if (dev.arranque.musica.tele.Tele.activa) "Al volver a la app, mira cada pocas horas si hay una versión publicada en GitHub y te enseña sus novedades. No envía ningún dato tuyo"
+                    else "Mira cada pocas horas si hay una versión publicada en GitHub: te la enseña al volver a la app o te manda una notificación. No envía ningún dato tuyo",
                     Ajustes.avisarVersiones,
-                ) { v -> Ajustes.fijarAvisarVersiones(v); if (v) ambito.launch { Actualizaciones.comprobar(ctx, aMano = true) } }
+                ) { v -> Ajustes.fijarAvisarVersiones(v); dev.arranque.musica.trabajo.AvisoVersiones.programar(ctx, v); if (v) ambito.launch { Actualizaciones.comprobar(ctx, aMano = true) } }
                 FilaAjuste(
                     Iconos.Refrescar, if (Actualizaciones.comprobando) "Comprobando…" else "Comprobar ahora",
                     Actualizaciones.estado ?: "Tienes la ${Actualizaciones.versionInstalada(ctx)}",
@@ -144,7 +191,7 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
 
 @Composable
 fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+    ListaAjustes {
         item { Seccion("Estilo de la aplicación") }
         item {
             Tarjeta {
@@ -259,6 +306,11 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                     },
                     alAnimaciones,
                 )
+                if (!dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
+                    Iconos.Ampliar, "Controles transparentes en horizontal",
+                    "En horizontal, con el vídeo de fondo, los botones van sin panel, sin fondo y sin oscurecer la imagen",
+                    Ajustes.controlesTransparentes, Ajustes::fijarControlesTransparentes,
+                )
                 FilaInterruptor(
                     Iconos.Vibracion, "Vibración",
                     "Un toque suave al pasar el punto de un gesto, al reordenar la cola y al recorrer el índice",
@@ -337,7 +389,7 @@ private fun CirculoAcento(color: androidx.compose.ui.graphics.Color, nombre: Str
 /** Ajustes → Apariencia → Animaciones: interruptor general, velocidad y cada animación por apartados. */
 @Composable
 fun PantallaAjustesAnimaciones() {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+    ListaAjustes {
         item {
             Tarjeta {
                 FilaInterruptor(
@@ -406,7 +458,7 @@ private fun <T> FilaEleccion(titulo: String, valor: String, opciones: List<Pair<
 @Composable
 private fun FilaInterruptorSimple(titulo: String, detalle: String, valor: Boolean, habilitado: Boolean, alCambiar: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = habilitado) { alCambiar(!valor) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().resaltable(titulo).clickable(enabled = habilitado) { alCambiar(!valor) }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -428,7 +480,7 @@ fun PantallaAjustesLibreria(bib: BibliotecaViewModel, alCarpetas: () -> Unit, al
     val ignorar by bib.ignorarCortas.collectAsState()
     val ultimo by bib.ultimoEscaneo.collectAsState()
     var confirmar by remember { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+    ListaAjustes {
         item {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Paleta.Tonal).padding(20.dp)) {
                 Text("${todas.size}", fontSize = 40.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope)
@@ -525,7 +577,7 @@ private fun hace(ms: Long): String {
 
 @Composable
 fun PantallaAjustesLetra() {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+    ListaAjustes {
         item { Seccion("Letras") }
         item {
             Tarjeta {
@@ -543,6 +595,27 @@ fun PantallaAjustesLetra() {
                 FilaInterruptor(Iconos.Sol, "Mantener la pantalla encendida", "Mientras se ven las letras, incluso en pausa", Ajustes.pantallaEncendidaLetra, Ajustes::fijarPantallaEncendidaLetra)
                 FilaInterruptor(Iconos.Letra, "Palabra a palabra", "Si la letra trae el tiempo de cada palabra (LRC mejorado), se iluminan una a una mientras se cantan", Ajustes.letraPorPalabras, Ajustes::fijarLetraPorPalabras)
                 FilaInterruptor(Iconos.ColaMusica, "Letra en la notificación y el widget", "El verso que suena sale en la notificación (y en los controles de la pantalla de bloqueo) y en el widget grande, en lugar del álbum", Ajustes.letraFuera, Ajustes::fijarLetraFuera)
+                Column(Modifier.fillMaxWidth().resaltable("Alineación de la letra").padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text("Alineación de la letra", fontSize = 16.sp)
+                    Text(
+                        if (dev.arranque.musica.tele.Tele.activa) "Justificada solo se nota en los versos de varias líneas"
+                        else "Justificada solo se nota en los versos de varias líneas. Para cambiarla de sitio, mantenla pulsada en el reproductor y arrástrala",
+                        fontSize = 13.sp, color = Paleta.TextoSec,
+                    )
+                    Row(Modifier.padding(top = 10.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AlineacionLetra.entries.forEach { a -> ChipFiltro(a.etiqueta, Ajustes.letraAlineacion == a) { Ajustes.fijarLetraAlineacion(a) } }
+                    }
+                }
+                if (esEscena && !dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
+                    Iconos.Ampliar, "Letra sobre el vídeo",
+                    "La letra entera se abre encima del videoclip o la portada, con los botones a la vista, en vez de en una hoja aparte. También se cambia desde la propia letra",
+                    Ajustes.letraSobreVideo, Ajustes::fijarLetraSobreVideo,
+                )
+                if (!dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
+                    Iconos.Letra, "Versos en el reproductor (experimental)",
+                    "El verso que suena, con el anterior y el siguiente, sobre el videoclip o la portada. Solo con letra sincronizada. Tócalo para abrir la letra entera; se oculta desde el menú ⋮ del reproductor",
+                    Ajustes.versoEnVivo, Ajustes::fijarVersoEnVivo,
+                )
             }
         }
         item {
@@ -559,12 +632,12 @@ fun PantallaAjustesLetra() {
 fun PantallaAjustesSonido(rep: ReproductorViewModel) {
     val a by rep.audio.collectAsState()
     val e by rep.estadoSinPosicion.collectAsState()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+    ListaAjustes {
         item { Seccion("Volumen") }
         item {
             Tarjeta {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Normalización de volumen (ReplayGain)", fontSize = 16.sp)
+                    Text("Normalización de volumen (ReplayGain)", Modifier.fillMaxWidth().resaltable("Normalización de volumen (ReplayGain)"), fontSize = 16.sp)
                     Text("Iguala el volumen entre canciones con la etiqueta ReplayGain del propio archivo. Si un archivo no la trae, no se toca.", fontSize = 13.sp, color = Paleta.TextoSec)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -698,7 +771,7 @@ fun PantallaAjustesOverlay() {
     }
     val operativo = activo && dibuja && uso
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+    ListaAjustes {
         item {
             Text(
                 "Muestra tres botones translúcidos (anterior, pausa y siguiente) encima de Waze, Google Maps u otra app de navegación mientras tienes música cargada, para controlarla sin salir del mapa.",
@@ -803,7 +876,7 @@ fun PantallaAjustesTele() {
     var teles by remember { mutableStateOf(emparejamiento.dispositivos()) }
     // Tras emparejar una tele el código cambia: es el momento de releer la lista.
     LaunchedEffect(estado.codigo) { teles = emparejamiento.dispositivos() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+    ListaAjustes {
         item {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Paleta.Tonal).padding(20.dp)) {
                 if (estado.activo) {
@@ -854,7 +927,7 @@ fun PantallaAjustesTele() {
 fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
     val t = dev.arranque.musica.tube.AjustesTube
     val seguidos by dev.arranque.musica.tube.ArtistasSeguidos.lista.collectAsState()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+    ListaAjustes {
         // Se siguen desde la estrella de la página de cada artista; aquí se ven todos y se abre su página.
         item { Seccion("Artistas que sigues") }
         item {
@@ -887,13 +960,13 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
                 )
             }
         }
-        // Estilo Escena: el videoclip detrás del reproductor, sin sonido.
+        // El videoclip detrás del reproductor, sin sonido.
         if (!t.enTele) item { Seccion("Vídeo en el reproductor") }
         if (!t.enTele) item {
             Tarjeta {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        "Con el estilo Escena, el videoclip de la canción va sin sonido detrás del reproductor (hasta 480p). Si no hay o YouTube no lo da, queda la portada. Con «Ahorro de datos» no se pone nunca.",
+                        "El videoclip de la canción va sin sonido en el reproductor (hasta 480p): a pantalla completa en Escena y Cristal, y en el sitio de la portada en Material. Si no hay o YouTube no lo da, queda la portada. Con «Ahorro de datos» no se pone nunca.",
                         fontSize = 13.sp, color = Paleta.TextoSec,
                     )
                     Spacer(Modifier.height(12.dp))
@@ -902,7 +975,6 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
                     }
                     // Qué pasó la última vez: así se sabe si no sale por la red, por los ajustes o porque YouTube no lo da.
                     val motivo = when {
-                        !esEscena -> "Ahora no usas el estilo Escena"
                         t.modoVideo == dev.arranque.musica.domain.ModoVideo.NUNCA -> null
                         t.ahorroDatos -> "Con «Ahorro de datos» activado no se pone"
                         else -> dev.arranque.musica.escena.EstadoVideo.texto

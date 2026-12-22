@@ -11,6 +11,23 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Videoclip en el reproductor también en Material y Cristal**. En Cristal llena la pantalla y los controles flotan en un
+  panel de vidrio; en Material va en el sitio de la portada. En horizontal va a un lado o de fondo, como en Escena: se
+  cambia con el botón que lleva el propio vídeo. Con la letra abierta se queda atenuado detrás. Se elige cuándo en
+  Ajustes → YouTube Music.
+- **En Escena, la letra también sobre el vídeo**, con los botones a la vista, además de en su hoja; en vertical y en
+  horizontal. Se abre con el botón de la letra y se cambia de una a otra desde ella misma o en Ajustes → Letra.
+- **Versos en el reproductor (experimental)**: el verso que suena, con los de al lado, sobre el videoclip o la portada, y
+  cada estilo a su manera. Solo con letra sincronizada. Se activa en Ajustes → Letra; tocarlo abre la letra entera, y se
+  oculta desde el menú ⋮.
+- **En horizontal, un toque esconde los controles** y la cabecera, y otro los devuelve, en los tres estilos: quedan solo el
+  vídeo y la letra.
+- **Controles transparentes en horizontal** (Ajustes → Apariencia): con el vídeo de fondo, los botones van sin panel, sin
+  fondo y sin oscurecer la imagen. Viene desactivado.
+- **La letra se pone donde quieras**: se mantiene pulsada y se arrastra, tanto los versos del reproductor como la letra
+  entera. Se recuerda un sitio en vertical y otro en horizontal, y se devuelve al suyo desde el menú ⋮.
+- **Alineación de la letra** (Ajustes → Letra): izquierda, centrada, derecha o justificada.
+- **Buscador en los ajustes** del móvil, por título o descripción: al tocar un resultado se abre su pantalla y se ilumina.
 - **La letra se quita deslizándola hacia abajo**, en los tres estilos: sigue al dedo y, al soltar, se cierra o vuelve a su
   sitio. En Escena sube desde abajo como una hoja, con su asa. Vale desde la cabecera y desde los versos, cuando se está al
   principio de la letra.
@@ -119,8 +136,18 @@ lo anterior está en su CHANGELOG.
   pestaña «YouTube»), sin cuenta. Al pulsar una suena con el reproductor de siempre (ecualizador, fundido, letras),
   seguida del resto de resultados. Sus portadas son las miniaturas de YouTube.
 
+### Cambiado
+
+- **Los controles de Cristal ocupan mucho menos**: todos los botones van en una fila. El volumen está al tocar la salida de
+  audio.
+- **En Escena, la cabecera del reproductor se esconde sola**, como en los otros estilos. Vuelve al deslizar hacia abajo o al
+  tocar el vídeo.
+
 ### Corregido
 
+- **Los botones del reproductor de Escena salen centrados en horizontal**: el hueco de la cámara los corría a un lado.
+- **El aviso de versiones nuevas llega solo**: antes solo se miraba al arrancar la app desde cero y una vez al día. Ahora
+  se mira cada vez que se vuelve a ella y, en el móvil, también en segundo plano, con una notificación.
 - **Compartir el «Vídeo musical» manda un vídeo de verdad**: antes salía una imagen fija del videoclip. Ahora se montan 15
   segundos dentro de la tarjeta, se ven en la vista previa y se envían a Instagram, WhatsApp u otra app, o se guardan en
   la galería. Va sin sonido: en Instagram, la canción se añade con el sticker de música. Si no se puede preparar, se

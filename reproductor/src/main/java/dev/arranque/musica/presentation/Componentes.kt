@@ -53,6 +53,19 @@ fun conInferior(p: PaddingValues = PaddingValues()): PaddingValues {
 }
 
 /**
+ * Lo que dejan libre las barras del sistema y la cámara, con el mismo margen a los dos lados: en horizontal la cámara solo
+ * quita sitio en uno, y lo que va centrado quedaba corrido hacia el otro.
+ */
+@Composable
+fun Modifier.zonaSeguraCentrada(): Modifier {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val direccion = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val zona = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+    val lado = with(d) { maxOf(zona.getLeft(d, direccion), zona.getRight(d, direccion)).toDp() }
+    return windowInsetsPadding(zona.only(androidx.compose.foundation.layout.WindowInsetsSides.Vertical)).padding(horizontal = lado)
+}
+
+/**
  * Diálogo con campos de texto. En vertical es un cuadro normal; en horizontal (donde el teclado ocupa casi toda la altura)
  * pasa a pantalla completa con «Cancelar» y «Guardar» arriba, siempre a la vista, y el contenido se ajusta al hueco que deja el teclado.
  */
