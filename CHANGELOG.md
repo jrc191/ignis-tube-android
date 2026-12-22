@@ -22,6 +22,11 @@ lo anterior está en su CHANGELOG.
   versos a la letra entera y a no ver ninguna.
 - **En horizontal, un toque esconde los controles** y la cabecera, y otro los devuelve, en los tres estilos: quedan solo el
   vídeo y la letra.
+- **El videoclip va al compás de la canción** aunque lleve introducción, diálogos en medio o partes quitadas: se compara su
+  audio con el de la canción y se salta a la escena que toca. La primera vez que suena cada canción se ve la portada unos
+  segundos mientras se calcula; luego se recuerda. Si el vídeo es de otra versión, va por libre, como antes.
+- **Elegir qué parte del vídeo se comparte**: en «Vídeo musical», una barra con los 15 segundos que saldrán, que se arrastra por
+  todo el vídeo o se afina de segundo en segundo, y se ve al momento dentro de la tarjeta.
 - **Controles transparentes** (Ajustes → Apariencia): en vertical y en horizontal, los botones del reproductor y los versos van
   sin panel, sin fondo y sin oscurecer la imagen. En Material, además, el videoclip llena la pantalla también en vertical.
   Viene desactivado.

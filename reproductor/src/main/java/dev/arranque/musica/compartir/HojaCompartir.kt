@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,7 +39,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -63,6 +69,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.ReglasVideo
+import dev.arranque.musica.domain.TrozoVideo
 import dev.arranque.musica.presentation.BarraProgreso
 import dev.arranque.musica.presentation.CachePortadas
 import dev.arranque.musica.presentation.ColorPortada
@@ -74,6 +81,7 @@ import dev.arranque.musica.presentation.TituloHoja
 import dev.arranque.musica.tube.imagenApaisada
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -114,12 +122,22 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
     var pedido by remember { mutableStateOf(false) }
     if (esVideo) pedido = true
     val hayDatos = datos != null
-    val clip by produceState(EstadoVideoTarjeta(), c.id, videoclip, pedido, hayDatos) {
+    val descarga = remember(videoclip, pedido) { if (videoclip != null && pedido) DescargaTarjeta(ctx, videoclip) else null }
+    DisposableEffect(descarga) { onDispose { descarga?.close() } }
+    LaunchedEffect(descarga) { descarga?.descargar() }
+    // El trozo del vídeo que se comparte y lo que dura el vídeo (0 = aún no se sabe).
+    var inicio by remember(videoclip) { mutableLongStateOf(TrozoVideo.INICIO_MS) }
+    var total by remember(videoclip) { mutableLongStateOf(0L) }
+    val desde = TrozoVideo.inicio(inicio, total)
+    // Se monta al dejar quieta la barra un momento: así al pulsar un destino suele estar ya.
+    val clip by produceState(EstadoVideoTarjeta(), c.id, descarga, hayDatos, desde) {
+        value = EstadoVideoTarjeta()
         val d = datos
-        if (videoclip == null || !pedido || d == null) return@produceState
+        if (descarga == null || d == null) return@produceState
+        delay(900)
         value = try {
             val marco = withContext(Dispatchers.Default) { TarjetaCancion.marcoVideo(ctx, d) }
-            EstadoVideoTarjeta(1f, VideoTarjeta.crear(ctx, videoclip, marco) { value = EstadoVideoTarjeta(it) })
+            EstadoVideoTarjeta(1f, VideoTarjeta.crear(ctx, descarga, desde, marco) { value = EstadoVideoTarjeta(it) })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -155,15 +173,22 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
                     val b = tarjeta
                     if (b == null) BarraProgreso(Modifier.width(90.dp))
                     else Crossfade(b, label = "tarjeta") { Image(it.asImageBitmap(), "Así se verá al compartir", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-                    if (esVideo) clip.archivo?.let { VistaVideoTarjeta(it, Modifier.fillMaxSize()) }
+                    if (esVideo && descarga != null && b != null) BoxWithConstraints(Modifier.fillMaxSize()) {
+                        // En el mismo sitio en el que irá al montarlo.
+                        val h = TarjetaCancion.HUECO_VIDEO; val e = maxWidth / TarjetaCancion.ANCHO
+                        VistaTrozo(descarga, desde, Modifier.offset(e * h.left, e * h.top).size(e * h.width(), e * h.height()).clip(RoundedCornerShape(e * 22f))) { total = it }
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))
             if (videoclip != null) SelectorSegmentado(
                 listOf(false to "Canción", true to "Vídeo musical"), esVideo, Modifier.padding(horizontal = 48.dp),
             ) { esVideo = it }
-            if (esVideo && clip.archivo == null) Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (clip.fallo == null) {
+            if (esVideo && clip.fallo == null) SelectorTrozo(desde, total, Modifier.padding(horizontal = 24.dp).padding(top = 16.dp)) { inicio = it }
+            // El alto no cambia al acabar: la barra no se mueve bajo el dedo.
+            if (esVideo) Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (clip.archivo != null) Text("Listo para compartir", Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Paleta.TextoSec)
+                else if (clip.fallo == null) {
                     BarraProgreso({ clip.progreso }, Modifier.width(180.dp))
                     Text(if (esperando) "En cuanto esté el vídeo, se envía…" else "Preparando el vídeo…", Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Paleta.TextoSec)
                 } else Text("No se pudo preparar el vídeo: se compartirá la imagen\n(${clip.fallo})", fontSize = 13.sp, color = Paleta.TextoSec, textAlign = TextAlign.Center)

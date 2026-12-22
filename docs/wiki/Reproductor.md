@@ -25,6 +25,10 @@ La cabecera se esconde sola a los pocos segundos.
 Se pone el videoclip oficial de la canción, sin sonido. Si no lo hay, se queda la portada. En **Ajustes → YouTube Music → Vídeo
 en el reproductor** se elige nunca, solo con Wi-Fi o siempre. Con «Ahorro de datos» no se pone nunca.
 
+El vídeo va **al compás de la canción** aunque tenga introducción, diálogos o partes quitadas. Para eso la app compara el audio de
+los dos la primera vez que suena cada canción: gasta unos MB y, mientras tanto, se ve la portada. Después se recuerda. Si el vídeo
+lleva otra versión de la canción, va por libre.
+
 ## En horizontal
 
 En Material y Cristal, el botón que hay sobre el vídeo lo cambia entre **a un lado** y **de fondo**. En Escena va siempre de
@@ -45,4 +49,4 @@ fondo. Esconder los controles con un toque funciona con el vídeo de fondo.
 ## Compartir
 
 La canción se comparte como **tarjeta para historias**: su portada o 15 segundos de su videoclip, con el fondo que elijas. En
-Instagram, la música se añade con su sticker, porque el vídeo va sin sonido.
+«Vídeo musical», la barra elige qué 15 segundos salen. En Instagram, la música se añade con su sticker, porque el vídeo va sin sonido.
