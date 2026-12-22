@@ -11,6 +11,9 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **La letra se quita deslizándola hacia abajo**, en los tres estilos: sigue al dedo y, al soltar, se cierra o vuelve a su
+  sitio. En Escena sube desde abajo como una hoja, con su asa. Vale desde la cabecera y desde los versos, cuando se está al
+  principio de la letra.
 - **Intro al abrir la app**: unos hilos de luz dibujan la nota del icono de una pasada, se enciende y sale el nombre, con su
   propio sonido. En la tele sale cada vez que arranca y acaba entrando en la app por la cabeza de la nota; mientras, la
   app se prepara detrás. En el móvil sale solo la primera vez que se abre y termina en una bienvenida para ir a Explorar o
@@ -118,6 +121,10 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **Compartir el «Vídeo musical» manda un vídeo de verdad**: antes salía una imagen fija del videoclip. Ahora se montan 15
+  segundos dentro de la tarjeta, se ven en la vista previa y se envían a Instagram, WhatsApp u otra app, o se guardan en
+  la galería. Va sin sonido: en Instagram, la canción se añade con el sticker de música. Si no se puede preparar, se
+  avisa y va la imagen.
 - **En horizontal, cada estilo es el mismo que en vertical**: Escena tiene su barra lateral, su reproductor a pantalla
   completa con el videoclip y sus tarjetas en dos columnas, en lugar de los de Material. Los álbumes, listas y opciones
   aprovechan el ancho en los tres, y el título del reproductor ya no se corta entre los botones.
