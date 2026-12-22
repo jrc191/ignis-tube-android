@@ -11,6 +11,13 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Videoclip en el reproductor también en Material y Cristal**, en vertical y en horizontal. En Cristal llena la pantalla
+  y los controles flotan en un panel de vidrio; en Material va en el sitio de la portada. Con la letra abierta se queda
+  atenuado detrás. Se elige cuándo en Ajustes → YouTube Music.
+- **Versos en el reproductor (experimental)**: el verso que suena, con los de al lado, sobre el videoclip o la portada, y
+  cada estilo a su manera. Solo con letra sincronizada. Se activa en Ajustes → Letra; tocarlo abre la letra entera, y se
+  oculta con el botón de la letra (Escena) o desde el menú ⋮.
+- **Buscador en los ajustes** del móvil, por título o descripción: al tocar un resultado se abre su pantalla y se ilumina.
 - **La letra se quita deslizándola hacia abajo**, en los tres estilos: sigue al dedo y, al soltar, se cierra o vuelve a su
   sitio. En Escena sube desde abajo como una hoja, con su asa. Vale desde la cabecera y desde los versos, cuando se está al
   principio de la letra.
@@ -121,6 +128,8 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **El aviso de versiones nuevas llega solo**: antes solo se miraba al arrancar la app desde cero y una vez al día. Ahora
+  se mira cada vez que se vuelve a ella y, en el móvil, también en segundo plano, con una notificación.
 - **Compartir el «Vídeo musical» manda un vídeo de verdad**: antes salía una imagen fija del videoclip. Ahora se montan 15
   segundos dentro de la tarjeta, se ven en la vista previa y se envían a Instagram, WhatsApp u otra app, o se guardan en
   la galería. Va sin sonido: en Instagram, la canción se añade con el sticker de música. Si no se puede preparar, se
