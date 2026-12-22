@@ -465,6 +465,7 @@ private fun Principal(
                 if (conVideo && !letraVisible) BotonSobreImagen(Iconos.Ampliar, "Poner el vídeo de fondo", Modifier.align(Alignment.TopEnd).padding(10.dp)) { Ajustes.fijarVideoDeFondo(true) }
             }
             // Cuatro filas que se reparten la altura disponible: título y accesos, progreso, botones, y volumen con extras.
+            androidx.compose.runtime.CompositionLocalProvider(LocalControlesTransparentes provides Paleta.Texto.takeIf { Ajustes.controlesTransparentes }) {
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
                 // Los iconos, arriba; el título, debajo y a todo el ancho: entre ellos no cabía y se cortaba.
                 Column(Modifier.fillMaxWidth()) {
@@ -501,18 +502,24 @@ private fun Principal(
                     BotonCuadrado(Iconos.Altavoz, "Salida de audio", false, alSalida)
                 }
             }
+            }
         }
     }
     if (horizontal) return
     // Cristal: el videoclip llena la pantalla y los controles flotan en un panel de vidrio. Material: en el sitio de la portada,
-    // fundido hacia el fondo como ella.
-    val aSangre = esCristal && conVideo
+    // fundido hacia el fondo como ella. Con los controles transparentes, llena la pantalla en los dos y no hay panel.
+    val libres = Ajustes.controlesTransparentes
+    val llena = esCristal || libres
+    val aSangre = llena && conVideo
+    // En blanco sobre el vídeo; sobre el fondo de la app o la letra (del color del tema), con el del texto.
+    val sobreVideo = aSangre && !letraVisible
+    val colorLibre = if (!libres) null else if (sobreVideo) Color.White else Paleta.Texto
     val margenPanel by androidx.compose.animation.core.animateDpAsState(if (aSangre) 10.dp else 0.dp, tween(ms(300)), label = "margen-panel")
     Box(Modifier.fillMaxSize()) {
-    if (esCristal) video(Modifier.fillMaxSize().then(fuenteVidrio))
+    if (llena) video(Modifier.fillMaxSize().then(fuenteVidrio))
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (!esCristal) video(Modifier.fillMaxSize().fundirAbajo())
+            if (!llena) video(Modifier.fillMaxSize().fundirAbajo())
             AnimatedContent(letraVisible, fuenteVidrio, transitionSpec = { fadeIn(tween(ms(180))) togetherWith fadeOut(tween(ms(120))) }, label = "portada-letra") { conLetra ->
             if (!conLetra) {
                 // Portada a sangre, difuminada hacia el fondo por abajo.
@@ -544,10 +551,12 @@ private fun Principal(
             }
         }
         Box(Modifier.padding(horizontal = margenPanel).padding(bottom = margenPanel)) {
-            androidx.compose.animation.AnimatedVisibility(aSangre, Modifier.matchParentSize(), enter = fadeIn(tween(ms(300))), exit = fadeOut(tween(ms(200)))) {
+            androidx.compose.animation.AnimatedVisibility(aSangre && !libres, Modifier.matchParentSize(), enter = fadeIn(tween(ms(300))), exit = fadeOut(tween(ms(200)))) {
                 conVidrio { Box(Modifier.fillMaxSize().vidrio(RoundedCornerShape(36.dp))) }
             }
-            Box(Modifier.padding(top = margenPanel * 1.6f)) { ControlesPrincipal(c, e, rep, letraVisible, alArtista, alLetra, alSalida) }
+            androidx.compose.runtime.CompositionLocalProvider(LocalControlesTransparentes provides colorLibre, LocalContentColor provides (colorLibre ?: LocalContentColor.current)) {
+                Box((if (libres && sobreVideo) Modifier.sombraDelContenido() else Modifier).padding(top = margenPanel * 1.6f)) { ControlesPrincipal(c, e, rep, letraVisible, alArtista, alLetra, alSalida) }
+            }
         }
     }
     }
@@ -660,15 +669,16 @@ private fun PrincipalSobreVideo(
 @Composable
 private fun ControlesCristal(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, alArtista: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit) {
     val favs by rep.favoritos.collectAsState()
+    val colorSecundario = LocalControlesTransparentes.current?.copy(alpha = 0.85f) ?: Paleta.TextoSec
     Column(Modifier.padding(horizontal = 14.dp)) {
         Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             TextoCambiante(c, Modifier.weight(1f)) { cc ->
                 Column {
                     Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
-                    Text(cc.artista, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 15.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cc.artista, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 15.sp, color = colorSecundario, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            BotonFavorito(c.id in favs, Paleta.TextoSec) { rep.alternarFavorito(c.id) }
+            BotonFavorito(c.id in favs, colorSecundario) { rep.alternarFavorito(c.id) }
         }
         Barra(e, rep, e.infoAudio)
         Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -691,15 +701,16 @@ private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: Reproducto
     if (esCristal) { ControlesCristal(c, e, rep, letraVisible, alArtista, alLetra, alSalida); return }
     Column(Modifier.padding(horizontal = 20.dp)) {
         val favs by rep.favoritos.collectAsState()
+    val colorSecundario = LocalControlesTransparentes.current?.copy(alpha = 0.85f) ?: Paleta.TextoSec
         val favorita = c.id in favs
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextoCambiante(c, Modifier.weight(1f)) { cc ->
                 Column {
                     Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
-                    Text(cc.artista, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 17.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cc.artista, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 17.sp, color = colorSecundario, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            BotonFavorito(favorita, Paleta.TextoSec) { rep.alternarFavorito(c.id) }
+            BotonFavorito(favorita, colorSecundario) { rep.alternarFavorito(c.id) }
         }
         Spacer(Modifier.height(4.dp))
         Barra(e, rep, e.infoAudio)
@@ -847,12 +858,12 @@ internal fun ControlVolumen(modifier: Modifier = Modifier.fillMaxWidth()) {
     // Si se cambia con los botones del móvil, el deslizador lo sigue.
     LaunchedEffect(Unit) { while (true) { vol = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat(); delay(500) } }
     Row(modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Iconos.VolBajo, null, Modifier.size(22.dp), tint = Paleta.TextoSec)
+        Icon(Iconos.VolBajo, null, Modifier.size(22.dp), tint = LocalControlesTransparentes.current ?: Paleta.TextoSec)
         Deslizador(
             vol, { vol = it; audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.roundToInt(), 0) }, Modifier.weight(1f).semantics { contentDescription = "Volumen" },
             valueRange = 0f..max.toFloat(), colors = coloresTransporte(),
         )
-        Icon(Iconos.VolAlto, null, Modifier.size(22.dp), tint = Paleta.TextoSec)
+        Icon(Iconos.VolAlto, null, Modifier.size(22.dp), tint = LocalControlesTransparentes.current ?: Paleta.TextoSec)
     }
 }
 
@@ -884,8 +895,8 @@ private fun Barra(e: EstadoReproductor, rep: ReproductorViewModel, centro: Strin
             Text(formatearTiempo(pos), fontSize = 13.sp, color = colorTiempo)
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 if (centro != null) Text(
-                    centro, Modifier.clip(RoundedCornerShape(50)).background(Color(0x33000000)).padding(horizontal = 14.dp, vertical = 6.dp),
-                    fontSize = 12.sp, color = Paleta.Texto, maxLines = 1,
+                    centro, Modifier.clip(RoundedCornerShape(50)).background(if (LocalControlesTransparentes.current != null) Color.Transparent else Color(0x33000000)).padding(horizontal = 14.dp, vertical = 6.dp),
+                    fontSize = 12.sp, color = LocalControlesTransparentes.current ?: Paleta.Texto, maxLines = 1,
                 )
             }
             Text(formatearTiempo(e.duracionMs), fontSize = 13.sp, color = colorTiempo)

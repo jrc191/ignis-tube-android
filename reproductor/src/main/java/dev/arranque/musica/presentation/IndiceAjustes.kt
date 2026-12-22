@@ -57,7 +57,7 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Transparencia del vidrio", "Cuánto se ve lo que pasa por detrás de la barra de pestañas") { esCristal },
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Borde superior desenfocado", "Las listas se difuminan poco a poco al pasar bajo la barra de arriba") { esCristal },
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Borde inferior desenfocado", "Las listas se difuminan poco a poco al pasar bajo la barra de pestañas") { esCristal },
-    AjusteBuscable(PantallaAjuste.APARIENCIA, "Controles transparentes en horizontal", "En horizontal, con el vídeo de fondo, los botones van sin panel, sin fondo y sin oscurecer la imagen. Transparencia, videoclip"),
+    AjusteBuscable(PantallaAjuste.APARIENCIA, "Controles transparentes", "Los botones del reproductor y los versos van sin panel, sin fondo y sin oscurecer la imagen, para que se vea mejor el vídeo. Transparencia, videoclip, letra"),
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Usar la fuente del sistema", "En vez de Manrope e Inter"),
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Fondo desenfocado en el reproductor", "Difumina la portada detrás de los controles"),
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Tamaño de la interfaz", "Más grande o más pequeña: textos y botones"),

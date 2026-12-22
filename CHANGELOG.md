@@ -22,8 +22,9 @@ lo anterior está en su CHANGELOG.
   oculta desde el menú ⋮.
 - **En horizontal, un toque esconde los controles** y la cabecera, y otro los devuelve, en los tres estilos: quedan solo el
   vídeo y la letra.
-- **Controles transparentes en horizontal** (Ajustes → Apariencia): con el vídeo de fondo, los botones van sin panel, sin
-  fondo y sin oscurecer la imagen. Viene desactivado.
+- **Controles transparentes** (Ajustes → Apariencia): en vertical y en horizontal, los botones del reproductor y los versos van
+  sin panel, sin fondo y sin oscurecer la imagen. En Material, además, el videoclip llena la pantalla también en vertical.
+  Viene desactivado.
 - **La letra se pone donde quieras**: se mantiene pulsada y se arrastra, tanto los versos del reproductor como la letra
   entera. Se recuerda un sitio en vertical y otro en horizontal, y se devuelve al suyo desde el menú ⋮.
 - **Alineación de la letra** (Ajustes → Letra): izquierda, centrada, derecha o justificada.
