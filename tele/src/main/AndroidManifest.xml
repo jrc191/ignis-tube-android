@@ -15,12 +15,21 @@
     <!-- Actualizarse desde la propia app (Ajustes → Novedades): sin pasar el APK a mano. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Buscar hablando. Se pide al pulsar el micrófono; sin él (o en una tele sin micrófono), se escribe. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Es una app de tele: con mando, sin pantalla táctil. -->
     <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <!-- Hay teles conectadas por cable: el Wi-Fi no es obligatorio (lo pedía de rebote el permiso de multicast). -->
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- Para saber si la tele tiene con qué reconocer la voz. -->
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
+    </queries>
 
     <application
         android:name=".presentation.AppMusica"
