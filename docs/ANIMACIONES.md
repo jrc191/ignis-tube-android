@@ -1,6 +1,6 @@
 # Animaciones, gestos y vibración
 
-Cómo se mueve Ignis Música y cómo añadir movimiento sin romper lo que ya hay. Todo está hecho con las APIs de
+Cómo se mueve Ignis Tube y cómo añadir movimiento sin romper lo que ya hay. Todo está hecho con las APIs de
 animación de Jetpack Compose: no hay Lottie, MotionLayout ni `AnimatedVectorDrawable`.
 
 ## Qué puede ajustar el usuario
@@ -34,7 +34,7 @@ Al deslizar desde un lateral, la pantalla sigue al dedo y se puede cancelar devo
 
 | Gesto | Qué hace | Vibra |
 |---|---|---|
-| Deslizar entre pestañas | Pasa de Inicio a Canciones, Biblioteca y Ajustes siguiendo al dedo. La marca de la barra inferior lo acompaña y se queda a medio camino entre dos pestañas; al tocar una lejana, recorre el trayecto con el carrusel (en horizontal, la barra lateral cambia al pasar la mitad: una marca que subiera y bajara iría en otra dirección que la pantalla). Desactivado mientras hay canciones seleccionadas. | — |
+| Deslizar entre pestañas | Pasa de Inicio a Explorar, Biblioteca y Ajustes siguiendo al dedo. La marca de la barra inferior lo acompaña y se queda a medio camino entre dos pestañas; al tocar una lejana, recorre el trayecto con el carrusel (en horizontal, la barra lateral cambia al pasar la mitad: una marca que subiera y bajara iría en otra dirección que la pantalla). Desactivado mientras hay canciones seleccionadas. | — |
 | Arrastrar el reproductor hacia abajo | Lo cierra; si no se llega al punto, vuelve con un muelle. | Al pasar el punto de cierre |
 | Mini reproductor a los lados | Canción anterior o siguiente; la nueva entra desde el lado contrario. | Al pasar el punto de cambio |
 | Mini reproductor hacia arriba | Abre el reproductor completo. | Al pasar el punto de apertura |

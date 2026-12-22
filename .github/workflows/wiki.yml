@@ -1,0 +1,41 @@
+# Publica docs/wiki en la wiki de GitHub cuando cambia en main. La wiki tiene que existir: GitHub no deja crearla desde aquí,
+# así que la primera página se crea a mano una vez (pestaña Wiki → Create the first page).
+name: Wiki
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/wiki/**', '.github/workflows/wiki.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Copiar docs/wiki a la wiki
+        env:
+          TOKEN: ${{ github.token }}
+          AUTOR: ${{ github.event.head_commit.author.name || github.actor }}
+          CORREO: ${{ github.event.head_commit.author.email || format('{0}@users.noreply.github.com', github.actor) }}
+        run: |
+          url="https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.wiki.git"
+          if ! git clone -q "$url" "$RUNNER_TEMP/wiki" 2>/dev/null; then
+            echo "::warning::La wiki aún no existe. Crea su primera página en la pestaña Wiki y vuelve a lanzar este flujo."
+            exit 0
+          fi
+          cd "$RUNNER_TEMP/wiki"
+          find . -maxdepth 1 -name '*.md' -delete
+          cp "$GITHUB_WORKSPACE"/docs/wiki/*.md .
+          # En la wiki, los enlaces entre páginas van sin la extensión.
+          sed -i -E 's/\]\(([A-Za-z0-9_-]+)\.md(#[^)]*)?\)/](\1\2)/g' ./*.md
+          git add -A
+          git diff --cached --quiet && { echo "Sin cambios."; exit 0; }
+          git -c user.name="$AUTOR" -c user.email="$CORREO" commit -q -m "docs: wiki al día (${GITHUB_SHA::7})"
+          git push -q

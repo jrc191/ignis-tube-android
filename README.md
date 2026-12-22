@@ -4,40 +4,122 @@
 
 # Ignis Tube
 
-**Cliente de YouTube Music para Android con la interfaz de [Ignis Música](https://github.com/jrc191/ignis-music-android).**
+**YouTube Music y tu música local en una sola app, para el móvil y para Google TV.**
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-0.1.0--dev-76F265)](https://github.com/jrc191/ignis-tube-android/releases)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.1.0--dev-76F265)
+[![CI](https://github.com/jrc191/ignis-tube-android/actions/workflows/ci.yml/badge.svg)](https://github.com/jrc191/ignis-tube-android/actions/workflows/ci.yml)
 [![Licencia: GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-blue)](LICENSE)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
 
+[Instalar](#instalar) · [Funciones](#funciones) · [Google TV](#google-tv) · [Formatos](#formatos-de-audio) · [Wiki](docs/wiki/Home.md) · [Cambios](CHANGELOG.md)
+
 </div>
 
+<p align="center">
+  <img src="docs/capturas/reproductor-escena.webp" width="250" alt="Reproductor en el estilo Escena">
+  <img src="docs/capturas/reproductor-material.webp" width="250" alt="Reproductor en el estilo Material">
+  <img src="docs/capturas/reproductor-cristal.webp" width="250" alt="Reproductor en el estilo Cristal">
+</p>
+
+<p align="center"><sub>El mismo reproductor en los tres estilos: Escena, Material y Cristal.</sub></p>
+
 > [!WARNING]
-> **En desarrollo.** Hoy es Ignis Música con otro nombre: la parte de YouTube Music llega por fases
-> ([plan](docs/PLAN.md)). Usar YouTube Music desde una app no oficial puede ir contra sus condiciones de uso.
+> **En desarrollo.** Todavía no hay inicio de sesión ni descargas ([plan](docs/PLAN.md)). Es una app no oficial, sin
+> relación con YouTube ni Google, y usarla puede ir contra las condiciones de uso de YouTube Music.
 
-## Qué es
+## Funciones
 
-Una app aparte de Ignis Música (`dev.arranque.tube`, se instala junto a ella) que suma el catálogo de YouTube Music
-a la biblioteca local, sin cambiar la interfaz: buscar, reproducir, álbumes, artistas, listas, cuenta y descargas,
-con el mismo reproductor, ecualizador, letras, widgets y animaciones. La idea es la de
-[Metrolist](https://github.com/MetrolistGroup/Metrolist); la conexión con YouTube la hará
-[InnerTubeX](https://github.com/MetrolistGroup/innertubex).
+### Tres estilos, las mismas funciones
 
-## Relación con Ignis Música
+Cada estilo tiene sus propias pantallas, ventanas y controles, no solo otros colores. Se cambia en Ajustes → Apariencia.
 
-Este repo parte del historial de `ignis-music-android` y conserva su código y su paquete (`dev.arranque.musica`)
-para poder traer sus mejoras:
+<p align="center">
+  <img src="docs/capturas/inicio-escena.webp" width="250" alt="Inicio en Escena">
+  <img src="docs/capturas/inicio-material.webp" width="250" alt="Inicio en Material">
+  <img src="docs/capturas/inicio-cristal.webp" width="250" alt="Inicio en Cristal">
+</p>
 
-```bash
-git remote add ignis https://github.com/jrc191/ignis-music-android   # una vez por clon
-git fetch --no-tags ignis && git merge ignis/main
-```
+### YouTube Music, sin cuenta
 
-`--no-tags`: las etiquetas de versión de Ignis Música no son de esta app. Lo propio de Ignis Tube va en archivos y
-módulos nuevos, para que esos merges no choquen. Las funciones heredadas están descritas en el
-[README de Ignis Música](https://github.com/jrc191/ignis-music-android#funciones).
+- **Explorar**: búsqueda con sugerencias, géneros y momentos, y páginas de artista y de disco.
+- **Seguir artistas**, con aviso de sus novedades en modo fan.
+- **Radios** de lo que escuchas y listas del momento en Inicio; radio automática al acabar la cola.
+- **Listas mezcladas**: canciones de YouTube Music y archivos tuyos en la misma lista.
+- **Ahorro de datos** y **Solo con Wi-Fi**.
+
+<p align="center">
+  <img src="docs/capturas/explorar-escena.webp" width="250" alt="Explorar, con los géneros">
+  <img src="docs/capturas/busqueda-escena.webp" width="250" alt="Resultados de una búsqueda">
+  <img src="docs/capturas/artista-escena.webp" width="250" alt="Página de un artista">
+</p>
+
+### El vídeo y la letra, a tu manera
+
+- **Videoclip oficial** sin sonido detrás de los controles; si no hay, la portada.
+- **Letra sincronizada** entera o solo el verso que suena. El botón de la letra pasa de una forma a otra y a no ver ninguna.
+- **Colócala donde quieras**: mantenla pulsada y arrástrala. La alineación se elige en Ajustes.
+- **Controles transparentes**, para que el vídeo se vea entero.
+- **En horizontal**, el vídeo a un lado o de fondo; un toque esconde los controles.
+
+<p align="center">
+  <img src="docs/capturas/versos-cristal.webp" width="250" alt="Versos sobre el videoclip">
+  <img src="docs/capturas/letra-escena.webp" width="250" alt="Letra entera sobre el vídeo">
+  <img src="docs/capturas/transparente-cristal.webp" width="250" alt="Controles transparentes">
+</p>
+
+<p align="center">
+  <img src="docs/capturas/horizontal-cristal.webp" width="400" alt="Cristal en horizontal con el vídeo de fondo">
+  <img src="docs/capturas/horizontal-transparente-escena.webp" width="400" alt="Escena en horizontal con controles transparentes">
+</p>
+
+### Tu biblioteca y tu sonido
+
+- **Ecualizador** sencillo o paramétrico de hasta 12 bandas, uno por cada salida si quieres, con refuerzo de graves,
+  crossfeed y limitador.
+- **ReplayGain**, reproducción sin cortes, fundido entre canciones y mezclas al mismo tempo.
+- **Historial, estadísticas y tu año en música**, que no salen del móvil.
+- **Compartir** una canción como tarjeta para historias, con su portada o 15 segundos de su videoclip.
+- Widgets, mini controlador flotante, temporizador, marcadores, velocidad y bucle A-B, y copia de seguridad.
+
+<p align="center">
+  <img src="docs/capturas/biblioteca-material.webp" width="250" alt="Biblioteca">
+  <img src="docs/capturas/ecualizador.webp" width="250" alt="Ecualizador">
+  <img src="docs/capturas/estadisticas.webp" width="250" alt="Estadísticas de escucha">
+</p>
+
+## Google TV
+
+**Ignis Tube TV** es otra app, pensada para el mando y con los mismos tres estilos. YouTube Music funciona sola; para oír la
+biblioteca del móvil se empareja con un código de 6 cifras y la reproduce por tu Wi-Fi. El móvil también hace de mando.
+
+<p align="center">
+  <img src="docs/capturas/tele-inicio-escena.webp" width="400" alt="Inicio de la tele en Escena">
+  <img src="docs/capturas/tele-reproductor-cristal.webp" width="400" alt="Reproductor de la tele en Cristal">
+</p>
+
+## Formatos de audio
+
+| Formato | Archivos | Estado |
+|---|---|---|
+| FLAC | `.flac` | ✅ Suena |
+| **ALAC** (Apple Lossless) | `.m4a`, `.mp4` | ✅ Suena |
+| WAV | `.wav` | ✅ Suena |
+| Opus, Vorbis | `.opus`, `.ogg`, `.oga`, `.webm`, `.mka` | ✅ Suena |
+| MP3, AAC | `.mp3`, `.aac`, `.m4a` | ✅ Suena |
+| AIFF | `.aiff`, `.aif`, `.aifc` | ❌ Se lista, no suena |
+| Monkey's Audio, WavPack, TTA, TAK | `.ape`, `.wv`, `.tta`, `.tak` | ❌ Se listan, no suenan |
+| DSD | `.dsf`, `.dff` | ❌ Se lista, no suena |
+| WMA, Musepack | `.wma`, `.mpc` | ❌ Se listan, no suenan |
+
+Los archivos de 24 bits suenan, pero hoy se convierten a 16 bits antes de salir. YouTube Music no ofrece audio sin pérdida.
+Más detalle en [Sonido y formatos](docs/wiki/Sonido-y-formatos.md).
+
+## Instalar
+
+Necesitas Android 8.0 o posterior. Mientras no haya una versión estable, los APK de prueba están en
+[ignis-tube-versiones](https://github.com/jrc191/ignis-tube-versiones/releases): `movil-prueba` y `tele-prueba`. Después,
+la app se actualiza desde Ajustes → Novedades. [Guía paso a paso](docs/wiki/Instalacion.md).
 
 ## Compilar
 
@@ -49,12 +131,26 @@ cd ignis-tube-android
 .\compilar.bat          # APK de depuración en IgnisTube.apk
 ```
 
-En Linux/macOS: `./gradlew :reproductor:assembleDebug`. Para un APK universal: `-PabiTodas`; uno por arquitectura
-más el universal, como en la publicación: `-PporAbi`. Ramas, commits y publicación: [CONTRIBUTING.md](CONTRIBUTING.md).
+En Linux y macOS: `./gradlew :reproductor:assembleDebug` (móvil) y `./gradlew :tele:assembleDebug` (tele). Con
+`-PabiTodas` sale un APK universal; con `-PporAbi`, uno por arquitectura más el universal.
+
+| Módulo | Qué lleva |
+|---|---|
+| `nucleo` | Dominio en Kotlin puro, con sus pruebas |
+| `motor` | Reproductor (Media3), ecualizador y mezcla |
+| `enlinea` | YouTube Music |
+| `reproductor` | App del móvil |
+| `tele` | App de Google TV: el mismo código con su manifiesto |
+
+Ramas, commits y publicación: [CONTRIBUTING.md](CONTRIBUTING.md). Estructura y relación con Ignis Música:
+[Desarrollo](docs/wiki/Desarrollo.md).
 
 ## Licencia
 
-[GPL-3.0](LICENSE) © José Ramos Contioso. Basado en Ignis Música (GPL-3.0). Incluye
-[NextLib](https://github.com/anilbeesetti/nextlib) (GPL-3.0) y FFmpeg; Media3 y AndroidX son Apache-2.0. Las fuentes
-[Inter](https://rsms.me/inter/) y [Manrope](https://github.com/sharanda/manrope) se distribuyen con la licencia SIL
-Open Font License 1.1.
+[GPL-3.0](LICENSE) © José Ramos Contioso. Basado en
+[Ignis Música](https://github.com/jrc191/ignis-music-android) (GPL-3.0). Usa
+[InnerTubeX](https://github.com/MetrolistGroup/innertubex) y
+[NextLib](https://github.com/anilbeesetti/nextlib) (GPL-3.0), FFmpeg, y Media3 y AndroidX (Apache-2.0). Las fuentes
+[Inter](https://rsms.me/inter/) y [Manrope](https://github.com/sharanda/manrope) llevan la SIL Open Font License 1.1.
+
+<sub>Las capturas salen del código de la app con artistas, canciones, portadas y vídeo inventados.</sub>
