@@ -65,8 +65,8 @@ object ReglasVideo {
     fun fotogramas(videoId: String): List<String> = (1..3).map { "https://i.ytimg.com/vi/$videoId/maxres$it.jpg" }
 
     /**
-     * Si el vídeo va al compás de la canción: solo cuando duran casi lo mismo (un videoclip con introducción va por su
-     * cuenta, en bucle, como un fondo).
+     * Si el vídeo va al compás de la canción sin haber podido comparar su audio ([SincroniaVideo]): solo cuando duran casi lo
+     * mismo. Si no, va por su cuenta, en bucle, como un fondo.
      */
     fun sincronizar(duracionCancionMs: Long, duracionVideoMs: Long): Boolean =
         duracionCancionMs > 0 && duracionVideoMs > 0 && kotlin.math.abs(duracionCancionMs - duracionVideoMs) <= 4_000
@@ -81,4 +81,6 @@ interface VideosEnLinea {
      * cuando está entero; si el catálogo lo corta antes, lanza una excepción y lo guardado sigue valiendo.
      */
     suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, posicion: () -> Long)
+    /** Descarga entero el audio de `videoId`, en la calidad más baja: es para compararlo, no para oírlo. */
+    suspend fun descargarAudio(videoId: String, destino: java.io.File)
 }

@@ -59,6 +59,9 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
@@ -301,12 +304,14 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
             ?: "https://i.ytimg.com/vi/$videoId/${if (ahorro) "mqdefault" else "hqdefault"}.jpg"
     }
 
+    // Con ahorro, el formato de menos bitrate (InnerTubeX prefiere mp4/AAC); si no, el de siempre.
+    override suspend fun resolver(videoId: String, renovar: Boolean): AudioEnLinea =
+        resolver(videoId, renovar, if (politica()?.ahorro == true) AudioQuality.LOW else AudioQuality.AUTO)
+
     // expiresAt es un kotlin.time.Instant, experimental en algunas versiones de Kotlin.
     @OptIn(kotlin.time.ExperimentalTime::class)
-    override suspend fun resolver(videoId: String, renovar: Boolean): AudioEnLinea {
+    private suspend fun resolver(videoId: String, renovar: Boolean, calidad: AudioQuality): AudioEnLinea {
         comprobarRed()
-        // Con ahorro, el formato de menos bitrate (InnerTubeX prefiere mp4/AAC); si no, el de siempre.
-        val calidad = if (politica()?.ahorro == true) AudioQuality.LOW else AudioQuality.AUTO
         val clave = "$videoId|$calidad"
         if (!renovar) resueltos[clave]?.takeIf { it.vigente(System.currentTimeMillis()) }?.let { return it }
         val s = extractor.extract(videoId, pistas, audioQuality = calidad) ?: throw IOException("YouTube no da audio para $videoId")
@@ -322,6 +327,28 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         )
         resueltos[clave] = audio
         return audio
+    }
+
+    override suspend fun descargarAudio(videoId: String, destino: java.io.File) {
+        val a = resolver(videoId, renovar = false, calidad = AudioQuality.LOW)
+        destino.outputStream().use { s ->
+            var pos = 0L
+            while ((a.tamano ?: Long.MAX_VALUE) > pos && pos < MAX_AUDIO) {
+                comprobarRed()
+                val fin = a.finTrozo(pos)
+                val r = httpVideo.get(a.url) {
+                    a.cabeceras.forEach { (k, v) -> header(k, v) }
+                    header("Range", "bytes=$pos-$fin")
+                }
+                // Sin tamaño conocido, pedir más allá del final contesta 416: ya está entero.
+                if (r.status.value == 416 && pos > 0) break
+                if (!r.status.isSuccess()) throw IOException("audio de $videoId: HTTP ${r.status.value}")
+                val b = r.body<ByteArray>()
+                s.write(b)
+                pos += b.size
+                if (b.isEmpty() || r.status.value == 200 || b.size < fin - (pos - b.size) + 1) break
+            }
+        }
     }
 
     override suspend fun videoMusical(titulo: String, artistas: List<String>): String? {
@@ -359,6 +386,8 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
 
     companion object {
         private const val MAX_SUGERENCIAS = 6
+        /** Una canción en la calidad más baja ocupa uno o dos MB. */
+        private const val MAX_AUDIO = 16L * 1024 * 1024
         /** Las miniaturas de YouTube Music llevan el tamaño en la URL («=w120-h120…»): se piden más grandes. */
         internal fun ampliar(url: String): String = url.replace(Regex("=w\\d+-h\\d+"), "=w544-h544")
     }

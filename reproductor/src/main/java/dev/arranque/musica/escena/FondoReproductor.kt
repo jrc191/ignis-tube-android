@@ -42,7 +42,7 @@ fun CapaVideoclip(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, v
             value = !withContext(Dispatchers.Default) { ReglasVideo.imagenFija(fotogramas.map(::puntos)) }
             if (!value) EstadoVideo.texto = "El vídeo de «${c.titulo}» es una imagen fija: queda la portada"
         }
-        if (conMovimiento) VideoFondo(videoclip, c.titulo, e.reproduciendo, e.duracionMs, { rep.posicion.value }, modifier, alVerse)
+        if (conMovimiento) VideoFondo(videoclip, c, e.reproduciendo, e.duracionMs, e.velocidad, { rep.refrescar(); rep.estado.value.posicionMs }, modifier, alVerse)
     }
 }
 
