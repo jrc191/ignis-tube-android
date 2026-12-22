@@ -44,6 +44,7 @@ import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.EstadoRed
 import dev.arranque.musica.domain.TramoVideo
 import dev.arranque.musica.domain.formatearTiempo
+import dev.arranque.musica.domain.Franjas
 import dev.arranque.musica.domain.ReglasVideo
 import dev.arranque.musica.domain.SincroniaVideo
 import dev.arranque.musica.domain.VideoEnDisco
@@ -139,7 +140,7 @@ fun rememberVideoclip(c: Cancion): String? {
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, velocidad: Float, posicion: () -> Long, modifier: Modifier = Modifier, alVerse: (Boolean) -> Unit = {}) {
+fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, velocidad: Float, posicion: () -> Long, modifier: Modifier = Modifier, franjas: Franjas = Franjas.NINGUNA, alVerse: (Boolean) -> Unit = {}) {
     val ctx = LocalContext.current
     val titulo = c.titulo
     val video = remember(v) { VideoEnDisco(File.createTempFile("videoclip", null, ctx.cacheDir)) }
@@ -304,9 +305,13 @@ fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, 
         AndroidView(
             factory = { TextureView(it).also(jugador::setVideoTextureView) },
             modifier = Modifier.align(Alignment.Center).layout { m, r ->
-                // Recorta para llenar la caja (como ContentScale.Crop) manteniendo la proporción del vídeo.
+                // Recorta para llenar la caja (como ContentScale.Crop) manteniendo la proporción del vídeo. Lo que la llena es la
+                // imagen de verdad: las franjas negras que traiga grabadas quedan fuera.
                 val w = r.maxWidth.toFloat(); val h = r.maxHeight.toFloat()
-                val (ancho, alto) = if (w / h > aspecto) w to w / aspecto else h * aspecto to h
+                val altoUtil = 1f - 2 * franjas.alto; val anchoUtil = 1f - 2 * franjas.ancho
+                val util = aspecto * anchoUtil / altoUtil
+                val ancho = (if (w / h > util) w else h * util) / anchoUtil
+                val alto = ancho / aspecto
                 val p = m.measure(Constraints.fixed(ancho.toInt(), alto.toInt()))
                 layout(r.maxWidth, r.maxHeight) { p.place(((w - ancho) / 2).toInt(), ((h - alto) / 2).toInt()) }
             },

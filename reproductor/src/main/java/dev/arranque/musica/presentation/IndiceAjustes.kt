@@ -84,7 +84,7 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.LETRA, "Sincronía de la letra", "Adelanta o retrasa la letra, por ejemplo si el audio Bluetooth llega tarde. Desfase"),
     AjusteBuscable(PantallaAjuste.LETRA, "Buscar letras automáticamente", "La primera vez que suena cada canción: LRCLIB, NetEase y lyrics.ovh"),
     AjusteBuscable(PantallaAjuste.LETRA, "Buscar también en NetEase", "Si LRCLIB no tiene la letra con tiempos"),
-    AjusteBuscable(PantallaAjuste.LETRA, "Mantener la pantalla encendida", "Mientras se ven las letras, incluso en pausa"),
+    AjusteBuscable(PantallaAjuste.LETRA, "Mantener la pantalla encendida", "Con el reproductor abierto mientras suena, y con la letra entera aunque esté en pausa"),
     AjusteBuscable(PantallaAjuste.LETRA, "Palabra a palabra", "Se iluminan una a una mientras se cantan"),
     AjusteBuscable(PantallaAjuste.LETRA, "Letra en la notificación y el widget", "El verso que suena, también en la pantalla de bloqueo"),
     AjusteBuscable(PantallaAjuste.LETRA, "Alineación de la letra", "Izquierda, centrada, derecha o justificada. Justificado, posición"),

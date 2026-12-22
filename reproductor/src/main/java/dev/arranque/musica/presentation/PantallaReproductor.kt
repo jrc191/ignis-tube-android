@@ -89,6 +89,8 @@ private enum class SubVista { PRINCIPAL, COLA, EQ, SINCRONIZAR }
 @Composable
 fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadir: (Cancion) -> Unit, onOpciones: (Cancion, List<Accion>) -> Unit, onArtista: (Cancion) -> Unit = {}) {
     val c = e.actual ?: return
+    // Con lo que se esté viendo (portada, vídeo, versos o letra entera), en los tres estilos.
+    if (Ajustes.pantallaEncendidaLetra && e.reproduciendo) PantallaEncendida()
     val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     var sub by rememberSaveable { mutableStateOf(SubVista.PRINCIPAL) }
     val letraActual by rep.letra.collectAsState()
@@ -940,11 +942,7 @@ private fun LetraEnPantalla(
     val letra by rep.letra.collectAsState()
     val desfaseManual by rep.desfaseMs.collectAsState()
     val desfase = desfaseManual + Ajustes.letraDesfaseMs
-    val vista = androidx.compose.ui.platform.LocalView.current
-    androidx.compose.runtime.DisposableEffect(Ajustes.pantallaEncendidaLetra) {
-        vista.keepScreenOn = Ajustes.pantallaEncendidaLetra
-        onDispose { vista.keepScreenOn = false }
-    }
+    if (Ajustes.pantallaEncendidaLetra) PantallaEncendida()
     val l = letra
     if (l == null) {
         val buscando by rep.buscandoLetra.collectAsState()
