@@ -715,7 +715,7 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
                 analisisCola.update { it + r.datos }
                 val sinDatos = r.canciones - r.conDatos
                 mensajeCola.value = when {
-                    r.conDatos == 0 -> "No se pudo analizar ninguna (APE, WavPack o DSD no se pueden): el orden apenas cambia"
+                    r.conDatos == 0 -> "No se pudo analizar ninguna (AIFF, APE, WavPack o DSD no se pueden): el orden apenas cambia"
                     sinDatos > 0 -> "Ordenadas para mezclar ($sinDatos sin analizar)"
                     else -> "Ordenadas para mezclar"
                 }

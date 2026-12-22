@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.extractor.DefaultExtractorsFactory
 import dev.arranque.musica.domain.RedNoPermitida
 import dev.arranque.musica.domain.ReglasRed
 import dev.arranque.musica.domain.UriEnLinea
@@ -36,7 +37,7 @@ private class ErroresConRed : DefaultLoadErrorHandlingPolicy() {
 /** Fábrica de fuentes de todos los reproductores del motor: archivos, canciones `yt://` y la política de red. */
 @OptIn(UnstableApi::class)
 internal fun fabricaMedios(contexto: Context): DefaultMediaSourceFactory =
-    DefaultMediaSourceFactory(FabricaDatos(contexto)).setLoadErrorHandlingPolicy(ErroresConRed())
+    DefaultMediaSourceFactory(FabricaDatos(contexto), { DefaultExtractorsFactory().createExtractors() + ExtractorAiff() }).setLoadErrorHandlingPolicy(ErroresConRed())
 
 /**
  * Carga del reproductor principal. Con «Ahorro de datos», mientras lo que se está cargando es una canción de YouTube no

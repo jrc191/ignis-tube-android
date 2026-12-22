@@ -86,10 +86,7 @@ class ProcesadorAudio : BaseAudioProcessor() {
         if (inputAudioFormat.encoding !in soportados || inputAudioFormat.channelCount !in 1..8) {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
-        fs = inputAudioFormat.sampleRate
-        canales = inputAudioFormat.channelCount
-        codificacion = inputAudioFormat.encoding
-        versionAplicada = -1
+        // El formato nuevo vale desde [onFlush]: hasta entonces aún puede llegar el final de la canción anterior, con el suyo.
         return inputAudioFormat
     }
 
@@ -143,7 +140,12 @@ class ProcesadorAudio : BaseAudioProcessor() {
         salida.flip()
     }
 
-    override fun onFlush() {
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        if (inputAudioFormat != AudioProcessor.AudioFormat.NOT_SET) {
+            fs = inputAudioFormat.sampleRate
+            canales = inputAudioFormat.channelCount
+            codificacion = inputAudioFormat.encoding
+        }
         z1.fill(0.0); z2.fill(0.0)
         bajoIzq = 0.0; bajoDer = 0.0
         retardoIzq.fill(0.0); retardoDer.fill(0.0)

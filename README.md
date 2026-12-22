@@ -77,6 +77,7 @@ Cada estilo tiene sus propias pantallas, ventanas y controles, no solo otros col
 
 - **Ecualizador** sencillo o paramétrico de hasta 12 bandas, uno por cada salida si quieres, con refuerzo de graves,
   crossfeed y limitador.
+- **Alta resolución**: FLAC, ALAC, WAV y AIFF de 24 bits sin recortarlos a 16.
 - **ReplayGain**, reproducción sin cortes, fundido entre canciones y mezclas al mismo tempo.
 - **Historial, estadísticas y tu año en música**, que no salen del móvil.
 - **Compartir** una canción como tarjeta para historias, con su portada o 15 segundos de su videoclip.
@@ -107,13 +108,13 @@ biblioteca del móvil se empareja con un código de 6 cifras y la reproduce por 
 | WAV | `.wav` | ✅ Suena |
 | Opus, Vorbis | `.opus`, `.ogg`, `.oga`, `.webm`, `.mka` | ✅ Suena |
 | MP3, AAC | `.mp3`, `.aac`, `.m4a` | ✅ Suena |
-| AIFF | `.aiff`, `.aif`, `.aifc` | ❌ Se lista, no suena |
+| AIFF | `.aiff`, `.aif`, `.aifc` | ✅ Suena (sin comprimir) |
 | Monkey's Audio, WavPack, TTA, TAK | `.ape`, `.wv`, `.tta`, `.tak` | ❌ Se listan, no suenan |
 | DSD | `.dsf`, `.dff` | ❌ Se lista, no suena |
 | WMA, Musepack | `.wma`, `.mpc` | ❌ Se listan, no suenan |
 
-Los archivos de 24 bits suenan, pero hoy se convierten a 16 bits antes de salir. YouTube Music no ofrece audio sin pérdida.
-Más detalle en [Sonido y formatos](docs/wiki/Sonido-y-formatos.md).
+Los archivos de 24 bits se procesan y salen sin bajarlos a 16, también con el ecualizador. YouTube Music no ofrece audio sin
+pérdida. Más detalle en [Sonido y formatos](docs/wiki/Sonido-y-formatos.md).
 
 ## Instalar
 

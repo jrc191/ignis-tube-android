@@ -187,6 +187,7 @@ class ServidorMusica(
         "m4a", "aac", "alac", "mp4" -> "audio/mp4"
         "ogg", "oga" -> "audio/ogg"
         "opus" -> "audio/opus"
+        "aiff", "aif", "aifc" -> "audio/aiff"
         "wav" -> "audio/wav"
         else -> "application/octet-stream"   // APE, WavPack, DSD…: la tele los reconoce por su contenido
     }

@@ -666,7 +666,7 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
                 }
                 FilaInterruptor(
                     Iconos.Siguiente, "Quitar el silencio del final",
-                    "Pasa a la siguiente (o empieza la mezcla) en cuanto la canción deja de sonar. Los silencios de en medio no se tocan. No funciona con APE, WavPack ni DSD",
+                    "Pasa a la siguiente (o empieza la mezcla) en cuanto la canción deja de sonar. Los silencios de en medio no se tocan. No funciona con AIFF, APE, WavPack ni DSD",
                     a.quitarSilencioFinal,
                 ) { v -> rep.cambiarAudio { it.copy(quitarSilencioFinal = v) } }
                 FilaInterruptor(
@@ -714,8 +714,17 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
                 }
             }
         }
+        item { Seccion("Salida") }
+        item {
+            Tarjeta {
+                FilaInterruptor(
+                    Iconos.Orden, "Alta resolución",
+                    "Los archivos de 24 bits suenan sin bajarlos a 16, también con el ecualizador, y luego depende de tu móvil y tus auriculares (el Bluetooth comprime). Se nota al cambiar de canción. No se usa con USB bit-perfect",
+                    a.altaResolucion,
+                ) { v -> rep.cambiarAudio { it.copy(altaResolucion = v) } }
+            }
+        }
         if (android.os.Build.VERSION.SDK_INT >= 34) {
-            item { Seccion("Salida") }
             item {
                 Tarjeta {
                     FilaInterruptor(
