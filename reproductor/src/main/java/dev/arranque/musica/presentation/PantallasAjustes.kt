@@ -990,6 +990,15 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
                     }
                     motivo?.let { Text(it, Modifier.padding(top = 10.dp), fontSize = 12.sp, color = Paleta.TextoSec) }
                 }
+                FilaInterruptorSimple(
+                    "Solo si va al compás", "Si el vídeo no encaja con la canción, queda la portada. Desactivado, se ve igualmente por su cuenta",
+                    t.soloAlCompas, t.modoVideo != dev.arranque.musica.domain.ModoVideo.NUNCA, t::fijarSoloAlCompas,
+                )
+                FilaDeslizador(
+                    "Ajuste fino del vídeo",
+                    when { t.ajusteVideoMs == 0 -> "Sin ajuste"; t.ajusteVideoMs > 0 -> "${t.ajusteVideoMs} ms antes"; else -> "${-t.ajusteVideoMs} ms después" },
+                    t.ajusteVideoMs.toFloat(), -1_000f..1_000f, 39, { t.fijarAjusteVideo((it / 50).roundToInt() * 50) }, { t.fijarAjusteVideo(0) },
+                )
             }
         }
         item { Seccion("Reproducción") }

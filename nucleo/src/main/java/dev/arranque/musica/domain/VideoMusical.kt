@@ -81,6 +81,6 @@ interface VideosEnLinea {
      * cuando está entero; si el catálogo lo corta antes, lanza una excepción y lo guardado sigue valiendo.
      */
     suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, posicion: () -> Long)
-    /** Descarga entero el audio de `videoId`, en la calidad más baja: es para compararlo, no para oírlo. */
-    suspend fun descargarAudio(videoId: String, destino: java.io.File)
+    /** Descarga entero el audio de `videoId` para compararlo, no para oírlo: en la calidad más baja o, con `alta`, en la normal. */
+    suspend fun descargarAudio(videoId: String, destino: java.io.File, alta: Boolean = false)
 }

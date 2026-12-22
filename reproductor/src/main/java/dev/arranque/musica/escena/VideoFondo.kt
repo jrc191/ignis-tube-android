@@ -41,6 +41,9 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.EstadoRed
+import dev.arranque.musica.domain.TramoVideo
+import dev.arranque.musica.domain.formatearTiempo
 import dev.arranque.musica.domain.ReglasVideo
 import dev.arranque.musica.domain.SincroniaVideo
 import dev.arranque.musica.domain.VideoEnDisco
@@ -50,10 +53,8 @@ import dev.arranque.musica.tube.RedDelMovil
 import dev.arranque.musica.tube.RedYouTube
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
@@ -82,8 +83,19 @@ internal class DatosVideo(private val video: VideoEnDisco) : BaseDataSource(fals
     override fun close() { uri = null }
 }
 
-/** Lo más que se espera por los audios antes de poner el vídeo por libre. */
-private const val ESPERA_ENCAJE_MS = 25_000L
+/** Cada cuánto se vuelve a intentar comparar los audios si falla, y cuántas veces. */
+private const val REINTENTO_ENCAJE_MS = 15_000L
+private const val INTENTOS_ENCAJE = 3
+
+/** Lo deprisa que va, sin verse, un vídeo en el que no se puede saltar hasta alcanzar a la canción. */
+private const val ALCANCE = 8f
+
+/** «empieza en 0:13» y, si el vídeo lleva cortes, cuántos. */
+private fun describir(t: List<TramoVideo>): String {
+    val d = t.first().desfaseMs
+    val inicio = if (d >= 0) "la canción empieza en ${formatearTiempo(d)} del vídeo" else "el vídeo empieza en ${formatearTiempo(-d)} de la canción"
+    return if (t.size > 1) "$inicio, con ${t.size - 1} ${if (t.size == 2) "corte" else "cortes"}" else inicio
+}
 
 /** Cómo fue el último intento de poner el vídeo, para enseñarlo en Ajustes → YouTube Music (null = aún ninguno). */
 object EstadoVideo {
@@ -91,12 +103,15 @@ object EstadoVideo {
         internal set
 }
 
+/** Si ahora se puede poner (y preparar) el videoclip: ajustes, red y que no se esté mandando a una tele. */
+internal fun videoPermitido(red: EstadoRed): Boolean =
+    !dev.arranque.musica.tele.Tele.activa && ReglasVideo.permitido(AjustesTube.modoVideo, AjustesTube.ahorroDatos, RedYouTube.politica.permitida(), red)
+
 /** El id del videoclip de la canción si ahora se puede poner vídeo ([ReglasVideo.permitido]); null si no lo hay. */
 @Composable
 fun rememberVideoclip(c: Cancion): String? {
     val red by RedDelMovil.estado.collectAsState()
-    val permitido = !dev.arranque.musica.tele.Tele.activa &&
-        ReglasVideo.permitido(AjustesTube.modoVideo, AjustesTube.ahorroDatos, RedYouTube.politica.permitida(), red)
+    val permitido = videoPermitido(red)
     val id by produceState<String?>(null, c.titulo, c.artista, permitido) {
         value = null
         if (!permitido) return@produceState
@@ -118,7 +133,8 @@ fun rememberVideoclip(c: Cancion): String? {
  * `v` sale de [rememberVideoclip] (nunca con ahorro de datos y, con «Solo con Wi-Fi», solo en una red sin coste). Se
  * descarga a un archivo temporal según se ve. Aparece fundido cuando ya hay imagen; si no hay vídeo o falla, no se ve nada
  * y queda lo de debajo. Va al compás de la canción, comparando el audio de los dos ([EncajeVideo]): mientras eso se calcula, o
- * hasta que llega la parte que toca, tampoco se ve. Si no encajan, o donde YouTube lo haya cortado, va en bucle por su cuenta.
+ * hasta que llega la parte que toca, tampoco se ve. Si no encajan, o donde YouTube lo haya cortado, queda la portada o, sin
+ * «Solo si va al compás» ([AjustesTube.soloAlCompas]), va en bucle por su cuenta.
  * Se pausa con la canción y al salir de la app. `alVerse` dice si se ve.
  */
 @OptIn(UnstableApi::class)
@@ -131,18 +147,24 @@ fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, 
     val avisar by rememberUpdatedState(alVerse)
     // Los tramos con su desfase (vacío = va por libre); null mientras se comparan los audios.
     var encaje by remember(v, c.id) { mutableStateOf(EncajeVideo.guardado(ctx, c, v)) }
+    // Por qué no se han podido comparar (null = se han comparado, o en ello).
+    var falloEncaje by remember(v, c.id) { mutableStateOf<String?>(null) }
     var enSuSitio by remember(v, c.id) { mutableStateOf(false) }
     LaunchedEffect(v, c.id) {
         if (encaje != null) return@LaunchedEffect
-        encaje = try {
-            withTimeout(ESPERA_ENCAJE_MS) { EncajeVideo.calcular(ctx.applicationContext, c, v) }
-        } catch (e: TimeoutCancellationException) {
-            emptyList()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            emptyList()
+        repeat(INTENTOS_ENCAJE) { n ->
+            try {
+                encaje = EncajeVideo.obtener(ctx.applicationContext, c, v)
+                falloEncaje = null
+                return@LaunchedEffect
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                falloEncaje = (e.message ?: e.javaClass.simpleName).take(200)
+                if (n < INTENTOS_ENCAJE - 1) delay(REINTENTO_ENCAJE_MS)
+            }
         }
+        encaje = emptyList()
     }
     LaunchedEffect(visible && enSuSitio) { avisar(visible && enSuSitio) }
     DisposableEffect(v) { onDispose { avisar(false) } }
@@ -207,45 +229,72 @@ fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, 
     val posicionActual by rememberUpdatedState(posicion)
     val velocidadCancion by rememberUpdatedState(velocidad)
     // Qué se está haciendo, para Ajustes: los avisos de descarga cortada o fallida mandan.
-    LaunchedEffect(visible, encaje) {
-        if (visible && video.cortadoEnMs == null) EstadoVideo.texto = when {
-            encaje == null -> "Comparando el audio del vídeo de «$titulo» con el de la canción…"
-            encaje!!.isNotEmpty() -> "Vídeo de «$titulo» en marcha, al compás de la canción"
-            else -> "Vídeo de «$titulo» en marcha, por libre: no se ha podido encajar con la canción"
+    LaunchedEffect(visible, encaje, falloEncaje, enSuSitio) {
+        val t = encaje
+        val alSuAire = if (AjustesTube.soloAlCompas) "queda la portada" else "va por su cuenta"
+        if (video.cortadoEnMs == null) EstadoVideo.texto = when {
+            falloEncaje != null -> "No se ha podido comparar el audio del vídeo de «$titulo» ($falloEncaje)" + if (t == null) ": se vuelve a intentar" else ": $alSuAire"
+            t == null -> "Comparando el audio del vídeo de «$titulo» con el de la canción…"
+            t.isEmpty() -> "El vídeo de «$titulo» lleva otra versión de la canción: $alSuAire"
+            !visible || !enSuSitio -> "Llevando el vídeo de «$titulo» a su sitio…"
+            else -> "Vídeo de «$titulo» al compás de la canción (${describir(t)})"
         }
     }
     LaunchedEffect(jugador, c.id) {
+        // Lo que tarda en verse la imagen después de un salto: se apunta a ese poco más adelante. Se aprende en cada salto.
+        var tardaSalto = 150L
+        var haSaltado = false
         while (true) {
             val fin = video.cortadoEnMs
-            val p = posicionActual()
+            val p = posicionActual() + AjustesTube.ajusteVideoMs
             val tramos = encaje
+            val listo = jugador.playbackState == Player.STATE_READY
             // Dónde debería ir el vídeo ahora. Sin poder compararlos, si duran casi lo mismo se supone que empiezan a la vez.
-            val toca = (if (tramos.isNullOrEmpty()) p.takeIf { tramos != null && ReglasVideo.sincronizar(duracion, jugador.duration) } else SincroniaVideo.posicion(tramos, p, jugador.duration))
+            val toca = (if (tramos.isNullOrEmpty()) p.takeIf { tramos != null && !AjustesTube.soloAlCompas && ReglasVideo.sincronizar(duracion, jugador.duration) } else SincroniaVideo.posicion(tramos, p, jugador.duration))
                 // Cortado a mitad, va al compás solo mientras la canción no pase de ahí.
                 ?.takeIf { fin == null || it < fin - 1_500 }
+            var corre = true
             jugador.repeatMode = if (toca != null) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
-            val esperando = toca != null && toca < 0
-            if (esperando) {
+            if (toca != null && toca < 0) {
                 // El vídeo empieza más tarde que la canción: espera en su principio, con la portada a la vista.
                 if (jugador.currentPosition > 0) jugador.seekTo(0)
                 enSuSitio = false
+                corre = false
             } else if (toca != null) {
                 val falta = toca - jugador.currentPosition
                 val ritmo = SincroniaVideo.velocidad(falta)
-                if (toca + 1_000 < video.hastaMs || video.entero) {
-                    if (ritmo == null) jugador.seekTo(toca)
-                    // Lo que falte se recupera yendo un poco más deprisa o más despacio: así no hay saltos.
-                    jugador.playbackParameters = PlaybackParameters(velocidadCancion * (ritmo ?: 1f))
-                    enSuSitio = enSuSitio && ritmo != null || abs(falta) < 300
-                } else enSuSitio = false   // esa parte aún no ha llegado: mejor la portada que otra escena
+                when {
+                    // Esa parte aún no ha llegado: mejor la portada que otra escena.
+                    toca + 1_000 >= video.hastaMs && !video.entero -> { enSuSitio = false; corre = false }
+                    // Tras un salto, la posición ya es la nueva aunque la imagen aún no esté.
+                    !listo -> if (jugador.playbackState == Player.STATE_ENDED) jugador.seekTo(toca)
+                    ritmo == null && jugador.isCurrentMediaItemSeekable -> {
+                        jugador.seekTo(toca + tardaSalto)
+                        haSaltado = true
+                        enSuSitio = false
+                    }
+                    // Hay vídeos en los que no se puede saltar: se llega deprisa, sin que se vea, o se espera a la canción.
+                    ritmo == null -> {
+                        enSuSitio = false
+                        corre = falta > 0
+                        jugador.playbackParameters = PlaybackParameters(ALCANCE)
+                    }
+                    else -> {
+                        if (haSaltado) { tardaSalto = (tardaSalto + falta).coerceIn(0, 1_000); haSaltado = false }
+                        // Lo que falte se recupera yendo un poco más deprisa o más despacio: así no hay saltos.
+                        jugador.playbackParameters = PlaybackParameters(velocidadCancion * ritmo)
+                        if (abs(falta) < 120) enSuSitio = true
+                    }
+                }
             } else {
                 if (fin != null && jugador.currentPosition >= fin - 500 || jugador.playbackState == Player.STATE_ENDED) jugador.seekTo(0)
                 if (jugador.playbackParameters.speed != 1f) jugador.playbackParameters = PlaybackParameters.DEFAULT
-                enSuSitio = tramos != null
+                enSuSitio = tramos != null && !AjustesTube.soloAlCompas
+                corre = enSuSitio
             }
             visto.set((toca ?: jugador.currentPosition).coerceAtLeast(0))
-            jugador.playWhenReady = sonando && !esperando
-            delay(250)
+            jugador.playWhenReady = sonando && corre
+            delay(if (enSuSitio) 250 else 100)
         }
     }
     val alfa by animateFloatAsState(if (visible && enSuSitio) 1f else 0f, tween(700), label = "video-fondo")

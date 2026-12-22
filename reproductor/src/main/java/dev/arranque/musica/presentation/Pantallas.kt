@@ -340,6 +340,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     // Sincroniza con las carpetas al abrir y cada pocos minutos mientras la pantalla está a la vista.
     val ciclo = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(ciclo) { ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { if (Ajustes.escaneoAutomatico) bib.sincronizar(); delay(180_000) } } }
+    // Los videoclips de lo que suena y de lo que viene se encajan con su canción por adelantado.
+    val contexto = LocalContext.current
+    LaunchedEffect(ciclo) { ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) { dev.arranque.musica.escena.PreparaVideos.seguir(contexto.applicationContext, rep.estado) } }
     // Mientras suena y la pantalla está a la vista, la posición se actualiza varias veces por segundo.
     LaunchedEffect(ciclo, estado.reproduciendo) {
         ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) {

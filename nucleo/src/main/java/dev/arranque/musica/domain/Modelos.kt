@@ -76,6 +76,8 @@ data class EstadoReproductor(
     val cola: List<Cancion> = emptyList(),
     val indice: Int = -1,
     val reproduciendo: Boolean = false,
+    /** La que sonará después en la cola, contando el aleatorio y la repetición (-1 si es la última). */
+    val siguiente: Int = -1,
     val posicionMs: Long = 0,
     val duracionMs: Long = 0,
     val aleatorio: Boolean = false,

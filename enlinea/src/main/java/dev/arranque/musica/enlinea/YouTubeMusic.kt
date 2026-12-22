@@ -38,6 +38,6 @@ object YouTubeMusic : CatalogoEnLinea, ResolutorAudio, VideosEnLinea {
     override fun miniatura(videoId: String): String? = cliente.miniatura(videoId)
     override suspend fun resolver(videoId: String, renovar: Boolean): AudioEnLinea = cliente.resolver(videoId, renovar)
     override suspend fun videoMusical(titulo: String, artistas: List<String>): String? = cliente.videoMusical(titulo, artistas)
-    override suspend fun descargarAudio(videoId: String, destino: java.io.File) = cliente.descargarAudio(videoId, destino)
+    override suspend fun descargarAudio(videoId: String, destino: java.io.File, alta: Boolean) = cliente.descargarAudio(videoId, destino, alta)
     override suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, posicion: () -> Long) = cliente.descargarVideo(videoId, destino, posicion)
 }
