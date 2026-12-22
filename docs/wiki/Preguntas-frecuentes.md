@@ -16,7 +16,7 @@ O el archivo ya no está en su carpeta, o su formato no suena todavía. La lista
 [Sonido y formatos](Sonido-y-formatos.md).
 
 **Mi ALAC sale como «M4A».**
-Suena igual, sin pérdida. Es solo la etiqueta: se saca de la extensión del archivo.
+Actualiza la app y abre Ajustes → Librería local → Escanear librería: al releerlo sale como «ALAC».
 
 **La música se para con la pantalla apagada.**
 Quita la optimización de batería a Ignis Tube en los ajustes de Android.

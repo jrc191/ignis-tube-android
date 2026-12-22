@@ -5,12 +5,23 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import dev.arranque.musica.domain.CabeceraM4a
 
 class Etiquetas(val titulo: String?, val artista: String?, val album: String?, val duracionMs: Long, val pista: Int, val anio: Int = 0, val genero: String = "")
 
 /** Lee etiquetas y portada con los servicios del sistema (sin dependencias). */
 object EtiquetasAudio {
-    fun leer(contexto: Context, uri: Uri): Etiquetas? {
+    private val AIFF = setOf("aiff", "aif", "aifc")
+
+    /**
+     * El formato con que se guarda una canción: su extensión, salvo en los `.m4a` y `.mp4` con ALAC, que por el nombre no se
+     * distinguen de los que llevan AAC.
+     */
+    fun formato(contexto: Context, uri: Uri, extension: String): String =
+        if ((extension == "m4a" || extension == "mp4") && LectorUri.usar(contexto, uri) { CabeceraM4a.esAlac(it) } == true) "alac" else extension
+
+    fun leer(contexto: Context, uri: Uri, extension: String = ""): Etiquetas? {
+        if (extension in AIFF) EtiquetasAiff.leer(contexto, uri)?.let { return it }
         val r = MediaMetadataRetriever()
         return try {
             r.setDataSource(contexto, uri)
@@ -56,6 +67,9 @@ object EtiquetasAudio {
         } finally {
             try { ex.release() } catch (_: Exception) {}
         }
+        if (salida.isEmpty()) EtiquetasAiff.audio(contexto, uri)?.let { a ->
+            salida += "Códec" to "PCM (AIFF)"; salida += "Frecuencia" to "${a.frecuencia} Hz"; salida += "Bits" to "${a.bits}"; salida += "Canales" to "${a.canales}"
+        }
         try {
             contexto.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
                 if (c.moveToFirst() && !c.isNull(0)) {
@@ -81,7 +95,7 @@ object EtiquetasAudio {
             0
         } finally {
             try { ex.release() } catch (_: Exception) {}
-        }
+        }.let { if (it > 0) it else EtiquetasAiff.audio(contexto, uri)?.canales ?: 0 }
     }
 
     /** Portada incrustada reducida a `maxLado` píxeles, o null. */
@@ -92,8 +106,8 @@ object EtiquetasAudio {
         if (uri.scheme == "http") return FuenteRemota.actual?.portada(uri.toString(), maxLado)
         val r = MediaMetadataRetriever()
         return try {
-            r.setDataSource(contexto, uri)
-            val bytes = r.embeddedPicture ?: return null
+            // Con un AIFF, Android falla o no encuentra nada: se mira aparte.
+            val bytes = (try { r.setDataSource(contexto, uri); r.embeddedPicture } catch (_: Exception) { null }) ?: EtiquetasAiff.portada(contexto, uri) ?: return null
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
             var muestra = 1

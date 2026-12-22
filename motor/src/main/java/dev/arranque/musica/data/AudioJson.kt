@@ -17,7 +17,7 @@ object AudioJson {
 
     fun escribir(a: AjustesAudio): String = JSONObject()
         .put("activo", a.activo).put("preamp", a.preampDb.toDouble()).put("auto", a.preampAuto).put("balance", a.balance.toDouble())
-        .put("mono", a.mono).put("limitador", a.limitador).put("preset", a.preset).put("norm", a.normalizacion.name).put("fundido", a.fundidoSeg).put("silencios", a.saltarSilencios).put("bitperfect", a.bitPerfectUsb).put("suave", a.apagadoSuave).put("recordar", a.recordarPosicion).put("silencioFinal", a.quitarSilencioFinal).put("igualarTempo", a.igualarTempo).put("bandas", bandas(a.bandas))
+        .put("mono", a.mono).put("limitador", a.limitador).put("preset", a.preset).put("norm", a.normalizacion.name).put("fundido", a.fundidoSeg).put("silencios", a.saltarSilencios).put("bitperfect", a.bitPerfectUsb).put("altaResolucion", a.altaResolucion).put("suave", a.apagadoSuave).put("recordar", a.recordarPosicion).put("silencioFinal", a.quitarSilencioFinal).put("igualarTempo", a.igualarTempo).put("bandas", bandas(a.bandas))
         .put("graves", a.graves.toDouble()).put("espacio", a.espacio.toDouble()).put("crossfeed", a.crossfeed)
         .put("usuario", JSONArray().also { u -> a.presetsUsuario.forEach { u.put(JSONObject().put("nombre", it.nombre).put("preamp", it.preampDb.toDouble()).put("bandas", bandas(it.bandas))) } })
         .put("porSalida", a.eqPorSalida).put("salida", a.salidaActual.name)
@@ -67,7 +67,7 @@ object AudioJson {
                 o.optDouble("balance", 0.0).toFloat().coerceIn(-1f, 1f), o.optBoolean("mono", false), o.optBoolean("limitador", true),
                 o.optString("preset", PresetsEq.PLANO), usuario,
                 normalizacion = dev.arranque.musica.domain.Normalizacion.entries.firstOrNull { it.name == o.optString("norm") } ?: dev.arranque.musica.domain.Normalizacion.NO,
-                fundidoSeg = o.optInt("fundido", 0).coerceIn(0, 12), saltarSilencios = o.optBoolean("silencios", false), bitPerfectUsb = o.optBoolean("bitperfect", false),
+                fundidoSeg = o.optInt("fundido", 0).coerceIn(0, 12), saltarSilencios = o.optBoolean("silencios", false), bitPerfectUsb = o.optBoolean("bitperfect", false), altaResolucion = o.optBoolean("altaResolucion", true),
                 apagadoSuave = o.optBoolean("suave", true), recordarPosicion = o.optBoolean("recordar", true),
                 quitarSilencioFinal = o.optBoolean("silencioFinal", false),
                 igualarTempo = o.optBoolean("igualarTempo", true),

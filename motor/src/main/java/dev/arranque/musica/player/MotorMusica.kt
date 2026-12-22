@@ -13,10 +13,8 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.DefaultRenderersFactory
-import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.audio.DefaultAudioSink
 import dev.arranque.musica.data.AudioJson
 import dev.arranque.musica.domain.AjustesAudio
 import dev.arranque.musica.domain.AlFallarRed
@@ -101,11 +99,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     /** Igual que la fábrica de Next, pero con nuestro procesador de audio delante del sink. */
     private class FabricaConProcesador(contexto: Context, private val proc: ProcesadorAudio) : NextRenderersFactory(contexto) {
         override fun buildAudioSink(contexto: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-            DefaultAudioSink.Builder(contexto)
-                .setEnableFloatOutput(enableFloatOutput)
-                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                .setAudioProcessors(arrayOf<AudioProcessor>(proc))
-                .build()
+            crearSalida(contexto, proc)
     }
 
     private val atributos = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
@@ -200,6 +194,12 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             if (error.esRedNoPermitida() || (esYouTube(player.currentMediaItem) && FuentesEnLinea.politica?.disponible() == false)) { alFallarRed(); return }
             // Ignis Tube TV: la misma canción desde YouTube Music y, si tampoco, la siguiente.
             if (FuentesEnLinea.respaldo != null) { probarRespaldo(); return }
+            // Este aparato no abre la salida en coma flotante: se repite la canción en 16 bits.
+            if (error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED && AltaResolucion.activa) {
+                AltaResolucion.fallida = true
+                player.prepare()
+                return
+            }
             // El aviso lleva un botón «Saltar»: no se salta solo para que se vea qué canción falla.
             _estado.update { it.copy(error = "Archivo no encontrado o formato incompatible") }
         }
@@ -209,6 +209,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         player.addListener(oyente)
         player.shuffleModeEnabled = prefs.getBoolean("aleatorio", false)
         player.repeatMode = when (prefs.getString("repetir", "NO")) { "TODO" -> Player.REPEAT_MODE_ALL; "UNA" -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+        fijarAltaResolucion(_audio.value)
         procesador.fijar(_audio.value)
         procesadorSaliente.fijar(_audio.value)
         player.skipSilenceEnabled = _audio.value.saltarSilencios
@@ -300,6 +301,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val f = player.audioFormat ?: return actual.etiquetaFormato
         val partes = ArrayList<String>()
         partes += actual.etiquetaFormato
+        when (f.pcmEncoding) { C.ENCODING_PCM_24BIT -> partes += "24 bits"; C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> partes += "32 bits" }
         if (f.sampleRate > 0) partes += String.format(java.util.Locale("es"), "%.1f kHz", f.sampleRate / 1000f).replace(",0 ", " ")
         if (f.bitrate > 0) partes += "${f.bitrate / 1000} kbps"
         if (bitPerfectActivo) partes += "BIT-PERFECT"
@@ -1132,6 +1134,9 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         publicar()
     }
 
+    /** Con USB bit-perfect se queda como estaba: el DAC espera exactamente el formato pedido. */
+    private fun fijarAltaResolucion(a: AjustesAudio) { AltaResolucion.pedida = a.altaResolucion && !a.bitPerfectUsb }
+
     private fun aplicarBitPerfect() {
         if (android.os.Build.VERSION.SDK_INT < 34) return
         val a = _audio.value
@@ -1179,6 +1184,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val previo = _audio.value
         val nuevo = cambio(previo)
         _audio.value = nuevo
+        fijarAltaResolucion(nuevo)
         procesador.fijar(nuevo)
         procesadorSaliente.fijar(nuevo)
         if (nuevo.saltarSilencios != previo.saltarSilencios) player.skipSilenceEnabled = nuevo.saltarSilencios

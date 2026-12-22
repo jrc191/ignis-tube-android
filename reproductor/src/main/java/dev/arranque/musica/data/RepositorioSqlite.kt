@@ -198,7 +198,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         return listOf(resultado)
     }
 
-    private class Fila(val id: String, val h: Hallazgo, val titulo: String, val artista: String, val album: String, val duracion: Long, val pista: Int, val anio: Int, val genero: String)
+    private class Fila(val id: String, val h: Hallazgo, val titulo: String, val artista: String, val album: String, val duracion: Long, val pista: Int, val anio: Int, val genero: String, val formato: String)
 
     private suspend fun sincronizarCarpeta(carpeta: String): ResultadoEscaneo = coroutineScope {
         val hallazgos = try {
@@ -225,10 +225,12 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         val leidas = pendientes.map { (id, h) ->
             async {
                 permiso.withPermit {
-                    val e = EtiquetasAudio.leer(contexto, Uri.parse(h.uri))
+                    val extension = Formatos.extensionDe(h.nombre)
+                    val e = EtiquetasAudio.leer(contexto, Uri.parse(h.uri), extension)
                     Fila(
                         id, h, e?.titulo ?: h.nombre.substringBeforeLast('.'), e?.artista ?: "Artista desconocido",
                         e?.album ?: "Álbum desconocido", e?.duracionMs ?: 0, e?.pista ?: 0, e?.anio ?: 0, e?.genero ?: "",
+                        EtiquetasAudio.formato(contexto, Uri.parse(h.uri), extension),
                     )
                 }
             }
@@ -241,7 +243,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
                 val v = ContentValues()
                 v.put("id", f.id); v.put("uri", f.h.uri); v.put("titulo", f.titulo); v.put("artista", f.artista)
                 v.put("album", f.album); v.put("duracion", f.duracion); v.put("pista", f.pista)
-                v.put("formato", Formatos.extensionDe(f.h.nombre)); v.put("carpeta", carpeta)
+                v.put("formato", f.formato); v.put("carpeta", carpeta)
                 v.put("lrc_uri", f.h.lrcUri); v.put("modificado", f.h.modificado); v.put("tamano", f.h.tamano); v.put("anio", f.anio); v.put("genero", f.genero)
                 db.insertWithOnConflict("canciones", null, v, 5)
             }

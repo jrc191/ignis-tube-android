@@ -28,6 +28,12 @@ lo anterior está en su CHANGELOG.
 - **La letra se pone donde quieras**: se mantiene pulsada y se arrastra, tanto los versos del reproductor como la letra
   entera. Se recuerda un sitio en vertical y otro en horizontal, y se devuelve al suyo desde el menú ⋮.
 - **Alineación de la letra** (Ajustes → Letra): izquierda, centrada, derecha o justificada.
+- **Alta resolución**: los archivos de 24 bits se procesan y salen sin bajarlos a 16, también con el ecualizador, la velocidad,
+  las mezclas o la normalización. Después depende del móvil y de los auriculares. Se apaga en Ajustes → Sonido, y el
+  reproductor indica los bits junto al formato.
+- **AIFF** (y AIFF-C sin comprimir), con su duración, sus etiquetas y su portada: salían en la biblioteca, pero no sonaban.
+- **ALAC con su nombre**: los `.m4a` sin pérdida dejan de salir como «M4A» y entran en el filtro «Sin pérdida». Los que ya
+  tenías se releen solos en la siguiente sincronización.
 - **Buscador en los ajustes** del móvil, por título o descripción: al tocar un resultado se abre su pantalla y se ilumina.
 - **La letra se quita deslizándola hacia abajo**, en los tres estilos: sigue al dedo y, al soltar, se cierra o vuelve a su
   sitio. En Escena sube desde abajo como una hoja, con su asa. Vale desde la cabecera y desde los versos, cuando se está al

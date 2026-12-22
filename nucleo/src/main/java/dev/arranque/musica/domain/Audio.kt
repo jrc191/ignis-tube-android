@@ -53,6 +53,8 @@ data class AjustesAudio(
     val saltarSilencios: Boolean = false,
     /** Android 14+: audio sin tocar hasta un DAC USB (experimental). */
     val bitPerfectUsb: Boolean = false,
+    /** Los archivos de más de 16 bits se procesan y salen sin bajarlos a 16 (el aparato puede hacerlo después). */
+    val altaResolucion: Boolean = true,
     /** El temporizador de apagado baja el volumen el último medio minuto. */
     val apagadoSuave: Boolean = true,
     /** Pistas de 20 min o más: se retoman por donde se dejaron. */

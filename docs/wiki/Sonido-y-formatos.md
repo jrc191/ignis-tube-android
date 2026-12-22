@@ -9,24 +9,27 @@
 | WAV | `.wav` | ✅ Suena |
 | Opus, Vorbis | `.opus`, `.ogg`, `.oga`, `.webm`, `.mka` | ✅ Suena |
 | MP3, AAC | `.mp3`, `.aac`, `.m4a` | ✅ Suena |
-| AIFF | `.aiff`, `.aif`, `.aifc` | ❌ Se lista, no suena |
+| AIFF | `.aiff`, `.aif`, `.aifc` | ✅ Suena (sin comprimir) |
 | Monkey's Audio, WavPack, TTA, TAK | `.ape`, `.wv`, `.tta`, `.tak` | ❌ Se listan, no suenan |
 | DSD | `.dsf`, `.dff` | ❌ Se lista, no suena |
 | WMA, Musepack | `.wma`, `.mpc` | ❌ Se listan, no suenan |
 
-**ALAC funciona**, tanto a 16 como a 24 bits, en archivos `.m4a`. La biblioteca lo etiqueta como «M4A», igual que el AAC, y por
-eso no sale todavía en el filtro «Sin pérdida». En `.caf` no se abre.
+**ALAC funciona**, tanto a 16 como a 24 bits, en archivos `.m4a`. La biblioteca lo distingue del AAC, que usa la misma
+extensión, y sale en el filtro «Sin pérdida». En `.caf` no se abre.
 
 ### Por qué algunos se listan y no suenan
 
 Para que suene un archivo hacen falta dos piezas: una que abra el contenedor y otra que descodifique el audio. Media3 no abre
-AIFF, APE, WavPack, DSD, TTA, TAK, WMA ni Musepack. Para casi todos falta también el descodificador en la compilación de FFmpeg
+APE, WavPack, DSD, TTA, TAK, WMA ni Musepack. Para casi todos falta también el descodificador en la compilación de FFmpeg
 que lleva la app.
 
 ### Alta resolución
 
-Los archivos de 24 bits y hasta 96 kHz se abren, pero el reproductor los pasa a **16 bits** antes del ecualizador y de la
-salida. YouTube Music no ofrece audio sin pérdida.
+Con **Ajustes → Sonido → Alta resolución**, encendida de serie, los archivos de 24 bits pasan por el ecualizador y salen de la app
+sin bajarlos a 16. El reproductor lo indica junto al formato, por ejemplo «FLAC · 24 bits · 96 kHz».
+
+Lo que llegue al oído depende del resto: muchos móviles mezclan todo a 48 kHz, y el Bluetooth comprime. «Saltar silencios» trabaja
+a 16 bits mientras está activado, y el modo USB bit-perfect tiene su propio camino. YouTube Music no ofrece audio sin pérdida.
 
 ## Ecualizador
 

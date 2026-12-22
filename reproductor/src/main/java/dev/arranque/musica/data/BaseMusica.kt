@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Base local de la biblioteca y las listas (no sale del móvil; se sincroniza aparte). */
-class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 20) {
+class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 21) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
@@ -41,6 +41,8 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
     }
 
     override fun onUpgrade(db: SQLiteDatabase, antigua: Int, nueva: Int) {
+        // ALAC se guardaba como «m4a» y los AIFF, sin duración ni etiquetas: se releen en la próxima sincronización.
+        if (antigua < 21) db.execSQL("UPDATE canciones SET modificado=-1 WHERE formato IN ('m4a','mp4','aiff','aif','aifc')")
         if (antigua < 2) crearLetras(db)
         if (antigua < 3) {
             db.execSQL("ALTER TABLE canciones ADD COLUMN anio INTEGER NOT NULL DEFAULT 0")
