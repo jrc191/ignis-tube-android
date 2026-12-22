@@ -423,7 +423,7 @@ private fun Principal(
             Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(20.dp))) {
                 AnimatedContent(letraVisible, transitionSpec = { fadeIn(tween(ms(180))) togetherWith fadeOut(tween(ms(120))) }, label = "portada-letra-h") { conLetra ->
                     if (!conLetra) PortadaLlena(c.uri, Modifier.fillMaxSize().then(if (compartirPortada && Animacion.MINI_A_COMPLETO.activa) Modifier.compartido("portada-reproductor") else Modifier))
-                    else Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) { LetraEnPantalla(c, e, rep, alBuscarLetra, alEscribirLetra) }
+                    else Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).quitarDeslizando(alLetra)) { LetraEnPantalla(c, e, rep, alBuscarLetra, alEscribirLetra) }
                 }
             }
             // Cuatro filas que se reparten la altura disponible: título y accesos, progreso, botones, y volumen con extras.
@@ -481,7 +481,7 @@ private fun Principal(
                         },
                 )
             } else {
-                Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp)) { LetraEnPantalla(c, e, rep, alBuscarLetra, alEscribirLetra) }
+                Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp).quitarDeslizando(alLetra)) { LetraEnPantalla(c, e, rep, alBuscarLetra, alEscribirLetra) }
             }
             }
             // Cabecera con velo oscuro detrás: se lee bien sobre cualquier portada o letra, también las claras.

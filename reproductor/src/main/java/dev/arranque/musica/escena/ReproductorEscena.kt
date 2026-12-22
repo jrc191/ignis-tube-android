@@ -45,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -56,8 +57,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -86,6 +89,8 @@ import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.Portada
 import dev.arranque.musica.presentation.ReproductorViewModel
 import dev.arranque.musica.presentation.colorDePortada
+import dev.arranque.musica.presentation.gestosQuitar
+import dev.arranque.musica.presentation.rememberDeslizarQuitar
 import dev.arranque.musica.tube.ArtistasEnLinea
 import dev.arranque.musica.tube.ArtistasSeguidos
 import dev.arranque.musica.tube.ImagenLlena
@@ -130,7 +135,6 @@ fun ReproductorEscena(
     var letraAbierta by remember { mutableStateOf(false) }
     var compartiendo by remember { mutableStateOf(false) }
     if (compartiendo) HojaCompartir(c, videoclip) { compartiendo = false }
-    BackHandler(letraAbierta) { letraAbierta = false }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Paleta.Lienzo)) {
         val alto = maxHeight
@@ -165,18 +169,38 @@ fun ReproductorEscena(
         AnimatedVisibility(plegada, enter = fadeIn(tween(160)) + slideInVertically { -it / 2 }, exit = fadeOut(tween(120)) + slideOutVertically { -it / 2 }) {
             BarraPlegada(c, e, rep, tinte)
         }
-        // La letra a pantalla completa, sobre el color de la portada.
-        AnimatedVisibility(letraAbierta, enter = fadeIn(tween(200)) + slideInVertically { it / 6 }, exit = fadeOut(tween(160))) {
-            Column(Modifier.fillMaxSize().background(tinte).windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { letraAbierta = false }) { Icon(Iconos.Abajo, "Cerrar la letra", tint = Color.White) }
-                    Column(Modifier.weight(1f)) {
-                        Text(c.titulo, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
-                        Text(c.artista, fontSize = 13.sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+        if (letraAbierta) HojaLetra(c, tinte, altoPx, { letraAbierta = false }, letra)
+    }
+}
+
+/**
+ * La letra a pantalla completa, sobre el color de la portada. Sube desde abajo y se quita deslizándola hacia abajo, desde
+ * la cabecera o desde los propios versos cuando se está al principio.
+ */
+@Composable
+private fun HojaLetra(c: Cancion, tinte: Color, altoPx: Float, alCerrar: () -> Unit, letra: @Composable () -> Unit) {
+    val hoja = rememberDeslizarQuitar(inicial = altoPx, alQuitar = alCerrar)
+    LaunchedEffect(Unit) { hoja.colocar() }
+    BackHandler { hoja.quitar() }
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = 0.6f * (1f - hoja.y / size.height).coerceIn(0f, 1f)) }) {
+        Column(
+            Modifier.fillMaxSize().gestosQuitar(hoja)
+                .graphicsLayer {
+                    translationY = hoja.y
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                    clip = hoja.y > 0f
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) { letra() }
+                .background(tinte).windowInsetsPadding(WindowInsets.safeDrawing),
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(36.dp, 4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.4f)))
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { hoja.quitar() }) { Icon(Iconos.Abajo, "Cerrar la letra", tint = Color.White) }
+                Column(Modifier.weight(1f)) {
+                    Text(c.titulo, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
+                    Text(c.artista, fontSize = 13.sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
+            Box(Modifier.weight(1f).fillMaxWidth()) { letra() }
         }
     }
 }

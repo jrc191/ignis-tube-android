@@ -102,6 +102,9 @@ dependencies {
     implementation(project(":motor"))
     implementation(project(":enlinea"))
     implementation("androidx.media3:media3-session:1.11.1")
+    // Monta el vídeo de la tarjeta de compartir.
+    implementation("androidx.media3:media3-transformer:1.11.1")
+    implementation("androidx.media3:media3-effect:1.11.1")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
 }

@@ -41,6 +41,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +72,9 @@ import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.SelectorSegmentado
 import dev.arranque.musica.presentation.TituloHoja
 import dev.arranque.musica.tube.imagenApaisada
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -106,13 +110,38 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
         val d = datos ?: return@produceState
         value = withContext(Dispatchers.Default) { if (esVideo) TarjetaCancion.video(ctx, d) else TarjetaCancion.cancion(ctx, d, fondo) }
     }
+    // El vídeo se prepara al elegir «Vídeo musical», para que al pulsar un destino ya esté; al cerrar la hoja se deja.
+    var pedido by remember { mutableStateOf(false) }
+    if (esVideo) pedido = true
+    val hayDatos = datos != null
+    val clip by produceState(EstadoVideoTarjeta(), c.id, videoclip, pedido, hayDatos) {
+        val d = datos
+        if (videoclip == null || !pedido || d == null) return@produceState
+        value = try {
+            val marco = withContext(Dispatchers.Default) { TarjetaCancion.marcoVideo(ctx, d) }
+            EstadoVideoTarjeta(1f, VideoTarjeta.crear(ctx, videoclip, marco) { value = EstadoVideoTarjeta(it) })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            EstadoVideoTarjeta(fallo = e.message ?: e.javaClass.simpleName)
+        }
+    }
+    val clipActual by rememberUpdatedState(clip)
+    var esperando by remember { mutableStateOf(false) }
     fun aviso(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show()
     val enlace = envio.enlace(c, videoclip, esVideo)
-    /** Guarda la tarjeta y la manda; si la app no la abre, lo dice. */
+    /** El vídeo cuando esté; null si no se ha podido hacer (y se avisa de que va la imagen). */
+    suspend fun esperarVideo(): File? {
+        esperando = true
+        try { snapshotFlow { clipActual }.first { it.acabado } } finally { esperando = false }
+        return clipActual.archivo.also { if (it == null) aviso("No se pudo preparar el vídeo: va la imagen") }
+    }
+    /** Guarda la tarjeta (o espera al vídeo) y la manda; si la app no la abre, lo dice. */
     fun mandar(accion: (File) -> Boolean) {
         val b = tarjeta ?: return
+        if (esperando) return
         ambito.launch {
-            val f = withContext(Dispatchers.IO) { runCatching { TarjetaCancion.guardar(ctx, b) }.getOrNull() }
+            val f = (if (esVideo) esperarVideo() else null) ?: withContext(Dispatchers.IO) { runCatching { TarjetaCancion.guardar(ctx, b) }.getOrNull() }
             if (f != null && accion(f)) alCerrar() else aviso("No se pudo compartir")
         }
     }
@@ -126,12 +155,19 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
                     val b = tarjeta
                     if (b == null) BarraProgreso(Modifier.width(90.dp))
                     else Crossfade(b, label = "tarjeta") { Image(it.asImageBitmap(), "Así se verá al compartir", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                    if (esVideo) clip.archivo?.let { VistaVideoTarjeta(it, Modifier.fillMaxSize()) }
                 }
             }
             Spacer(Modifier.height(16.dp))
             if (videoclip != null) SelectorSegmentado(
                 listOf(false to "Canción", true to "Vídeo musical"), esVideo, Modifier.padding(horizontal = 48.dp),
             ) { esVideo = it }
+            if (esVideo && clip.archivo == null) Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (clip.fallo == null) {
+                    BarraProgreso({ clip.progreso }, Modifier.width(180.dp))
+                    Text(if (esperando) "En cuanto esté el vídeo, se envía…" else "Preparando el vídeo…", Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Paleta.TextoSec)
+                } else Text("No se pudo preparar el vídeo: se compartirá la imagen\n(${clip.fallo})", fontSize = 13.sp, color = Paleta.TextoSec, textAlign = TextAlign.Center)
+            }
             if (!esVideo) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
                 val color = datos?.let { Color(it.color) } ?: Paleta.Tonal
                 MuestraFondo(FondoTarjeta.DIFUMINADO, fondo, datos?.portada, Brush.linearGradient(listOf(color, color))) { fondo = it }
@@ -150,13 +186,18 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
             ) {
                 DestinoEnvio("Copiar enlace", Iconos.Enlace) { envio.copiar(enlace); if (Build.VERSION.SDK_INT < 33) aviso("Enlace copiado"); alCerrar() }
                 envio.instagram?.let { p ->
-                    DestinoEnvio("Stories", null, p) { mandar { f -> envio.copiar(enlace); envio.aStories(f).also { if (it) aviso("Enlace copiado: pégalo con el sticker de enlace") } } }
+                    DestinoEnvio("Stories", null, p) { mandar { f -> envio.copiar(enlace); envio.aStories(f).also { if (it) aviso(if (f.extension == "mp4") "Enlace copiado. Añade la canción con el sticker de música" else "Enlace copiado: pégalo con el sticker de enlace") } } }
                 }
                 envio.whatsapp?.let { p -> DestinoEnvio("WhatsApp", null, p) { mandar { envio.aWhatsApp(it, envio.texto(c, enlace)) } } }
                 DestinoEnvio("SMS", Iconos.Mensaje) { if (envio.porSms(envio.texto(c, enlace))) alCerrar() else aviso("No hay app de mensajes") }
-                if (Build.VERSION.SDK_INT >= 29) DestinoEnvio("Guardar imagen", Iconos.Descargar) {
+                if (Build.VERSION.SDK_INT >= 29) DestinoEnvio(if (esVideo) "Guardar vídeo" else "Guardar imagen", Iconos.Descargar) {
                     val b = tarjeta ?: return@DestinoEnvio
-                    ambito.launch { aviso(if (withContext(Dispatchers.IO) { envio.aGaleria(b, "${c.titulo} - ${c.artista}") }) "Guardada en tu galería" else "No se pudo guardar") }
+                    if (esperando) return@DestinoEnvio
+                    ambito.launch {
+                        val f = if (esVideo) esperarVideo() else null
+                        val nombre = "${c.titulo} - ${c.artista}"
+                        aviso(if (withContext(Dispatchers.IO) { if (f != null) envio.videoAGaleria(f, nombre) else envio.aGaleria(b, nombre) }) "Guardado en tu galería" else "No se pudo guardar")
+                    }
                 }
                 DestinoEnvio("Más", Iconos.Mas3) { mandar { envio.aOtras(it, envio.texto(c, enlace)) } }
             }
