@@ -90,8 +90,9 @@ private fun FilaDeslizador(titulo: String, valorTexto: String, valor: Float, ran
 
 /** Menú principal de Ajustes. */
 @Composable
-fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: () -> Unit, alEstadisticas: () -> Unit, alEcualizador: () -> Unit, alSonido: () -> Unit, alTele: () -> Unit, alOverlay: (() -> Unit)? = null, alYouTube: (() -> Unit)? = null) {
+fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: () -> Unit, alEstadisticas: () -> Unit, alEcualizador: () -> Unit, alSonido: () -> Unit, alTele: () -> Unit, alOverlay: (() -> Unit)? = null, alYouTube: (() -> Unit)? = null, cabecera: (@Composable () -> Unit)? = null) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp))) {
+        if (cabecera != null) item(key = "cabecera") { cabecera() }
         // Ignis Tube: ajustes de YouTube Music, en su propia sección.
         if (alYouTube != null) {
             item { Seccion("YouTube Music") }
@@ -112,7 +113,7 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
                 FilaAjuste(Iconos.Altavoz, "Sonido", "Normalización, fundido, silencios, velocidad y salida USB", alSonido)
                 if (alOverlay != null) FilaAjuste(Iconos.Siguiente, "Mini controlador flotante", "Anterior, pausa y siguiente sobre Waze, Google Maps…", alOverlay)
                 FilaAjuste(Iconos.Ecualizador, "Ecualizador", "Presets y ajuste por bandas", alEcualizador)
-                FilaAjuste(Iconos.Estadisticas, "Estadísticas de escucha", "Lo que más escuchas, solo en este móvil", alEstadisticas)
+                FilaAjuste(Iconos.Estadisticas, "Estadísticas de escucha", if (dev.arranque.musica.tele.Tele.activa) "Lo que más escuchas en esta tele" else "Lo que más escuchas, solo en este móvil", alEstadisticas)
                 if (!dev.arranque.musica.tele.Tele.activa) FilaAjuste(Iconos.Compartir, "Compartir con la tele", "Tu biblioteca en Google TV por la red de casa", alTele)
             }
         }

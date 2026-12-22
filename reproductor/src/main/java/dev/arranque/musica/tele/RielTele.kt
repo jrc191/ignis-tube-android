@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +50,7 @@ import dev.arranque.musica.presentation.Iconos
 import dev.arranque.musica.presentation.Manrope
 import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.Portada
+import dev.arranque.musica.presentation.esCristal
 import dev.arranque.musica.presentation.esEscena
 import dev.arranque.musica.presentation.vidrio
 
@@ -88,7 +88,7 @@ fun RielTele(
         if (velo > 0f) Box(
             Modifier.wrapContentWidth(Alignment.Start, unbounded = true).fillMaxHeight().width(ANCHO_ABIERTA + 260.dp)
                 .graphicsLayer { alpha = velo }
-                .background(Brush.horizontalGradient(0f to Color.Black, 0.55f to Color.Black.copy(alpha = 0.92f), 1f to Color.Transparent)),
+                .background(Brush.horizontalGradient(0f to Color.Black, 0.5f to Color.Black, 1f to Color.Transparent)),
         )
         Column(
             Modifier.wrapContentWidth(Alignment.Start, unbounded = true).fillMaxHeight().padding(start = 8.dp, top = 10.dp, bottom = 10.dp)
@@ -96,7 +96,7 @@ fun RielTele(
                 // Entrar desde el contenido lleva a la pestaña actual.
                 .focusProperties { onEnter = { (seleccionada?.let { pestanas.getOrNull(it) })?.requestFocus() } }
                 .focusGroup()
-                .width(ancho).then(if (escena) Modifier else Modifier.vidrio(RoundedCornerShape(24.dp)))
+                .width(ancho).then(if (escena) Modifier else (if (esCristal) Modifier.clip(RoundedCornerShape(26.dp)).background(if (abierta) Paleta.Superficie else Color.Transparent).vidrio(RoundedCornerShape(26.dp)) else Modifier.clip(RoundedCornerShape(28.dp)).background(Paleta.Superficie)))
                 .padding(vertical = if (escena) 22.dp else 14.dp, horizontal = 6.dp),
         ) {
             Row(Modifier.height(40.dp).padding(start = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -130,30 +130,23 @@ fun RielTele(
     }
 }
 
-/** Una pestaña: con el foco se rellena del color de acento y lleva un borde, para verla desde el sofá. */
+/** Una pestaña: con el foco se rellena como todo lo demás ([ColoresTele]), para verla desde el sofá. */
 @Composable
 private fun ElementoRiel(icono: ImageVector, titulo: String, activa: Boolean, abierta: Boolean, extra: Modifier, alPulsar: () -> Unit) {
     var foco by remember { mutableStateOf(false) }
     val escena = esEscena
-    val forma = if (escena) RoundedCornerShape(50) else RoundedCornerShape(14.dp)
-    // Escena: lo enfocado es una píldora blanca con el icono en negro; la pestaña en la que se está, en blanco; el resto, gris.
-    val fondo = when {
-        foco && escena -> Color.White
-        foco -> Paleta.Primario.copy(alpha = 0.28f)
-        activa && !escena -> Paleta.Texto.copy(alpha = 0.10f)
-        else -> Color.Transparent
-    }
+    val forma = if (escena) RoundedCornerShape(50) else RoundedCornerShape(if (esCristal) 18.dp else 22.dp)
+    // Escena no rellena la pestaña en la que se está: va en blanco y las demás en gris.
+    val elegida = activa && !escena
     val tinte = when {
-        escena && foco -> Color.Black
-        escena && activa -> Color.White
-        escena -> Paleta.TextoSec
-        foco || activa -> Paleta.Primario
-        else -> Paleta.Texto
+        escena && !foco -> if (activa) Color.White else Paleta.TextoSec
+        esCristal && activa && !foco -> Paleta.Primario
+        else -> ColoresTele.tinta(foco, elegida)
     }
     Row(
         Modifier.fillMaxWidth().padding(vertical = if (escena) 4.dp else 2.dp).height(44.dp).then(extra)
             .onFocusChanged { foco = it.isFocused }
-            .clip(forma).background(fondo).then(if (foco && !escena) Modifier.border(2.dp, Paleta.Primario, forma) else Modifier)
+            .clip(forma).background(ColoresTele.fondo(foco, elegida, Color.Transparent))
             .clickable(interactionSource = null, indication = null, onClick = alPulsar)
             .padding(start = 11.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -173,11 +166,10 @@ private fun Sonando(c: Cancion, abierta: Boolean, alPulsar: () -> Unit) {
     var foco by remember { mutableStateOf(false) }
     val forma = RoundedCornerShape(14.dp)
     val lado: Dp = 36.dp
-    val escena = esEscena
+    val tinta = ColoresTele.tinta(foco, false)
     Row(
         Modifier.fillMaxWidth().onFocusChanged { foco = it.isFocused }.clip(forma)
-            .background(if (foco) (if (escena) Color.White.copy(alpha = 0.16f) else Paleta.Primario.copy(alpha = 0.28f)) else Color.Transparent)
-            .then(if (foco) Modifier.border(2.dp, if (escena) Color.White else Paleta.Primario, forma) else Modifier)
+            .background(ColoresTele.fondo(foco, false, Color.Transparent))
             .clickable(interactionSource = null, indication = null, onClick = alPulsar).padding(4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Start,
     ) {
@@ -185,9 +177,9 @@ private fun Sonando(c: Cancion, abierta: Boolean, alPulsar: () -> Unit) {
         if (abierta) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("SIGUE ESCUCHANDO", fontSize = 10.sp, color = Paleta.TextoSec, fontWeight = FontWeight.Bold)
-                Text(c.titulo, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(c.artista, fontSize = 12.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Sonando", fontSize = 11.sp, color = tinta.copy(alpha = 0.7f), fontWeight = FontWeight.Bold)
+                Text(c.titulo, fontSize = 14.sp, color = tinta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.artista, fontSize = 12.sp, color = tinta.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

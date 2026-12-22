@@ -39,7 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
@@ -190,22 +192,42 @@ fun PantallaExplorar(
     val generos = rememberGeneros()
     // Como en Apple Music: con el campo tocado y vacío, las búsquedas recientes; si no, artistas, novedades y géneros.
     var enfocado by remember { mutableStateOf(false) }
-    val columnas = (LocalConfiguration.current.screenWidthDp / 190).coerceIn(2, 5)
+    // En la tele, el teclado de Escena y Material ocupa media pantalla: caben menos géneros por fila.
+    val columnas = if (tele && !esCristal) (if (esEscena) 3 else 2) else (LocalConfiguration.current.screenWidthDp / 190).coerceIn(2, 5)
     // El buscador flota sobre la lista: lo de debajo pasa por detrás y se desvanece bajo él.
     val densidad = LocalDensity.current
     var altoCampo by remember { mutableStateOf(74.dp) }
 
-    // Ignis Tube TV con el estilo Escena: teclado en rejilla a la izquierda y los resultados a la derecha, sin campo de
-    // texto (el teclado de Android tapaba media pantalla y con el mando costaba).
-    val conTeclado = tele && esEscena
-    Row(Modifier.fillMaxSize()) {
-    if (conTeclado) dev.arranque.musica.tele.TecladoTele(
-        consulta, { sugerir = true; alCambiar(it) }, recientes.lista.toList(), { elegir(it) },
-        Modifier.width(400.dp).fillMaxHeight(),
-    )
-    Box(Modifier.weight(1f).fillMaxHeight()) {
-        LazyColumn(Modifier.fillMaxSize(), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (conTeclado) 32.dp else altoCampo - 4.dp, bottom = 16.dp))) {
-            items(sugerencias, key = { "s-$it" }, contentType = { "sugerencia" }) { q ->
+    // Ignis Tube TV: un buscador para el mando (dictado y teclado en pantalla), sin campo de texto: el teclado de Android
+    // tapaba media pantalla y con el mando costaba. Va a la izquierda o, en Cristal, arriba.
+    val focoResultados = remember { androidx.compose.ui.focus.FocusRequester() }
+    var irAResultados by remember { mutableStateOf(false) }
+    // Al elegir una búsqueda o dictarla, el foco va a los resultados en cuanto llegan.
+    LaunchedEffect(estado, irAResultados) {
+        if (!irAResultados || estado !is BusquedaEnLinea.Lista) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        runCatching { focoResultados.requestFocus() }
+        irAResultados = false
+    }
+    fun elegirEnTele(q: String) { elegir(q); irAResultados = true }
+    val dictado = if (tele) dev.arranque.musica.tele.rememberDictado({ sugerir = false; alCambiar(it) }, ::elegirEnTele) else null
+    val buscador: @Composable (Modifier) -> Unit = { m ->
+        dev.arranque.musica.tele.BuscadorTele(consulta, { sugerir = true; alCambiar(it) }, recientes.lista.toList(), ::elegirEnTele, dictado, m)
+    }
+    Column(Modifier.fillMaxSize()) {
+    if (tele && esCristal) buscador(Modifier)
+    Row(Modifier.fillMaxWidth().weight(1f)) {
+    if (tele && !esCristal) buscador(Modifier.width(if (esEscena) 400.dp else 460.dp).fillMaxHeight())
+    Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = if (tele && esCristal) 12.dp else 0.dp)) {
+        LazyColumn(Modifier.fillMaxSize().then(if (tele) Modifier.focusRequester(focoResultados).focusGroup() else Modifier), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (tele) 28.dp else altoCampo - 4.dp, bottom = 16.dp))) {
+            // En la tele, las sugerencias en una línea y sin el lápiz: un solo botón por cada una.
+            if (tele && sugerencias.isNotEmpty()) item(key = "sugerencias-tele") {
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(sugerencias, key = { it }) { q -> dev.arranque.musica.tele.PildoraTele(q, icono = Iconos.Buscar) { elegirEnTele(q) } }
+                }
+            }
+            if (!tele) items(sugerencias, key = { "s-$it" }, contentType = { "sugerencia" }) { q ->
                 Row(
                     Modifier.fillMaxWidth().clickable { elegir(q) }.padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -265,7 +287,7 @@ fun PantallaExplorar(
                 abrirDisco = verDisco,
             )
         }
-        if (!conTeclado) Box(
+        if (!tele) Box(
             Modifier.fillMaxWidth()
                 .background(Brush.verticalGradient(0f to Paleta.Lienzo, 0.72f to Paleta.Lienzo, 1f to Color.Transparent))
                 .onSizeChanged { altoCampo = with(densidad) { it.height.toDp() } }
@@ -280,8 +302,6 @@ fun PantallaExplorar(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
                     sugerir = false; recientes.anotar(consulta); soltarTeclado()
-                    // Con el mando, «buscar» lleva a los resultados.
-                    if (tele) foco.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)
                 }),
                 shape = if (esCristal) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -291,6 +311,7 @@ fun PantallaExplorar(
                 ),
             )
         }
+    }
     }
     }
 }

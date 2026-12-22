@@ -27,6 +27,8 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.unit.dp
 import dev.arranque.musica.presentation.Paleta
+import dev.arranque.musica.presentation.esCristal
+import dev.arranque.musica.presentation.esEscena
 import kotlinx.coroutines.launch
 
 /**
@@ -107,11 +109,13 @@ object IndicacionFoco : IndicationNodeFactory {
 
         override fun ContentDrawScope.draw() {
             val f = foco.value
+            // El color del foco, el del estilo: blanco en Escena y Cristal (allí sin el aro grueso), el acento en Material.
+            val acento = if (esEscena || esCristal) Paleta.Texto else Paleta.Primario
             if (f <= 0f && !pulsado) { drawContent(); return }
             // Los botones cuadrados pequeños suelen ser redondos (iconos, reproducir): su aro es un círculo.
             val redondo = kotlin.math.abs(size.width - size.height) < 2f && size.width <= 72.dp.toPx()
             val radio = CornerRadius(if (redondo) size.minDimension / 2 else minOf(14.dp.toPx(), size.minDimension / 2))
-            val grosor = GROSOR.toPx()
+            val grosor = if (esCristal) 2.dp.toPx() else GROSOR.toPx()
             val tarjeta = size.minDimension >= LADO_TARJETA.toPx()
             if (tarjeta) {
                 // El contenido encoge hacia su centro lo justo para dejar el hueco y el aro alrededor.
@@ -119,18 +123,18 @@ object IndicacionFoco : IndicationNodeFactory {
                 val s = 1f - (1f - minOf((size.width - 2 * hueco) / size.width, (size.height - 2 * hueco) / size.height)) * f
                 scale(s, s) { this@draw.drawContent() }
             } else {
-                drawRoundRect(Paleta.Primario.copy(alpha = 0.26f * f), cornerRadius = radio)
+                drawRoundRect(acento.copy(alpha = (if (esCristal) 0.22f else 0.18f) * f), cornerRadius = radio)
                 drawContent()
             }
-            if (pulsado) drawRoundRect(Paleta.Primario.copy(alpha = 0.30f), cornerRadius = radio)
+            if (pulsado) drawRoundRect(acento.copy(alpha = 0.30f), cornerRadius = radio)
             if (f > 0f) {
                 drawRoundRect(
-                    Paleta.Primario.copy(alpha = f), topLeft = Offset(grosor / 2, grosor / 2), size = Size(size.width - grosor, size.height - grosor),
+                    acento.copy(alpha = if (esCristal) 0.8f * f else f), topLeft = Offset(grosor / 2, grosor / 2), size = Size(size.width - grosor, size.height - grosor),
                     cornerRadius = radio, style = Stroke(grosor),
                 )
                 // Una línea blanca fina por dentro: así el aro se ve también sobre lo que ya es del color de acento.
                 val fina = 1.5.dp.toPx()
-                drawRoundRect(
+                if (!esEscena && !esCristal) drawRoundRect(
                     Color.White.copy(alpha = 0.9f * f), topLeft = Offset(grosor + fina / 2, grosor + fina / 2),
                     size = Size(size.width - 2 * grosor - fina, size.height - 2 * grosor - fina),
                     cornerRadius = CornerRadius((radio.x - grosor).coerceAtLeast(0f)), style = Stroke(fina),
