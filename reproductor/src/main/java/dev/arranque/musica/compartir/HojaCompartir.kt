@@ -69,9 +69,7 @@ import dev.arranque.musica.presentation.Iconos
 import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.SelectorSegmentado
 import dev.arranque.musica.presentation.TituloHoja
-import dev.arranque.musica.tube.ArtistasEnLinea
 import dev.arranque.musica.tube.imagenApaisada
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,12 +87,12 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
     val ambito = rememberCoroutineScope()
     val envio = remember { EnviarCancion(ctx) }
     var esVideo by remember { mutableStateOf(false) }
-    var fondo by remember { mutableStateOf(FondoTarjeta.IMAGEN) }
+    var fondo by remember { mutableStateOf(FondoTarjeta.DIFUMINADO) }
     var propia by remember { mutableStateOf<Bitmap?>(null) }
     val galeria = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) ambito.launch { leerFoto(ctx, uri)?.let { propia = it; fondo = FondoTarjeta.PROPIA } }
     }
-    // Las imágenes de la tarjeta: la portada y, detrás, una escena del videoclip o la foto del artista.
+    // Las imágenes de la tarjeta: la portada y, para la del vídeo musical, la miniatura del videoclip.
     val datos by produceState<DatosTarjeta?>(null, c.id, videoclip, propia) {
         val portada = CachePortadas.obtener(ctx, c.uri, 900)
         val color = withContext(Dispatchers.Default) { portada?.let { ColorPortada.principal(it) } }?.toArgb() ?: android.graphics.Color.rgb(0x3A, 0x3A, 0x3A)
@@ -102,7 +100,7 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
         fun con(imagen: Bitmap?) = DatosTarjeta(c.titulo, c.artistas.joinToString(", ").ifEmpty { c.artista }, portada, imagen, propia, color, "Ignis Tube", logo)
         // Primero con lo que ya hay, para no esperar a la red.
         if (value == null) value = con(null)
-        value = con(imagenDe(c, videoclip) ?: value?.imagen)
+        value = con(videoclip?.let { imagenApaisada(ReglasVideo.miniatura(it)) } ?: value?.imagen)
     }
     val tarjeta by produceState<Bitmap?>(null, datos, fondo, esVideo) {
         val d = datos ?: return@produceState
@@ -136,10 +134,9 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
             ) { esVideo = it }
             if (!esVideo) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
                 val color = datos?.let { Color(it.color) } ?: Paleta.Tonal
-                MuestraFondo(FondoTarjeta.IMAGEN, fondo, datos?.imagen ?: datos?.portada, Brush.linearGradient(listOf(color, color))) { fondo = it }
+                MuestraFondo(FondoTarjeta.DIFUMINADO, fondo, datos?.portada, Brush.linearGradient(listOf(color, color))) { fondo = it }
                 MuestraFondo(FondoTarjeta.COLOR, fondo, null, Brush.linearGradient(listOf(color, color))) { fondo = it }
                 MuestraFondo(FondoTarjeta.DEGRADADO, fondo, null, Brush.verticalGradient(listOf(color, Color(0xFF121212)))) { fondo = it }
-                MuestraFondo(FondoTarjeta.DIFUMINADO, fondo, null, Brush.radialGradient(listOf(color, color.copy(alpha = 0.35f)))) { fondo = it }
                 MuestraFondo(FondoTarjeta.PROPIA, fondo, propia, Brush.linearGradient(listOf(Paleta.Tonal, Paleta.Tonal)), if (propia == null) Iconos.Mas else null) {
                     // Ya elegida, tocarla otra vez deja cambiarla.
                     if (propia == null || fondo == FondoTarjeta.PROPIA) galeria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -166,16 +163,6 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
             Spacer(Modifier.height(12.dp))
         }
     }
-}
-
-/** La imagen de detrás: una escena del videoclip o, si no hay, la foto del artista. */
-private suspend fun imagenDe(c: Cancion, videoclip: String?): Bitmap? = try {
-    videoclip?.let { ReglasVideo.escenas(it).firstNotNullOfOrNull { url -> imagenApaisada(url) } }
-        ?: c.artistas.firstOrNull()?.let { ArtistasEnLinea.obtener(it) }?.let { a -> (a.banner ?: a.foto)?.let { imagenApaisada(it) } }
-} catch (e: CancellationException) {
-    throw e
-} catch (_: Exception) {
-    null
 }
 
 /** Una foto de la galería, reducida a lo que cabe en la tarjeta y girada como toca. */

@@ -49,21 +49,20 @@ object ReglasVideo {
     private fun palabras(titulo: String) = NombresMusica.normalizar(titulo).split(' ')
 
     /**
-     * Si las escenas de un vídeo (cada una reducida a pocos puntos de brillo, 0–255) son siempre la misma imagen: la
+     * Si los fotogramas de un vídeo (cada uno reducido a pocos puntos de brillo, 0–255) son siempre la misma imagen: la
      * portada quieta con el audio, que no merece ponerse de fondo.
      */
-    fun imagenFija(escenas: List<IntArray>): Boolean {
-        if (escenas.size < 2) return false
-        val a = escenas.first()
-        return escenas.drop(1).all { b -> b.size == a.size && a.indices.sumOf { kotlin.math.abs(a[it] - b[it]) } <= 6 * a.size }
+    fun imagenFija(fotogramas: List<IntArray>): Boolean {
+        if (fotogramas.size < 2) return false
+        val a = fotogramas.first()
+        return fotogramas.drop(1).all { b -> b.size == a.size && a.indices.sumOf { kotlin.math.abs(a[it] - b[it]) } <= 6 * a.size }
     }
 
-    /**
-     * Escenas del videoclip (su miniatura y tres fotogramas, en HD): van pasando detrás del reproductor mientras llega el
-     * vídeo, o en su lugar si el catálogo no lo da.
-     */
-    fun escenas(videoId: String): List<String> =
-        listOf("maxresdefault", "maxres1", "maxres2", "maxres3").map { "https://i.ytimg.com/vi/$videoId/$it.jpg" }
+    /** La miniatura del vídeo, en HD (para la tarjeta de compartir). */
+    fun miniatura(videoId: String): String = "https://i.ytimg.com/vi/$videoId/maxresdefault.jpg"
+
+    /** Tres fotogramas del vídeo, para saber si se mueve ([imagenFija]). */
+    fun fotogramas(videoId: String): List<String> = (1..3).map { "https://i.ytimg.com/vi/$videoId/maxres$it.jpg" }
 
     /**
      * Si el vídeo va al compás de la canción: solo cuando duran casi lo mismo (un videoclip con introducción va por su
@@ -78,12 +77,8 @@ interface VideosEnLinea {
     /** El id del videoclip de la canción en el catálogo, o null si no tiene. */
     suspend fun videoMusical(titulo: String, artistas: List<String>): String?
     /**
-     * El enlace al vídeo (sin sonido) de `videoId`, en el mismo formato que el audio: se pide por trozos. Si el catálogo
-     * solo lo da como lista HLS, el tipo es [HLS] y el enlace, el de la lista.
+     * Descarga el vídeo (sin sonido) de `videoId` en `destino`, según se va viendo: `posicion` dice por dónde va. Acaba
+     * cuando está entero; si el catálogo lo corta antes, lanza una excepción y lo guardado sigue valiendo.
      */
-    suspend fun resolverVideo(videoId: String, renovar: Boolean = false): AudioEnLinea
-
-    companion object {
-        const val HLS = "application/x-mpegURL"
-    }
+    suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, posicion: () -> Long)
 }

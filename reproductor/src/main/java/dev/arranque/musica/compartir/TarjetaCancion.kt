@@ -19,14 +19,13 @@ import java.io.File
 
 /** Fondo de la tarjeta de una canción. */
 enum class FondoTarjeta(val etiqueta: String) {
-    IMAGEN("Imagen"),
     COLOR("Color de la portada"),
     DEGRADADO("Degradado"),
     DIFUMINADO("Portada difuminada"),
     PROPIA("Foto tuya"),
 }
 
-/** Lo que se pinta en la tarjeta. `imagen` es la escena del videoclip o la foto del artista; `propia`, la elegida de la galería. */
+/** Lo que se pinta en la tarjeta. `imagen` es la miniatura del videoclip; `propia`, la elegida de la galería. */
 class DatosTarjeta(
     val titulo: String, val artista: String, val portada: Bitmap?, val imagen: Bitmap?, val propia: Bitmap?, val color: Int, val marca: String, val logo: Drawable?,
 )
@@ -86,7 +85,7 @@ object TarjetaCancion {
 
     private fun pintarFondo(c: Canvas, d: DatosTarjeta, fondo: FondoTarjeta) {
         val todo = RectF(0f, 0f, ANCHO.toFloat(), ALTO.toFloat())
-        val foto = when (fondo) { FondoTarjeta.IMAGEN -> d.imagen ?: d.portada?.let(::difuminada); FondoTarjeta.PROPIA -> d.propia; FondoTarjeta.DIFUMINADO -> d.portada?.let(::difuminada); else -> null }
+        val foto = when (fondo) { FondoTarjeta.PROPIA -> d.propia; FondoTarjeta.DIFUMINADO -> d.portada?.let(::difuminada); else -> null }
         c.drawColor(mezcla(d.color, Color.BLACK, 0.15f))
         when {
             foto != null -> { c.imagen(foto, todo, 0f); c.drawColor(Color.argb(60, 0, 0, 0)) }

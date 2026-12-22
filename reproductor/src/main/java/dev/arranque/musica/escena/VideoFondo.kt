@@ -1,5 +1,6 @@
 package dev.arranque.musica.escena
 
+import android.net.Uri
 import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,18 +35,14 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.BaseDataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.hls.HlsMediaSource
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import dev.arranque.musica.domain.AudioEnLinea
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.ReglasVideo
-import dev.arranque.musica.domain.ResolutorAudio
-import dev.arranque.musica.domain.UriEnLinea
-import dev.arranque.musica.domain.VideosEnLinea
+import dev.arranque.musica.domain.VideoEnDisco
 import dev.arranque.musica.enlinea.YouTubeMusic
-import dev.arranque.musica.player.FabricaDatos
 import dev.arranque.musica.tube.AjustesTube
 import dev.arranque.musica.tube.RedDelMovil
 import dev.arranque.musica.tube.RedYouTube
@@ -53,11 +50,32 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
-/** El vídeo se pide por trozos como el audio, pero con el enlace de la imagen. */
-private object ResolutorVideo : ResolutorAudio {
-    override suspend fun resolver(videoId: String, renovar: Boolean): AudioEnLinea = YouTubeMusic.resolverVideo(videoId, renovar)
+/** Lee el vídeo del archivo en el que se va descargando. */
+@OptIn(UnstableApi::class)
+private class DatosVideo(private val video: VideoEnDisco) : BaseDataSource(false) {
+    private var uri: Uri? = null
+    private var pos = 0L
+
+    override fun open(dataSpec: DataSpec): Long {
+        uri = dataSpec.uri
+        pos = dataSpec.position
+        return C.LENGTH_UNSET.toLong()
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        val n = video.leer(pos, buffer, offset, length)
+        if (n < 0) return C.RESULT_END_OF_INPUT
+        pos += n
+        return n
+    }
+
+    override fun getUri(): Uri? = uri
+    override fun close() { uri = null }
 }
 
 /** Cómo fue el último intento de poner el vídeo, para enseñarlo en Ajustes → YouTube Music (null = aún ninguno). */
@@ -90,59 +108,61 @@ fun rememberVideoclip(c: Cancion): String? {
 
 /**
  * El videoclip de la canción detrás del reproductor del estilo Escena, sin sonido y recortado para llenar la pantalla.
- * `v` sale de [rememberVideoclip] (nunca con ahorro de datos y, con «Solo con Wi-Fi», solo en una red sin coste). Se lee
- * por trozos o, si YouTube solo da la lista HLS, con ella. Aparece fundido cuando ya hay imagen; si no hay vídeo o
- * falla, no se ve nada y queda lo de debajo. Si dura casi lo mismo que la canción, va a su compás (se corrige si se
- * desvía); si no, en bucle por su cuenta. Se pausa con la canción y al salir de la app.
+ * `v` sale de [rememberVideoclip] (nunca con ahorro de datos y, con «Solo con Wi-Fi», solo en una red sin coste). Se
+ * descarga a un archivo temporal según se ve. Aparece fundido cuando ya hay imagen; si no hay vídeo o falla, no se ve nada
+ * y queda lo de debajo. Si dura casi lo mismo que la canción, va a su compás (se corrige si se desvía); si no, o si
+ * YouTube lo corta a mitad, en bucle por su cuenta. Se pausa con la canción y al salir de la app.
  */
 @OptIn(UnstableApi::class)
 @Composable
 fun VideoFondo(v: String, titulo: String, reproduciendo: Boolean, duracionMs: Long, posicion: () -> Long, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    // El enlace se pide antes de crear el reproductor: así se sabe si es HLS y, si falla, no se crea nada.
-    val enlace by produceState<AudioEnLinea?>(null, v) {
-        value = null
-        value = try {
-            withContext(Dispatchers.IO) { YouTubeMusic.resolverVideo(v) }
+    val video = remember(v) { VideoEnDisco(File.createTempFile("videoclip", null, ctx.cacheDir)) }
+    var visible by remember(v) { mutableStateOf(false) }
+    var aspecto by remember(v) { mutableFloatStateOf(16f / 9f) }
+    // Por dónde va el vídeo, para que la descarga no se adelante de más.
+    val visto = remember(v) { AtomicLong() }
+    LaunchedEffect(v) {
+        EstadoVideo.texto = "Cargando el vídeo de «$titulo»…"
+        try {
+            withContext(Dispatchers.IO) {
+                // Los que quedaron si el sistema cerró la app con el reproductor abierto.
+                val viejo = System.currentTimeMillis() - 3_600_000
+                ctx.cacheDir.listFiles { f -> f.name.startsWith("videoclip") && f.lastModified() < viejo }?.forEach { it.delete() }
+                YouTubeMusic.descargarVideo(v, video, visto::get)
+            }
+            video.terminar(entero = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            EstadoVideo.texto = "YouTube no ha dado el vídeo de «$titulo»: se ven sus escenas (${e.cause?.message ?: e.message ?: e.javaClass.simpleName})"
-            null
+            video.terminar(entero = false)
+            val causa = (e.message ?: e.javaClass.simpleName).take(300)
+            EstadoVideo.texto = if (video.hastaMs > 0) "YouTube ha cortado el vídeo de «$titulo» a los ${video.hastaMs / 1000} s: se repite hasta ahí ($causa)"
+            else "YouTube no ha dado el vídeo de «$titulo»: queda la portada ($causa)"
         }
     }
-    val origen = enlace?.takeIf { it.videoId == v } ?: return
-    var visible by remember(v) { mutableStateOf(false) }
-    var aspecto by remember(v) { mutableFloatStateOf(16f / 9f) }
     val jugador = remember(v) {
-        ExoPlayer.Builder(ctx)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(FabricaDatos(ctx, ResolutorVideo)))
-            .build().apply {
-                volume = 0f
-                // Solo la imagen, y como mucho a 480p también cuando la lista HLS ofrece más.
-                trackSelectionParameters = trackSelectionParameters.buildUpon()
-                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).setMaxVideoSize(854, 854).build()
-                repeatMode = Player.REPEAT_MODE_ONE
-                if (origen.mime == VideosEnLinea.HLS) setMediaSource(
-                    HlsMediaSource.Factory(DefaultHttpDataSource.Factory().setDefaultRequestProperties(origen.cabeceras)).createMediaSource(MediaItem.fromUri(origen.url)),
-                )
-                else setMediaItem(MediaItem.fromUri(UriEnLinea.ESQUEMA + v))
-                prepare()
-            }
+        ExoPlayer.Builder(ctx).build().apply {
+            volume = 0f
+            repeatMode = Player.REPEAT_MODE_ONE
+            setMediaSource(ProgressiveMediaSource.Factory { DatosVideo(video) }.createMediaSource(MediaItem.fromUri("videoclip:$v")))
+            prepare()
+        }
     }
     DisposableEffect(jugador) {
         val oyente = object : Player.Listener {
-            override fun onRenderedFirstFrame() { visible = true; EstadoVideo.texto = "Vídeo de «$titulo» en marcha" }
+            override fun onRenderedFirstFrame() { visible = true; if (video.cortadoEnMs == null) EstadoVideo.texto = "Vídeo de «$titulo» en marcha" }
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) aspecto = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
             }
             override fun onPlayerError(error: PlaybackException) {
                 visible = false
-                EstadoVideo.texto = "El vídeo de «$titulo» ha fallado: se ven sus escenas (${error.errorCodeName})"
+                // Si no ha llegado nada, el motivo bueno es el de la descarga.
+                if (video.hastaMs > 0) EstadoVideo.texto = "El vídeo de «$titulo» ha fallado: queda la portada (${error.errorCodeName})"
             }
         }
         jugador.addListener(oyente)
-        onDispose { jugador.removeListener(oyente); jugador.release() }
+        onDispose { jugador.removeListener(oyente); video.close(); jugador.release() }
     }
     // Fuera de la app (o con la pantalla apagada) no se decodifica nada.
     var enPrimerPlano by remember { mutableStateOf(true) }
@@ -161,15 +181,18 @@ fun VideoFondo(v: String, titulo: String, reproduciendo: Boolean, duracionMs: Lo
     LaunchedEffect(jugador) {
         var primera = true
         while (true) {
-            val dv = jugador.duration
-            val alCompas = ReglasVideo.sincronizar(duracion, dv)
+            val fin = video.cortadoEnMs
+            val p = posicionActual()
+            // Cortado a mitad, va al compás solo mientras la canción no pase de ahí.
+            val alCompas = ReglasVideo.sincronizar(duracion, jugador.duration) && (fin == null || p < fin - 1_500)
             jugador.repeatMode = if (alCompas) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
             if (alCompas) {
-                val p = posicionActual()
-                if (primera || abs(jugador.currentPosition - p) > 700) { jugador.seekTo(p); primera = false }
-            }
+                // Mientras no ha llegado lo de ahora, se ve desde el principio.
+                if (p + 1_000 < video.hastaMs && (primera || abs(jugador.currentPosition - p) > 700)) { jugador.seekTo(p); primera = false }
+            } else if (fin != null && jugador.currentPosition >= fin - 500) jugador.seekTo(0)
+            visto.set(if (alCompas) p else jugador.currentPosition)
             jugador.playWhenReady = sonando
-            delay(1000)
+            delay(if (fin == null) 1_000 else 250)
         }
     }
     val alfa by animateFloatAsState(if (visible) 1f else 0f, tween(700), label = "video-fondo")

@@ -102,8 +102,6 @@ dependencies {
     implementation(project(":motor"))
     implementation(project(":enlinea"))
     implementation("androidx.media3:media3-session:1.11.1")
-    // Fuente común con la app del móvil, que lee el videoclip también como lista HLS.
-    implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
 }

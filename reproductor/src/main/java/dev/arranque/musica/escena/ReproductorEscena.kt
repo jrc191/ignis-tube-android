@@ -90,7 +90,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Reproductor del móvil con el estilo Escena, como el de las apps de música: la primera pantalla es el videoclip de la
- * canción sin sonido (si se puede, ver [VideoFondo]) o, si no, la foto del artista o la portada, a pantalla completa; abajo
+ * canción sin sonido (si se puede, ver [VideoFondo]) o, si no, la portada, a pantalla completa; abajo
  * la portada pequeña con el título, ⊕ para favoritas, la barra fina, los botones (aleatorio, anterior, reproducir en un
  * círculo blanco, siguiente, temporizador) y la salida de audio, compartir y la cola. Al bajar aparecen tarjetas: la
  * letra, el artista, sus conciertos, los créditos y lo que suena a continuación; y arriba se queda una barra del color de
@@ -175,7 +175,7 @@ private fun Principal(
     val favoritos by rep.favoritos.collectAsState()
     val favorita = c.id in favoritos
     Box(Modifier.fillMaxWidth().height(alto)) {
-        FondoReproductor(c, e, rep, artista, videoclip)
+        FondoReproductor(c, e, rep, videoclip)
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(

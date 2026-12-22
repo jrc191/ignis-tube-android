@@ -878,7 +878,7 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
             Tarjeta {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        "Con el estilo Escena, el videoclip de la canción va sin sonido detrás del reproductor (hasta 480p). Si YouTube no lo da, pasan sus escenas. Con «Ahorro de datos» no se pone nunca.",
+                        "Con el estilo Escena, el videoclip de la canción va sin sonido detrás del reproductor (hasta 480p). Si no hay o YouTube no lo da, queda la portada. Con «Ahorro de datos» no se pone nunca.",
                         fontSize = 13.sp, color = Paleta.TextoSec,
                     )
                     Spacer(Modifier.height(12.dp))
