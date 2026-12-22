@@ -172,6 +172,7 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                 ) { rep.marcarBucle() } else null,
                 if (e.indice in 0 until e.cola.lastIndex) Accion("Transición con la siguiente", Iconos.Orden) { dialogoTransicion = true } else null,
                 Accion("Ecualizador", Iconos.Ecualizador) { sub = SubVista.EQ },
+                if (dev.arranque.musica.tele.Tele.activa) Accion("Salida de audio", Iconos.Altavoz) { dialogoSalida = true } else null,
                 Accion("Buscar o escribir letra", Iconos.Letra) { dialogoBuscarLetra = true },
                 letraActual?.let { l -> Accion(if (l.sincronizada) "Ajustar la sincronización de la letra" else "Sincronizar la letra", Iconos.Sincronizar) { escribirLetra = false; sub = SubVista.SINCRONIZAR } },
             ),
@@ -260,8 +261,8 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                 label = "subvista",
             ) { subActual ->
             when (subActual) {
-                // Ignis Tube TV con el estilo Escena: el reproductor de las apps de música de la tele.
-                SubVista.PRINCIPAL -> if (dev.arranque.musica.tele.Tele.activa && esEscena) dev.arranque.musica.tele.ReproductorTeleEscena(
+                // Ignis Tube TV: su propio reproductor, hecho para el mando, en los tres estilos.
+                SubVista.PRINCIPAL -> if (dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.tele.ReproductorTele(
                     c, e, rep, letraVisible, alCola = { sub = SubVista.COLA }, alArtista = { onArtista(c) },
                     alMenu = { menuPrincipal() }, alLetra = { letraVisible = !letraVisible },
                 ) { LetraEnPantalla(c, e, rep, { dialogoBuscarLetra = true }, { escribirLetra = true; sub = SubVista.SINCRONIZAR }) }
@@ -746,9 +747,13 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
     if (l == null) {
         val buscando by rep.buscandoLetra.collectAsState()
         val sinLetra by rep.sinLetraAuto.collectAsState()
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Iconos.Letra, null, Modifier.size(56.dp), tint = Paleta.TextoSec)
-            Spacer(Modifier.height(10.dp))
+        // En la tele el hueco de la letra es bajo: sin el icono grande caben los dos botones.
+        val enTele = dev.arranque.musica.tele.Tele.activa
+        Column(Modifier.fillMaxSize().padding(if (enTele) 4.dp else 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = if (enTele && esEscena) Alignment.Start else Alignment.CenterHorizontally) {
+            if (!enTele) {
+                Icon(Iconos.Letra, null, Modifier.size(56.dp), tint = Paleta.TextoSec)
+                Spacer(Modifier.height(10.dp))
+            }
             if (buscando) {
                 Text("Buscando la letra…", color = Paleta.TextoSec, fontSize = 16.sp)
                 Spacer(Modifier.height(12.dp))
@@ -802,7 +807,9 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
                 )
             }
         }
-        if (l.sincronizada) Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 24.dp).clip(RoundedCornerShape(50)).background(Color(0x33000000)), verticalAlignment = Alignment.CenterVertically) {
+        // En la tele, el desfase se ajusta en Ajustes, Letra: aquí le quitaba sitio a los versos.
+        if (dev.arranque.musica.tele.Tele.activa) Unit
+        else if (l.sincronizada) Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 24.dp).clip(RoundedCornerShape(50)).background(Color(0x33000000)), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { rep.ajustarDesfase(-500) }) { Text("−0,5 s", color = Paleta.Texto) }
             Text("Desfase: ${"%.1f".format(desfase / 1000f)} s", color = Paleta.Secundario, fontSize = 13.sp)
             TextButton(onClick = { rep.ajustarDesfase(500) }) { Text("+0,5 s", color = Paleta.Texto) }

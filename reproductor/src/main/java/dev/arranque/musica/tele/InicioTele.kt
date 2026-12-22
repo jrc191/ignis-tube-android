@@ -4,7 +4,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,10 +20,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import dev.arranque.musica.presentation.esCristal
+import dev.arranque.musica.presentation.mezclar
+import dev.arranque.musica.inicio.formaTarjeta
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,12 +44,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +80,9 @@ import dev.arranque.musica.tube.IconosTube
 import dev.arranque.musica.tube.ImagenEnLinea
 import kotlinx.coroutines.delay
 
+/** Dónde estaba el foco en Inicio («fila|tarjeta»): al volver de una lista o del reproductor, se vuelve ahí. */
+private var ultimaTarjeta: String? = null
+
 private class Fila(val titulo: String, val tarjetas: List<Tarjeta>)
 
 /**
@@ -87,6 +100,9 @@ fun InicioTele(
     acciones: AccionesInicio,
     alConectar: () -> Unit,
     alExplorar: () -> Unit,
+    alHistorial: () -> Unit,
+    alEstadisticas: () -> Unit,
+    alEcualizador: () -> Unit,
 ) {
     val emparejado by Tele.emparejado.collectAsState()
     val estadoMovil by Tele.estado.collectAsState()
@@ -132,47 +148,44 @@ fun InicioTele(
     }
     val primera = remember { FocusRequester() }
     // Al entrar, el foco va a la primera tarjeta (no a la barra lateral), como en las apps de la tele.
-    LaunchedEffect(filas.isNotEmpty()) { if (filas.isNotEmpty()) runCatching { primera.requestFocus() } }
+    // Volviendo de otra pantalla, a la tarjeta en la que se estaba.
+    val estadoFilas = rememberLazyListState()
+    val volverA = remember(filas.isNotEmpty()) {
+        ultimaTarjeta?.takeIf { u -> filas.any { f -> f.tarjetas.any { "${f.titulo}|${it.clave}" == u } } } ?: filas.firstOrNull()?.let { "${it.titulo}|${it.tarjetas.firstOrNull()?.clave}" }
+    }
+    LaunchedEffect(filas.isNotEmpty()) {
+        if (filas.isEmpty()) return@LaunchedEffect
+        val fila = filas.indexOfFirst { volverA?.startsWith("${it.titulo}|") == true }
+        if (fila > 0) { estadoFilas.scrollToItem(fila); withFrameNanos { } }
+        runCatching { primera.requestFocus() }
+    }
 
     Box(Modifier.fillMaxSize().background(Paleta.Lienzo)) {
-        // Fondo: la imagen de lo enfocado a la derecha, fundida con el fondo hacia la izquierda y hacia abajo.
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val lado = maxHeight * 0.9f
-            Crossfade(fondo, Modifier.align(Alignment.TopEnd), label = "fondo-inicio-tele") { img ->
-                Box(Modifier.size(lado * 1.4f, lado).clipToBounds()) { ImagenFondo(img, lado * 1.4f) }
-            }
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0.25f to Paleta.Lienzo, 0.7f to Paleta.Lienzo.copy(alpha = 0.35f), 1f to Color.Transparent)))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 0.62f to Paleta.Lienzo)))
-        }
+        val material = !esEscena && !esCristal
+        // Material lo lleva en su propia tarjeta; en los otros dos, la imagen va detrás de todo.
+        if (!material) FondoDestacado(fondo, Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize()) {
-            // Lo enfocado, a lo grande.
-            Column(Modifier.fillMaxWidth().height(if (esEscena) 250.dp else 210.dp).padding(start = 32.dp, top = if (esEscena) 64.dp else 40.dp, end = 32.dp)) {
-                destacada?.let { d ->
-                    // Escena: el título aún más grande y grueso, apretado, como en las apps de música de la tele.
-                    val escena = esEscena
-                    Text(d.etiqueta, fontSize = if (escena) 17.sp else 15.sp, color = if (escena) Paleta.Texto else Paleta.TextoSec, fontWeight = if (escena) FontWeight.Bold else FontWeight.SemiBold)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        d.titulo, fontSize = if (escena) 54.sp else 42.sp, fontWeight = if (escena) FontWeight.ExtraBold else FontWeight.Bold, fontFamily = Manrope,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = if (escena) 58.sp else 46.sp,
-                        letterSpacing = if (escena) (-1).sp else androidx.compose.ui.unit.TextUnit.Unspecified,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(d.subtitulo, fontSize = if (escena) 17.sp else 16.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+            if (material) Box(Modifier.padding(start = 28.dp, end = 32.dp, top = 76.dp, bottom = 18.dp).fillMaxWidth().height(150.dp).clip(RoundedCornerShape(32.dp)).background(Paleta.ContenedorPrimario)) {
+                Crossfade(fondo, Modifier.align(Alignment.CenterEnd), label = "fondo-inicio-tele") { img -> Box(Modifier.size(300.dp, 150.dp).clipToBounds()) { ImagenFondo(img, 300.dp) } }
+                Box(Modifier.align(Alignment.CenterEnd).size(301.dp, 150.dp).background(Brush.horizontalGradient(listOf(Paleta.ContenedorPrimario, Color.Transparent))))
+                destacada?.let { Destacado(it, Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = 220.dp), 34) }
             }
-            LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 40.dp)) {
+            else Box(Modifier.fillMaxWidth().height(if (esEscena) 250.dp else 236.dp).padding(start = 32.dp, end = 32.dp, bottom = 20.dp), contentAlignment = Alignment.BottomStart) {
+                destacada?.let { Destacado(it, Modifier, if (esEscena) 54 else 44) }
+            }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = estadoFilas, contentPadding = PaddingValues(bottom = 40.dp)) {
                 filas.forEachIndexed { n, f ->
                     item(key = "fila-${f.titulo}") {
                         Column {
                             Text(
-                                f.titulo, Modifier.padding(start = 32.dp, top = if (n == 0) 0.dp else 18.dp, bottom = 10.dp),
+                                f.titulo, Modifier.padding(start = if (esCristal) 28.dp else 33.dp, top = if (n == 0) 0.dp else 18.dp, bottom = 10.dp),
                                 fontSize = if (esEscena) 22.sp else 20.sp, fontWeight = if (esEscena) FontWeight.ExtraBold else FontWeight.Bold, fontFamily = Manrope,
                             )
-                            LazyRow(contentPadding = PaddingValues(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            val desde = f.tarjetas.indexOfFirst { "${f.titulo}|${it.clave}" == volverA }.coerceAtLeast(0)
+                            LazyRow(state = rememberLazyListState(desde), contentPadding = PaddingValues(horizontal = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(f.tarjetas, key = { it.clave }, contentType = { "tarjeta" }) { t ->
-                                    val req = if (n == 0 && t === f.tarjetas.first()) Modifier.focusRequester(primera) else Modifier
-                                    TarjetaTele(t, req) { enfocada = t }
+                                    val req = if ("${f.titulo}|${t.clave}" == volverA) Modifier.focusRequester(primera) else Modifier
+                                    TarjetaTele(t, req) { enfocada = t; ultimaTarjeta = "${f.titulo}|${t.clave}" }
                                 }
                             }
                         }
@@ -180,45 +193,89 @@ fun InicioTele(
                 }
             }
         }
+        // Arriba a la derecha, los atajos del Inicio del móvil: se llega subiendo desde la primera fila.
+        Row(Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 32.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val reposo = if (material) Paleta.Tonal else Paleta.Lienzo.copy(alpha = 0.55f)
+            if (todas.isNotEmpty()) PildoraTele("Aleatorio", icono = Iconos.Aleatorio, reposo = reposo) { rep.reproducir(mezclar(todas), 0) }
+            PildoraTele("Historial", icono = Iconos.Historial, reposo = reposo, alPulsar = alHistorial)
+            PildoraTele("Estadísticas", icono = Iconos.Estadisticas, reposo = reposo, alPulsar = alEstadisticas)
+            PildoraTele("Ecualizador", icono = Iconos.Ecualizador, reposo = reposo, alPulsar = alEcualizador)
+        }
     }
 }
 
+/** Lo enfocado, a lo grande: su fila, su título y de qué va. */
+@Composable
+private fun Destacado(d: Tarjeta, modifier: Modifier, tamano: Int) = Column(modifier) {
+    Text(d.etiqueta, fontSize = if (esEscena) 17.sp else 15.sp, color = if (esEscena) Paleta.Texto else if (esCristal) Paleta.TextoSec else Paleta.Secundario, fontWeight = if (esEscena) FontWeight.Bold else FontWeight.SemiBold)
+    Spacer(Modifier.height(4.dp))
+    Text(
+        d.titulo, fontSize = tamano.sp, lineHeight = (tamano * 1.08f).sp, fontWeight = if (esEscena) FontWeight.ExtraBold else FontWeight.Bold, fontFamily = Manrope,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, letterSpacing = (-1).sp,
+    )
+    Spacer(Modifier.height(4.dp))
+    Text(d.subtitulo, fontSize = 17.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** La imagen de lo enfocado: en Escena, a la derecha; en Cristal, a todo el ancho. Fundida con el fondo hacia el texto y las filas. */
+@Composable
+private fun FondoDestacado(img: Imagen?, modifier: Modifier) = BoxWithConstraints(modifier) {
+    val alto = maxHeight * if (esCristal) 0.82f else 0.9f
+    val ancho = if (esCristal) maxWidth else alto * 1.4f
+    Box(Modifier.align(Alignment.TopEnd).size(ancho, alto)) {
+        Crossfade(img, label = "fondo-inicio-tele") { Box(Modifier.size(ancho, alto).clipToBounds()) { ImagenFondo(it, ancho) } }
+        Box(
+            Modifier.fillMaxSize().background(
+                if (esCristal) Brush.horizontalGradient(0f to Paleta.Lienzo, 0.65f to Paleta.Lienzo.copy(alpha = 0.15f))
+                else Brush.horizontalGradient(0f to Paleta.Lienzo, 0.55f to Paleta.Lienzo.copy(alpha = 0.25f), 1f to Color.Transparent),
+            ),
+        )
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Paleta.Lienzo.copy(alpha = 0.35f), 0.25f to Color.Transparent, 0.62f to Paleta.Lienzo.copy(alpha = 0.75f), 0.9f to Paleta.Lienzo)))
+    }
+}
+
+/**
+ * Una tarjeta de la tele. El foco, el de su estilo: en Escena y Material, un aro separado (blanco o del acento) con su misma
+ * forma; en Cristal, la tarjeta se levanta sin aro, como en Apple TV. Mantener pulsado abre el menú, si lo tiene.
+ */
 @Composable
 internal fun TarjetaTele(t: Tarjeta, extra: Modifier, alEnfocar: () -> Unit) {
     var foco by remember { mutableStateOf(false) }
-    val escena = esEscena
-    val escala by animateFloatAsState(if (foco) (if (escena) 1.05f else 1.08f) else 1f, label = "escala-tarjeta-tele")
-    val forma: Shape = if (t.redonda) CircleShape else RoundedCornerShape(if (escena) 6.dp else 10.dp)
-    // Escena: el foco es un aro blanco, como en las apps de música de la tele (el verde se reserva para lo que suena).
-    val aro = if (escena) Color.White else Paleta.Primario
-    Column(Modifier.width(150.dp).padding(top = 6.dp)) {
-        // El foco: la tarjeta crece y lleva un aro del color de acento con su misma forma (también en las redondas, donde
-        // el borde cuadrado de la indicación quedaba recortado y casi no se veía).
+    val cristal = esCristal
+    val escala by animateFloatAsState(if (foco) (if (cristal) 1.13f else 1.06f) else 1f, spring(dampingRatio = 0.72f, stiffness = 600f), label = "escala-tarjeta-tele")
+    val forma = formaTarjeta(t.redonda)
+    Column(Modifier.width(150.dp).padding(top = if (cristal) 12.dp else 6.dp), horizontalAlignment = if (t.redonda && !cristal) Alignment.CenterHorizontally else Alignment.Start) {
         Box(
-            Modifier.graphicsLayer { scaleX = escala; scaleY = escala }.then(extra)
+            Modifier.graphicsLayer {
+                scaleX = escala; scaleY = escala
+                if (cristal && foco) { shadowElevation = 24.dp.toPx(); shape = forma }
+            }.then(extra)
                 .onFocusChanged { foco = it.isFocused; if (it.isFocused) alEnfocar() }
-                .then(if (foco) Modifier.border(3.dp, aro, forma).padding(5.dp) else Modifier.padding(5.dp))
-                .clip(forma).clickable(interactionSource = null, indication = null, onClick = t.alPulsar),
+                .then(if (foco && !cristal) Modifier.border(3.dp, if (esEscena) Color.White else Paleta.Primario, forma).padding(6.dp) else Modifier.padding(if (cristal) 0.dp else 5.dp))
+                // Cristal: solo un filo de luz; sobre negro, una portada oscura levantada no se distinguía desde el sofá.
+                .then(if (foco && cristal) Modifier.drawWithContent { drawContent(); drawOutline(forma.createOutline(size, layoutDirection, this), Color.White.copy(alpha = 0.75f), style = Stroke(2.dp.toPx())) } else Modifier)
+                .clip(forma).combinedClickable(interactionSource = null, indication = null, onLongClick = t.alMantener, onClick = t.alPulsar),
         ) {
-            ImagenTarjeta(t, 140.dp, if (t.redonda) forma else RoundedCornerShape(if (escena) 4.dp else 10.dp))
+            ImagenTarjeta(t, if (cristal) 150.dp else 140.dp)
             t.icono?.let { ic ->
-                Box(Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Paleta.Lienzo.copy(alpha = 0.75f)).padding(5.dp)) {
+                Box(Modifier.align(if (t.redonda) Alignment.BottomCenter else Alignment.BottomStart).padding(8.dp).clip(CircleShape).background(Paleta.Lienzo.copy(alpha = 0.75f)).padding(5.dp)) {
                     Icon(ic, null, Modifier.size(16.dp), tint = Paleta.Primario)
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(t.titulo, fontSize = 14.sp, fontWeight = if (foco) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (foco) Paleta.Texto else Paleta.Texto.copy(alpha = 0.85f))
-        Text(t.subtitulo, fontSize = 12.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(if (cristal) 14.dp else 8.dp))
+        val margen = if (cristal || t.redonda) Modifier else Modifier.padding(start = 5.dp) // a plomo con la imagen
+        Text(t.titulo, margen, fontSize = 14.sp, fontWeight = if (foco) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (foco) Paleta.Texto else Paleta.Texto.copy(alpha = 0.8f))
+        Text(t.subtitulo, margen, fontSize = 12.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun ImagenTarjeta(t: Tarjeta, lado: Dp, forma: Shape) {
+private fun ImagenTarjeta(t: Tarjeta, lado: Dp) {
     when (val i = t.imagen) {
-        is Imagen.DeCancion -> Portada(i.uri, lado, lado = 300, esquina = if (t.redonda) lado / 2 else if (esEscena) 4.dp else 10.dp)
-        is Imagen.DeUrl -> if (i.url != null) ImagenEnLinea(i.url, lado, forma, null)
-        else Box(Modifier.size(lado).clip(forma).background(Brush.linearGradient(listOf(Paleta.Primario.copy(alpha = 0.55f), Paleta.Elevada))), contentAlignment = Alignment.Center) {
+        is Imagen.DeCancion -> Portada(i.uri, lado, lado = 300, esquina = 0.dp)
+        is Imagen.DeUrl -> if (i.url != null) ImagenEnLinea(i.url, lado, RectangleShape, null)
+        else Box(Modifier.size(lado).background(Brush.linearGradient(listOf(Paleta.Primario.copy(alpha = 0.55f), Paleta.Elevada))), contentAlignment = Alignment.Center) {
             Icon(t.icono ?: Iconos.Nota, null, Modifier.size(lado / 3), tint = Paleta.Texto)
         }
     }

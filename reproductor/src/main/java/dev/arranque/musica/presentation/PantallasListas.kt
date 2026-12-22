@@ -76,26 +76,33 @@ fun DetalleLista(
     // El selector de fotos del sistema no pide permisos: la app solo recibe la imagen que elijas.
     val elegirFoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) bib.fijarPortadaLista(id, uri.toString()) }
     val exportar = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/x-mpegurl")) { uri -> if (uri != null) bib.exportarM3u(id, uri.toString()) }
+    val tele = dev.arranque.musica.tele.Tele.activa
     val pedirFoto = { elegirFoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 
     contenido(
         {
-            Box(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = pedirFoto)) {
+            // En la tele no se pulsa (la foto se cambia en «Editar»): el foco va directo a «Reproducir».
+            Box(Modifier.clip(RoundedCornerShape(14.dp)).then(if (tele) Modifier else Modifier.clickable(onClick = pedirFoto))) {
                 val foto = lista.portada
                 if (foto != null) ImagenArchivo(foto, 200.dp, 14.dp) else Portada(lista.portadaUri ?: canciones.firstOrNull()?.uri, 200.dp, lado = 500, esquina = 14.dp)
             }
         },
         {
             if (lista.descripcion.isNotBlank()) Text(lista.descripcion, Modifier.padding(top = 6.dp), color = Paleta.TextoSec, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 5, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (tele) dev.arranque.musica.tele.FilaBotonesTele {
+                dev.arranque.musica.tele.PildoraTele("Añadir canciones", icono = Iconos.ListaMas, alPulsar = alAnadir)
+                dev.arranque.musica.tele.PildoraTele("Descubrir", icono = Iconos.Descubrir, alPulsar = alDescubrir)
+                dev.arranque.musica.tele.PildoraTele("Editar", icono = Iconos.Editar) { editar = true }
+            }
+            if (!tele) Spacer(Modifier.height(10.dp))
+            if (!tele) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BotonContorno(onClick = alAnadir) { Icon(Iconos.ListaMas, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Añadir canciones") }
                 BotonContorno(onClick = { editar = true }) { Icon(Iconos.Editar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Editar") }
             }
             // Tarjetas con canciones parecidas a las de la lista: a la derecha se añaden, a la izquierda se descartan.
-            Spacer(Modifier.height(8.dp))
-            BotonTonal(onClick = alDescubrir) { Icon(Iconos.Descubrir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Descubrir canciones") }
-            if (canciones.isNotEmpty()) TextButton(onClick = { exportar.launch(lista.nombre.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".m3u") }) { Text("Exportar como .m3u", color = Paleta.Secundario, fontSize = 13.sp) }
+            if (!tele) Spacer(Modifier.height(8.dp))
+            if (!tele) BotonTonal(onClick = alDescubrir) { Icon(Iconos.Descubrir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Descubrir canciones") }
+            if (canciones.isNotEmpty() && !tele) TextButton(onClick = { exportar.launch(lista.nombre.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".m3u") }) { Text("Exportar como .m3u", color = Paleta.Secundario, fontSize = 13.sp) }
             if (canciones.isEmpty()) Text("La lista está vacía. Pulsa «Añadir canciones» para elegir varias de golpe, o «Descubrir canciones» para ir decidiendo una a una.", Modifier.padding(top = 10.dp), color = Paleta.TextoSec, fontSize = 13.sp, textAlign = TextAlign.Center)
         },
         { MezclaDeLaColeccion(dev.arranque.musica.domain.ClaveMezcla.lista(id), canciones, rep, alEditarMezcla) },
@@ -119,8 +126,11 @@ fun ColumnScope.MezclaDeLaColeccion(clave: String, canciones: List<Cancion>, rep
     if (canciones.size < 2) return
     val preparando by rep.preparandoMezcla.collectAsState()
     val mensaje by rep.mensajeMezcla.collectAsState()
-    Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    if (dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.tele.FilaBotonesTele {
+        dev.arranque.musica.tele.PildoraTele("Reproducir mezclada", icono = Iconos.Orden) { if (preparando == null) rep.reproducirMezclada(clave, canciones) }
+        dev.arranque.musica.tele.PildoraTele("Editar mezcla", icono = Iconos.Editar, alPulsar = alEditar)
+    } else Spacer(Modifier.height(10.dp))
+    if (!dev.arranque.musica.tele.Tele.activa) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BotonTonal(onClick = { rep.reproducirMezclada(clave, canciones) }, enabled = preparando == null) {
             Icon(Iconos.Orden, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir mezclada")
         }

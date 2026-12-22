@@ -181,7 +181,7 @@ internal fun FilaTarjetas(tarjetas: List<Tarjeta>) = LazyRow(contentPadding = Pa
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun formaTarjeta(redonda: Boolean): Shape = when {
+internal fun formaTarjeta(redonda: Boolean): Shape = when {
     esEscena -> if (redonda) CircleShape else RoundedCornerShape(4.dp)
     esCristal -> if (redonda) CircleShape else RoundedCornerShape(12.dp)
     // Material expresivo: los artistas, en una galleta en vez de un círculo.

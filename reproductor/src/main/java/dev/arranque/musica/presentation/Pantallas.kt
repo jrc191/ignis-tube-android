@@ -74,6 +74,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.CircleShape
@@ -509,7 +510,17 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     val plegado = remember { PlegadoBarra() }
     LaunchedEffect(pestanaVista, destino, buscando) { plegado.plegada = false }
     CompositionLocalProvider(LocalTransicionCompartida provides this@SharedTransitionLayout, LocalReproduciendo provides sonandoAhora, LocalVidrio provides vidrio.takeUnless { tele }) {
-    Surface(Modifier.fillMaxSize(), color = Paleta.Lienzo) {
+    // Ignis Tube TV: el botón de buscar o de voz del mando, si le llega a la app, abre la búsqueda y empieza a escuchar.
+    val teclaVoz = if (!tele) Modifier else Modifier.onPreviewKeyEvent { ev ->
+        if (ev.nativeKeyEvent.keyCode != android.view.KeyEvent.KEYCODE_SEARCH && ev.nativeKeyEvent.keyCode != android.view.KeyEvent.KEYCODE_VOICE_ASSIST) return@onPreviewKeyEvent false
+        if (ev.nativeKeyEvent.action == android.view.KeyEvent.ACTION_UP) {
+            rep.abrirReproductor(false); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""
+            dev.arranque.musica.tele.Dictado.pedido = true
+            elegirPestana(PESTANA_EXPLORAR)
+        }
+        true
+    }
+    Surface(Modifier.fillMaxSize().then(teclaVoz), color = Paleta.Lienzo) {
         Box(Modifier.fillMaxSize()) {
           Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             // La barra lateral conserva el indicador de Material: una marca que subiera y bajara con el dedo iría en
@@ -555,8 +566,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         }
                         // Ignis Tube: la página de artista lleva su propia barra, encima de la foto.
                         k.destino is Destino.Artista || k.destino is Destino.GeneroEnLinea -> Box(Modifier)
-                        // Ignis Tube TV: Inicio va a pantalla completa, con lo enfocado a lo grande.
-                        dev.arranque.musica.tele.Tele.activa && k.destino == null && !k.buscando && (k.pestana == 0 || esEscena) -> Box(Modifier)
+                        // Ignis Tube TV: las pestañas van a pantalla completa; el título lo lleva cada una.
+                        tele && ((k.destino == null && !k.buscando) || k.destino.esColeccion) -> Box(Modifier)
                         k.destino != null -> BarraSuperior(
                             when (val d = k.destino) {
                                 is Destino.Album -> d.nombre; is Destino.Artista -> d.nombre; is Destino.DiscoEnLinea -> d.titulo; is Destino.MasEnLinea -> d.titulo; is Destino.RadioEnLinea -> "Radio"; is Destino.ListaEnLinea -> d.titulo; is Destino.Lista -> listas.firstOrNull { it.id == d.id }?.nombre ?: d.nombre; is Destino.AnadirALista -> "Añadir canciones"
@@ -654,7 +665,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 CompositionLocalProvider(LocalRellenoInferior provides m.calculateBottomPadding()) {
                 Box(Modifier.fillMaxSize()) {
                 // La página de artista va a pantalla completa, con la foto bajo la barra de estado.
-                Column(Modifier.padding(top = if (destino is Destino.Artista || destino is Destino.GeneroEnLinea || (dev.arranque.musica.tele.Tele.activa && destino == null && !buscando && (pestanaVista == 0 || esEscena))) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal && !tele) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
+                Column(Modifier.padding(top = if (destino is Destino.Artista || destino is Destino.GeneroEnLinea || (tele && ((destino == null && !buscando) || destino.esColeccion))) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal && !tele) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
                     // Avisos superiores: con la animación activa aparecen y se van plegándose, sin empujar la lista de golpe.
                     val bAnim = Animacion.BANNERS
                     val bEntra = expandVertically(bAnim.specFinita(tween(ms(200)))) + fadeIn(bAnim.specFinita(tween(ms(160))))
@@ -662,7 +673,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                     AnimatedVisibility(bib.escaneando.collectAsState().value, enter = bEntra, exit = bSale) {
                         BarraProgreso(Modifier.fillMaxWidth().height(3.dp), color = Paleta.Primario, trackColor = Paleta.Borde)
                     }
-                    AnimatedVisibility(!notifOk && estado.actual != null, enter = bEntra, exit = bSale) { Row(
+                    // En la tele no hay pantalla de bloqueo ni panel de notificaciones: el aviso sobraba.
+                    AnimatedVisibility(!tele && !notifOk && estado.actual != null, enter = bEntra, exit = bSale) { Row(
                         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie)
                             .border(1.dp, Paleta.Primario.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(start = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -863,6 +875,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 pag == 0 && dev.arranque.musica.tele.Tele.activa -> dev.arranque.musica.tele.InicioTele(
                                     todas, mixes, listas, resumen, rep, accionesInicio,
                                     alConectar = { destino = Destino.Carpetas }, alExplorar = { elegirPestana(PESTANA_EXPLORAR) },
+                                    alHistorial = { destino = Destino.Historial }, alEstadisticas = { destino = Destino.Estadisticas }, alEcualizador = { destino = Destino.Ecualizador },
                                 )
                                 pag == 0 -> dev.arranque.musica.inicio.PantallaInicio(
                                     todas, mixes, listas, resumen, bib.escaneando.collectAsState().value, estado, rep, accionesInicio,
@@ -879,8 +892,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     abrirGenero = { g -> irA(Destino.GeneroEnLinea(g.id, g.params.orEmpty(), g.titulo, g.color ?: -1L, g.grupo.orEmpty())) },
                                     estadoLista = listaExplorar,
                                 )
-                                // Ignis Tube TV con el estilo Escena: «Tu biblioteca» de las apps de música de la tele.
-                                pag == PESTANA_BIBLIOTECA && tele && esEscena -> dev.arranque.musica.tele.BibliotecaTele(
+                                // Ignis Tube TV: «Tu biblioteca», con filtros para el mando.
+                                pag == PESTANA_BIBLIOTECA && tele -> dev.arranque.musica.tele.BibliotecaTele(
                                     todas, listas, automaticas, { destino = Destino.Mix(it.clave) }, { destino = Destino.Album(it) }, { abrir(Destino.Artista(it)) },
                                     { destino = Destino.Lista(it.id, it.nombre) }, { dialogoNuevaLista = true },
                                 )
@@ -889,18 +902,15 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     { destino = Destino.Lista(it.id, it.nombre) }, { dialogoNuevaLista = true }, { abrir(Destino.Descubrir(it.id, null)) },
                                     rep, { destino = Destino.Carpeta(it) }, { abrirOpciones(it) },
                                 )
-                                // Ignis Tube TV con el estilo Escena: arriba el perfil y los accesos grandes; debajo, todos los ajustes.
-                                tele && esEscena -> Column(Modifier.fillMaxSize()) {
+                                // Ignis Tube TV: arriba, el perfil y los accesos grandes; debajo, todos los ajustes.
+                                tele -> PantallaAjustes(
+                                    { abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) },
+                                    { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, { abrir(Destino.AjustesTele) }, alOverlay,
+                                    { abrir(Destino.AjustesYouTube) },
+                                ) {
                                     dev.arranque.musica.tele.PerfilTele(
                                         { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesYouTube) }, { abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesSonido) },
                                     )
-                                    Box(Modifier.weight(1f)) {
-                                        PantallaAjustes(
-                                            { abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) },
-                                            { abrir(Destino.Estadisticas) }, { abrir(Destino.Ecualizador) }, { abrir(Destino.AjustesSonido) }, { abrir(Destino.AjustesTele) }, alOverlay,
-                                            { abrir(Destino.AjustesYouTube) },
-                                        )
-                                    }
                                 }
                                 else -> PantallaAjustes(
                                     { abrir(Destino.AjustesApariencia) }, { abrir(Destino.AjustesLibreria) }, { abrir(Destino.AjustesLetra) },
@@ -1249,7 +1259,8 @@ internal fun DetalleColeccion(
     val grupos = remember(canciones, vista) { if (vista.agrupada) agruparVista(canciones, vista) else emptyList() }
     var cerrados by remember(vista) { mutableStateOf(emptySet<String>()) }
     // Estilo Escena: al bajar, la portada se difumina y encoge y el título pasa a la barra (ver CabeceraEscena).
-    val escena = esEscena && !esArtista
+    val tele = dev.arranque.musica.tele.Tele.activa
+    val escena = esEscena && !esArtista && !tele
     val estadoDetalle = androidx.compose.foundation.lazy.rememberLazyListState()
     var altoCabecera by remember { mutableIntStateOf(1) }
     if (escena) {
@@ -1274,7 +1285,15 @@ internal fun DetalleColeccion(
                 Modifier.onSizeChanged { altoCabecera = it.height.coerceAtLeast(1) },
             ) { estadoDetalle.firstVisibleItemScrollOffset.toFloat() / altoCabecera }
         }
-        if (!escena) item {
+        if (tele) item(key = "cabecera-tele") {
+            dev.arranque.musica.tele.CabeceraDetalleTele(
+                titulo, subtitulo, "${cola.size} canciones · ${formatearDuracionLarga(cola.sumOf { it.duracionMs })}", canciones.firstOrNull()?.uri,
+                portada = { if (portada != null) portada() else if (esArtista) FotoArtista(titulo, 200.dp, respaldo = canciones.firstOrNull()?.uri) else Portada(canciones.firstOrNull()?.uri, 200.dp, lado = 600, esquina = if (esEscena) 6.dp else 16.dp) },
+                alReproducir = { if (cola.isNotEmpty()) rep.reproducir(cola, 0, origen) }, alAleatorio = { if (cola.isNotEmpty()) rep.reproducir(mezclar(cola), 0, origen) },
+                extra = extra, debajo = debajo,
+            )
+        }
+        if (!escena && !tele) item {
             ConPortadaAlLado(Modifier.fillMaxWidth().padding(16.dp), Alignment.CenterHorizontally, portada = {
                 // La ficha de un artista lleva su foto de perfil, la misma que en el podio de estadísticas.
                 if (portada != null) portada()
@@ -1421,6 +1440,10 @@ private fun CabeceraDetalleEscena(
         debajo?.invoke(this)
     }
 }
+
+/** Discos, listas y mixes: en la tele llevan su propia cabecera a pantalla completa, sin barra arriba. */
+private val Destino?.esColeccion: Boolean
+    get() = this is Destino.Album || this is Destino.DiscoEnLinea || this is Destino.ListaEnLinea || this is Destino.RadioEnLinea || this is Destino.Lista || this is Destino.Mix
 
 fun nombreCarpeta(uri: String): String {
     val d = Uri.decode(uri)
