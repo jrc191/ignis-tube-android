@@ -22,6 +22,12 @@ class HistorialPorDiasTest {
         assertEquals(listOf("f"), g[3].entradas.map { it.cancion.id })
     }
 
+    @Test fun enLaMismaHoraPrimeroLaUltimaQueSono() {
+        val ids = mapOf("a" to c("a"), "b" to c("b"))
+        val filas = listOf(FilaHistorial("a", d, 20, 1, 1, ultima = 100), FilaHistorial("b", d, 20, 1, 1, ultima = 200))
+        assertEquals(listOf("b", "a"), HistorialPorDias.agrupar(filas, ids, hoy).single().entradas.map { it.cancion.id })
+    }
+
     @Test fun textoDeCuando() {
         val x = c("x")
         assertEquals("14 h", HistorialPorDias.cuando(EntradaHistorial(x, d, 14, 1), hoy))

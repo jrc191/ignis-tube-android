@@ -18,8 +18,8 @@ lo anterior está en su CHANGELOG.
 - **En Escena, la letra también sobre el vídeo**, con los botones a la vista, además de en su hoja; en vertical y en
   horizontal. Se abre con el botón de la letra y se cambia de una a otra desde ella misma o en Ajustes → Letra.
 - **Versos en el reproductor (experimental)**: el verso que suena, con los de al lado, sobre el videoclip o la portada, y
-  cada estilo a su manera. Solo con letra sincronizada. Se activa en Ajustes → Letra; tocarlo abre la letra entera, y se
-  oculta desde el menú ⋮.
+  cada estilo a su manera. Solo con letra sincronizada. Se activa en Ajustes → Letra. El botón de la letra pasa de los
+  versos a la letra entera y a no ver ninguna.
 - **En horizontal, un toque esconde los controles** y la cabecera, y otro los devuelve, en los tres estilos: quedan solo el
   vídeo y la letra.
 - **Controles transparentes** (Ajustes → Apariencia): en vertical y en horizontal, los botones del reproductor y los versos van
@@ -146,6 +146,10 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **El historial enseña también lo escuchado en YouTube Music**, y las estadísticas ampliadas y el recap lo cuentan. Se
+  guardaba, pero esas pantallas solo miraban la biblioteca del móvil: sale también lo que ya habías escuchado. Lo último que
+  sonó va primero también dentro de la misma hora.
+- **La letra del reproductor se puede quitar**: su botón pasa de los versos a la letra entera y a no ver ninguna.
 - **Los botones del reproductor de Escena salen centrados en horizontal**: el hueco de la cámara los corría a un lado.
 - **El aviso de versiones nuevas llega solo**: antes solo se miraba al arrancar la app desde cero y una vez al día. Ahora
   se mira cada vez que se vuelve a ella y, en el móvil, también en segundo plano, con una notificación.

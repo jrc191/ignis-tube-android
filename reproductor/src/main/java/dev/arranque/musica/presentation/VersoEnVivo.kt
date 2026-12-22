@@ -21,8 +21,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,13 +53,52 @@ internal fun versoPorPalabras(linea: LineaLetra, sonadas: Int, claro: Color, apa
     }
 }
 
+/** Lo que se le pide a la letra del reproductor. */
+enum class PasoLetra { SIGUIENTE, ABRIR, CERRAR }
+
+/**
+ * Las formas de la letra en el reproductor: sin letra, los versos ([VersoEnVivo], si están activados y la letra está
+ * sincronizada) y la letra entera. El botón pasa de una a otra en ese orden y vuelve a empezar. Tocar los versos también
+ * abre la entera; al cerrarla se vuelve a ellos, salvo que se abriera con el botón: entonces ya tocaba quitarla.
+ */
+class FormasLetra(abierta: Boolean = false, private var conBoton: Boolean = false) {
+    var abierta by mutableStateOf(abierta)
+        private set
+
+    fun dar(paso: PasoLetra, hayVersos: Boolean) {
+        when (paso) {
+            PasoLetra.ABRIR -> { conBoton = false; abierta = true }
+            PasoLetra.CERRAR -> { abierta = false; if (conBoton && hayVersos) Ajustes.fijarVersosVisibles(false) }
+            PasoLetra.SIGUIENTE -> when {
+                abierta -> { conBoton = true; dar(PasoLetra.CERRAR, hayVersos) }
+                hayVersos && !Ajustes.versosVisibles -> Ajustes.fijarVersosVisibles(true)
+                else -> { conBoton = true; abierta = true }
+            }
+        }
+    }
+
+    companion object {
+        val Guardar = listSaver<FormasLetra, Boolean>({ listOf(it.abierta, it.conBoton) }, { FormasLetra(it[0], it[1]) })
+    }
+}
+
+/** Si esta canción puede enseñar los versos, estén ahora a la vista o no. */
+@Composable
+internal fun puedeHaberVersos(rep: ReproductorViewModel): Boolean {
+    val letra by rep.letra.collectAsState()
+    return Ajustes.versoEnVivo && letra?.let { it.sincronizada && it.lineas.isNotEmpty() } == true
+}
+
+/** Lo que hará el botón de la letra, para quien usa TalkBack. */
+@Composable
+internal fun textoBotonLetra(rep: ReproductorViewModel, entera: Boolean): String {
+    val versos = puedeHaberVersos(rep)
+    return when { entera -> "Quitar la letra"; versos && !Ajustes.versosVisibles -> "Ver los versos"; else -> "Ver la letra entera" }
+}
+
 /** Si toca enseñar los versos: están activados y la canción tiene letra sincronizada. */
 @Composable
-internal fun hayVersoEnVivo(rep: ReproductorViewModel): Boolean {
-    if (!Ajustes.versoEnVivo || !Ajustes.versosVisibles) return false
-    val letra by rep.letra.collectAsState()
-    return letra?.let { it.sincronizada && it.lineas.isNotEmpty() } == true
-}
+internal fun hayVersoEnVivo(rep: ReproductorViewModel): Boolean = puedeHaberVersos(rep) && Ajustes.versosVisibles
 
 /**
  * Experimental: el verso que suena, con el anterior y el siguiente, sobre el vídeo o la portada del reproductor. Solo con

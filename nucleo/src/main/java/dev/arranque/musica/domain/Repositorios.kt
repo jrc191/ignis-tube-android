@@ -67,6 +67,8 @@ interface EstadisticasRepositorio {
     fun resumenDe(periodo: Periodo): Flow<ResumenEscucha>
     /** Todo el historial por días y horas, para el recap y las estadísticas ampliadas. */
     val historial: Flow<List<FilaHistorial>>
+    /** Las canciones que pueden salir en el historial: la biblioteca y, además, las de YouTube Music que han sonado. */
+    val escuchables: Flow<List<Cancion>>
     suspend fun borrar()
 }
 

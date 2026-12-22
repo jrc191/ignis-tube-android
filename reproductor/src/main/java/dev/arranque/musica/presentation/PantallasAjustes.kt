@@ -613,7 +613,7 @@ fun PantallaAjustesLetra() {
                 )
                 if (!dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
                     Iconos.Letra, "Versos en el reproductor (experimental)",
-                    "El verso que suena, con el anterior y el siguiente, sobre el videoclip o la portada. Solo con letra sincronizada. Tócalo para abrir la letra entera; se oculta desde el menú ⋮ del reproductor",
+                    "El verso que suena, con el anterior y el siguiente, sobre el videoclip o la portada. Solo con letra sincronizada. Con el botón de la letra se pasa de los versos a la letra entera y, después, a no ver ninguna",
                     Ajustes.versoEnVivo, Ajustes::fijarVersoEnVivo,
                 )
             }
