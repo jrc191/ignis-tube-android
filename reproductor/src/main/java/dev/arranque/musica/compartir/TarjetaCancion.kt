@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -38,6 +40,8 @@ class DatosTarjeta(
 object TarjetaCancion {
     const val ANCHO = 1080
     const val ALTO = 1920
+    /** Dónde va el videoclip en su tarjeta (16:9). */
+    val HUECO_VIDEO = RectF(124f, 604f, 956f, 1072f)
 
     fun cancion(ctx: Context, d: DatosTarjeta, fondo: FondoTarjeta): Bitmap = lienzo { c ->
         pintarFondo(c, d, fondo)
@@ -54,13 +58,19 @@ object TarjetaCancion {
     }
 
     /** La del videoclip: su fotograma apaisado arriba, sobre el color de la portada. */
-    fun video(ctx: Context, d: DatosTarjeta): Bitmap = lienzo { c ->
+    fun video(ctx: Context, d: DatosTarjeta): Bitmap = lienzo { c -> pintarVideo(ctx, c, d); c.imagen(d.imagen, HUECO_VIDEO, 22f) }
+
+    /** La misma con el sitio del vídeo transparente: va encima de él al montarlo ([VideoTarjeta]). */
+    fun marcoVideo(ctx: Context, d: DatosTarjeta): Bitmap = lienzo { c ->
+        pintarVideo(ctx, c, d)
+        c.drawRoundRect(HUECO_VIDEO, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) })
+    }
+
+    private fun pintarVideo(ctx: Context, c: Canvas, d: DatosTarjeta) {
         pintarFondo(c, d, FondoTarjeta.DEGRADADO)
         val caja = RectF(80f, 560f, ANCHO - 80f, 1350f)
         c.drawRoundRect(caja, 52f, 52f, relleno(mezcla(d.color, Color.BLACK, 0.25f)))
-        val m = 44f
-        val v = RectF(caja.left + m, caja.top + m, caja.right - m, caja.top + m + (caja.width() - 2 * m) * 9f / 16f)
-        c.imagen(d.imagen, v, 22f)
+        val v = HUECO_VIDEO
         val p = RectF(v.left, v.bottom + 28f, v.left + 120f, v.bottom + 148f)
         c.imagen(d.portada, p, 14f)
         val x = p.right + 30f

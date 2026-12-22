@@ -43,8 +43,8 @@ class EnviarCancion(private val ctx: Context) {
      * app de Facebook desde 2023; esta es la misma que sale en el menú de Android y no lo pide.
      */
     @Suppress("DEPRECATION")
-    private fun stories(): ComponentName? = runCatching {
-        ctx.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("image/jpeg").setPackage(INSTAGRAM), 0)
+    private fun stories(tipo: String): ComponentName? = runCatching {
+        ctx.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND).setType(tipo).setPackage(INSTAGRAM), 0)
             .firstOrNull { "story" in it.activityInfo.name.lowercase() || "stories" in it.activityInfo.name.lowercase() }
             ?.let { ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
     }.getOrNull()
@@ -54,15 +54,15 @@ class EnviarCancion(private val ctx: Context) {
 
     fun instalada(paquete: String): Boolean = runCatching { ctx.packageManager.getPackageInfo(paquete, 0) }.isSuccess
 
-    /** A Instagram Stories con la imagen a pantalla completa. Sin esa entrada, a Instagram, que pregunta dónde ponerla. */
-    fun aStories(archivo: File): Boolean = abrir(imagen(archivo, null).apply { stories()?.let { component = it } ?: setPackage(INSTAGRAM) })
+    /** A Instagram Stories con la imagen o el vídeo a pantalla completa. Sin esa entrada, a Instagram, que pregunta dónde ponerla. */
+    fun aStories(archivo: File): Boolean = abrir(adjunto(archivo, null).apply { stories(tipo(archivo))?.let { component = it } ?: setPackage(INSTAGRAM) })
 
-    fun aWhatsApp(archivo: File, texto: String): Boolean = abrir(imagen(archivo, texto).setPackage(whatsapp))
+    fun aWhatsApp(archivo: File, texto: String): Boolean = abrir(adjunto(archivo, texto).setPackage(whatsapp))
 
     fun porSms(texto: String): Boolean = abrir(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).putExtra("sms_body", texto))
 
     fun aOtras(archivo: File, texto: String): Boolean =
-        abrir(Intent.createChooser(imagen(archivo, texto), null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        abrir(Intent.createChooser(adjunto(archivo, texto), null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
 
     /** A la galería, en «Imágenes/Ignis Tube». Desde Android 10 no hace falta permiso; antes no se ofrece. */
     fun aGaleria(b: Bitmap, nombre: String): Boolean {
@@ -81,9 +81,28 @@ class EnviarCancion(private val ctx: Context) {
         }
     }
 
-    private fun imagen(archivo: File, texto: String?): Intent {
+    /** El vídeo a la galería, en «Películas/Ignis Tube». */
+    fun videoAGaleria(archivo: File, nombre: String): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        val r = ctx.contentResolver
+        return try {
+            val valores = ContentValues().apply {
+                put(MediaStore.Video.Media.DISPLAY_NAME, nombre.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "cancion" } + ".mp4")
+                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Ignis Tube")
+            }
+            val uri = r.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, valores) ?: return false
+            r.openOutputStream(uri)?.use { s -> archivo.inputStream().use { it.copyTo(s) } } != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun tipo(archivo: File) = if (archivo.extension == "mp4") "video/mp4" else "image/jpeg"
+
+    private fun adjunto(archivo: File, texto: String?): Intent {
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.compartir", archivo)
-        return Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri)
+        return Intent(Intent.ACTION_SEND).setType(tipo(archivo)).putExtra(Intent.EXTRA_STREAM, uri)
             .apply { texto?.let { putExtra(Intent.EXTRA_TEXT, it) }; clipData = ClipData.newRawUri(null, uri) }
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }

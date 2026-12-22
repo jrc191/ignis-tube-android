@@ -110,6 +110,9 @@ dependencies {
     // YouTube Music (InnerTubeX).
     implementation(project(":enlinea"))
     implementation("androidx.media3:media3-session:1.11.1")
+    // Monta el vídeo de la tarjeta de compartir.
+    implementation("androidx.media3:media3-transformer:1.11.1")
+    implementation("androidx.media3:media3-effect:1.11.1")
     // Servidor HTTP pequeño para compartir la biblioteca con la tele en la red de casa.
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     // Análisis de la biblioteca en segundo plano, solo mientras el móvil carga.
