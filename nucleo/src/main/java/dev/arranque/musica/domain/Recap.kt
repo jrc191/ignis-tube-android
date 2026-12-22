@@ -4,8 +4,11 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
 
-/** Una fila del historial por días: lo escuchado de una canción en un día y una hora concretos. */
-class FilaHistorial(val cancionId: String, val dia: Long, val hora: Int, val veces: Int, val ms: Long)
+/**
+ * Una fila del historial por días: lo escuchado de una canción en un día y una hora concretos. `ultima`: cuándo sonó la
+ * canción por última vez (ms desde 1970; 0 si no se sabe), para ordenar las de la misma hora.
+ */
+class FilaHistorial(val cancionId: String, val dia: Long, val hora: Int, val veces: Int, val ms: Long, val ultima: Long = 0)
 
 /** Tramo de días (en días desde 1970, ambos incluidos) que resume un recap. */
 data class Rango(val desde: Long, val hasta: Long, val titulo: String, val textoAnterior: String = "que en el tramo anterior") {

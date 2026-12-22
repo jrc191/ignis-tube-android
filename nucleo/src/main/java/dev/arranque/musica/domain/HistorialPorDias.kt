@@ -21,7 +21,7 @@ object HistorialPorDias {
         val dHoy = hoy.toEpochDay()
         val entradas = filas.asSequence()
             .filter { it.veces > 0 }
-            .sortedWith(compareByDescending<FilaHistorial> { it.dia }.thenByDescending { it.hora })
+            .sortedWith(compareByDescending<FilaHistorial> { it.dia }.thenByDescending { it.hora }.thenByDescending { it.ultima })
             .mapNotNull { f -> porId[f.cancionId]?.let { EntradaHistorial(it, f.dia, f.hora, f.veces) } }
             .take(MAX_ENTRADAS)
             .toList()

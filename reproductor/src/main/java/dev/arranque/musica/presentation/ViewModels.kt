@@ -211,7 +211,8 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
 
     /** Historial por días compartido por el recap y las estadísticas ampliadas; solo se lee con esas pantallas abiertas. */
     private val historial = c.estadisticas.historial.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
-    private val porId = canciones.map { l -> l.associateBy { it.id } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+    // Con las de YouTube Music, que no son de la biblioteca: sin ellas, lo escuchado de YouTube no salía.
+    private val porId = c.estadisticas.escuchables.map { l -> l.associateBy { it.id } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     /** Estadísticas ampliadas (géneros, horas, meses…) del periodo elegido en Estadísticas. */
     val recapPeriodo: StateFlow<dev.arranque.musica.domain.Recap?> = combine(historial, porId, periodo) { f, ids, p ->

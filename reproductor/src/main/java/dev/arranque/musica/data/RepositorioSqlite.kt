@@ -463,10 +463,12 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     }.flowOn(Dispatchers.IO).conflate()
 
     override val historial: Flow<List<FilaHistorial>> = cambios.map {
-        base.readableDatabase.rawQuery("SELECT cancion_id,dia,hora,veces,ms FROM escuchas_dia", null).use { c ->
-            ArrayList<FilaHistorial>(c.count).apply { while (c.moveToNext()) add(FilaHistorial(c.getString(0), c.getLong(1), c.getInt(2), c.getInt(3), c.getLong(4))) }
+        base.readableDatabase.rawQuery("SELECT d.cancion_id,d.dia,d.hora,d.veces,d.ms,COALESCE(e.ultima,0) FROM escuchas_dia d LEFT JOIN escuchas e ON e.cancion_id=d.cancion_id", null).use { c ->
+            ArrayList<FilaHistorial>(c.count).apply { while (c.moveToNext()) add(FilaHistorial(c.getString(0), c.getLong(1), c.getInt(2), c.getInt(3), c.getLong(4), c.getLong(5))) }
         }
     }.flowOn(Dispatchers.IO).conflate()
+
+    override val escuchables: Flow<List<Cancion>> = cambios.map { consultarCanciones(null, conEnLinea = true) }.flowOn(Dispatchers.IO).conflate().distinctUntilChanged()
 
     // ---------- Copia de seguridad y .m3u ----------
 
