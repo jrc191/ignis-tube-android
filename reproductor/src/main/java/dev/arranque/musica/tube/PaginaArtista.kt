@@ -1,5 +1,6 @@
 package dev.arranque.musica.tube
 
+import dev.arranque.musica.domain.albumConocido
 import android.content.Intent
 import android.graphics.Bitmap
 import android.util.LruCache
@@ -30,7 +31,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -383,7 +383,7 @@ private fun Cabecera(
                         54.dp, Paleta.Superficie.copy(alpha = 0.85f), if (modo != null) Paleta.Primario else Paleta.Texto,
                         activo = artista != null,
                     ) { menu = true }
-                    DropdownMenu(menu, { menu = false }) {
+                    dev.arranque.musica.presentation.Menu(menu, { menu = false }) {
                         OpcionSeguir("Seguir", "Lo suyo sale antes en las búsquedas y en Explorar", modo == ModoSeguir.SEGUIDOR) { menu = false; alSeguir(ModoSeguir.SEGUIDOR) }
                         OpcionSeguir("Modo fan", "Además, te avisa cuando saque un disco o una canción", modo == ModoSeguir.FAN) { menu = false; alSeguir(ModoSeguir.FAN) }
                         if (modo != null) OpcionSeguir("Dejar de seguir", null, false) { menu = false; alSeguir(null) }
@@ -441,7 +441,7 @@ private fun BarraFlotante(nombre: String, plegada: Boolean, alAtras: () -> Unit,
             Box {
                 var menu by remember { mutableStateOf(false) }
                 IconButton(onClick = { menu = true }) { Icon(IconosTube.MasOpciones, "Más opciones", tint = Paleta.Texto) }
-                DropdownMenu(menu, { menu = false }) {
+                dev.arranque.musica.presentation.Menu(menu, { menu = false }) {
                     opciones.forEach { (texto, accion) -> DropdownMenuItem(text = { Text(texto) }, onClick = { menu = false; accion() }) }
                 }
             }
@@ -514,7 +514,7 @@ private fun FilaPopular(c: Cancion, sonando: Boolean, enBiblioteca: Boolean, alP
                     Icon(Iconos.Carpeta, "En tu biblioteca", Modifier.size(16.dp), tint = Paleta.Secundario)
                     Spacer(Modifier.width(6.dp))
                 }
-                if (c.album.isNotBlank()) Text(c.album, color = Paleta.TextoSec, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                c.albumConocido?.let { Text(it, color = Paleta.TextoSec, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
         IconButton(onClick = alMenu) { Icon(IconosTube.MasOpciones, "Opciones de ${c.titulo}", tint = Paleta.TextoSec) }
@@ -601,14 +601,15 @@ fun ImagenEnLinea(url: String, tamano: Dp, forma: Shape, descripcion: String?) {
     val lado = 400
     val clave = "$lado|$url"
     val inicial = remember(clave) { imagenes.get(clave) }
-    val bmp by produceState(inicial, clave) {
+    // Con `key`, al cambiar de imagen se empieza de cero: si no, se quedaba la anterior para siempre.
+    val bmp by androidx.compose.runtime.key(clave) { produceState(inicial, clave) {
         // Si no llega (red lenta o cortada un momento), se intenta otra vez al rato en lugar de quedarse vacía.
         for (espera in longArrayOf(0L, 3_000L, 10_000L)) {
             if (value != null) break
             if (espera > 0) kotlinx.coroutines.delay(espera)
             value = withContext(Dispatchers.IO) { MiniaturasEnLinea.cargarUrl(url, lado) }?.also { imagenes.put(clave, it) }
         }
-    }
+    } }
     Box(Modifier.size(tamano).clip(forma).background(Paleta.Elevada), contentAlignment = Alignment.Center) {
         val b = bmp
         if (b != null) ImagenQueAparece(b, b === inicial, descripcion, Modifier.fillMaxSize())
@@ -620,12 +621,20 @@ fun ImagenEnLinea(url: String, tamano: Dp, forma: Shape, descripcion: String?) {
 internal fun ImagenLlena(url: String, esBanner: Boolean) {
     val clave = "llena|$url"
     val inicial = remember(clave) { imagenes.get(clave) }
-    val bmp by produceState(inicial, clave) {
+    // Con `key`, al cambiar de imagen se empieza de cero: si no, se quedaba la anterior para siempre.
+    val bmp by androidx.compose.runtime.key(clave) { produceState(inicial, clave) {
         if (value == null) value = withContext(Dispatchers.IO) {
             if (esBanner) MiniaturasEnLinea.cargarBanner(url, 1440) else MiniaturasEnLinea.cargarUrl(url, 900)
         }?.also { imagenes.put(clave, it) }
-    }
+    } }
     Box(Modifier.fillMaxSize().background(Paleta.Elevada)) {
         bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
+}
+
+/** La imagen apaisada de `url` tal cual (sin recortar a cuadrado), de la memoria o descargada; null si no llega. */
+internal suspend fun imagenApaisada(url: String): Bitmap? {
+    val clave = "llena|$url"
+    imagenes.get(clave)?.let { return it }
+    return withContext(Dispatchers.IO) { MiniaturasEnLinea.cargarBanner(url, 1440) }?.also { imagenes.put(clave, it) }
 }

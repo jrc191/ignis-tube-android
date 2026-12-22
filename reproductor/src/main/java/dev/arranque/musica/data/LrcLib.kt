@@ -1,5 +1,6 @@
 package dev.arranque.musica.data
 
+import dev.arranque.musica.domain.albumConocido
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.LetrasEnLinea
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +60,7 @@ class LrcLib : LetrasEnLinea {
     private fun exacta(titulo: String, artista: String, c: Cancion): String? {
         val cuerpo = pedirJson(
             "https://lrclib.net/api/get?track_name=${codificar(titulo)}&artist_name=${codificar(artista)}" +
-                "&album_name=${codificar(c.album)}&duration=${c.duracionMs / 1000}",
+                "&album_name=${codificar(c.albumConocido.orEmpty())}&duration=${c.duracionMs / 1000}",
         ) ?: return null
         return elegir(JSONObject(cuerpo))
     }

@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -212,7 +211,7 @@ fun PaginaRadio(artista: String, rep: ReproductorViewModel, alMenu: (Cancion) ->
     if (canciones == null) { CargandoOFallo(fallo) { reintento++ }; return }
     val foto = ArtistasEnLinea.enMemoria(artista).second?.foto
     DetalleColeccion(
-        titulo = "Radio de $artista", subtitulo = "Con $artista y artistas parecidos", canciones = canciones, rep = rep, numerar = false,
+        tipoOrigen = dev.arranque.musica.domain.TipoOrigen.RADIO, titulo = "Radio de $artista", subtitulo = "Con $artista y artistas parecidos", canciones = canciones, rep = rep, numerar = false,
         alMenu = alMenu, enlace = "Ver a $artista" to { abrirArtista(artista) },
         portada = foto?.let { f -> @Composable { ImagenEnLinea(f, 200.dp, CircleShape, artista) } },
         debajo = { Spacer(Modifier.height(10.dp)); BotonGuardarComoLista("Radio de $artista", canciones) },
@@ -226,7 +225,7 @@ fun PaginaListaEnLinea(id: String, titulo: String, rep: ReproductorViewModel, al
     val (canciones, fallo) = rememberCanciones(id, reintento) { withContext(Dispatchers.IO) { YouTubeMusic.cancionesDeLista(id) } }
     if (canciones == null) { CargandoOFallo(fallo) { reintento++ }; return }
     DetalleColeccion(
-        titulo = titulo, subtitulo = "Lista de YouTube Music", canciones = canciones, rep = rep, numerar = false, alMenu = alMenu, enlace = null,
+        tipoOrigen = dev.arranque.musica.domain.TipoOrigen.LISTA, titulo = titulo, subtitulo = "Lista de YouTube Music", canciones = canciones, rep = rep, numerar = false, alMenu = alMenu, enlace = null,
         debajo = { Spacer(Modifier.height(10.dp)); BotonGuardarComoLista(titulo, canciones) },
     )
 }
@@ -256,7 +255,7 @@ fun BotonGuardarComoLista(nombreBase: String, canciones: List<Cancion>) {
     val n = nombre
     if (n != null) {
         var texto by remember(n) { mutableStateOf(n) }
-        AlertDialog(
+        dev.arranque.musica.presentation.Dialogo(
             onDismissRequest = { nombre = null },
             title = { Text("Guardar como lista") },
             text = {

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.arranque.musica.presentation.filoTarjeta
 import dev.arranque.musica.presentation.BibliotecaViewModel
 import dev.arranque.musica.presentation.BotonTonal
 import dev.arranque.musica.presentation.CampoTexto
@@ -232,7 +233,7 @@ private fun Emparejar(vistos: List<Destino>, volverAEmparejar: Boolean, alEmpare
 private fun Tarjeta(contenido: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Paleta.Superficie)
-            .border(1.dp, Paleta.Borde.copy(alpha = 0.5f), RoundedCornerShape(20.dp)).padding(18.dp),
+            .filoTarjeta(Paleta.Borde.copy(alpha = 0.5f), RoundedCornerShape(20.dp)).padding(18.dp),
         content = contenido,
     )
 }

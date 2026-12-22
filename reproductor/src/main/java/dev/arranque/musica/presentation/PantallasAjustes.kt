@@ -24,11 +24,13 @@ import kotlinx.coroutines.launch
 @Composable
 private fun Seccion(texto: String) =
     if (esCristal) Text(texto, Modifier.padding(start = 16.dp, top = 22.dp, bottom = 6.dp), fontSize = 15.sp, color = Paleta.TextoSec)
+    else if (esEscena) Text(texto, Modifier.padding(start = 16.dp, top = 26.dp, bottom = 8.dp), fontSize = 19.sp, color = Paleta.Texto, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope)
     else Text(texto, Modifier.padding(start = 8.dp, top = 18.dp, bottom = 6.dp), fontSize = 13.sp, color = Paleta.Secundario, fontWeight = FontWeight.SemiBold)
 
 /**
  * Tarjeta de ajustes. En Cristal, sin borde y más redondeada; las filas llevan una separación fina debajo y una tira del
- * color de la tarjeta tapa la de la última, como en las listas agrupadas de iOS.
+ * color de la tarjeta tapa la de la última, como en las listas agrupadas de iOS. En Escena no hay tarjeta: las filas van
+ * directamente sobre el fondo.
  */
 @Composable
 private fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.() -> Unit) {
@@ -36,6 +38,7 @@ private fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable Column
         Column(Modifier.fillMaxWidth(), content = contenido)
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(Paleta.Superficie))
     }
+    else if (esEscena) Column(modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)), content = contenido)
     else Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Paleta.Superficie).border(1.dp, Paleta.Borde.copy(alpha = 0.5f), RoundedCornerShape(20.dp)), content = contenido)
 }
 
@@ -160,8 +163,9 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                 }
             }
         }
-        item { Seccion("Tema") }
-        item {
+        // Escena es siempre oscuro y con sus colores: ni tema claro, ni AMOLED, ni color según la canción o el fondo de pantalla.
+        if (!esEscena) item { Seccion("Tema") }
+        if (!esEscena) item {
             Tarjeta {
                 if (esCristal) SelectorSegmentado(
                     listOf(ModoTema.SISTEMA to "Sistema", ModoTema.CLARO to "Claro", ModoTema.OSCURO to "Oscuro"), Ajustes.tema,
@@ -189,9 +193,9 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                     CirculoAcento(Acentos.delEstilo, "Predeterminado", Ajustes.acento !in Acentos.lista.indices) { Ajustes.fijarAcento(-1) }
                     Acentos.lista.forEachIndexed { i, (nombre, color) -> CirculoAcento(color, nombre, Ajustes.acento == i) { Ajustes.fijarAcento(i) } }
                 }
-                if (!esCristal && Ajustes.colorDinamico && android.os.Build.VERSION.SDK_INT >= 31 && Ajustes.acento !in Acentos.lista.indices)
+                if (!esCristal && !esEscena && Ajustes.colorDinamico && android.os.Build.VERSION.SDK_INT >= 31 && Ajustes.acento !in Acentos.lista.indices)
                     Text("Con el color dinámico, «Predeterminado» usa el de tu fondo de pantalla.", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), fontSize = 12.sp, color = Paleta.TextoSec)
-                if (Ajustes.colorSegunCancion)
+                if (!esEscena && Ajustes.colorSegunCancion)
                     Text("En el reproductor manda el color de la portada («Color según la canción»).", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), fontSize = 12.sp, color = Paleta.TextoSec)
             }
         }
@@ -874,13 +878,21 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
             Tarjeta {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        "Con el estilo Escena, el videoclip de la canción suena sin audio detrás del reproductor (hasta 480p). Con «Ahorro de datos» no se pone nunca.",
+                        "Con el estilo Escena, el videoclip de la canción va sin sonido detrás del reproductor (hasta 480p). Si YouTube no lo da, pasan sus escenas. Con «Ahorro de datos» no se pone nunca.",
                         fontSize = 13.sp, color = Paleta.TextoSec,
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         dev.arranque.musica.domain.ModoVideo.entries.forEach { m -> ChipFiltro(m.etiqueta, t.modoVideo == m) { t.fijarModoVideo(m) } }
                     }
+                    // Qué pasó la última vez: así se sabe si no sale por la red, por los ajustes o porque YouTube no lo da.
+                    val motivo = when {
+                        !esEscena -> "Ahora no usas el estilo Escena"
+                        t.modoVideo == dev.arranque.musica.domain.ModoVideo.NUNCA -> null
+                        t.ahorroDatos -> "Con «Ahorro de datos» activado no se pone"
+                        else -> dev.arranque.musica.escena.EstadoVideo.texto
+                    }
+                    motivo?.let { Text(it, Modifier.padding(top = 10.dp), fontSize = 12.sp, color = Paleta.TextoSec) }
                 }
             }
         }

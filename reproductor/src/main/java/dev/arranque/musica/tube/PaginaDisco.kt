@@ -89,6 +89,7 @@ fun PaginaDisco(id: String, titulo: String, rep: ReproductorViewModel, alMenu: (
                 .map { a -> "Ver a $a" to { abrirArtista(a) } }
             if (d == null) ConFallo("YouTube Music no tiene este disco.") { reintento++ }
             else DetalleColeccion(
+                tipoOrigen = if (d.canciones.size == 1) dev.arranque.musica.domain.TipoOrigen.SENCILLO else dev.arranque.musica.domain.TipoOrigen.ALBUM,
                 titulo = d.album.titulo,
                 subtitulo = listOf(d.artista, Discografia.detalle(d.tipo, d.album.anio, null)).filter { it.isNotBlank() }.joinToString(" · "),
                 canciones = d.canciones, rep = rep, numerar = true, alMenu = alMenu,

@@ -2,6 +2,7 @@
 
 package dev.arranque.musica.presentation
 
+import dev.arranque.musica.domain.albumConocido
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -100,7 +101,7 @@ fun Insignia(texto: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Fila de canción de 64 dp. La que suena lleva barra verde lateral y título verde. */
+/** Fila de canción de 64 dp. La que suena lleva barra verde lateral y título verde (en Escena, solo el título). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FilaCancion(
@@ -116,9 +117,9 @@ fun FilaCancion(
     compacta: Boolean = false,
 ) {
     val anim = Animacion.FILA_ACTIVA
-    val fondo by androidx.compose.animation.animateColorAsState(if (sonando || seleccionado == true) Paleta.Superficie else Paleta.Superficie.copy(alpha = 0f), anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "fondo-fila")
+    val fondo by androidx.compose.animation.animateColorAsState(if ((sonando && !esEscena) || seleccionado == true) Paleta.Superficie else Paleta.Superficie.copy(alpha = 0f), anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "fondo-fila")
     val colorTitulo by androidx.compose.animation.animateColorAsState(if (sonando) Paleta.Primario else Paleta.Texto, anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "titulo-fila")
-    val marca by androidx.compose.animation.core.animateFloatAsState(if (sonando) 1f else 0f, anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "marca-fila")
+    val marca by androidx.compose.animation.core.animateFloatAsState(if (sonando && !esEscena) 1f else 0f, anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "marca-fila")
     // Barritas de audio solo en la que suena y mientras no está en pausa.
     val barritas = sonando && anim.activa && LocalReproduciendo.current
     val tiempo = remember(c.duracionMs) { formatearTiempo(c.duracionMs) }
@@ -341,7 +342,7 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
                 if (esEscena) Modifier.clip(RoundedCornerShape(8.dp)).background(fondoEscena)
                 else if (esCristal) Modifier.vidrio(RoundedCornerShape(24.dp))
                 else Modifier.clip(RoundedCornerShape(16.dp)).background(Paleta.Elevada.copy(alpha = 0.88f))
-                    .border(1.dp, Paleta.Borde.copy(alpha = 0.6f), RoundedCornerShape(16.dp)),
+                    .filoTarjeta(Paleta.Borde.copy(alpha = 0.6f), RoundedCornerShape(16.dp)),
             )
             .clickable { rep.abrirReproductor(true) }
             .pointerInput(Unit) {
@@ -416,7 +417,7 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Paleta.Primario, fontWeight = FontWeight.SemiBold)
-                        Text("${c.artista} • ${c.album}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
+                        Text(listOfNotNull(c.artista, c.albumConocido).joinToString(" • "), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
                     }
                 }
             }
@@ -561,8 +562,8 @@ fun DeslizadorVertical(valor: Float, rango: ClosedFloatingPointRange<Float>, alC
 /** Forma y fondo de las hojas, menús y avisos: los mismos en toda la app (redondeados y sobre `Paleta.Elevada`). */
 object Flotantes {
     // En Cristal, más redondeadas, como las hojas y menús de iOS.
-    val FormaMenu: RoundedCornerShape get() = RoundedCornerShape(if (esCristal) 22.dp else 16.dp)
-    val FormaAviso: RoundedCornerShape get() = RoundedCornerShape(if (esCristal) 22.dp else 16.dp)
+    val FormaMenu: RoundedCornerShape get() = RoundedCornerShape(if (esCristal) 22.dp else if (esEscena) 6.dp else 16.dp)
+    val FormaAviso: RoundedCornerShape get() = RoundedCornerShape(if (esCristal) 22.dp else if (esEscena) 6.dp else 16.dp)
     val Fondo: Color get() = Paleta.Elevada
 }
 
@@ -572,10 +573,11 @@ fun AvisosInferiores(estado: SnackbarHostState, modifier: Modifier = Modifier) {
     SnackbarHost(estado, modifier) { datos ->
         Snackbar(
             datos,
-            Modifier.border(1.dp, Paleta.Borde.copy(alpha = 0.6f), Flotantes.FormaAviso),
+            if (esEscena) Modifier else Modifier.border(1.dp, Paleta.Borde.copy(alpha = 0.6f), Flotantes.FormaAviso),
             shape = Flotantes.FormaAviso,
-            containerColor = Flotantes.Fondo, contentColor = Paleta.Texto,
-            actionColor = Paleta.Primario, actionContentColor = Paleta.Primario, dismissActionContentColor = Paleta.TextoSec,
+            // Escena: el aviso va en blanco con el texto negro.
+            containerColor = if (esEscena) Color.White else Flotantes.Fondo, contentColor = if (esEscena) Color.Black else Paleta.Texto,
+            actionColor = if (esEscena) Color.Black else Paleta.Primario, actionContentColor = if (esEscena) Color.Black else Paleta.Primario, dismissActionContentColor = Paleta.TextoSec,
         )
     }
 }

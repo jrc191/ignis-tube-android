@@ -1,5 +1,6 @@
 package dev.arranque.musica.presentation
 
+import dev.arranque.musica.domain.albumConocido
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
@@ -261,7 +262,7 @@ private fun TarjetaDescubrir(s: Sugerencia, progreso: Float?, pausado: Boolean, 
                     Spacer(Modifier.height(10.dp))
                     Text(c.titulo, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Paleta.Texto, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 28.sp)
                     Text(c.artista, fontSize = 16.sp, color = Paleta.Texto.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val detalle = listOfNotNull(c.album.takeIf { it.isNotBlank() }, c.anio.takeIf { it > 0 }?.toString(), c.genero.takeIf { it.isNotBlank() }).joinToString(" · ")
+                    val detalle = listOfNotNull(c.albumConocido, c.anio.takeIf { it > 0 }?.toString(), c.genero.takeIf { it.isNotBlank() }).joinToString(" · ")
                     if (detalle.isNotEmpty()) Text(detalle, fontSize = 13.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (progreso != null) {
                         Spacer(Modifier.height(12.dp))

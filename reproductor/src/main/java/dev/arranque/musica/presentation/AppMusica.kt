@@ -1,5 +1,6 @@
 package dev.arranque.musica.presentation
 
+import dev.arranque.musica.domain.albumConocido
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -58,7 +59,7 @@ private object IntegracionesMovil : IntegracionesMotor {
     override fun alAvanzar(contexto: Context) = ActualizadorWidgets.progreso(contexto)
 
     override fun alCambiarVisible(contexto: Context, actual: Cancion?) {
-        if (actual != null) ActualizadorWidgets.recordar(contexto, actual.titulo, actual.artista, actual.album, actual.uri)
+        if (actual != null) ActualizadorWidgets.recordar(contexto, actual.titulo, actual.artista, actual.albumConocido.orEmpty(), actual.uri)
         ActualizadorWidgets.actualizar(contexto)
     }
 }

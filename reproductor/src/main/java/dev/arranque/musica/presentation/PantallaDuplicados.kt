@@ -1,5 +1,6 @@
 package dev.arranque.musica.presentation
 
+import dev.arranque.musica.domain.albumConocido
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,7 +73,7 @@ fun PantallaDuplicados(bib: BibliotecaViewModel, rep: ReproductorViewModel) {
             items(grupos, key = { g -> g.canciones.joinToString("|") { it.id } }) { g ->
                 Column(
                     Modifier.then(if (Animacion.ESTADISTICAS.activa) Modifier.animateItem() else Modifier).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie)
-                        .border(1.dp, Paleta.Borde.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(vertical = 8.dp),
+                        .filoTarjeta(Paleta.Borde.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(vertical = 8.dp),
                 ) {
                     Text(g.titulo, Modifier.padding(horizontal = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text("${g.canciones.size} copias", Modifier.padding(horizontal = 14.dp, vertical = 2.dp), fontSize = 12.sp, color = Paleta.TextoSec)
@@ -124,7 +125,7 @@ private fun FilaCopia(c: Cancion, conservar: Boolean, marcada: Boolean, alAltern
                 if (conservar) { Spacer(Modifier.width(6.dp)); Text("RECOMENDADA", fontSize = 10.sp, color = Paleta.Primario, fontWeight = FontWeight.Bold) }
             }
             Text(c.artista, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-            Text("${c.album} · ${nombreCarpeta(c.carpeta)}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
+            Text("${c.albumConocido ?: "Sin álbum"} · ${nombreCarpeta(c.carpeta)}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
         }
         IconButton(onClick = alEscuchar) { Icon(Iconos.Reproducir, "Escuchar esta copia", tint = Paleta.Secundario) }
     }

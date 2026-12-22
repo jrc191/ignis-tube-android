@@ -1,5 +1,6 @@
 package dev.arranque.musica.widget
 
+import dev.arranque.musica.domain.albumConocido
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -155,7 +156,7 @@ object ActualizadorWidgets {
         val a = e?.actual
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return Foto(
-            a?.titulo ?: prefs.getString("titulo", null), a?.artista ?: prefs.getString("artista", null), a?.album ?: prefs.getString("album", null),
+            a?.titulo ?: prefs.getString("titulo", null), a?.artista ?: prefs.getString("artista", null), a?.let { it.albumConocido.orEmpty() } ?: prefs.getString("album", null),
             a?.uri ?: prefs.getString("uri", null),
             e?.reproduciendo == true, e?.cola?.isNotEmpty() == true,
             motor?.player?.currentPosition?.coerceAtLeast(0) ?: 0L, motor?.player?.duration?.takeIf { it > 0 } ?: 0L, e?.infoAudio,

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -63,19 +64,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.arranque.musica.compartir.HojaCompartir
 import dev.arranque.musica.domain.ArtistaEnLinea
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.EstadoReproductor
 import dev.arranque.musica.domain.ModoSeguir
 import dev.arranque.musica.domain.NombresMusica
-import dev.arranque.musica.domain.UriEnLinea
+import dev.arranque.musica.domain.OrigenCola
+import dev.arranque.musica.domain.albumConocido
+import dev.arranque.musica.presentation.BotonSalidaEscena
 import dev.arranque.musica.domain.formatearTiempo
 import dev.arranque.musica.presentation.Colas
 import dev.arranque.musica.presentation.Iconos
 import dev.arranque.musica.presentation.Manrope
 import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.Portada
-import dev.arranque.musica.presentation.PortadaLlena
 import dev.arranque.musica.presentation.ReproductorViewModel
 import dev.arranque.musica.presentation.colorDePortada
 import dev.arranque.musica.tube.ArtistasEnLinea
@@ -111,10 +114,17 @@ fun ReproductorEscena(
     val tinte by animateColorAsState(Color(tinteBase.red * 0.45f, tinteBase.green * 0.45f, tinteBase.blue * 0.45f), tween(450), label = "tinte-escena")
     val permitido = rememberYouTubePermitido()
     val principal = c.artistas.firstOrNull() ?: c.artista
-    val artista by produceState<ArtistaEnLinea?>(ArtistasEnLinea.enMemoria(principal).second, principal, permitido) {
-        if (permitido) value = try { ArtistasEnLinea.obtener(principal) } catch (x: CancellationException) { throw x } catch (_: Exception) { value }
+    // Con `key`, al cambiar de artista se empieza de cero: si no, seguían su foto y su tarjeta hasta que llegaba el nuevo (y si
+    // no llegaba, para siempre).
+    val artista by androidx.compose.runtime.key(principal) {
+        produceState<ArtistaEnLinea?>(ArtistasEnLinea.enMemoria(principal).second, permitido) {
+            if (permitido && value == null) value = try { ArtistasEnLinea.obtener(principal) } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
+        }
     }
+    val videoclip = rememberVideoclip(c)
     var letraAbierta by remember { mutableStateOf(false) }
+    var compartiendo by remember { mutableStateOf(false) }
+    if (compartiendo) HojaCompartir(c, videoclip) { compartiendo = false }
     BackHandler(letraAbierta) { letraAbierta = false }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Paleta.Lienzo)) {
@@ -124,7 +134,7 @@ fun ReproductorEscena(
         val plegada by remember { derivedStateOf { lista.firstVisibleItemIndex > 0 || lista.firstVisibleItemScrollOffset > altoPx * 0.72f } }
         LazyColumn(Modifier.fillMaxSize(), state = lista) {
             item(key = "principal") {
-                Principal(c, e, rep, artista, alto, alCerrar, alMenu, alArtista, alSalida, alTemporizador, alCola)
+                Principal(c, e, rep, artista, videoclip, alto, alCerrar, alMenu, alArtista, alSalida, alTemporizador, alCola, { compartiendo = true })
             }
             item(key = "tarjetas") {
                 Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -158,18 +168,14 @@ fun ReproductorEscena(
 
 @Composable
 private fun Principal(
-    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, artista: ArtistaEnLinea?, alto: Dp,
+    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, artista: ArtistaEnLinea?, videoclip: String?, alto: Dp,
     alCerrar: () -> Unit, alMenu: () -> Unit, alArtista: () -> Unit, alSalida: () -> Unit, alTemporizador: () -> Unit, alCola: () -> Unit,
+    alCompartir: () -> Unit,
 ) {
-    val ctx = LocalContext.current
     val favoritos by rep.favoritos.collectAsState()
     val favorita = c.id in favoritos
     Box(Modifier.fillMaxWidth().height(alto)) {
-        // Fondo: la foto del artista (o la portada) y, encima, el videoclip si lo hay.
-        val foto = artista?.banner ?: artista?.foto
-        if (foto != null) ImagenLlena(foto, esBanner = artista?.banner != null)
-        else PortadaLlena(c.uri, Modifier.fillMaxSize(), lado = 900)
-        VideoFondo(c, e.reproduciendo, e.duracionMs, { rep.posicion.value })
+        FondoReproductor(c, e, rep, artista, videoclip)
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
@@ -182,12 +188,9 @@ private fun Principal(
             Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor", Modifier.size(30.dp), tint = Color.White) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val (cabecera, origen) = when {
-                        c.album.isNotBlank() -> "Reproduciendo desde el álbum" to c.album
-                        else -> "Reproduciendo desde" to Colas.estado.actual.nombre
-                    }
-                    Text(cabecera, fontSize = 12.sp, color = Color.White, maxLines = 1)
-                    Text(origen, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    val origen = OrigenCola.de(e.cola, e.indice, Colas.estado.actual.nombre, rep.origenElegido)
+                    Text(origen.tipo.rotulo, fontSize = 12.sp, color = Color.White, maxLines = 1)
+                    Text(origen.nombre, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
                 IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones", tint = Color.White) }
             }
@@ -223,22 +226,11 @@ private fun Principal(
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = alSalida) { Icon(Iconos.Altavoz, "Salida de audio", tint = Color.White) }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = { compartir(ctx, c) }) { Icon(Iconos.Compartir, "Compartir", tint = Color.White) }
+                Box(Modifier.weight(1f)) { BotonSalidaEscena(e.salidaId, Modifier.offset(x = (-12).dp), alSalida) }
+                IconButton(onClick = alCompartir) { Icon(Iconos.Compartir, "Compartir", tint = Color.White) }
                 IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción", tint = Color.White) }
             }
         }
-    }
-}
-
-private fun compartir(ctx: android.content.Context, c: Cancion) {
-    val enlace = UriEnLinea.videoId(c.uri)?.let { "\nhttps://music.youtube.com/watch?v=$it" }.orEmpty()
-    runCatching {
-        ctx.startActivity(
-            Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${c.titulo} · ${c.artista}$enlace"), null)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
     }
 }
 
@@ -363,7 +355,7 @@ private fun TarjetaLetra(rep: ReproductorViewModel, tinte: Color, alAbrir: () ->
                 val sonando = l.sincronizada && desde + i == actual
                 Text(
                     linea.texto.ifBlank { "♪" }, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 26.sp,
-                    color = if (sonando || !l.sincronizada) Color.White else Color.Black.copy(alpha = 0.55f),
+                    color = if (sonando || !l.sincronizada) Color.White else Color.White.copy(alpha = 0.45f),
                 )
             }
         }
@@ -458,10 +450,10 @@ private fun TarjetaCreditos(c: Cancion) {
                     }
                 }
             }
-            if (c.album.isNotBlank()) Column(Modifier.padding(vertical = 8.dp)) {
-                Text(c.album, fontSize = 17.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            c.albumConocido?.let { album -> Column(Modifier.padding(vertical = 8.dp)) {
+                Text(album, fontSize = 17.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Álbum", fontSize = 14.sp, color = Paleta.TextoSec)
-            }
+            } }
         }
     }
 }

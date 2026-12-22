@@ -1,5 +1,6 @@
 package dev.arranque.musica.presentation
 
+import dev.arranque.musica.domain.albumConocido
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,7 +61,7 @@ fun PantallaInicio(
         return
     }
     val albumes = androidx.compose.runtime.remember(todas) {
-        todas.groupBy { it.album }.entries.sortedByDescending { e -> e.value.maxOf { it.anadida } }.take(12)
+        todas.filter { it.albumConocido != null }.groupBy { it.album }.entries.sortedByDescending { e -> e.value.maxOf { it.anadida } }.take(12)
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(bottom = 16.dp))) {
         item { Text(saludo(), Modifier.padding(horizontal = 20.dp, vertical = 12.dp), fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope) }

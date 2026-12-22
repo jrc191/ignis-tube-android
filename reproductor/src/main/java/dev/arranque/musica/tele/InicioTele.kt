@@ -1,5 +1,6 @@
 package dev.arranque.musica.tele
 
+import dev.arranque.musica.domain.albumConocido
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -160,7 +161,7 @@ fun InicioTele(
             if (permitido && listas.isNotEmpty()) add(Fila("Listas actuales", listas.take(20).map { l ->
                 Tarjeta("lista-${l.id}", l.titulo, l.autor.ifBlank { "YouTube Music" }, Imagen.DeUrl(l.miniatura), "Listas actuales") { abrirLista(l) }
             }))
-            val albumes = todas.groupBy { it.album }.entries.filter { it.key.isNotBlank() }.sortedByDescending { e -> e.value.maxOf { it.anadida } }.take(20)
+            val albumes = todas.filter { it.albumConocido != null }.groupBy { it.album }.entries.sortedByDescending { e -> e.value.maxOf { it.anadida } }.take(20)
             if (albumes.isNotEmpty()) add(Fila(if (emparejado != null) "Álbumes de tu móvil" else "Tus álbumes", albumes.map { (nombre, cs) ->
                 Tarjeta("alb-$nombre", nombre, cs.first().artista, Imagen.DeCancion(cs.first().uri), "Tus álbumes") { abrirAlbum(nombre) }
             }))
