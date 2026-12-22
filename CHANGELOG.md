@@ -11,6 +11,14 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Inicio nuevo**, con más cosas y cada estilo a su manera: saludo como título y filtros «Todo», «Tu música» y
+  «Descubrir»; **accesos rápidos** a tus favoritas, listas, álbumes y artistas; lo escuchado recientemente; mixes;
+  **novedades de los artistas que sigues**; radios; listas del momento; artistas para descubrir; lo añadido hace poco; y tu
+  música en cifras, con tu año en música en diciembre y enero. Los cinco botones grandes de antes son ahora atajos
+  pequeños. Escena lo enseña en rejilla y filas de portadas; Cristal, con tarjetas altas y botones redondos; Material, con lo
+  que suena en grande, los mixes en carrusel y lo reciente en columnas. Mantener pulsada una canción abre su menú.
+- **Elegir qué sale en Inicio**: Ajustes → Apariencia → Inicio, parte por parte. Vale también para la tele, que ahora
+  enseña además tus listas y las novedades.
 - **Compartir una canción como tarjeta para historias** (formato vertical), desde el reproductor o el menú de cualquier
   canción: su portada o la miniatura de su videoclip, con el fondo que elijas (portada difuminada, color, degradado o una
   foto tuya). Va a las historias de Instagram, WhatsApp, SMS u otra app, o se guarda en la galería. El enlace se copia
@@ -99,6 +107,9 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **En horizontal, cada estilo es el mismo que en vertical**: Escena tiene su barra lateral, su reproductor a pantalla
+  completa con el videoclip y sus tarjetas en dos columnas, en lugar de los de Material. Los álbumes, listas y opciones
+  aprovechan el ancho en los tres, y el título del reproductor ya no se corta entre los botones.
 - **El videoclip del reproductor Escena ya se carga**: YouTube solo lo da con su protocolo de trozos (SABR), que la app no
   usaba. Se baja según se ve y, si YouTube lo corta a mitad, se repite lo que haya llegado.
 - **Cada estilo tiene ya sus propias ventanas**, no solo su color: salida de audio, letra, temporizador, velocidad,
