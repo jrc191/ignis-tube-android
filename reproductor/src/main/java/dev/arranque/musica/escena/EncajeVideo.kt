@@ -8,19 +8,24 @@ import dev.arranque.musica.domain.SincroniaVideo
 import dev.arranque.musica.domain.TramoVideo
 import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.enlinea.YouTubeMusic
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Cómo encaja cada videoclip con su canción ([SincroniaVideo]). Hace falta el audio de los dos (el de la canción, del archivo
  * si es tuya), así que solo se calcula la primera vez y se guarda: unos pocos números por canción.
  */
 internal object EncajeVideo {
-    private const val VERSION = "1"
+    private const val VERSION = "2"
     private const val MAX_GUARDADOS = 500
     /** Sesiones y conciertos enteros: no merece la pena. */
     private const val MAX_MS = 12 * 60_000L
@@ -32,8 +37,23 @@ internal object EncajeVideo {
     fun guardado(contexto: Context, c: Cancion, video: String): List<TramoVideo>? =
         if (UriEnLinea.videoId(c.uri) == video) listOf(TramoVideo(0, 0)) else prefs(contexto).getString(clave(c, video), null)?.let(SincroniaVideo::leer)
 
-    /** Compara los dos audios. Lanza si no se puede tener alguno: eso no se guarda y se vuelve a probar otro día. */
-    suspend fun calcular(contexto: Context, c: Cancion, video: String): List<TramoVideo> = withContext(Dispatchers.Default) {
+    /** Sigue aunque se cierre el reproductor o cambie la canción: lo que se empieza se acaba y queda guardado. */
+    private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val enCurso = ConcurrentHashMap<String, Deferred<List<TramoVideo>>>()
+
+    /**
+     * Los tramos ya guardados o, si no los hay, comparando los dos audios (una sola vez aunque se pidan desde varios sitios).
+     * Lanza si no se puede tener alguno de los dos: eso no se guarda y se puede volver a probar.
+     */
+    suspend fun obtener(contexto: Context, c: Cancion, video: String): List<TramoVideo> {
+        guardado(contexto, c, video)?.let { return it }
+        val k = clave(c, video)
+        val nueva = ambito.async(start = CoroutineStart.LAZY) { calcular(contexto, c, video) }
+        val tarea = enCurso.putIfAbsent(k, nueva) ?: nueva.also { t -> t.invokeOnCompletion { enCurso.remove(k, t) } }
+        return tarea.await()
+    }
+
+    private suspend fun calcular(contexto: Context, c: Cancion, video: String): List<TramoVideo> = withContext(Dispatchers.Default) {
         if (c.duracionMs !in 1..MAX_MS) throw IOException("dura demasiado para compararla")
         val (h, hv) = coroutineScope {
             val deVideo = async { deYouTube(contexto, video, c.duracionMs + 5 * 60_000L) }
@@ -51,7 +71,13 @@ internal object EncajeVideo {
         val f = withContext(Dispatchers.IO) { File.createTempFile("videoclip-audio", null, contexto.cacheDir) }
         try {
             withContext(Dispatchers.IO) { YouTubeMusic.descargarAudio(id, f) }
-            return huella(contexto, Uri.fromFile(f), hastaMs)
+            return try {
+                huella(contexto, Uri.fromFile(f), hastaMs)
+            } catch (_: IOException) {
+                // Hay móviles que no abren el formato de menos calidad: con el normal.
+                withContext(Dispatchers.IO) { YouTubeMusic.descargarAudio(id, f, alta = true) }
+                huella(contexto, Uri.fromFile(f), hastaMs)
+            }
         } finally {
             f.delete()
         }

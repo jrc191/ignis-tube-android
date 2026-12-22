@@ -36,7 +36,10 @@ object SincroniaVideo {
     private const val MAX_GANA = 0.25f
     private const val MAX_PIERDE = 0.12f
     /** Lo que cuesta cambiar de desfase. */
-    private const val CAMBIO = 1.3f
+    private const val CAMBIO = 1f
+    /** Cada cuántas ventanas se mira si el desfase se ha corrido (24 s). */
+    private const val DERIVA = 8
+    private const val MINIMO_TRAMO_MS = 2_000L
     /** Parte de la canción que tiene que encajar para fiarse. */
     private const val MINIMO = 0.4f
 
@@ -151,8 +154,19 @@ object SincroniaVideo {
             // Dónde se cambia de un desfase a otro: el punto en que lo de antes y lo de después encajan mejor.
             val corte = if (i == 0) 0 else corte(cancion, video, finos[i - 1], finos[i], grupos[i - 1].hasta * PASO * GRUESO, (grupos[i].desde * PASO + VENTANA) * GRUESO)
             val t = TramoVideo(corte * 1000L / POR_SEGUNDO, finos[i] * 1000L / POR_SEGUNDO)
-            if (tramos.isNotEmpty() && t.desdeMs <= tramos.last().desdeMs) tramos.removeAt(tramos.lastIndex)
-            tramos += if (tramos.isEmpty()) t.copy(desdeMs = 0) else t
+            // Un tramo de menos de un par de segundos no es un corte del vídeo, sino el borde de otro.
+            while (tramos.isNotEmpty() && t.desdeMs < tramos.last().desdeMs + MINIMO_TRAMO_MS) tramos.removeAt(tramos.lastIndex)
+            if (tramos.isEmpty()) tramos += t.copy(desdeMs = 0) else if (tramos.last().desfaseMs != t.desfaseMs) tramos += t
+            // Hay vídeos que van una pizca más lentos o rápidos que la canción: el desfase se va corriendo y se corrige por el camino.
+            var ultimo = finos[i]
+            for (w in grupos[i].desde..grupos[i].hasta - DERIVA / 2 step DERIVA) {
+                val desde = w * PASO * GRUESO
+                val d = fino(cancion, video, grupos[i].lag, desde, minOf(w + DERIVA, grupos[i].hasta) * PASO * GRUESO + VENTANA * GRUESO)
+                if (abs(d - ultimo) !in 2..5) continue
+                ultimo = d
+                val ms = desde * 1000L / POR_SEGUNDO; val nuevo = d * 1000L / POR_SEGUNDO
+                if (ms < tramos.last().desdeMs + MINIMO_TRAMO_MS) tramos[tramos.lastIndex] = tramos.last().copy(desfaseMs = nuevo) else tramos += TramoVideo(ms, nuevo)
+            }
         }
         return tramos
     }
@@ -207,9 +221,9 @@ object SincroniaVideo {
      * saltar. `errorMs`: cuánto le falta (positivo, va atrasado).
      */
     fun velocidad(errorMs: Long): Float? = when {
-        abs(errorMs) > 1_200 -> null
-        abs(errorMs) < 40 -> 1f
-        else -> 1f + (errorMs / 1_500f).coerceIn(-0.25f, 0.25f)
+        abs(errorMs) > 600 -> null
+        abs(errorMs) < 25 -> 1f
+        else -> 1f + (errorMs / 1_000f).coerceIn(-0.25f, 0.25f)
     }
 
     fun escribir(t: List<TramoVideo>): String = t.joinToString(",") { "${it.desdeMs}:${it.desfaseMs}" }

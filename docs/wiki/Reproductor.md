@@ -26,8 +26,14 @@ Se pone el videoclip oficial de la canción, sin sonido. Si no lo hay, se queda 
 en el reproductor** se elige nunca, solo con Wi-Fi o siempre. Con «Ahorro de datos» no se pone nunca.
 
 El vídeo va **al compás de la canción** aunque tenga introducción, diálogos o partes quitadas. Para eso la app compara el audio de
-los dos la primera vez que suena cada canción: gasta unos MB y, mientras tanto, se ve la portada. Después se recuerda. Si el vídeo
-lleva otra versión de la canción, va por libre.
+los dos: lo hace por adelantado con la canción que suena y las dos siguientes de la cola, gasta unos MB la primera vez y lo
+recuerda. Mientras el vídeo no está en su sitio, se ve la portada.
+
+En **Ajustes → YouTube Music**:
+
+- **Solo si va al compás**: si el vídeo lleva otra versión de la canción, queda la portada. Desactivado, se ve por su cuenta.
+- **Ajuste fino del vídeo**: lo adelanta o lo retrasa hasta un segundo, por ejemplo con auriculares Bluetooth que tardan en sonar.
+- Debajo de las opciones se lee qué ha pasado con el último vídeo y en qué momento suyo empieza la canción.
 
 ## En horizontal
 

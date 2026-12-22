@@ -266,6 +266,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             it.copy(
                 cola = cola,
                 indice = if (cola.isEmpty()) -1 else player.currentMediaItemIndex,
+                siguiente = if (cola.isEmpty()) -1 else player.nextMediaItemIndex,
                 reproduciendo = player.isPlaying,
                 error = if (player.isPlaying) null else it.error,
                 infoAudio = infoAudioActual(),

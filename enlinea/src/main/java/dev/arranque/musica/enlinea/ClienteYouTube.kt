@@ -329,8 +329,8 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         return audio
     }
 
-    override suspend fun descargarAudio(videoId: String, destino: java.io.File) {
-        val a = resolver(videoId, renovar = false, calidad = AudioQuality.LOW)
+    override suspend fun descargarAudio(videoId: String, destino: java.io.File, alta: Boolean) {
+        val a = resolver(videoId, renovar = false, calidad = if (alta) AudioQuality.AUTO else AudioQuality.LOW)
         destino.outputStream().use { s ->
             var pos = 0L
             while ((a.tamano ?: Long.MAX_VALUE) > pos && pos < MAX_AUDIO) {
