@@ -22,7 +22,7 @@ Se puede ver por álbumes, artistas, listas y carpetas, y filtrar por formato.
 ## Historial y estadísticas
 
 El historial enseña lo escuchado por días, de tu biblioteca y de YouTube Music. Las estadísticas suman artistas, canciones, horas
-y géneros, y en diciembre y enero sale **tu año en música**. Se guarda solo en el móvil.
+y géneros, y desde ahí se abren **tu año en música** y el resumen del mes pasado y del que corre (en diciembre y enero, el del año sale también en Inicio). Se guarda solo en el móvil.
 
 ## Copia de seguridad
 
