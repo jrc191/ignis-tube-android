@@ -11,6 +11,12 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Ignis Tube TV en los tres estilos**: Material y Cristal tienen ahora sus propias pantallas para el mando, no las del
+  móvil estiradas. Inicio, búsqueda, biblioteca, ajustes, reproductor y la página de discos y listas cambian de aspecto con
+  cada estilo y hacen lo mismo. Al abrir un disco o una lista, el mando cae en «Reproducir»; al volver, en la tarjeta en la
+  que se estaba.
+- **Buscar hablando en la tele**, si la tele tiene reconocimiento de voz: botón de micrófono en Explorar o la tecla de
+  buscar del mando, cuando le llega a la app. La música se para mientras se habla.
 - **Inicio nuevo**, con más cosas y cada estilo a su manera: saludo como título y filtros «Todo», «Tu música» y
   «Descubrir»; **accesos rápidos** a tus favoritas, listas, álbumes y artistas; lo escuchado recientemente; mixes;
   **novedades de los artistas que sigues**; radios; listas del momento; artistas para descubrir; lo añadido hace poco; y tu
