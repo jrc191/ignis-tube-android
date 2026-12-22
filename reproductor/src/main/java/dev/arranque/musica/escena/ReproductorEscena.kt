@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -80,7 +81,9 @@ import dev.arranque.musica.domain.ModoSeguir
 import dev.arranque.musica.domain.NombresMusica
 import dev.arranque.musica.domain.OrigenCola
 import dev.arranque.musica.domain.albumConocido
+import dev.arranque.musica.presentation.Ajustes
 import dev.arranque.musica.presentation.BotonSalidaEscena
+import dev.arranque.musica.presentation.VersoEnVivo
 import dev.arranque.musica.domain.formatearTiempo
 import dev.arranque.musica.presentation.Colas
 import dev.arranque.musica.presentation.Iconos
@@ -144,7 +147,7 @@ fun ReproductorEscena(
         val plegada by remember { derivedStateOf { lista.firstVisibleItemIndex > 0 || lista.firstVisibleItemScrollOffset > altoPx * 0.72f } }
         LazyColumn(Modifier.fillMaxSize(), state = lista) {
             item(key = "principal") {
-                Principal(c, e, rep, videoclip, alto, apaisado, alCerrar, alMenu, alArtista, alSalida, alTemporizador, alCola, { compartiendo = true })
+                Principal(c, e, rep, videoclip, alto, apaisado, alCerrar, alMenu, alArtista, alSalida, alTemporizador, alCola, { compartiendo = true }, { letraAbierta = true })
             }
             item(key = "tarjetas") {
                 val primeras: @Composable () -> Unit = {
@@ -209,16 +212,20 @@ private fun HojaLetra(c: Cancion, tinte: Color, altoPx: Float, alCerrar: () -> U
 private fun Principal(
     c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, videoclip: String?, alto: Dp, apaisado: Boolean,
     alCerrar: () -> Unit, alMenu: () -> Unit, alArtista: () -> Unit, alSalida: () -> Unit, alTemporizador: () -> Unit, alCola: () -> Unit,
-    alCompartir: () -> Unit,
+    alCompartir: () -> Unit, alLetra: () -> Unit,
 ) {
     val favoritos by rep.favoritos.collectAsState()
     val favorita = c.id in favoritos
+    val letra by rep.letra.collectAsState()
+    val hayVersos = letra?.sincronizada == true
+    // Con los versos encima, el velo de abajo sube para que se lean sobre cualquier imagen.
+    val velo by animateFloatAsState(if (Ajustes.versoEnVivo && Ajustes.versosVisibles && hayVersos) 1f else 0f, tween(300), label = "velo-versos")
     Box(Modifier.fillMaxWidth().height(alto)) {
         FondoReproductor(c, e, rep, videoclip)
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.55f), 0.22f to Color.Transparent, 0.52f to Color.Transparent,
+                    0f to Color.Black.copy(alpha = 0.55f), 0.22f to Color.Transparent, 0.52f - 0.12f * velo to Color.Transparent, 0.62f to Color.Black.copy(alpha = 0.28f + 0.27f * velo),
                     0.78f to Color.Black.copy(alpha = 0.72f), 1f to Paleta.Lienzo,
                 ),
             ),
@@ -234,6 +241,7 @@ private fun Principal(
                 IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones", tint = Color.White) }
             }
             Spacer(Modifier.weight(1f))
+            VersoEnVivo(rep, Modifier.padding(bottom = if (apaisado) 10.dp else 22.dp), compacto = apaisado, alAbrir = alLetra)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Portada(c.uri, 52.dp, lado = 200, esquina = 4.dp)
                 Spacer(Modifier.width(14.dp))
@@ -256,13 +264,14 @@ private fun Principal(
             if (apaisado) Box(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentAlignment = Alignment.Center) {
                 BotonSalidaEscena(e.salidaId, Modifier.align(Alignment.CenterStart).offset(x = (-12).dp).widthIn(max = 200.dp), alSalida)
                 Transporte(e, rep, alTemporizador, Modifier.width(330.dp), 60.dp)
-                Row(Modifier.align(Alignment.CenterEnd)) { CompartirYCola(alCompartir, alCola) }
+                Row(Modifier.align(Alignment.CenterEnd)) { BotonVersos(hayVersos, alLetra); CompartirYCola(alCompartir, alCola) }
             }
             else {
                 Transporte(e, rep, alTemporizador, Modifier.fillMaxWidth(), 72.dp)
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { BotonSalidaEscena(e.salidaId, Modifier.offset(x = (-12).dp), alSalida) }
+                    BotonVersos(hayVersos, alLetra)
                     CompartirYCola(alCompartir, alCola)
                 }
             }
@@ -283,6 +292,16 @@ private fun Transporte(e: EstadoReproductor, rep: ReproductorViewModel, alTempor
         IconButton(onClick = rep::siguiente, Modifier.size(56.dp)) { Icon(Iconos.Siguiente, "Siguiente", Modifier.size(38.dp), tint = Color.White) }
         BotonEstado(Iconos.Reloj, "Temporizador de apagado", e.temporizadorRestanteMs > 0 || e.temporizadorFinPista || e.temporizadorCanciones > 0, alPulsar = alTemporizador)
     }
+
+/** Enseña u oculta los versos sobre el vídeo. Sin letra sincronizada no hay qué seguir: abre la letra (o la busca). */
+@Composable
+private fun BotonVersos(hayVersos: Boolean, alLetra: () -> Unit) {
+    if (!Ajustes.versoEnVivo) return
+    val puestos = hayVersos && Ajustes.versosVisibles
+    BotonEstado(Iconos.Letra, if (!hayVersos) "Abrir la letra" else if (puestos) "Ocultar los versos" else "Mostrar los versos", puestos) {
+        if (hayVersos) Ajustes.fijarVersosVisibles(!puestos) else alLetra()
+    }
+}
 
 @Composable
 private fun CompartirYCola(alCompartir: () -> Unit, alCola: () -> Unit) {

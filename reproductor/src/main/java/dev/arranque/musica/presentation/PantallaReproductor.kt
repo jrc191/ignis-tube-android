@@ -67,6 +67,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.EstadoReproductor
 import dev.arranque.musica.domain.Repetir
@@ -174,6 +176,9 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                 Accion("Ecualizador", Iconos.Ecualizador) { sub = SubVista.EQ },
                 if (dev.arranque.musica.tele.Tele.activa) Accion("Salida de audio", Iconos.Altavoz) { dialogoSalida = true } else null,
                 Accion("Buscar o escribir letra", Iconos.Letra) { dialogoBuscarLetra = true },
+                if (Ajustes.versoEnVivo && !dev.arranque.musica.tele.Tele.activa && letraActual?.sincronizada == true)
+                    Accion(if (Ajustes.versosVisibles) "Ocultar los versos del reproductor" else "Mostrar los versos en el reproductor", Iconos.Letra) { Ajustes.fijarVersosVisibles(!Ajustes.versosVisibles) }
+                else null,
                 letraActual?.let { l -> Accion(if (l.sincronizada) "Ajustar la sincronización de la letra" else "Sincronizar la letra", Iconos.Sincronizar) { escribirLetra = false; sub = SubVista.SINCRONIZAR } },
             ),
         )
@@ -414,6 +419,23 @@ private fun Principal(
     alCerrar: () -> Unit, alCola: () -> Unit, alArtista: () -> Unit, alMenu: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit,
     alBuscarLetra: () -> Unit, alEscribirLetra: () -> Unit,
 ) {
+    // El videoclip va debajo de la portada, que se funde cuando ya se ve; con la letra abierta se queda atenuado detrás.
+    val videoclip = dev.arranque.musica.escena.rememberVideoclip(c)
+    var conVideo by remember { mutableStateOf(false) }
+    val portada by androidx.compose.animation.core.animateFloatAsState(if (conVideo) 0f else 1f, tween(500), label = "portada-sobre-video")
+    val velo by androidx.compose.animation.core.animateFloatAsState(if (letraVisible) 0.78f else 0f, tween(ms(220)), label = "velo-video")
+    val video: @Composable (Modifier) -> Unit = { m ->
+        Box(m) {
+            dev.arranque.musica.escena.CapaVideoclip(c, e, rep, videoclip) { conVideo = it }
+            Box(Modifier.fillMaxSize().drawBehind { if (conVideo) drawRect(Paleta.Lienzo, alpha = velo) })
+        }
+    }
+    // El vidrio de Cristal difumina lo de este reproductor (el vídeo o la portada), no la pantalla que hay debajo.
+    val fuente = rememberHazeState()
+    val fuenteVidrio = if (esCristal) Modifier.hazeSource(fuente) else Modifier
+    val conVidrio: @Composable (@Composable () -> Unit) -> Unit = { contenido ->
+        if (esCristal) androidx.compose.runtime.CompositionLocalProvider(LocalVidrio provides fuente, content = contenido) else contenido()
+    }
     if (horizontal) {
         // Apaisado: portada (o letra) a la izquierda y todos los controles a la derecha, sin que nada se salga de la pantalla.
         Row(
@@ -421,10 +443,12 @@ private fun Principal(
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(20.dp))) {
-                AnimatedContent(letraVisible, transitionSpec = { fadeIn(tween(ms(180))) togetherWith fadeOut(tween(ms(120))) }, label = "portada-letra-h") { conLetra ->
-                    if (!conLetra) PortadaLlena(c.uri, Modifier.fillMaxSize().then(if (compartirPortada && Animacion.MINI_A_COMPLETO.activa) Modifier.compartido("portada-reproductor") else Modifier))
+                video(Modifier.fillMaxSize().then(fuenteVidrio))
+                AnimatedContent(letraVisible, fuenteVidrio, transitionSpec = { fadeIn(tween(ms(180))) togetherWith fadeOut(tween(ms(120))) }, label = "portada-letra-h") { conLetra ->
+                    if (!conLetra) PortadaLlena(c.uri, Modifier.fillMaxSize().graphicsLayer { alpha = portada }.then(if (compartirPortada && Animacion.MINI_A_COMPLETO.activa) Modifier.compartido("portada-reproductor") else Modifier))
                     else Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).quitarDeslizando(alLetra)) { LetraEnPantalla(c, e, rep, alBuscarLetra, alEscribirLetra) }
                 }
+                if (!letraVisible) Box(Modifier.align(Alignment.BottomCenter).padding(12.dp)) { conVidrio { VersoEnVivo(rep, alAbrir = alLetra) } }
             }
             // Cuatro filas que se reparten la altura disponible: título y accesos, progreso, botones, y volumen con extras.
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -466,24 +490,28 @@ private fun Principal(
         }
         return
     }
+    // Cristal: el videoclip llena la pantalla y los controles flotan en un panel de vidrio. Material: en el sitio de la portada,
+    // fundido hacia el fondo como ella.
+    val aSangre = esCristal && conVideo
+    val margenPanel by androidx.compose.animation.core.animateDpAsState(if (aSangre) 10.dp else 0.dp, tween(ms(300)), label = "margen-panel")
+    Box(Modifier.fillMaxSize()) {
+    if (esCristal) video(Modifier.fillMaxSize().then(fuenteVidrio))
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            AnimatedContent(letraVisible, transitionSpec = { fadeIn(tween(ms(180))) togetherWith fadeOut(tween(ms(120))) }, label = "portada-letra") { conLetra ->
+            if (!esCristal) video(Modifier.fillMaxSize().fundirAbajo())
+            AnimatedContent(letraVisible, fuenteVidrio, transitionSpec = { fadeIn(tween(ms(180))) togetherWith fadeOut(tween(ms(120))) }, label = "portada-letra") { conLetra ->
             if (!conLetra) {
                 // Portada a sangre, difuminada hacia el fondo por abajo.
                 PortadaLlena(
                     c.uri,
-                    Modifier.fillMaxSize().then(if (compartirPortada && Animacion.MINI_A_COMPLETO.activa) Modifier.compartido("portada-reproductor") else Modifier)
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(Brush.verticalGradient(0.62f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-                        },
+                    Modifier.fillMaxSize().graphicsLayer { alpha = portada }
+                        .then(if (compartirPortada && Animacion.MINI_A_COMPLETO.activa) Modifier.compartido("portada-reproductor") else Modifier).fundirAbajo(),
                 )
             } else {
                 Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp).quitarDeslizando(alLetra)) { LetraEnPantalla(c, e, rep, alBuscarLetra, alEscribirLetra) }
             }
             }
+            if (!letraVisible) Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp)) { conVidrio { VersoEnVivo(rep, alAbrir = alLetra) } }
             // Cabecera con velo oscuro detrás: se lee bien sobre cualquier portada o letra, también las claras.
             androidx.compose.animation.AnimatedVisibility(barraVisible, enter = fadeIn(tween(ms(180))) + slideInVertically(tween(ms(220))) { -it }, exit = fadeOut(tween(ms(160))) + slideOutVertically(tween(ms(200))) { -it }) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
@@ -501,9 +529,22 @@ private fun Principal(
             }
             }
         }
-        ControlesPrincipal(c, e, rep, letraVisible, alArtista, alLetra, alSalida)
+        Box(Modifier.padding(horizontal = margenPanel).padding(bottom = margenPanel)) {
+            androidx.compose.animation.AnimatedVisibility(aSangre, Modifier.matchParentSize(), enter = fadeIn(tween(ms(300))), exit = fadeOut(tween(ms(200)))) {
+                conVidrio { Box(Modifier.fillMaxSize().vidrio(RoundedCornerShape(36.dp))) }
+            }
+            Box(Modifier.padding(top = margenPanel * 1.6f)) { ControlesPrincipal(c, e, rep, letraVisible, alArtista, alLetra, alSalida) }
+        }
+    }
     }
 }
+
+/** Difuminado hacia el fondo por abajo. */
+private fun Modifier.fundirAbajo(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(Brush.verticalGradient(0.62f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+    }
 
 /** Título, barra de progreso, botones, volumen y accesos: igual en vertical y en horizontal (allí más compacto). */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -790,13 +831,7 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
                 val textoVerso = if (porPalabras) {
                     val sonadas by remember(linea, desfase) { derivedStateOf { l.palabrasSonadas(linea, posicion.value + desfase) } }
                     val apagado = if (esEscena) Color.White.copy(alpha = 0.45f) else Paleta.TextoSec.copy(alpha = 0.55f)
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        linea.palabras.forEachIndexed { k, p ->
-                            pushStyle(androidx.compose.ui.text.SpanStyle(color = if (k < sonadas) Paleta.Texto else apagado))
-                            append(p.texto)
-                            pop()
-                        }
-                    }
+                    versoPorPalabras(linea, sonadas, Paleta.Texto, apagado)
                 } else androidx.compose.ui.text.AnnotatedString(linea.texto.ifEmpty { "• • •" })
                 Text(
                     textoVerso,

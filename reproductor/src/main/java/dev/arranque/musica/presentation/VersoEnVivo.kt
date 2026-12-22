@@ -1,0 +1,114 @@
+package dev.arranque.musica.presentation
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.arranque.musica.domain.Letra
+import dev.arranque.musica.domain.LineaLetra
+
+/** El verso con lo ya cantado en `claro` y lo que falta en `apagado` (`sonadas` palabras). */
+internal fun versoPorPalabras(linea: LineaLetra, sonadas: Int, claro: Color, apagado: Color): AnnotatedString = buildAnnotatedString {
+    linea.palabras.forEachIndexed { k, p ->
+        pushStyle(SpanStyle(color = if (k < sonadas) claro else apagado))
+        append(p.texto)
+        pop()
+    }
+}
+
+/**
+ * Experimental: el verso que suena, con el anterior y el siguiente, sobre el vídeo o la portada del reproductor. Solo con
+ * letra sincronizada; tocarlo abre la letra entera. Cada estilo a su manera: en Escena, suelto a la izquierda; en Cristal,
+ * centrado sobre vidrio; en Material, en una tarjeta con el siguiente debajo. `compacto`: solo el verso que suena.
+ */
+@Composable
+fun VersoEnVivo(rep: ReproductorViewModel, modifier: Modifier = Modifier, compacto: Boolean = false, alAbrir: () -> Unit) {
+    if (!Ajustes.versoEnVivo || !Ajustes.versosVisibles) return
+    val letra by rep.letra.collectAsState()
+    val l = letra?.takeIf { it.sincronizada && it.lineas.isNotEmpty() } ?: return
+    val manual by rep.desfaseMs.collectAsState()
+    val desfase = manual + Ajustes.letraDesfaseMs
+    val posicion = rep.posicion.collectAsState()
+    val actual by remember(l, desfase) { derivedStateOf { l.indiceEn(posicion.value + desfase) } }
+    val caja = when {
+        esEscena -> Modifier
+        esCristal -> Modifier.vidrio(RoundedCornerShape(28.dp)).padding(horizontal = 18.dp, vertical = 14.dp)
+        else -> Modifier.clip(RoundedCornerShape(20.dp)).background(Paleta.Superficie.copy(alpha = 0.92f)).padding(horizontal = 18.dp, vertical = 14.dp)
+    }
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(if (esEscena) 8.dp else 28.dp)).clickable(onClickLabel = "Abrir la letra", onClick = alAbrir).then(caja)) {
+        AnimatedContent(
+            actual, Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomStart, label = "verso-en-vivo",
+            transitionSpec = {
+                val sube = if (targetState >= initialState) 1 else -1
+                val t = if (Animacion.LETRA.activa) ms(280) else 0
+                (slideInVertically(tween(t, easing = FastOutSlowInEasing)) { sube * it / 3 } + fadeIn(tween(t))) togetherWith
+                    (slideOutVertically(tween(t, easing = FastOutSlowInEasing)) { -sube * it / 3 } + fadeOut(tween(t / 2))) using SizeTransform(clip = false)
+            },
+        ) { i -> Versos(l, i, compacto) { posicion.value + desfase } }
+    }
+}
+
+@Composable
+private fun Versos(l: Letra, i: Int, compacto: Boolean, momento: () -> Long) {
+    val claro = if (esEscena) Color.White else Paleta.Texto
+    val apagado = claro.copy(alpha = if (esEscena) 0.55f else 0.5f)
+    // En Escena van directos sobre la imagen: la sombra los separa de lo que haya detrás.
+    val sombra = if (esEscena) TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 14f)) else TextStyle.Default
+    val alinear = if (esCristal) TextAlign.Center else TextAlign.Start
+    val escala = Ajustes.letraTamano.coerceAtMost(1.3f)
+    @Composable fun vecino(linea: LineaLetra?) {
+        // El hueco se guarda aunque no haya verso: si no, lo demás saltaría.
+        Text(
+            linea?.texto?.ifBlank { "♪" } ?: "", Modifier.fillMaxWidth(), color = apagado, fontSize = (17 * escala).sp, lineHeight = (23 * escala).sp,
+            fontWeight = if (esEscena) FontWeight.Bold else FontWeight.Medium, fontFamily = Manrope, textAlign = alinear, maxLines = 1, overflow = TextOverflow.Ellipsis, style = sombra,
+        )
+    }
+    val linea = l.lineas.getOrNull(i)
+    val porPalabras = linea != null && linea.palabras.isNotEmpty() && Ajustes.letraPorPalabras
+    val texto = if (porPalabras) {
+        val sonadas by remember(l, i) { derivedStateOf { l.palabrasSonadas(linea!!, momento()) } }
+        versoPorPalabras(linea!!, sonadas, claro, apagado)
+    } else AnnotatedString(linea?.texto?.ifBlank { "♪" } ?: "♪")
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!compacto && (esEscena || esCristal)) vecino(l.lineas.getOrNull(i - 1))
+        Text(
+            texto, Modifier.fillMaxWidth(), color = if (esEscena || esCristal) claro else Paleta.Secundario, fontSize = (23 * escala).sp, lineHeight = (29 * escala).sp,
+            fontWeight = if (esCristal) FontWeight.Bold else FontWeight.ExtraBold, fontFamily = Manrope, textAlign = alinear, maxLines = 2, overflow = TextOverflow.Ellipsis, style = sombra,
+        )
+        if (!compacto) vecino(l.lineas.getOrNull(i + 1))
+    }
+}
