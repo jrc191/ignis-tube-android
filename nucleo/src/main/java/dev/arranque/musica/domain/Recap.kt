@@ -151,7 +151,7 @@ object CalculadoraRecap {
         val msAlbum = HashMap<Pair<String, String>, Long>()
         val portada = HashMap<String, String>()
         for (c in conocidas) {
-            if (c.album.isBlank()) continue
+            if (c.albumConocido == null) continue
             val k = c.album.trim() to (c.artistas.firstOrNull() ?: c.artista).trim()
             msAlbum.merge(k, msPor[c.id] ?: 0, Long::plus)
             portada.putIfAbsent(k.first + "\u0000" + k.second, c.uri)
