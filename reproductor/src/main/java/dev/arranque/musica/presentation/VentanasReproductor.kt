@@ -234,7 +234,8 @@ internal fun HojaSalida(seleccion: Int?, alElegir: (Int?) -> Unit, alCerrar: () 
                 }
                 FilaEleccion("Más opciones del sistema", "Bluetooth, Cast y otros altavoces", false, Iconos.Ajustes, ultima = true) { masOpciones() }
             }
-            if (esEscena) ControlVolumen(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp))
+            // Escena y Cristal no llevan el volumen en el reproductor: está aquí.
+            if (esEscena || esCristal) ControlVolumen(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp))
             Spacer(Modifier.height(24.dp))
         }
     }

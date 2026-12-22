@@ -590,9 +590,14 @@ fun PantallaAjustesLetra() {
                 FilaInterruptor(Iconos.Sol, "Mantener la pantalla encendida", "Mientras se ven las letras, incluso en pausa", Ajustes.pantallaEncendidaLetra, Ajustes::fijarPantallaEncendidaLetra)
                 FilaInterruptor(Iconos.Letra, "Palabra a palabra", "Si la letra trae el tiempo de cada palabra (LRC mejorado), se iluminan una a una mientras se cantan", Ajustes.letraPorPalabras, Ajustes::fijarLetraPorPalabras)
                 FilaInterruptor(Iconos.ColaMusica, "Letra en la notificación y el widget", "El verso que suena sale en la notificación (y en los controles de la pantalla de bloqueo) y en el widget grande, en lugar del álbum", Ajustes.letraFuera, Ajustes::fijarLetraFuera)
+                if (esEscena && !dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
+                    Iconos.Ampliar, "Letra sobre el vídeo",
+                    "La letra entera se abre encima del videoclip o la portada, con los botones a la vista, en vez de en una hoja aparte. También se cambia desde la propia letra",
+                    Ajustes.letraSobreVideo, Ajustes::fijarLetraSobreVideo,
+                )
                 if (!dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
                     Iconos.Letra, "Versos en el reproductor (experimental)",
-                    "El verso que suena, con el anterior y el siguiente, sobre el videoclip o la portada. Solo con letra sincronizada. Tócalo para abrir la letra entera; se oculta desde el reproductor",
+                    "El verso que suena, con el anterior y el siguiente, sobre el videoclip o la portada. Solo con letra sincronizada. Tócalo para abrir la letra entera; se oculta desde el menú ⋮ del reproductor",
                     Ajustes.versoEnVivo, Ajustes::fijarVersoEnVivo,
                 )
             }

@@ -87,6 +87,8 @@ object Ajustes {
         letraFuera = prefs.getBoolean("letra_fuera", true)
         versoEnVivo = prefs.getBoolean("verso_en_vivo", false)
         versosVisibles = prefs.getBoolean("versos_visibles", true)
+        letraSobreVideo = prefs.getBoolean("letra_sobre_video", false)
+        videoDeFondo = prefs.getBoolean("video_de_fondo", false)
         letraNetease = prefs.getBoolean("letra_netease", true)
         botonAuriculares = prefs.getBoolean("boton_auriculares", true)
         avisarVersiones = prefs.getBoolean("avisar_versiones", false)
@@ -159,6 +161,12 @@ object Ajustes {
     fun fijarVersoEnVivo(v: Boolean) { versoEnVivo = v; prefs.edit().putBoolean("verso_en_vivo", v).apply(); if (v) fijarVersosVisibles(true) }
     /** Con lo anterior activado, si ahora se enseñan (se cambia desde el propio reproductor). */
     var versosVisibles by mutableStateOf(true); private set
+    /** Escena: la letra se abre sobre el vídeo o la portada, con los botones a la vista, y no en una hoja aparte. */
+    var letraSobreVideo by mutableStateOf(false); private set
+    fun fijarLetraSobreVideo(v: Boolean) { letraSobreVideo = v; prefs.edit().putBoolean("letra_sobre_video", v).apply() }
+    /** Material y Cristal en horizontal: el vídeo llena la pantalla en vez de ir a un lado. */
+    var videoDeFondo by mutableStateOf(false); private set
+    fun fijarVideoDeFondo(v: Boolean) { videoDeFondo = v; prefs.edit().putBoolean("video_de_fondo", v).apply() }
     fun fijarVersosVisibles(v: Boolean) { versosVisibles = v; prefs.edit().putBoolean("versos_visibles", v).apply() }
     fun fijarLetraFuera(v: Boolean) { letraFuera = v; prefs.edit().putBoolean("letra_fuera", v).apply() }
     /** Si LRCLIB no tiene la letra sincronizada, se prueba también en NetEase Cloud Music (solo título, artista y duración). */

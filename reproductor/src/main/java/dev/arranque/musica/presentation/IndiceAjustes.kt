@@ -86,6 +86,7 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.LETRA, "Mantener la pantalla encendida", "Mientras se ven las letras, incluso en pausa"),
     AjusteBuscable(PantallaAjuste.LETRA, "Palabra a palabra", "Se iluminan una a una mientras se cantan"),
     AjusteBuscable(PantallaAjuste.LETRA, "Letra en la notificación y el widget", "El verso que suena, también en la pantalla de bloqueo"),
+    AjusteBuscable(PantallaAjuste.LETRA, "Letra sobre el vídeo", "Encima del videoclip o la portada, en vez de en una hoja aparte") { esEscena },
     AjusteBuscable(PantallaAjuste.LETRA, "Versos en el reproductor (experimental)", "El verso que suena sobre el videoclip o la portada"),
     AjusteBuscable(PantallaAjuste.SONIDO, "Normalización de volumen (ReplayGain)", "Iguala el volumen entre canciones"),
     AjusteBuscable(PantallaAjuste.SONIDO, "Fundido entre canciones", "La siguiente entra mientras la anterior se apaga. Crossfade, gapless"),

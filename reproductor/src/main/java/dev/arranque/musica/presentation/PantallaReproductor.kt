@@ -24,6 +24,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.*
@@ -275,14 +276,15 @@ fun PantallaReproductor(e: EstadoReproductor, rep: ReproductorViewModel, onAnadi
                 else if (esEscena) dev.arranque.musica.escena.ReproductorEscena(
                     c, e, rep, alCerrar = { rep.abrirReproductor(false) }, alCola = { sub = SubVista.COLA }, alArtista = { onArtista(c) },
                     alMenu = { menuPrincipal() }, alSalida = { dialogoSalida = true }, alTemporizador = { dialogoTemporizador = true },
-                    alBuscarLetra = { dialogoBuscarLetra = true },
-                ) { LetraEnPantalla(c, e, rep, { dialogoBuscarLetra = true }, { escribirLetra = true; sub = SubVista.SINCRONIZAR }) }
+                    alBuscarLetra = { dialogoBuscarLetra = true }, barraVisible = barraVisible, alBarra = { barraVisible = it; toques++ },
+                ) { compacta, margen -> LetraEnPantalla(c, e, rep, { dialogoBuscarLetra = true }, { escribirLetra = true; sub = SubVista.SINCRONIZAR }, compacta, margen) }
                 else Principal(
                     c, e, rep, letraVisible, barraVisible, horizontal, compartirPortada = !cerrandoPorGesto,
                     alCerrar = { rep.abrirReproductor(false) }, alCola = { sub = SubVista.COLA }, alArtista = { onArtista(c) },
                     alMenu = { menuPrincipal() },
                     alLetra = { letraVisible = !letraVisible }, alSalida = { dialogoSalida = true },
                     alBuscarLetra = { dialogoBuscarLetra = true }, alEscribirLetra = { escribirLetra = true; sub = SubVista.SINCRONIZAR },
+                    alBarra = { barraVisible = !barraVisible; toques++ },
                 )
                 SubVista.COLA -> Subpantalla("Cola de reproducción", { sub = SubVista.PRINCIPAL }, e, rep, horizontal) {
                     VistaCola(e, rep) { quitada, pos ->
@@ -417,17 +419,21 @@ private fun BackHandlerSub(activo: Boolean, alAtras: () -> Unit) = androidx.acti
 private fun Principal(
     c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, barraVisible: Boolean, horizontal: Boolean, compartirPortada: Boolean,
     alCerrar: () -> Unit, alCola: () -> Unit, alArtista: () -> Unit, alMenu: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit,
-    alBuscarLetra: () -> Unit, alEscribirLetra: () -> Unit,
+    alBuscarLetra: () -> Unit, alEscribirLetra: () -> Unit, alBarra: () -> Unit,
 ) {
     // El videoclip va debajo de la portada, que se funde cuando ya se ve; con la letra abierta se queda atenuado detrás.
     val videoclip = dev.arranque.musica.escena.rememberVideoclip(c)
     var conVideo by remember { mutableStateOf(false) }
     val portada by androidx.compose.animation.core.animateFloatAsState(if (conVideo) 0f else 1f, tween(500), label = "portada-sobre-video")
     val velo by androidx.compose.animation.core.animateFloatAsState(if (letraVisible) 0.78f else 0f, tween(ms(220)), label = "velo-video")
+    // En horizontal, a un lado (como la portada) o llenando la pantalla: se cambia con el botón que va sobre el propio vídeo.
+    val aFondo = horizontal && Ajustes.videoDeFondo
     val video: @Composable (Modifier) -> Unit = { m ->
         Box(m) {
+            // Sin videoclip, lo que llena la pantalla es la portada.
+            if (aFondo) PortadaLlena(c.uri, Modifier.fillMaxSize())
             dev.arranque.musica.escena.CapaVideoclip(c, e, rep, videoclip) { conVideo = it }
-            Box(Modifier.fillMaxSize().drawBehind { if (conVideo) drawRect(Paleta.Lienzo, alpha = velo) })
+            Box(Modifier.fillMaxSize().drawBehind { if (conVideo || aFondo) drawRect(Paleta.Lienzo, alpha = velo) })
         }
     }
     // El vidrio de Cristal difumina lo de este reproductor (el vídeo o la portada), no la pantalla que hay debajo.
@@ -436,19 +442,26 @@ private fun Principal(
     val conVidrio: @Composable (@Composable () -> Unit) -> Unit = { contenido ->
         if (esCristal) androidx.compose.runtime.CompositionLocalProvider(LocalVidrio provides fuente, content = contenido) else contenido()
     }
-    if (horizontal) {
+    if (horizontal) Box(Modifier.fillMaxSize()) {
+        // Siempre en el mismo sitio del árbol: al cambiar de tamaño sigue el mismo reproductor de vídeo, sin volver a cargar.
+        video(
+            (if (aFondo) Modifier.fillMaxSize()
+            else Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp).aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(20.dp)))
+                .then(fuenteVidrio),
+        )
+        if (aFondo) PrincipalSobreVideo(c, e, rep, letraVisible, barraVisible, alBarra, conVidrio, alCerrar, alCola, alArtista, alMenu, alLetra, alSalida) { LetraEnPantalla(c, e, rep, alBuscarLetra, alEscribirLetra, compacta = true, margen = 4.dp) }
         // Apaisado: portada (o letra) a la izquierda y todos los controles a la derecha, sin que nada se salga de la pantalla.
-        Row(
+        else Row(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(20.dp))) {
-                video(Modifier.fillMaxSize().then(fuenteVidrio))
                 AnimatedContent(letraVisible, fuenteVidrio, transitionSpec = { fadeIn(tween(ms(180))) togetherWith fadeOut(tween(ms(120))) }, label = "portada-letra-h") { conLetra ->
                     if (!conLetra) PortadaLlena(c.uri, Modifier.fillMaxSize().graphicsLayer { alpha = portada }.then(if (compartirPortada && Animacion.MINI_A_COMPLETO.activa) Modifier.compartido("portada-reproductor") else Modifier))
                     else Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).quitarDeslizando(alLetra)) { LetraEnPantalla(c, e, rep, alBuscarLetra, alEscribirLetra) }
                 }
                 if (!letraVisible) Box(Modifier.align(Alignment.BottomCenter).padding(12.dp)) { conVidrio { VersoEnVivo(rep, alAbrir = alLetra) } }
+                if (conVideo && !letraVisible) BotonSobreImagen(Iconos.Ampliar, "Poner el vídeo de fondo", Modifier.align(Alignment.TopEnd).padding(10.dp)) { Ajustes.fijarVideoDeFondo(true) }
             }
             // Cuatro filas que se reparten la altura disponible: título y accesos, progreso, botones, y volumen con extras.
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -488,8 +501,8 @@ private fun Principal(
                 }
             }
         }
-        return
     }
+    if (horizontal) return
     // Cristal: el videoclip llena la pantalla y los controles flotan en un panel de vidrio. Material: en el sitio de la portada,
     // fundido hacia el fondo como ella.
     val aSangre = esCristal && conVideo
@@ -546,10 +559,120 @@ private fun Modifier.fundirAbajo(): Modifier = graphicsLayer { compositingStrate
         drawRect(Brush.verticalGradient(0.62f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
     }
 
-/** Título, barra de progreso, botones, volumen y accesos: igual en vertical y en horizontal (allí más compacto). */
+/** Botón redondo y oscuro para poner encima de una imagen: se ve sobre cualquiera. */
+@Composable
+private fun BotonSobreImagen(icono: androidx.compose.ui.graphics.vector.ImageVector, descripcion: String, modifier: Modifier, alPulsar: () -> Unit) {
+    Box(
+        modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).clickable(role = Role.Button, onClick = alPulsar).semantics { contentDescription = descripcion },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icono, null, Modifier.size(24.dp), tint = Color.White) }
+}
+
+/**
+ * Material y Cristal en horizontal con el vídeo (o la portada) llenando la pantalla: los accesos arriba, la letra o el verso
+ * en medio y los controles abajo; en Cristal, sobre un panel de vidrio, y en Material, sobre el fondo de la app fundido.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun PrincipalSobreVideo(
+    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, barraVisible: Boolean, alBarra: () -> Unit, conVidrio: @Composable (@Composable () -> Unit) -> Unit,
+    alCerrar: () -> Unit, alCola: () -> Unit, alArtista: () -> Unit, alMenu: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit, letra: @Composable () -> Unit,
+) {
+    val favs by rep.favoritos.collectAsState()
+    val tocar by rememberUpdatedState(alBarra)
+    Box(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.3f to Color.Transparent))
+            .pointerInput(Unit) { detectTapGestures { tocar() } },
+    ) {
+        if (!esCristal) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 0.68f to Paleta.Lienzo.copy(alpha = 0.82f), 1f to Paleta.Lienzo)))
+        Column(Modifier.fillMaxSize().zonaSeguraCentrada().padding(horizontal = 12.dp).padding(bottom = 4.dp)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides Color.White) {
+                // Se esconde sola, como en vertical, y vuelve deslizando hacia abajo desde arriba o tocando el vídeo.
+                Box(Modifier.fillMaxWidth().height(48.dp)) {
+                androidx.compose.animation.AnimatedVisibility(barraVisible, enter = fadeIn(tween(ms(180))) + slideInVertically(tween(ms(220))) { -it }, exit = fadeOut(tween(ms(160))) + slideOutVertically(tween(ms(200))) { -it }) {
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { Ajustes.fijarVideoDeFondo(false) }) { Icon(Iconos.Reducir, "Poner el vídeo a un lado") }
+                    BotonFavorito(c.id in favs, Color.White) { rep.alternarFavorito(c.id) }
+                    IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
+                    IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
+                }
+                }
+                }
+            }
+            AnimatedContent(letraVisible, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn(tween(ms(180))) togetherWith fadeOut(tween(ms(120))) }, label = "letra-fondo-h") { conLetra ->
+                if (conLetra) Box(Modifier.fillMaxSize().padding(horizontal = 12.dp).quitarDeslizando(alLetra)) { letra() }
+                else Box(Modifier.fillMaxSize().padding(bottom = 8.dp), contentAlignment = Alignment.BottomStart) {
+                    conVidrio { VersoEnVivo(rep, Modifier.widthIn(max = 460.dp), compacto = true, alAbrir = alLetra) }
+                }
+            }
+            Box {
+                if (esCristal) conVidrio { Box(Modifier.matchParentSize().vidrio(RoundedCornerShape(28.dp))) }
+                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
+                    Barra(e, rep, null)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextoCambiante(c, Modifier.weight(1f)) { cc ->
+                            Column(Modifier.padding(start = 4.dp, end = 12.dp)) {
+                                Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), color = Paleta.Texto, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
+                                Text(cc.artista, Modifier.clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 14.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            BotonAncho(Modifier.width(60.dp), Iconos.Anterior, "Anterior", false, rep::anterior, 44.dp)
+                            BotonAncho(Modifier.width(if (esCristal) 60.dp else 92.dp), if (e.reproduciendo) Iconos.Pausa else Iconos.Reproducir, if (e.reproduciendo) "Pausa" else "Reproducir", true, rep::alternar, 44.dp)
+                            BotonAncho(Modifier.width(60.dp), Iconos.Siguiente, "Siguiente", false, rep::siguiente, 44.dp)
+                        }
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                            BotonCuadrado(Iconos.Letra, "Letra", letraVisible, alLetra)
+                            BotonGrupo(Iconos.Aleatorio, "Aleatorio", e.aleatorio, rep::aleatorio, RoundedCornerShape(16.dp))
+                            BotonGrupo(if (e.repetir == Repetir.UNA) Iconos.RepetirUna else Iconos.Repetir, "Repetir", e.repetir != Repetir.NO, rep::repetir, RoundedCornerShape(16.dp))
+                            BotonCuadrado(Iconos.Altavoz, "Salida de audio", false, alSalida)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Cristal en vertical: título, barra y todos los botones en una sola fila, para que se vea más vídeo. El volumen está en la
+ * hoja de la salida de audio (y en los botones del móvil).
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ControlesCristal(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, alArtista: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit) {
+    val favs by rep.favoritos.collectAsState()
+    Column(Modifier.padding(horizontal = 14.dp)) {
+        Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextoCambiante(c, Modifier.weight(1f)) { cc ->
+                Column {
+                    Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
+                    Text(cc.artista, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 15.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            BotonFavorito(c.id in favs, Paleta.TextoSec) { rep.alternarFavorito(c.id) }
+        }
+        Barra(e, rep, e.infoAudio)
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            @Composable fun hueco(contenido: @Composable () -> Unit) = Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { contenido() }
+            hueco { BotonCuadrado(Iconos.Letra, "Letra", letraVisible, alLetra) }
+            hueco { BotonGrupo(Iconos.Aleatorio, "Aleatorio", e.aleatorio, rep::aleatorio, CircleShape) }
+            BotonAncho(Modifier.weight(1.1f), Iconos.Anterior, "Anterior", false, rep::anterior, 44.dp)
+            BotonAncho(Modifier.weight(1.2f), if (e.reproduciendo) Iconos.Pausa else Iconos.Reproducir, if (e.reproduciendo) "Pausa" else "Reproducir", true, rep::alternar, 44.dp)
+            BotonAncho(Modifier.weight(1.1f), Iconos.Siguiente, "Siguiente", false, rep::siguiente, 44.dp)
+            hueco { BotonGrupo(if (e.repetir == Repetir.UNA) Iconos.RepetirUna else Iconos.Repetir, "Repetir", e.repetir != Repetir.NO, rep::repetir, CircleShape) }
+            hueco { BotonCuadrado(Iconos.Altavoz, "Salida de audio", false, alSalida) }
+        }
+    }
+}
+
+/** Título, barra de progreso, botones, volumen y accesos, en vertical. En Cristal, [ControlesCristal]. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, alArtista: () -> Unit, alLetra: () -> Unit, alSalida: () -> Unit) {
+    if (esCristal) { ControlesCristal(c, e, rep, letraVisible, alArtista, alLetra, alSalida); return }
     Column(Modifier.padding(horizontal = 20.dp)) {
         val favs by rep.favoritos.collectAsState()
         val favorita = c.id in favs
@@ -636,7 +759,7 @@ internal fun BotonAncho(modifier: Modifier, icono: androidx.compose.ui.graphics.
                 contentAlignment = Alignment.Center,
             ) {
                 val tinte = if (redondo) Color.Black else Paleta.Texto
-                val lado = if (redondo) 32.dp else if (principal) 52.dp else 40.dp
+                val lado = if (redondo) 32.dp else if (principal) (if (alto < 48.dp) 44.dp else 52.dp) else if (alto < 48.dp) 34.dp else 40.dp
                 if (principal && (icono == Iconos.Pausa || icono == Iconos.Reproducir)) IconoPlayPausa(icono == Iconos.Pausa, tinte, Modifier.size(lado))
                 else Icon(icono, null, Modifier.size(lado), tint = tinte)
             }
@@ -773,9 +896,14 @@ private fun Subpantalla(titulo: String, alAtras: () -> Unit, e: EstadoReproducto
     }
 }
 
-/** Letra dentro de la pantalla principal; sin letra, ofrece buscarla o escribirla. */
+/**
+ * Letra dentro de la pantalla principal; sin letra, ofrece buscarla o escribirla. `compacta`: para huecos bajos (el móvil
+ * en horizontal), más pequeña y sin el ajuste del desfase, que también está en Ajustes → Letra.
+ */
 @Composable
-private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, alBuscar: () -> Unit, alEscribir: () -> Unit) {
+private fun LetraEnPantalla(
+    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, alBuscar: () -> Unit, alEscribir: () -> Unit, compacta: Boolean = false, margen: androidx.compose.ui.unit.Dp = 24.dp,
+) {
     val letra by rep.letra.collectAsState()
     val desfaseManual by rep.desfaseMs.collectAsState()
     val desfase = desfaseManual + Ajustes.letraDesfaseMs
@@ -790,8 +918,8 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
         val sinLetra by rep.sinLetraAuto.collectAsState()
         // En la tele el hueco de la letra es bajo: sin el icono grande caben los dos botones.
         val enTele = dev.arranque.musica.tele.Tele.activa
-        Column(Modifier.fillMaxSize().padding(if (enTele) 4.dp else 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = if (enTele && esEscena) Alignment.Start else Alignment.CenterHorizontally) {
-            if (!enTele) {
+        Column(Modifier.fillMaxSize().padding(if (enTele || compacta) 4.dp else 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = if (enTele && esEscena) Alignment.Start else Alignment.CenterHorizontally) {
+            if (!enTele && !compacta) {
                 Icon(Iconos.Letra, null, Modifier.size(56.dp), tint = Paleta.TextoSec)
                 Spacer(Modifier.height(10.dp))
             }
@@ -814,9 +942,9 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
     val posicion = rep.posicion.collectAsState()
     val actual by remember(l, desfase) { derivedStateOf { l.indiceEn(posicion.value + desfase) } }
     val estadoLista = rememberLazyListState()
-    LaunchedEffect(actual) { if (l.sincronizada && actual >= 0) estadoLista.animateScrollToItem((actual - 1).coerceAtLeast(0)) }
+    LaunchedEffect(actual) { if (l.sincronizada && actual >= 0) estadoLista.animateScrollToItem((if (compacta) actual else actual - 1).coerceAtLeast(0)) }
     Column(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().entradaDesenfocada(l), state = estadoLista, contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().entradaDesenfocada(l), state = estadoLista, contentPadding = PaddingValues(horizontal = margen, vertical = if (compacta) 2.dp else 16.dp)) {
             itemsIndexed(l.lineas) { i, linea ->
                 val sonando = l.sincronizada && i == actual
                 // El verso que suena se ilumina y crece un poco (pivote a la izquierda); los demás se atenúan.
@@ -835,15 +963,15 @@ private fun LetraEnPantalla(c: Cancion, e: EstadoReproductor, rep: ReproductorVi
                 } else androidx.compose.ui.text.AnnotatedString(linea.texto.ifEmpty { "• • •" })
                 Text(
                     textoVerso,
-                    Modifier.fillMaxWidth().clickable(enabled = l.sincronizada) { rep.buscar((linea.ms - desfase).coerceAtLeast(0)) }.padding(vertical = 10.dp)
+                    Modifier.fillMaxWidth().clickable(enabled = l.sincronizada) { rep.buscar((linea.ms - desfase).coerceAtLeast(0)) }.padding(vertical = if (compacta) 5.dp else 10.dp)
                         .graphicsLayer { scaleX = escalaVerso; scaleY = escalaVerso; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) },
                     color = colorVerso,
-                    fontSize = (28 * Ajustes.letraTamano).sp, lineHeight = (36 * Ajustes.letraTamano).sp, fontWeight = FontWeight.Bold, fontFamily = Manrope,
+                    fontSize = ((if (compacta) 22 else 28) * Ajustes.letraTamano).sp, lineHeight = ((if (compacta) 28 else 36) * Ajustes.letraTamano).sp, fontWeight = FontWeight.Bold, fontFamily = Manrope,
                 )
             }
         }
         // En la tele, el desfase se ajusta en Ajustes, Letra: aquí le quitaba sitio a los versos.
-        if (dev.arranque.musica.tele.Tele.activa) Unit
+        if (dev.arranque.musica.tele.Tele.activa || compacta) Unit
         else if (l.sincronizada) Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 24.dp).clip(RoundedCornerShape(50)).background(Color(0x33000000)), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { rep.ajustarDesfase(-500) }) { Text("−0,5 s", color = Paleta.Texto) }
             Text("Desfase: ${"%.1f".format(desfase / 1000f)} s", color = Paleta.Secundario, fontSize = 13.sp)
