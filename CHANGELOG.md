@@ -20,6 +20,13 @@ lo anterior está en su CHANGELOG.
 - **Versos en el reproductor (experimental)**: el verso que suena, con los de al lado, sobre el videoclip o la portada, y
   cada estilo a su manera. Solo con letra sincronizada. Se activa en Ajustes → Letra; tocarlo abre la letra entera, y se
   oculta desde el menú ⋮.
+- **En horizontal, un toque esconde los controles** y la cabecera, y otro los devuelve, en los tres estilos: quedan solo el
+  vídeo y la letra.
+- **Controles transparentes en horizontal** (Ajustes → Apariencia): con el vídeo de fondo, los botones van sin panel, sin
+  fondo y sin oscurecer la imagen. Viene desactivado.
+- **La letra se pone donde quieras**: se mantiene pulsada y se arrastra, tanto los versos del reproductor como la letra
+  entera. Se recuerda un sitio en vertical y otro en horizontal, y se devuelve al suyo desde el menú ⋮.
+- **Alineación de la letra** (Ajustes → Letra): izquierda, centrada, derecha o justificada.
 - **Buscador en los ajustes** del móvil, por título o descripción: al tocar un resultado se abre su pantalla y se ilumina.
 - **La letra se quita deslizándola hacia abajo**, en los tres estilos: sigue al dedo y, al soltar, se cierra o vuelve a su
   sitio. En Escena sube desde abajo como una hoja, con su asa. Vale desde la cabecera y desde los versos, cuando se está al

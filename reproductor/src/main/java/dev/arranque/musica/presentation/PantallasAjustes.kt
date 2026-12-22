@@ -306,6 +306,11 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                     },
                     alAnimaciones,
                 )
+                if (!dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
+                    Iconos.Ampliar, "Controles transparentes en horizontal",
+                    "En horizontal, con el vídeo de fondo, los botones van sin panel, sin fondo y sin oscurecer la imagen",
+                    Ajustes.controlesTransparentes, Ajustes::fijarControlesTransparentes,
+                )
                 FilaInterruptor(
                     Iconos.Vibracion, "Vibración",
                     "Un toque suave al pasar el punto de un gesto, al reordenar la cola y al recorrer el índice",
@@ -590,6 +595,17 @@ fun PantallaAjustesLetra() {
                 FilaInterruptor(Iconos.Sol, "Mantener la pantalla encendida", "Mientras se ven las letras, incluso en pausa", Ajustes.pantallaEncendidaLetra, Ajustes::fijarPantallaEncendidaLetra)
                 FilaInterruptor(Iconos.Letra, "Palabra a palabra", "Si la letra trae el tiempo de cada palabra (LRC mejorado), se iluminan una a una mientras se cantan", Ajustes.letraPorPalabras, Ajustes::fijarLetraPorPalabras)
                 FilaInterruptor(Iconos.ColaMusica, "Letra en la notificación y el widget", "El verso que suena sale en la notificación (y en los controles de la pantalla de bloqueo) y en el widget grande, en lugar del álbum", Ajustes.letraFuera, Ajustes::fijarLetraFuera)
+                Column(Modifier.fillMaxWidth().resaltable("Alineación de la letra").padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text("Alineación de la letra", fontSize = 16.sp)
+                    Text(
+                        if (dev.arranque.musica.tele.Tele.activa) "Justificada solo se nota en los versos de varias líneas"
+                        else "Justificada solo se nota en los versos de varias líneas. Para cambiarla de sitio, mantenla pulsada en el reproductor y arrástrala",
+                        fontSize = 13.sp, color = Paleta.TextoSec,
+                    )
+                    Row(Modifier.padding(top = 10.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AlineacionLetra.entries.forEach { a -> ChipFiltro(a.etiqueta, Ajustes.letraAlineacion == a) { Ajustes.fijarLetraAlineacion(a) } }
+                    }
+                }
                 if (esEscena && !dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
                     Iconos.Ampliar, "Letra sobre el vídeo",
                     "La letra entera se abre encima del videoclip o la portada, con los botones a la vista, en vez de en una hoja aparte. También se cambia desde la propia letra",

@@ -50,6 +50,14 @@ internal fun versoPorPalabras(linea: LineaLetra, sonadas: Int, claro: Color, apa
     }
 }
 
+/** Si toca enseñar los versos: están activados y la canción tiene letra sincronizada. */
+@Composable
+internal fun hayVersoEnVivo(rep: ReproductorViewModel): Boolean {
+    if (!Ajustes.versoEnVivo || !Ajustes.versosVisibles) return false
+    val letra by rep.letra.collectAsState()
+    return letra?.let { it.sincronizada && it.lineas.isNotEmpty() } == true
+}
+
 /**
  * Experimental: el verso que suena, con el anterior y el siguiente, sobre el vídeo o la portada del reproductor. Solo con
  * letra sincronizada; tocarlo abre la letra entera. Cada estilo a su manera: en Escena, suelto a la izquierda; en Cristal,
@@ -57,7 +65,6 @@ internal fun versoPorPalabras(linea: LineaLetra, sonadas: Int, claro: Color, apa
  */
 @Composable
 fun VersoEnVivo(rep: ReproductorViewModel, modifier: Modifier = Modifier, compacto: Boolean = false, alAbrir: () -> Unit) {
-    if (!Ajustes.versoEnVivo || !Ajustes.versosVisibles) return
     val letra by rep.letra.collectAsState()
     val l = letra?.takeIf { it.sincronizada && it.lineas.isNotEmpty() } ?: return
     val manual by rep.desfaseMs.collectAsState()
@@ -88,7 +95,7 @@ private fun Versos(l: Letra, i: Int, compacto: Boolean, momento: () -> Long) {
     val apagado = claro.copy(alpha = if (esEscena) 0.55f else 0.5f)
     // En Escena van directos sobre la imagen: la sombra los separa de lo que haya detrás.
     val sombra = if (esEscena) TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 14f)) else TextStyle.Default
-    val alinear = if (esCristal) TextAlign.Center else TextAlign.Start
+    val alinear = Ajustes.letraAlineacion.texto(if (esCristal) TextAlign.Center else TextAlign.Start)
     val escala = Ajustes.letraTamano.coerceAtMost(1.3f)
     @Composable fun vecino(linea: LineaLetra?) {
         // El hueco se guarda aunque no haya verso: si no, lo demás saltaría.

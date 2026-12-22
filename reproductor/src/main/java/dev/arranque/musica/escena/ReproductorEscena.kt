@@ -8,8 +8,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -57,6 +59,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +93,8 @@ import dev.arranque.musica.domain.OrigenCola
 import dev.arranque.musica.domain.albumConocido
 import dev.arranque.musica.presentation.Ajustes
 import dev.arranque.musica.presentation.BotonSalidaEscena
-import dev.arranque.musica.presentation.VersoEnVivo
+import dev.arranque.musica.presentation.VersoMovible
+import dev.arranque.musica.presentation.sombraDelContenido
 import dev.arranque.musica.domain.formatearTiempo
 import dev.arranque.musica.presentation.Colas
 import dev.arranque.musica.presentation.Iconos
@@ -160,6 +164,7 @@ fun ReproductorEscena(
         val encima = letraAbierta && Ajustes.letraSobreVideo
         BackHandler(encima) { letraAbierta = false }
         LaunchedEffect(encima) { if (encima) lista.animateScrollToItem(0) }
+        var controles by rememberSaveable { mutableStateOf(true) }
         // La cabecera se esconde sola, como en los otros estilos: vuelve al tirar hacia abajo o al tocar el vídeo.
         val mostrarBarra by rememberUpdatedState(alBarra)
         val tiron = remember {
@@ -172,7 +177,10 @@ fun ReproductorEscena(
         }
         LazyColumn(Modifier.fillMaxSize().nestedScroll(tiron), state = lista) {
             item(key = "principal") {
-                Principal(c, e, rep, videoclip, alto, apaisado, alCerrar, alMenu, alArtista, alSalida, alTemporizador, alCola, { compartiendo = true }, encima, { letraAbierta = !letraAbierta }, barraVisible, { alBarra(!barraVisible) }, letra)
+                Principal(c, e, rep, videoclip, alto, apaisado, alCerrar, alMenu, alArtista, alSalida, alTemporizador, alCola, { compartiendo = true }, encima, { letraAbierta = !letraAbierta }, barraVisible, controles, {
+                    // En horizontal, un toque esconde o devuelve también los controles.
+                    if (apaisado) { controles = !controles; alBarra(controles) } else alBarra(!barraVisible)
+                }, letra)
             }
             item(key = "tarjetas") {
                 val primeras: @Composable () -> Unit = {
@@ -238,27 +246,29 @@ private fun HojaLetra(c: Cancion, tinte: Color, altoPx: Float, alCerrar: () -> U
 private fun Principal(
     c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, videoclip: String?, alto: Dp, apaisado: Boolean,
     alCerrar: () -> Unit, alMenu: () -> Unit, alArtista: () -> Unit, alSalida: () -> Unit, alTemporizador: () -> Unit, alCola: () -> Unit,
-    alCompartir: () -> Unit, letraEncima: Boolean, alLetra: () -> Unit, barraVisible: Boolean, alTocar: () -> Unit, letra: @Composable (compacta: Boolean, margen: Dp) -> Unit,
+    alCompartir: () -> Unit, letraEncima: Boolean, alLetra: () -> Unit, barraVisible: Boolean, conControles: Boolean, alTocar: () -> Unit, letra: @Composable (compacta: Boolean, margen: Dp) -> Unit,
 ) {
     val favoritos by rep.favoritos.collectAsState()
     val favorita = c.id in favoritos
     val datosLetra by rep.letra.collectAsState()
     val hayVersos = datosLetra?.sincronizada == true
+    val libres = apaisado && Ajustes.controlesTransparentes
     // Con los versos encima, el velo de abajo sube para que se lean sobre cualquier imagen.
-    val velo by animateFloatAsState(if (Ajustes.versoEnVivo && Ajustes.versosVisibles && hayVersos && !letraEncima) 1f else 0f, tween(300), label = "velo-versos")
+    val velo by animateFloatAsState(if (Ajustes.versoEnVivo && Ajustes.versosVisibles && hayVersos && !letraEncima && !libres) 1f else 0f, tween(300), label = "velo-versos")
     // Sin cabecera, arriba solo queda el velo justo para la hora y la batería.
-    val veloArriba by animateFloatAsState(if (barraVisible) 0.55f else 0.3f, tween(300), label = "velo-cabecera")
+    val controles = conControles || !apaisado
+    val presencia by animateFloatAsState(if (controles && !libres) 1f else 0f, tween(260), label = "controles")
+    val veloArriba by animateFloatAsState(if (barraVisible) 0.55f else if (apaisado) 0.15f else 0.3f, tween(300), label = "velo-cabecera")
     val apagado by animateFloatAsState(if (letraEncima) 0.66f else 0f, tween(260), label = "velo-letra")
-    Box(Modifier.fillMaxWidth().height(alto)) {
+    val tocar by rememberUpdatedState(alTocar)
+    Box(Modifier.fillMaxWidth().height(alto).pointerInput(Unit) { detectTapGestures { tocar() } }) {
         FondoReproductor(c, e, rep, videoclip)
-        val tocar by rememberUpdatedState(alTocar)
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { tocar() } })
         Box(Modifier.fillMaxSize().drawBehind { if (apagado > 0f) drawRect(Color.Black, alpha = apagado) })
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = veloArriba), 0.22f to Color.Transparent, 0.52f - 0.12f * velo to Color.Transparent, 0.62f to Color.Black.copy(alpha = 0.28f + 0.27f * velo),
-                    0.78f to Color.Black.copy(alpha = 0.72f), 1f to Paleta.Lienzo,
+                    0f to Color.Black.copy(alpha = veloArriba), 0.22f to Color.Transparent, 0.52f - 0.12f * velo to Color.Transparent, 0.62f to Color.Black.copy(alpha = 0.28f * presencia + 0.27f * velo),
+                    0.78f to Color.Black.copy(alpha = 0.22f * velo + (0.72f - 0.22f * velo) * presencia), 1f to Paleta.Lienzo.copy(alpha = 0.4f * velo + (1f - 0.4f * velo) * presencia),
                 ),
             ),
         )
@@ -282,14 +292,17 @@ private fun Principal(
             AnimatedContent(letraEncima, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "letra-encima") { conLetra ->
                 if (conLetra) Box(Modifier.fillMaxSize().padding(bottom = if (apaisado) 4.dp else 12.dp).quitarDeslizando(alLetra)) {
                     Box(Modifier.fillMaxSize().padding(end = 44.dp)) { letra(apaisado, 0.dp) }
-                    IconButton(onClick = { Ajustes.fijarLetraSobreVideo(false) }, Modifier.align(Alignment.TopEnd).offset(x = 8.dp)) {
+                    if (controles) IconButton(onClick = { Ajustes.fijarLetraSobreVideo(false) }, Modifier.align(Alignment.TopEnd).offset(x = 8.dp)) {
                         Icon(Iconos.Ampliar, "Abrir la letra en una hoja", tint = Color.White)
                     }
                 }
-                else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
-                    VersoEnVivo(rep, Modifier.padding(bottom = if (apaisado) 10.dp else 22.dp), compacto = apaisado, alAbrir = alLetra)
-                }
+                else VersoMovible(rep, Modifier.padding(bottom = if (apaisado) 10.dp else 22.dp), compacto = apaisado, anchoMaximo = if (apaisado) 460.dp else Dp.Unspecified, alAbrir = alLetra)
             }
+            androidx.compose.animation.AnimatedVisibility(
+                controles, enter = fadeIn(tween(220)) + expandVertically(tween(260), expandFrom = Alignment.Top), exit = fadeOut(tween(160)) + shrinkVertically(tween(260), shrinkTowards = Alignment.Top),
+            ) {
+            // Los toques entre botones no esconden nada.
+            Column((if (apaisado) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier).then(if (libres) Modifier.sombraDelContenido() else Modifier)) {
             if (!(apaisado && letraEncima)) Row(verticalAlignment = Alignment.CenterVertically) {
                 Portada(c.uri, 52.dp, lado = 200, esquina = 4.dp)
                 Spacer(Modifier.width(14.dp))
@@ -311,7 +324,7 @@ private fun Principal(
             // En horizontal todo cabe en una fila: la salida a la izquierda, los controles en el centro y lo demás a la derecha.
             if (apaisado) Box(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentAlignment = Alignment.Center) {
                 BotonSalidaEscena(e.salidaId, Modifier.align(Alignment.CenterStart).offset(x = (-12).dp).widthIn(max = 200.dp), alSalida)
-                Transporte(e, rep, alTemporizador, Modifier.width(330.dp), 60.dp)
+                Transporte(e, rep, alTemporizador, Modifier.width(330.dp), 60.dp, libre = libres)
                 Row(Modifier.align(Alignment.CenterEnd)) { BotonEstado(Iconos.Letra, if (letraEncima) "Cerrar la letra" else "Letra", letraEncima, alPulsar = alLetra); CompartirYCola(alCompartir, alCola) }
             }
             else {
@@ -323,20 +336,22 @@ private fun Principal(
                     CompartirYCola(alCompartir, alCola)
                 }
             }
+            }
+            }
         }
     }
 }
 
 @Composable
-private fun Transporte(e: EstadoReproductor, rep: ReproductorViewModel, alTemporizador: () -> Unit, modifier: Modifier, play: Dp) =
+private fun Transporte(e: EstadoReproductor, rep: ReproductorViewModel, alTemporizador: () -> Unit, modifier: Modifier, play: Dp, libre: Boolean = false) =
     Row(modifier, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         BotonEstado(Iconos.Aleatorio, "Aleatorio", e.aleatorio, alPulsar = rep::aleatorio)
         IconButton(onClick = rep::anterior, Modifier.size(56.dp)) { Icon(Iconos.Anterior, "Anterior", Modifier.size(38.dp), tint = Color.White) }
         Box(
-            Modifier.size(play).clip(CircleShape).background(Color.White)
+            Modifier.size(play).clip(CircleShape).background(if (libre) Color.Transparent else Color.White)
                 .clickable(onClickLabel = if (e.reproduciendo) "Pausa" else "Reproducir", onClick = rep::alternar),
             contentAlignment = Alignment.Center,
-        ) { Icon(if (e.reproduciendo) Iconos.Pausa else Iconos.Reproducir, null, Modifier.size(play / 2), tint = Color.Black) }
+        ) { Icon(if (e.reproduciendo) Iconos.Pausa else Iconos.Reproducir, null, Modifier.size(if (libre) play * 0.8f else play / 2), tint = if (libre) Color.White else Color.Black) }
         IconButton(onClick = rep::siguiente, Modifier.size(56.dp)) { Icon(Iconos.Siguiente, "Siguiente", Modifier.size(38.dp), tint = Color.White) }
         BotonEstado(Iconos.Reloj, "Temporizador de apagado", e.temporizadorRestanteMs > 0 || e.temporizadorFinPista || e.temporizadorCanciones > 0, alPulsar = alTemporizador)
     }

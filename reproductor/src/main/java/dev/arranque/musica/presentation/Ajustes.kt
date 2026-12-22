@@ -89,6 +89,12 @@ object Ajustes {
         versosVisibles = prefs.getBoolean("versos_visibles", true)
         letraSobreVideo = prefs.getBoolean("letra_sobre_video", false)
         videoDeFondo = prefs.getBoolean("video_de_fondo", false)
+        controlesTransparentes = prefs.getBoolean("controles_transparentes", false)
+        letraAlineacion = AlineacionLetra.entries.firstOrNull { it.name == prefs.getString("letra_alineacion", null) } ?: AlineacionLetra.ESTILO
+        pistasMover = prefs.getInt("pistas_mover", 0)
+        sitios.clear()
+        for (k in SITIOS) prefs.getString("sitio_$k", null)?.split(' ')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 2 }
+            ?.let { sitios[k] = androidx.compose.ui.geometry.Offset(it[0], it[1]) }
         letraNetease = prefs.getBoolean("letra_netease", true)
         botonAuriculares = prefs.getBoolean("boton_auriculares", true)
         avisarVersiones = prefs.getBoolean("avisar_versiones", false)
@@ -164,6 +170,24 @@ object Ajustes {
     /** Escena: la letra se abre sobre el vídeo o la portada, con los botones a la vista, y no en una hoja aparte. */
     var letraSobreVideo by mutableStateOf(false); private set
     fun fijarLetraSobreVideo(v: Boolean) { letraSobreVideo = v; prefs.edit().putBoolean("letra_sobre_video", v).apply() }
+    /** En horizontal con el vídeo de fondo, los controles sin panel, velo ni fondo. */
+    var controlesTransparentes by mutableStateOf(false); private set
+    fun fijarControlesTransparentes(v: Boolean) { controlesTransparentes = v; prefs.edit().putBoolean("controles_transparentes", v).apply() }
+    var letraAlineacion by mutableStateOf(AlineacionLetra.ESTILO); private set
+    fun fijarLetraAlineacion(v: AlineacionLetra) { letraAlineacion = v; prefs.edit().putString("letra_alineacion", v.name).apply() }
+    /** Dónde se ha dejado la letra al arrastrarla ([claveSitio]); sin entrada, en su sitio de siempre. */
+    val sitios = androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.geometry.Offset>()
+    private val SITIOS = listOf("verso_v", "verso_h", "letra_v", "letra_h")
+    fun fijarSitio(clave: String, s: androidx.compose.ui.geometry.Offset) {
+        sitios[clave] = s
+        pistasMover = PISTAS_MOVER
+        prefs.edit().putString("sitio_$clave", "${s.x} ${s.y}").putInt("pistas_mover", pistasMover).apply()
+    }
+    fun olvidarSitios() { sitios.clear(); prefs.edit().apply { SITIOS.forEach { remove("sitio_$it") } }.apply() }
+    private const val PISTAS_MOVER = 3
+    private var pistasMover by mutableStateOf(0)
+    val tocaPistaMover get() = pistasMover < PISTAS_MOVER
+    fun pistaMoverVista() { pistasMover++; prefs.edit().putInt("pistas_mover", pistasMover).apply() }
     /** Material y Cristal en horizontal: el vídeo llena la pantalla en vez de ir a un lado. */
     var videoDeFondo by mutableStateOf(false); private set
     fun fijarVideoDeFondo(v: Boolean) { videoDeFondo = v; prefs.edit().putBoolean("video_de_fondo", v).apply() }
