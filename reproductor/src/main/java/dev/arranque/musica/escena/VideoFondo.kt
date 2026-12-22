@@ -297,7 +297,9 @@ fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, 
             delay(if (enSuSitio) 250 else 100)
         }
     }
-    val alfa by animateFloatAsState(if (visible && enSuSitio) 1f else 0f, tween(700), label = "video-fondo")
+    val seVe = visible && enSuSitio
+    // Entra despacio, pero en un corte se quita enseguida: la escena de antes ya no toca.
+    val alfa by animateFloatAsState(if (seVe) 1f else 0f, tween(if (seVe) 500 else 150), label = "video-fondo")
     Box(modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = alfa }) {
         AndroidView(
             factory = { TextureView(it).also(jugador::setVideoTextureView) },
