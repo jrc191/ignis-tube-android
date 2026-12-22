@@ -52,6 +52,20 @@ El icono no se cambia por otro: se transforma. Las dos mitades del triángulo se
 la pausa (y al revés) en 220 ms. Está dibujado a mano en `IconoPlayPausa`, sobre la misma rejilla de 24 que los iconos
 de Material, y las dos mitades se solapan un poco para que el suavizado no deje una raya entre ellas.
 
+## Intro
+
+En la tele sale una vez por arranque (no al volver con la app ya en marcha); en el móvil, solo la primera vez que se abre,
+y acaba en la bienvenida. Está en [`intro/`](../reproductor/src/main/java/dev/arranque/musica/intro):
+
+- `Intro.kt` decide si toca y pone la app debajo. La app se monta con el nombre quieto en pantalla: si eso para la imagen
+  un momento, la intro espera en vez de dar un salto.
+- `DibujoIntro.kt` dibuja cada instante sobre la rejilla de 24 del icono, sin desenfoques: el halo es un mapa de bits
+  pequeño que se difumina una sola vez.
+- `SonidoIntro.kt` toca los sonidos de `res/raw/intro_*`. Sus tiempos van a la par de `TiemposIntro`.
+
+Se apaga en *Animaciones → Intro al abrir la app*. Con las animaciones apagadas (en la app o en Android), la tele entra
+directamente y el móvil enseña la bienvenida quieta.
+
 ## Para quien toque el código
 
 Las piezas están en [`presentation/Animaciones.kt`](../reproductor/src/main/java/dev/arranque/musica/presentation/Animaciones.kt)

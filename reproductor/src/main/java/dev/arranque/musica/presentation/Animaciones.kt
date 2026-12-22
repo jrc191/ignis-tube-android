@@ -48,6 +48,7 @@ enum class Animacion(val grupo: GrupoAnimacion, val titulo: String, val detalle:
     BANNERS(GrupoAnimacion.NAVEGACION, "Avisos superiores", "Escaneo, notificaciones y sincronización aparecen sin empujar la lista"),
     BUSQUEDA(GrupoAnimacion.NAVEGACION, "Resultados de búsqueda", "Fundido y recolocación al filtrar"),
     ENTRADAS_DESENFOCADAS(GrupoAnimacion.NAVEGACION, "Entradas desenfocadas (Cristal)", "Títulos, canción y letra aparecen saliendo de un ligero desenfoque (Android 12+)"),
+    INTRO(GrupoAnimacion.NAVEGACION, "Intro al abrir la app", "En la tele, cada vez que arranca; en el móvil, solo la primera. Un toque o cualquier botón del mando la salta"),
     MUELLES(GrupoAnimacion.NAVEGACION, "Hojas y diálogos con muelle (Cristal)", "Se abren con un rebote corto y elástico"),
     // Ignis Tube: tarjetas de géneros (y de listas y discos de YouTube Music) y la página del género que crece desde ella.
     TARJETAS(GrupoAnimacion.LISTAS, "Tarjetas", "Se hunden un poco al pulsarlas, las de géneros aparecen escalonadas y su página crece desde la tarjeta"),

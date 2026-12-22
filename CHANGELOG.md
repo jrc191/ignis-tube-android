@@ -11,6 +11,11 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Intro al abrir la app**: unos hilos de luz dibujan la nota del icono de una pasada, se enciende y sale el nombre, con su
+  propio sonido. En la tele sale cada vez que arranca y acaba entrando en la app por la cabeza de la nota; mientras, la
+  app se prepara detrás. En el móvil sale solo la primera vez que se abre y termina en una bienvenida para ir a Explorar o
+  elegir la carpeta de tu música. Un toque o cualquier botón del mando la salta, y se apaga en Ajustes → Apariencia →
+  Animaciones. En el móvil no suena si está en silencio.
 - **Ignis Tube TV en los tres estilos**: Material y Cristal tienen ahora sus propias pantallas para el mando, no las del
   móvil estiradas. Inicio, búsqueda, biblioteca, ajustes, reproductor y la página de discos y listas cambian de aspecto con
   cada estilo y hacen lo mismo. Al abrir un disco o una lista, el mando cae en «Reproducir»; al volver, en la tarjeta en la

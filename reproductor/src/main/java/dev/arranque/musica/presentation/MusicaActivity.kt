@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModelProvider
+import dev.arranque.musica.intro.ConIntro
+import dev.arranque.musica.intro.Intro
 
 /** Pantalla Música (Compose, MVVM): biblioteca, listas, reproductor, letra y ecualizador. */
 class MusicaActivity : ComponentActivity() {
@@ -28,16 +30,15 @@ class MusicaActivity : ComponentActivity() {
         }
         val cristal = Ajustes.estilo == EstiloApp.CRISTAL
         val lienzo = when { !oscuro -> if (cristal) 0xFFF2F2F7 else 0xFFF6F8FB; Ajustes.amoled || cristal -> 0xFF000000; else -> 0xFF0E1116 }.toInt()
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(lienzo))
+        // Ignis Tube: abierta desde la notificación de novedades de un artista.
+        dev.arranque.musica.tube.Aperturas.desde(intent)
+        Intro.preparar(recreada = savedInstanceState != null, conDestino = dev.arranque.musica.tube.Aperturas.artista.value != null)
+        // La intro empieza en negro.
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (Intro.visible) android.graphics.Color.BLACK else lienzo))
         // Análisis de tempo, tonalidad y final del sonido mientras carga (si no está ya programado, se programa).
         dev.arranque.musica.trabajo.AnalisisBiblioteca.programar(this, Ajustes.analisisAlCargar)
         if (Ajustes.analisisAlCargar) dev.arranque.musica.trabajo.AnalisisBiblioteca.alActualizar(this)
-        // La notificación multimedia necesita este permiso en Android 13+; si se deniega, la música suena igual.
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        }
-        // Ignis Tube: abierta desde la notificación de novedades de un artista.
-        dev.arranque.musica.tube.Aperturas.desde(intent)
+        if (!Intro.visible) pedirNotificaciones()
         val proveedor = ViewModelProvider(this, ContenedorMusica.fabrica(this))
         val bib = proveedor[BibliotecaViewModel::class.java]
         val rep = proveedor[ReproductorViewModel::class.java]
@@ -51,11 +52,24 @@ class MusicaActivity : ComponentActivity() {
             }
             LaunchedEffect(Unit) { Actualizaciones.alAbrir(ctx) }
             TemaMusica(acento) {
-                MusicaApp(bib, rep, alSalir = { finish() })
-                AvisoActualizacion()
+                ConIntro(alTerminar = {
+                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(lienzo))
+                    pedirNotificaciones()
+                }) { MusicaApp(bib, rep, alSalir = { finish() }) }
+                if (!Intro.visible) AvisoActualizacion()
             }
         }
     }
+
+    /** La notificación multimedia necesita este permiso en Android 13+; si se deniega, la música suena igual. */
+    private fun pedirNotificaciones() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+    }
+
+    @android.annotation.SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = Intro.tecla(event) || super.dispatchKeyEvent(event)
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
