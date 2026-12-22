@@ -268,11 +268,25 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
         item { Seccion("Inicio") }
         item {
             Tarjeta {
-                FilaInterruptor(Iconos.Reproducir, "Seguir escuchando", "Muestra la última canción en Inicio", Ajustes.seguirEscuchando, Ajustes::fijarSeguirEscuchando)
-                FilaInterruptor(Iconos.Aleatorio, "Mixes para ti", "Mixes por artista y género hechos con tu biblioteca", Ajustes.mixesEnInicio, Ajustes::fijarMixesEnInicio)
+                dev.arranque.musica.domain.SeccionInicio.entries.forEach { s ->
+                    FilaInterruptor(iconoDe(s), s.titulo, s.detalle, s !in Ajustes.inicioOcultas) { Ajustes.fijarEnInicio(s, it) }
+                }
             }
         }
     }
+}
+
+private fun iconoDe(s: dev.arranque.musica.domain.SeccionInicio): ImageVector = when (s) {
+    dev.arranque.musica.domain.SeccionInicio.ACCESOS -> Iconos.Biblioteca
+    dev.arranque.musica.domain.SeccionInicio.SEGUIR -> Iconos.Reproducir
+    dev.arranque.musica.domain.SeccionInicio.RECIENTES -> Iconos.Historial
+    dev.arranque.musica.domain.SeccionInicio.MIXES -> Iconos.Aleatorio
+    dev.arranque.musica.domain.SeccionInicio.NOVEDADES -> Iconos.Disco
+    dev.arranque.musica.domain.SeccionInicio.RADIOS -> dev.arranque.musica.tube.IconosTube.Radio
+    dev.arranque.musica.domain.SeccionInicio.LISTAS -> Iconos.ColaMusica
+    dev.arranque.musica.domain.SeccionInicio.PARECIDOS -> Iconos.Persona
+    dev.arranque.musica.domain.SeccionInicio.ALBUMES -> Iconos.Mas
+    dev.arranque.musica.domain.SeccionInicio.CIFRAS -> Iconos.Estadisticas
 }
 
 /** Miniatura de cada estilo: Material con su barra de siempre; Cristal, negro con la píldora flotante. */

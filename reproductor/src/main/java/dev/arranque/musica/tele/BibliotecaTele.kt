@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.ListaReproduccion
 import dev.arranque.musica.domain.Mix
+import dev.arranque.musica.inicio.Imagen
+import dev.arranque.musica.inicio.Tarjeta
 import dev.arranque.musica.presentation.Iconos
 import dev.arranque.musica.presentation.Manrope
 import dev.arranque.musica.presentation.Paleta

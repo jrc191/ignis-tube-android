@@ -1,6 +1,5 @@
 package dev.arranque.musica.presentation
 
-import dev.arranque.musica.domain.albumConocido
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,134 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.arranque.musica.domain.Cancion
-import dev.arranque.musica.domain.EstadoReproductor
-import dev.arranque.musica.domain.Mix
 import dev.arranque.musica.domain.ResumenEscucha
 import dev.arranque.musica.domain.formatearDuracionLarga
-
-private fun saludo(): String {
-    val h = java.time.LocalTime.now().hour
-    return when {
-        h < 5 -> "Sesión de madrugada"
-        h < 13 -> "Buenos días"
-        h < 21 -> "Buenas tardes"
-        else -> "Buenas noches"
-    }
-}
-
-/** Pantalla de inicio: seguir escuchando, accesos directos, mixes locales y reproducción rápida. */
-@Composable
-fun PantallaInicio(
-    todas: List<Cancion>, mixes: List<Mix>, resumen: ResumenEscucha, estado: EstadoReproductor, rep: ReproductorViewModel,
-    alMix: (Mix) -> Unit, alEcualizador: () -> Unit, alEstadisticas: () -> Unit, alCarpetas: () -> Unit, alHistorial: () -> Unit = {},
-    /** Ignis Tube: lo de YouTube Music (radios, listas actuales), tras los mixes. */
-    enLinea: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
-) {
-    if (todas.isEmpty()) {
-        EstadoVacio(Iconos.CarpetaMas, "Tu biblioteca está vacía", "Elige la carpeta donde tienes tu música. Se mantendrá sincronizada sola.", "Elegir carpeta", alCarpetas)
-        return
-    }
-    val albumes = androidx.compose.runtime.remember(todas) {
-        todas.filter { it.albumConocido != null }.groupBy { it.album }.entries.sortedByDescending { e -> e.value.maxOf { it.anadida } }.take(12)
-    }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(bottom = 16.dp))) {
-        item { Text(saludo(), Modifier.padding(horizontal = 20.dp, vertical = 12.dp), fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope) }
-
-        val seguir = estado.actual ?: resumen.recientes.firstOrNull()
-        if (Ajustes.seguirEscuchando && seguir != null) {
-            item { Titulo("Seguir escuchando") }
-            item {
-                Row(
-                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Paleta.Tonal)
-                        .clickable { if (estado.actual != null) rep.abrirReproductor(true) else rep.reproducir(todas, todas.indexOfFirst { it.id == seguir.id }.coerceAtLeast(0)) }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Portada(seguir.uri, 72.dp, lado = 160, esquina = 16.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(seguir.titulo, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = Manrope)
-                        Text(seguir.artista, fontSize = 14.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (estado.actual != null) ProgresoActual(rep)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    BotonPlay(estado.actual != null && estado.reproduciendo, 52) {
-                        if (estado.actual != null) rep.alternar() else rep.reproducir(todas, todas.indexOfFirst { it.id == seguir.id }.coerceAtLeast(0))
-                    }
-                }
-            }
-        }
-
-        item { Titulo("Accesos directos") }
-        item {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Acceso(Modifier.weight(1f), Iconos.Aleatorio, "Mezclar la biblioteca", true) { rep.reproducir(mezclar(todas), 0) }
-                    Acceso(Modifier.weight(1f), Iconos.Ecualizador, "Ecualizador", false, alEcualizador)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Acceso(Modifier.weight(1f), Iconos.Estadisticas, "Estadísticas de escucha", false, alEstadisticas)
-                    Acceso(Modifier.weight(1f), Iconos.Historial, "Historial", false, alHistorial)
-                }
-                Acceso(Modifier.fillMaxWidth(), Iconos.Carpeta, "Librería local", false, alCarpetas)
-            }
-        }
-
-        if (Ajustes.mixesEnInicio && mixes.isNotEmpty()) {
-            item { Titulo("Mixes para ti") }
-            item {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(mixes, key = { it.clave }, contentType = { "mix" }) { m ->
-                        Column(Modifier.width(148.dp).clickable { alMix(m) }) {
-                            Box {
-                                Portada(m.portadaUri, 148.dp, lado = 300, esquina = 18.dp)
-                                Box(Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(50)).background(Paleta.Lienzo.copy(alpha = 0.75f)).padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                    Icon(Iconos.Aleatorio, null, Modifier.size(16.dp), tint = Paleta.Primario)
-                                }
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(m.titulo, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, fontFamily = Manrope)
-                            Text(m.subtitulo, fontSize = 12.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-        }
-
-        enLinea()
-
-        item { Titulo("Reproducción rápida") }
-        item {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(albumes, key = { it.key }, contentType = { "album" }) { e ->
-                    Column(Modifier.width(120.dp).clickable { rep.reproducir(e.value.sortedBy { it.pista }, 0) }) {
-                        Portada(e.value.firstOrNull()?.uri, 120.dp, lado = 240, esquina = 14.dp)
-                        Spacer(Modifier.height(6.dp))
-                        Text(e.key, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(e.value.firstOrNull()?.artista ?: "", fontSize = 11.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Barra de progreso de «Seguir escuchando»: es la única parte de Inicio que lee la posición, que cambia cuatro veces por segundo. */
-@Composable
-private fun ProgresoActual(rep: ReproductorViewModel) {
-    val e by rep.estado.collectAsState()
-    if (e.duracionMs <= 0) return
-    Spacer(Modifier.height(8.dp))
-    BarraProgreso(
-        progress = { (e.posicionMs.toFloat() / e.duracionMs).coerceIn(0f, 1f) },
-        Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = Paleta.Primario, trackColor = Paleta.Borde,
-    )
-}
-
-@Composable
-private fun Titulo(texto: String) =
-    Text(texto, Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = Manrope)
 
 @Composable
 private fun Acceso(modifier: Modifier, icono: ImageVector, texto: String, destacado: Boolean, alPulsar: () -> Unit) {
@@ -282,13 +154,13 @@ fun PantallaEstadisticas(
 
 /** Acceso a «Tu año en música» (y al resumen del mes pasado) en formato historias. */
 @Composable
-private fun BannerRecap(alRecap: (dev.arranque.musica.domain.Rango) -> Unit) {
+internal fun BannerRecap(alRecap: (dev.arranque.musica.domain.Rango) -> Unit) {
     val hoy = java.time.LocalDate.now()
     // En enero, el año que apetece ver es el que acaba de terminar.
     val anio = if (hoy.monthValue == 1) hoy.year - 1 else hoy.year
     val mesPasado = java.time.YearMonth.from(hoy).minusMonths(1)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(if (esEscena) 8.dp else 24.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF1E1B4B), Color(0xFF6D28D9), Color(0xFFBE185D))))
             .clickable(onClickLabel = "Ver historias") { alRecap(dev.arranque.musica.domain.Rango.anio(anio, hoy)) }
             .padding(20.dp),
