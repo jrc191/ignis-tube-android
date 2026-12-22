@@ -9,8 +9,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import dev.arranque.musica.intro.ConIntro
 import dev.arranque.musica.intro.Intro
+import kotlinx.coroutines.launch
 
 /** Pantalla Música (Compose, MVVM): biblioteca, listas, reproductor, letra y ecualizador. */
 class MusicaActivity : ComponentActivity() {
@@ -38,6 +40,8 @@ class MusicaActivity : ComponentActivity() {
         // Análisis de tempo, tonalidad y final del sonido mientras carga (si no está ya programado, se programa).
         dev.arranque.musica.trabajo.AnalisisBiblioteca.programar(this, Ajustes.analisisAlCargar)
         if (Ajustes.analisisAlCargar) dev.arranque.musica.trabajo.AnalisisBiblioteca.alActualizar(this)
+        dev.arranque.musica.trabajo.AvisoVersiones.programar(this, Ajustes.avisarVersiones)
+        if (savedInstanceState == null) ensenarActualizacion(intent)
         if (!Intro.visible) pedirNotificaciones()
         val proveedor = ViewModelProvider(this, ContenedorMusica.fabrica(this))
         val bib = proveedor[BibliotecaViewModel::class.java]
@@ -50,7 +54,6 @@ class MusicaActivity : ComponentActivity() {
             LaunchedEffect(uri, Ajustes.colorSegunCancion) {
                 acento = if (!Ajustes.colorSegunCancion) null else uri?.let { ColorPortada.deUri(ctx, it) } ?: acento.takeIf { uri != null }
             }
-            LaunchedEffect(Unit) { Actualizaciones.alAbrir(ctx) }
             TemaMusica(acento) {
                 ConIntro(alTerminar = {
                     window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(lienzo))
@@ -68,11 +71,28 @@ class MusicaActivity : ComponentActivity() {
         }
     }
 
+    // Se mira cada vez que se vuelve a la app: con la música puesta puede pasar días sin arrancar de cero.
+    override fun onResume() {
+        super.onResume()
+        Actualizaciones.enPantalla = true
+        lifecycleScope.launch { Actualizaciones.alVolver(applicationContext) }
+    }
+
+    override fun onPause() {
+        Actualizaciones.enPantalla = false
+        super.onPause()
+    }
+
+    private fun ensenarActualizacion(i: android.content.Intent?) {
+        if (i?.getBooleanExtra(dev.arranque.musica.trabajo.AvisoVersiones.EXTRA, false) == true) lifecycleScope.launch { Actualizaciones.comprobar(applicationContext, aMano = true) }
+    }
+
     @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = Intro.tecla(event) || super.dispatchKeyEvent(event)
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        ensenarActualizacion(intent)
         dev.arranque.musica.tube.Aperturas.desde(intent)
     }
 }

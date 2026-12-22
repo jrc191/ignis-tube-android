@@ -85,6 +85,8 @@ object Ajustes {
         transparenciaVidrio = prefs.getFloat("transparencia_vidrio", 0.6f)
         letraPorPalabras = prefs.getBoolean("letra_palabras", true)
         letraFuera = prefs.getBoolean("letra_fuera", true)
+        versoEnVivo = prefs.getBoolean("verso_en_vivo", false)
+        versosVisibles = prefs.getBoolean("versos_visibles", true)
         letraNetease = prefs.getBoolean("letra_netease", true)
         botonAuriculares = prefs.getBoolean("boton_auriculares", true)
         avisarVersiones = prefs.getBoolean("avisar_versiones", false)
@@ -152,6 +154,12 @@ object Ajustes {
     fun fijarLetraPorPalabras(v: Boolean) { letraPorPalabras = v; prefs.edit().putBoolean("letra_palabras", v).apply() }
     /** Muestra el verso que suena en la notificación y en el widget grande. */
     var letraFuera by mutableStateOf(true); private set
+    /** Experimental: el verso que suena sobre el vídeo o la portada del reproductor ([VersoEnVivo]). */
+    var versoEnVivo by mutableStateOf(false); private set
+    fun fijarVersoEnVivo(v: Boolean) { versoEnVivo = v; prefs.edit().putBoolean("verso_en_vivo", v).apply(); if (v) fijarVersosVisibles(true) }
+    /** Con lo anterior activado, si ahora se enseñan (se cambia desde el propio reproductor). */
+    var versosVisibles by mutableStateOf(true); private set
+    fun fijarVersosVisibles(v: Boolean) { versosVisibles = v; prefs.edit().putBoolean("versos_visibles", v).apply() }
     fun fijarLetraFuera(v: Boolean) { letraFuera = v; prefs.edit().putBoolean("letra_fuera", v).apply() }
     /** Si LRCLIB no tiene la letra sincronizada, se prueba también en NetEase Cloud Music (solo título, artista y duración). */
     var letraNetease by mutableStateOf(true); private set
@@ -163,6 +171,9 @@ object Ajustes {
     /** Avisar de nuevas versiones (consulta las publicadas en GitHub una vez al día). Apagado de serie: sin conexiones que no se pidan. */
     var avisarVersiones by mutableStateOf(false); private set
     fun fijarAvisarVersiones(v: Boolean) { avisarVersiones = v; prefs.edit().putBoolean("avisar_versiones", v).apply() }
+    /** La última versión de la que ya se mandó notificación. */
+    val versionAvisada: String? get() = prefs.getString("version_avisada", null)
+    fun fijarVersionAvisada(v: String) { prefs.edit().putString("version_avisada", v).apply() }
     var versionOmitida by mutableStateOf<String?>(null); private set
     fun fijarVersionOmitida(v: String?) { versionOmitida = v; prefs.edit().putString("version_omitida", v).apply() }
     var ultimaComprobacionVersiones by mutableStateOf(0L); private set

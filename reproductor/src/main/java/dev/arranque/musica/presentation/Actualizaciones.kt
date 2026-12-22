@@ -30,7 +30,8 @@ import java.net.URL
 
 /**
  * Avisos de nuevas versiones (Ajustes → Novedades, apagado de serie). Solo pide a GitHub la lista pública de versiones
- * publicadas de Ignis Tube: no envía nada del móvil ni de la música, y como mucho lo hace una vez al día.
+ * publicadas de Ignis Tube: no envía nada del móvil ni de la música. Con la app a la vista sale un diálogo; si no, una
+ * notificación ([dev.arranque.musica.trabajo.AvisoVersiones]).
  *
  * Ignis Tube: las versiones están en un repo público aparte, solo con los APK (el del código es privado y GitHub no
  * deja leerlo sin sesión). El APK de prueba sigue el canal de pruebas («movil-prueba», «tele-prueba»); la tele, su APK.
@@ -39,7 +40,6 @@ object Actualizaciones {
     private const val REPO = "jrc191/ignis-tube-versiones"
     private const val API = "https://api.github.com/repos/$REPO/releases?per_page=15"
     const val PAGINA = "https://github.com/$REPO/releases"
-    private const val UN_DIA_MS = 24L * 60 * 60 * 1000
 
     /** Versión nueva encontrada y pendiente de mostrar. */
     var disponible by mutableStateOf<Publicacion?>(null); private set
@@ -61,35 +61,52 @@ object Actualizaciones {
 
     private fun deTele(ctx: Context) = ctx.packageName.startsWith("dev.arranque.tube.tele")
 
-    /** Al abrir la app: comprueba si el aviso está activado y hace más de un día de la última vez. */
-    suspend fun alAbrir(ctx: Context) {
-        if (!Ajustes.avisarVersiones) return
-        if (System.currentTimeMillis() - Ajustes.ultimaComprobacionVersiones < UN_DIA_MS) return
+    private fun dePrueba(ctx: Context) = ctx.packageName.endsWith(".prueba")
+
+    /** Cada compilación de prueba cuenta como una versión; por eso se mira más a menudo. */
+    private fun cadaMs(ctx: Context) = if (dePrueba(ctx)) 30L * 60 * 1000 else 6L * 60 * 60 * 1000
+
+    /** La app está a la vista: entonces el aviso es el diálogo, no una notificación. */
+    @Volatile var enPantalla = false
+
+    /** Una versión nueva, con su APK para este aparato y lo que la distingue de las demás. */
+    class Nueva(val publicacion: Publicacion, val apk: ArchivoPublicado?, val id: String, val texto: String)
+
+    /** Lo que ya se ha cerrado sin instalar: no se vuelve a enseñar solo hasta que se reinicie la app. */
+    private var pospuesta: String? = null
+
+    /** Cada vez que la app vuelve a la pantalla (no solo al arrancar): comprueba si toca. */
+    suspend fun alVolver(ctx: Context) {
+        if (!Ajustes.avisarVersiones || disponible != null) return
+        if (System.currentTimeMillis() - Ajustes.ultimaComprobacionVersiones < cadaMs(ctx)) return
         comprobar(ctx, aMano = false)
+    }
+
+    /** Pregunta a GitHub; null si ya se tiene la última. Lanza una excepción si no se puede saber. */
+    suspend fun buscar(ctx: Context): Nueva? {
+        val publicadas = withContext(Dispatchers.IO) { descargar() }
+        val tele = deTele(ctx)
+        // Canal de pruebas: lo último que compiló la CI para este aparato.
+        if (dePrueba(ctx)) return Versiones.pruebaNueva(codigoInstalado(ctx), publicadas, if (tele) "tele-prueba" else "movil-prueba", tele)
+            ?.let { (p, a) -> Nueva(p, a, a.nombre, "Hay una versión de prueba nueva (${Versiones.numeroPrueba(a.nombre)})") }
+        return Versiones.novedad(versionInstalada(ctx), publicadas)
+            ?.let { Nueva(it, Versiones.apkPara(it, tele, android.os.Build.SUPPORTED_ABIS.toList()), it.etiqueta, "Hay una versión nueva: ${it.etiqueta}") }
     }
 
     suspend fun comprobar(ctx: Context, aMano: Boolean) {
         if (comprobando) return
         comprobando = true
         try {
-            val publicadas = withContext(Dispatchers.IO) { descargar() }
+            val n = buscar(ctx)
             Ajustes.fijarUltimaComprobacionVersiones(System.currentTimeMillis())
-            val actual = versionInstalada(ctx)
-            val tele = deTele(ctx)
-            if (ctx.packageName.endsWith(".prueba")) {
-                // Canal de pruebas: lo último que compiló la CI para este aparato.
-                val codigo = codigoInstalado(ctx)
-                val n = Versiones.pruebaNueva(codigo, publicadas, if (tele) "tele-prueba" else "movil-prueba", tele)
-                disponible = n?.first
-                apk = n?.second
-                estado = if (n != null) "Hay una versión de prueba nueva (${Versiones.numeroPrueba(n.second.nombre)})" else "Tienes la última versión de prueba ($codigo)"
-            } else {
-                // A mano se enseña aunque se hubiera omitido: es lo que se ha pedido.
-                val nueva = Versiones.novedad(actual, publicadas, omitida = if (aMano) null else Ajustes.versionOmitida)
-                disponible = nueva
-                apk = nueva?.let { Versiones.apkPara(it, tele, android.os.Build.SUPPORTED_ABIS.toList()) }
-                estado = if (nueva != null) "Hay una versión nueva: ${nueva.etiqueta}" else "Tienes la última versión ($actual)"
-            }
+            estado = n?.texto ?: "Tienes la última versión (${if (dePrueba(ctx)) codigoInstalado(ctx) else versionInstalada(ctx)})"
+            // A mano se enseña aunque se hubiera omitido o cerrado: es lo que se ha pedido.
+            val ensenar = n?.takeIf { aMano || (it.id != Ajustes.versionOmitida && it.id != pospuesta) }
+            nueva = ensenar
+            apk = ensenar?.apk
+            disponible = ensenar?.publicacion
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
             estado = "No se ha podido comprobar. Revisa la conexión e inténtalo más tarde"
         } finally {
@@ -97,10 +114,12 @@ object Actualizaciones {
         }
     }
 
-    fun cerrar() { disponible = null }
+    private var nueva: Nueva? = null
 
-    fun omitir(p: Publicacion) {
-        Ajustes.fijarVersionOmitida(p.etiqueta)
+    fun cerrar() { pospuesta = nueva?.id; disponible = null }
+
+    fun omitir() {
+        nueva?.let { Ajustes.fijarVersionOmitida(it.id) }
         disponible = null
     }
 
@@ -187,7 +206,7 @@ fun AvisoActualizacion() {
             }
         },
         dismissButton = {
-            TextButton(onClick = { Actualizaciones.omitir(p) }) { Text("Omitir esta versión", color = Paleta.TextoSec) }
+            TextButton(onClick = { Actualizaciones.omitir() }) { Text("Omitir esta versión", color = Paleta.TextoSec) }
         },
     )
 }
