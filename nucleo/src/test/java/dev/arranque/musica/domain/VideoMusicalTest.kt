@@ -48,6 +48,31 @@ class VideoMusicalTest {
         assertNull(ReglasVideo.elegir("Lagrimita", listOf("Feid"), c))
     }
 
+    @Test fun soloOficialesYSinLetraEnPantalla() {
+        val c = listOf(
+            CandidatoVideo("fan", "Romansexx Del Ruido (Filtrada) - Feid x Alvaro Diaz", listOf("Fan"), "MUSIC_VIDEO_TYPE_UGC"),
+            CandidatoVideo("letra", "Romansexx del Ruido (Lyric Video)", listOf("Feid"), "MUSIC_VIDEO_TYPE_OMV"),
+            CandidatoVideo("visual", "Romansexx del Ruido (Visualizer)", listOf("Feid"), "MUSIC_VIDEO_TYPE_OMV"),
+            CandidatoVideo("bueno", "Romansexx del Ruido", listOf("Feid", "Alvaro Diaz"), "MUSIC_VIDEO_TYPE_OMV"),
+        )
+        assertEquals("bueno", ReglasVideo.elegir("Romansexx del Ruido", listOf("Feid"), c))
+        assertEquals("visual", ReglasVideo.elegir("Romansexx del Ruido", listOf("Feid"), c.dropLast(1)))
+        assertNull(ReglasVideo.elegir("Romansexx del Ruido", listOf("Feid"), c.take(2)))
+    }
+
+    @Test fun elRemixSiLaCancionEsElRemix() {
+        val c = listOf(CandidatoVideo("r", "Ron (Remix) (Video Oficial)", listOf("Dalex", "Feid"), "MUSIC_VIDEO_TYPE_OMV"))
+        assertEquals("r", ReglasVideo.elegir("Ron (Remix)", listOf("Dalex"), c))
+        assertNull(ReglasVideo.elegir("Ron", listOf("Dalex"), c))
+    }
+
+    @Test fun reconoceLaPortadaQuieta() {
+        val quieta = List(3) { k -> IntArray(64) { it + k } }
+        assertTrue(ReglasVideo.imagenFija(quieta))
+        assertFalse(ReglasVideo.imagenFija(listOf(IntArray(64) { it }, IntArray(64) { 255 - it })))
+        assertFalse(ReglasVideo.imagenFija(quieta.take(1)))
+    }
+
     @Test fun palabrasEnterasNoTrozos() {
         val c = listOf(CandidatoVideo("x", "Lunares - Feid", listOf("Feid"), null))
         assertNull(ReglasVideo.elegir("Luna", listOf("Feid"), c))
