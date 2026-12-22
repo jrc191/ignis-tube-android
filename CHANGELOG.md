@@ -11,8 +11,20 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Inicio nuevo**, con más cosas y cada estilo a su manera: saludo como título y filtros «Todo», «Tu música» y
+  «Descubrir»; **accesos rápidos** a tus favoritas, listas, álbumes y artistas; lo escuchado recientemente; mixes;
+  **novedades de los artistas que sigues**; radios; listas del momento; artistas para descubrir; lo añadido hace poco; y tu
+  música en cifras, con tu año en música en diciembre y enero. Los cinco botones grandes de antes son ahora atajos
+  pequeños. Escena lo enseña en rejilla y filas de portadas; Cristal, con tarjetas altas y botones redondos; Material, con lo
+  que suena en grande, los mixes en carrusel y lo reciente en columnas. Mantener pulsada una canción abre su menú.
+- **Elegir qué sale en Inicio**: Ajustes → Apariencia → Inicio, parte por parte. Vale también para la tele, que ahora
+  enseña además tus listas y las novedades.
+- **Compartir una canción como tarjeta para historias** (formato vertical), desde el reproductor o el menú de cualquier
+  canción: su portada o la miniatura de su videoclip, con el fondo que elijas (portada difuminada, color, degradado o una
+  foto tuya). Va a las historias de Instagram, WhatsApp, SMS u otra app, o se guarda en la galería. El enlace se copia
+  para pegarlo en la historia.
 - **Reproductor del móvil con el estilo Escena**, como el de las apps de música: el **videoclip de la canción** sin
-  sonido detrás (o la foto del artista), la portada pequeña con el título, ⊕ para favoritas y el botón blanco de
+  sonido detrás (o su portada), la portada pequeña con el título, ⊕ para favoritas y el botón blanco de
   reproducir. Al bajar salen la letra, el artista con «Seguir», sus conciertos, los créditos y lo que suena a
   continuación. El vídeo se elige en Ajustes → YouTube Music → «Vídeo en el reproductor» (nunca, solo con Wi-Fi o
   siempre) y no se pone nunca con «Ahorro de datos».
@@ -95,6 +107,20 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **En horizontal, cada estilo es el mismo que en vertical**: Escena tiene su barra lateral, su reproductor a pantalla
+  completa con el videoclip y sus tarjetas en dos columnas, en lugar de los de Material. Los álbumes, listas y opciones
+  aprovechan el ancho en los tres, y el título del reproductor ya no se corta entre los botones.
+- **El videoclip del reproductor Escena ya se carga**: YouTube solo lo da con su protocolo de trozos (SABR), que la app no
+  usaba. Se baja según se ve y, si YouTube lo corta a mitad, se repite lo que haya llegado.
+- **Cada estilo tiene ya sus propias ventanas**, no solo su color: salida de audio, letra, temporizador, velocidad,
+  marcadores, transición, cola y ecualizador del reproductor, y los menús, diálogos, avisos, botones y Ajustes de toda la
+  app. En Escena no salen las opciones de color y tema que no le afectan.
+- **El fondo del reproductor Escena es la portada de la canción** y cambia con ella: se quedaba la foto del artista
+  anterior. Las demás imágenes de YouTube Music también se actualizan ya.
+- **El videoclip es el de la canción**: solo vale el oficial, no vídeos de aficionados con la letra o la portada quieta.
+  Si no hay, queda la portada, y Ajustes → YouTube Music dice por qué no se ve.
+- Las canciones sin álbum ya no dicen «Reproduciendo desde el álbum: Álbum desconocido»: sale de dónde suenan (la lista,
+  el artista, el mix o el sencillo). Tampoco sale «Álbum desconocido» en la notificación, el widget, la tele ni el Recap.
 - **El móvil enseña lo que suena en la tele** aunque se pusiera desde la tele con su mando, con anterior, pausa y
   siguiente. Antes solo salía si la música se había mandado desde el móvil. «Móvil» sigue en el móvil con la cola de la
   tele, en la misma canción y el mismo punto, y pausa la tele.

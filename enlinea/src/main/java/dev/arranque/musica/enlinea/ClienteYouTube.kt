@@ -5,6 +5,7 @@ import com.metrolist.innertubex.cipher.YouTubeCipherService
 import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
+import com.metrolist.innertubex.extraction.StreamResolveException
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.models.YouTubeClient
 import com.metrolist.innertubex.pages.AlbumItem
@@ -21,6 +22,9 @@ import com.metrolist.innertubex.pages.home
 import com.metrolist.innertubex.pages.playlistPage
 import com.metrolist.innertubex.pages.searchPage
 import com.metrolist.innertubex.pages.watchQueue
+import com.metrolist.innertubex.sabr.ExperimentalSabrApi
+import com.metrolist.innertubex.sabr.SabrProtocolException
+import com.metrolist.innertubex.sabr.SabrVideoStream
 import dev.arranque.musica.domain.AlbumEnLinea
 import dev.arranque.musica.domain.ArtistaEnLinea
 import dev.arranque.musica.domain.ArtistaResumen
@@ -44,6 +48,7 @@ import dev.arranque.musica.domain.SeccionAlbumes
 import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.domain.CandidatoVideo
 import dev.arranque.musica.domain.ReglasVideo
+import dev.arranque.musica.domain.VideoEnDisco
 import dev.arranque.musica.domain.VideosEnLinea
 import dev.arranque.musica.domain.cancionEnLinea
 import io.ktor.client.HttpClient
@@ -101,16 +106,28 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         allowProgressive = false,
     )
 
-    /** Para el vídeo del reproductor: imagen y sin audio que haga falta, como mucho 480 p para no gastar de más. */
+    /**
+     * Para el vídeo del reproductor, como mucho a 480p. YouTube ya solo lo da por SABR (su protocolo de trozos), que
+     * InnerTubeX sabe leer; por enlaces normales no hay ninguno que valga sin token.
+     */
     private val pistasVideo = ContentHints(wantVideo = true, maxVideoHeight = 480).withStreamCapabilities(
         allowHls = false,
-        allowSabr = false,
-        allowBoundedRange = true,
+        allowSabr = true,
+        allowBoundedRange = false,
         allowProgressive = false,
     )
+    /** Para el vídeo: cada petición dura lo que tarde en verse, así que no lleva tiempo máximo en total. */
+    private val httpVideo by lazy {
+        HttpClient(OkHttp) {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 15_000
+                socketTimeoutMillis = 30_000
+            }
+            expectSuccess = false
+        }
+    }
     /** Videoclip hallado por canción («título|artistas»); vacío si no tiene. */
     private val videoclips = ConcurrentHashMap<String, String>()
-    private val videosResueltos = ConcurrentHashMap<String, AudioEnLinea>()
 
     private val miniaturas = ConcurrentHashMap<String, String>()
     private val resueltos = ConcurrentHashMap<String, AudioEnLinea>()
@@ -312,30 +329,32 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         val clave = "$titulo|${artistas.joinToString(",")}"
         videoclips[clave]?.let { return it.ifEmpty { null } }
         val q = listOf(titulo, artistas.firstOrNull().orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
-        val candidatos = tube.searchPage(q, SearchFilter.VIDEOS).items.filterIsInstance<SongItem>().take(8)
+        val candidatos = tube.searchPage(q, SearchFilter.VIDEOS).items.filterIsInstance<SongItem>().take(12)
             .map { CandidatoVideo(it.id, it.title, it.artists.map { a -> a.name }, it.musicVideoType) }
         val id = ReglasVideo.elegir(titulo, artistas, candidatos)
         videoclips[clave] = id.orEmpty()
         return id
     }
 
-    @OptIn(kotlin.time.ExperimentalTime::class)
-    override suspend fun resolverVideo(videoId: String, renovar: Boolean): AudioEnLinea {
+    @OptIn(ExperimentalSabrApi::class)
+    override suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, posicion: () -> Long) {
         comprobarRed()
-        if (!renovar) videosResueltos[videoId]?.takeIf { it.vigente(System.currentTimeMillis()) }?.let { return it }
-        val s = extractor.extract(videoId, pistasVideo, audioQuality = AudioQuality.LOW) ?: throw IOException("YouTube no da vídeo para $videoId")
-        val url = s.videoUrl ?: throw IOException("$videoId no tiene vídeo que se pueda leer")
-        val v = AudioEnLinea(
-            videoId = videoId,
-            url = url,
-            cabeceras = s.headers,
-            tamano = s.videoContentLengthBytes?.takeIf { it > 0 },
-            trozo = s.rangeChunkSizeBytes.coerceIn(64L * 1024, 1024L * 1024),
-            caducaMs = s.expiresAt?.toEpochMilliseconds(),
-            mime = s.videoMimeType,
-        )
-        videosResueltos[videoId] = v
-        return v
+        val s = try {
+            extractor.extract(videoId, pistasVideo, audioQuality = AudioQuality.LOW)
+        } catch (e: StreamResolveException) {
+            // Qué ha respondido cada cliente: sin eso no se sabe por qué falla.
+            val intentos = e.diagnostics?.attempts.orEmpty().filterNot { it.outcome.startsWith("selection:") }.joinToString { "${it.clientName} ${it.outcome}" }
+            throw IOException(listOf(e.reason.name, intentos).filter { it.isNotEmpty() }.joinToString(": "), e)
+        }
+        val arranque = s?.sabrVideoBootstrap ?: throw IOException("sin vídeo SABR (${s?.clientName})")
+        try {
+            SabrVideoStream(httpVideo, arranque, playbackPositionMs = posicion).chunks().collect { t ->
+                comprobarRed()
+                destino.escribir(t.data, (t.startMs ?: 0L) + (t.durationMs ?: 0L))
+            }
+        } catch (e: SabrProtocolException) {
+            throw IOException("SABR ${e.kind.name}: ${e.message}", e)
+        }
     }
 
     companion object {

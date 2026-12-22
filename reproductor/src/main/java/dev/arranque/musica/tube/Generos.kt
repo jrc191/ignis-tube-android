@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -214,7 +215,7 @@ private fun FotoBicolor(foto: Bitmap, inmediata: Boolean, color: Color, modifier
  * Ajustes → Animaciones («Tarjetas»).
  */
 @Composable
-fun Modifier.pulsacionTarjeta(descripcion: String? = null, alPulsar: () -> Unit): Modifier {
+fun Modifier.pulsacionTarjeta(descripcion: String? = null, alMantener: (() -> Unit)? = null, alPulsar: () -> Unit): Modifier {
     val fuente = remember { MutableInteractionSource() }
     val pulsada by fuente.collectIsPressedAsState()
     val escala by animateFloatAsState(
@@ -222,7 +223,7 @@ fun Modifier.pulsacionTarjeta(descripcion: String? = null, alPulsar: () -> Unit)
         Animacion.TARJETAS.spec(spring(dampingRatio = 0.55f, stiffness = 600f)), label = "pulsacion",
     )
     return graphicsLayer { scaleX = escala; scaleY = escala }
-        .clickable(fuente, indication = null, role = Role.Button, onClickLabel = descripcion, onClick = alPulsar)
+        .combinedClickable(fuente, indication = null, role = Role.Button, onClickLabel = descripcion, onLongClick = alMantener, onClick = alPulsar)
 }
 
 /**
@@ -423,7 +424,7 @@ private fun PortadaAncha(url: String?, modifier: Modifier) {
 /** Tarjeta de una lista de YouTube Music: portada cuadrada, título y autor. */
 @Composable
 fun TarjetaListaEnLinea(l: ListaEnLinea, alPulsar: () -> Unit) {
-    Column(Modifier.width(148.dp).pulsacionTarjeta(l.titulo, alPulsar)) {
+    Column(Modifier.width(148.dp).pulsacionTarjeta(l.titulo, alPulsar = alPulsar)) {
         val m = l.miniatura
         if (m != null) ImagenEnLinea(m, 148.dp, RoundedCornerShape(14.dp), null)
         else Box(Modifier.size(148.dp).clip(RoundedCornerShape(14.dp)).background(Paleta.Elevada), contentAlignment = Alignment.Center) {

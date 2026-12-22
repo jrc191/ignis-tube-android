@@ -1,5 +1,6 @@
 package dev.arranque.musica.tele
 
+import dev.arranque.musica.domain.albumConocido
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.ListaReproduccion
 import dev.arranque.musica.domain.Mix
+import dev.arranque.musica.inicio.Imagen
+import dev.arranque.musica.inicio.Tarjeta
 import dev.arranque.musica.presentation.Iconos
 import dev.arranque.musica.presentation.Manrope
 import dev.arranque.musica.presentation.Paleta
@@ -87,7 +90,7 @@ internal fun BibliotecaTele(
             .map { (a, cs) -> Tarjeta("art-$a", a, "Artista · ${cs.size} canciones", Imagen.DeCancion(cs.first().uri), "Artistas", redonda = true) { alArtista(a) } }
     }
     val tarjetasAlbumes = remember(todas) {
-        todas.groupBy { it.album }.entries.filter { it.key.isNotBlank() }.sortedByDescending { e -> e.value.maxOf { it.anadida } }
+        todas.filter { it.albumConocido != null }.groupBy { it.album }.entries.sortedByDescending { e -> e.value.maxOf { it.anadida } }
             .map { (n, cs) -> Tarjeta("alb-$n", n, cs.first().artista, Imagen.DeCancion(cs.first().uri), "Álbumes") { alAlbum(n) } }
     }
     val primerFiltro = remember { FocusRequester() }

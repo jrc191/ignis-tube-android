@@ -1,5 +1,6 @@
 package dev.arranque.musica.tele
 
+import dev.arranque.musica.domain.albumConocido
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -145,7 +146,7 @@ internal fun ReproductorTeleEscena(
                         fontSize = 46.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, maxLines = 1, letterSpacing = (-1).sp, lineHeight = 52.sp,
                     )
                     Text(
-                        listOf(c.artista, c.album).filter { it.isNotBlank() }.joinToString(" · "),
+                        listOfNotNull(c.artista.takeIf { it.isNotBlank() }, c.albumConocido).joinToString(" · "),
                         fontSize = 20.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }

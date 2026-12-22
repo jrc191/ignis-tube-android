@@ -35,6 +35,10 @@
         <package android:name="com.tomtom.gplay.navapp" />
         <package android:name="ru.yandex.yandexnavi" />
         <package android:name="com.mapfactor.navigator" />
+        <!-- Compartir una canción: solo se ofrecen si están instaladas. -->
+        <package android:name="com.instagram.android" />
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
     </queries>
 
     <application

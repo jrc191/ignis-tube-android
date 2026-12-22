@@ -233,25 +233,28 @@ fun <T> SelectorSegmentado(opciones: List<Pair<T, String>>, elegida: T, modifier
         val x by animateDpAsState(ancho * indice, Animacion.AJUSTES_TEMA.spec(androidx.compose.animation.core.tween(ms(220), easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "segmento")
         Box(
             Modifier.offset(x = x).width(ancho).fillMaxHeight().clip(CircleShape)
-                .background(if (Paleta.datos.oscuro) Color(0xFF636366) else Color.White),
+                .background(if (esEscena) Color.White else if (!esCristal) Paleta.ContenedorPrimario else if (Paleta.datos.oscuro) Color(0xFF636366) else Color.White),
         )
         Row(Modifier.fillMaxSize().selectableGroup()) {
             opciones.forEach { (valor, texto) ->
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(valor == elegida, role = Role.RadioButton) { alElegir(valor) },
                     contentAlignment = Alignment.Center,
-                ) { Text(texto, fontSize = 13.sp, fontWeight = if (valor == elegida) FontWeight.SemiBold else FontWeight.Normal, color = Paleta.Texto) }
+                ) { Text(texto, fontSize = 13.sp, fontWeight = if (valor == elegida) FontWeight.SemiBold else FontWeight.Normal, color = if (esEscena && valor == elegida) Color.Black else Paleta.Texto) }
             }
         }
     }
 }
 
-/** Colores de los interruptores de toda la app: verdes y sin borde en Cristal, con el acento en Material. */
+/** Colores de los interruptores de toda la app: verdes y sin borde en Cristal, con el acento en Material y con el acento y el punto blanco en Escena. */
 @Composable
 fun coloresInterruptor(): SwitchColors =
     if (esCristal) SwitchDefaults.colors(
         checkedTrackColor = VerdeInterruptor, checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent,
         uncheckedTrackColor = Paleta.Elevada, uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent,
+    ) else if (esEscena) SwitchDefaults.colors(
+        checkedTrackColor = Paleta.Primario, checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent,
+        uncheckedTrackColor = Color(0xFF535353), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent,
     ) else SwitchDefaults.colors(checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario)
 
 /** Separación fina bajo una fila de una tarjeta de Cristal, que empieza donde empieza el texto (no bajo el icono). */

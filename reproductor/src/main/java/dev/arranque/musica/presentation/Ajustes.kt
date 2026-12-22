@@ -1,5 +1,6 @@
 package dev.arranque.musica.presentation
 
+import dev.arranque.musica.domain.SeccionInicio
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -47,8 +48,12 @@ object Ajustes {
         val ambos = prefs.getBoolean("desenfoque_bordes", true)
         desenfoqueArriba = prefs.getBoolean("desenfoque_borde_arriba", ambos)
         desenfoqueAbajo = prefs.getBoolean("desenfoque_borde_abajo", ambos)
-        seguirEscuchando = prefs.getBoolean("seguir_escuchando", true)
-        mixesEnInicio = prefs.getBoolean("mixes_inicio", true)
+        // Antes solo se podían quitar dos partes de Inicio, cada una con su ajuste.
+        inicioOcultas = prefs.getStringSet("inicio_ocultas", null)?.mapNotNullTo(HashSet()) { n -> SeccionInicio.entries.firstOrNull { it.name == n } }
+            ?: buildSet {
+                if (!prefs.getBoolean("seguir_escuchando", true)) add(SeccionInicio.SEGUIR)
+                if (!prefs.getBoolean("mixes_inicio", true)) add(SeccionInicio.MIXES)
+            }
         escaneoAutomatico = prefs.getBoolean("escaneo_auto", true)
         analisisAlCargar = prefs.getBoolean("analisis_al_cargar", true)
         letraTamano = prefs.getFloat("letra_tamano", 1f)
@@ -95,8 +100,8 @@ object Ajustes {
     var velocidadAnim by mutableStateOf(1f); private set
     var fuenteSistema by mutableStateOf(false); private set
     var desenfoque by mutableStateOf(true); private set
-    var seguirEscuchando by mutableStateOf(true); private set
-    var mixesEnInicio by mutableStateOf(true); private set
+    /** Las partes de Inicio que se han quitado (en el móvil y en la tele, y en todos los estilos). */
+    var inicioOcultas by mutableStateOf(emptySet<SeccionInicio>()); private set
     var escaneoAutomatico by mutableStateOf(true); private set
     /** Analiza la biblioteca (tempo, tonalidad, final del sonido) mientras el móvil carga. */
     var analisisAlCargar by mutableStateOf(true); private set
@@ -177,8 +182,10 @@ object Ajustes {
     /** Cristal: el contenido se difumina poco a poco al pasar bajo la barra de pestañas (Android 12+). */
     var desenfoqueAbajo by mutableStateOf(true); private set
     fun fijarDesenfoqueAbajo(v: Boolean) { desenfoqueAbajo = v; prefs.edit().putBoolean("desenfoque_borde_abajo", v).apply() }
-    fun fijarSeguirEscuchando(v: Boolean) { seguirEscuchando = v; prefs.edit().putBoolean("seguir_escuchando", v).apply() }
-    fun fijarMixesEnInicio(v: Boolean) { mixesEnInicio = v; prefs.edit().putBoolean("mixes_inicio", v).apply() }
+    fun fijarEnInicio(s: SeccionInicio, visible: Boolean) {
+        inicioOcultas = if (visible) inicioOcultas - s else inicioOcultas + s
+        prefs.edit().putStringSet("inicio_ocultas", inicioOcultas.mapTo(HashSet()) { it.name }).apply()
+    }
     fun fijarEscaneoAutomatico(v: Boolean) { escaneoAutomatico = v; prefs.edit().putBoolean("escaneo_auto", v).apply() }
     fun fijarAnalisisAlCargar(contexto: Context, v: Boolean) {
         analisisAlCargar = v

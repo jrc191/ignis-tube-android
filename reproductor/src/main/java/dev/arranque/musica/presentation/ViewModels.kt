@@ -1,5 +1,10 @@
 package dev.arranque.musica.presentation
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.arranque.musica.domain.OrigenCola
+import dev.arranque.musica.domain.OrigenElegido
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -618,7 +623,12 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     val mostrarReproductor: StateFlow<Boolean> = _mostrarReproductor
     fun abrirReproductor(abrir: Boolean) = _mostrarReproductor.update { abrir }
 
-    fun reproducir(lista: List<Cancion>, indice: Int) {
+    /** Lo último que se puso a sonar desde una lista, un mix o un disco: el reproductor dice de dónde sale. */
+    var origenElegido by mutableStateOf<OrigenElegido?>(null)
+        private set
+
+    fun reproducir(lista: List<Cancion>, indice: Int, origen: OrigenCola? = null) {
+        origenElegido = origen?.let { OrigenElegido(it, lista) }
         // Ignis Tube: si suena en la tele, se manda allí.
         if (dev.arranque.musica.tube.EnTele.reproducir(lista, indice)) return
         desfaseMs.value = 0; c.reproducir(lista, indice)

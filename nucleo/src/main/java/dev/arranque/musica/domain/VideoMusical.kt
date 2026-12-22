@@ -12,8 +12,12 @@ data class CandidatoVideo(val id: String, val titulo: String, val artistas: List
 
 /** Reglas del vídeo del reproductor: cuándo se puede pedir y qué vídeo es el de una canción. */
 object ReglasVideo {
-    /** Pistas de audio de YouTube Music: su «vídeo» es la portada quieta, así que no valen. */
-    private const val SOLO_AUDIO = "MUSIC_VIDEO_TYPE_ATV"
+    /** Los que sube el artista o su sello. Los demás son pistas de audio (la portada quieta) o de aficionados. */
+    private val OFICIALES = setOf("MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC")
+    /** Palabras de un vídeo que no es el de la canción (o que llenaría la pantalla de texto), si su título no las trae. */
+    private val AJENAS = setOf("lyric", "lyrics", "letra", "letras", "instrumental", "karaoke", "cover", "remix", "live", "directo", "vivo", "reaction", "behind", "making")
+    /** Valen, pero antes el videoclip de verdad. */
+    private val MENORES = setOf("visualizer", "visualiser", "visualizador", "audio")
 
     /**
      * Si ahora se puede poner el vídeo: no con «Nunca» ni con ahorro de datos, solo si YouTube Music está permitido y
@@ -23,22 +27,42 @@ object ReglasVideo {
         modo != ModoVideo.NUNCA && !ahorro && permitida && red.conectada && (modo == ModoVideo.SIEMPRE || !red.dePago)
 
     /**
-     * El primer candidato que es el vídeo de la canción: su título (sin «(Video Oficial)» y demás) contiene el de la
-     * canción como palabras enteras, y es de alguno de sus artistas (por los artistas del vídeo o porque su nombre sale
-     * en el título). Las pistas solo de audio no cuentan. Null si ninguno encaja.
+     * El candidato que es el vídeo de la canción: oficial (los de aficionados suelen ser la letra o la portada quieta), con
+     * el título de la canción como palabras enteras y de alguno de sus artistas (por los del vídeo o porque su nombre sale
+     * en el título). Antes el videoclip que el «visualizer». Null si ninguno encaja.
      */
     fun elegir(titulo: String, artistas: List<String>, candidatos: List<CandidatoVideo>): String? {
         val t = NombresMusica.tituloObra(titulo)
         if (t.isEmpty()) return null
+        val propias = t.split(' ').toSet()
         val nombres = artistas.map(NombresMusica::normalizar).filter { it.isNotEmpty() }
-        return candidatos.firstOrNull { c ->
-            if (c.tipo == SOLO_AUDIO) return@firstOrNull false
+        val buenos = candidatos.filter { c ->
+            if (c.tipo != null && c.tipo !in OFICIALES) return@filter false
             val ct = " ${NombresMusica.tituloObra(c.titulo)} "
-            if (!ct.contains(" $t ")) return@firstOrNull false
-            nombres.isEmpty() || c.artistas.any { a -> artistas.any { NombresMusica.mismoArtista(it, a) } } ||
-                nombres.any { ct.contains(" $it ") }
-        }?.id
+            if (!ct.contains(" $t ") || palabras(c.titulo).any { it in AJENAS && it !in propias }) return@filter false
+            nombres.isEmpty() || c.artistas.any { a -> artistas.any { NombresMusica.mismoArtista(it, a) } } || nombres.any { ct.contains(" $it ") }
+        }
+        return (buenos.firstOrNull { c -> palabras(c.titulo).none { it in MENORES && it !in propias } } ?: buenos.firstOrNull())?.id
     }
+
+    /** Las del título entero: `tituloObra` ya ha quitado «(Lyric Video)», y aquí hace falta verlo. */
+    private fun palabras(titulo: String) = NombresMusica.normalizar(titulo).split(' ')
+
+    /**
+     * Si los fotogramas de un vídeo (cada uno reducido a pocos puntos de brillo, 0–255) son siempre la misma imagen: la
+     * portada quieta con el audio, que no merece ponerse de fondo.
+     */
+    fun imagenFija(fotogramas: List<IntArray>): Boolean {
+        if (fotogramas.size < 2) return false
+        val a = fotogramas.first()
+        return fotogramas.drop(1).all { b -> b.size == a.size && a.indices.sumOf { kotlin.math.abs(a[it] - b[it]) } <= 6 * a.size }
+    }
+
+    /** La miniatura del vídeo, en HD (para la tarjeta de compartir). */
+    fun miniatura(videoId: String): String = "https://i.ytimg.com/vi/$videoId/maxresdefault.jpg"
+
+    /** Tres fotogramas del vídeo, para saber si se mueve ([imagenFija]). */
+    fun fotogramas(videoId: String): List<String> = (1..3).map { "https://i.ytimg.com/vi/$videoId/maxres$it.jpg" }
 
     /**
      * Si el vídeo va al compás de la canción: solo cuando duran casi lo mismo (un videoclip con introducción va por su
@@ -52,6 +76,9 @@ object ReglasVideo {
 interface VideosEnLinea {
     /** El id del videoclip de la canción en el catálogo, o null si no tiene. */
     suspend fun videoMusical(titulo: String, artistas: List<String>): String?
-    /** El enlace al vídeo (sin sonido) de `videoId`, en el mismo formato que el audio: se pide por trozos. */
-    suspend fun resolverVideo(videoId: String, renovar: Boolean = false): AudioEnLinea
+    /**
+     * Descarga el vídeo (sin sonido) de `videoId` en `destino`, según se va viendo: `posicion` dice por dónde va. Acaba
+     * cuando está entero; si el catálogo lo corta antes, lanza una excepción y lo guardado sigue valiendo.
+     */
+    suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, posicion: () -> Long)
 }

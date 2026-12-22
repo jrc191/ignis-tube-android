@@ -1,0 +1,208 @@
+package dev.arranque.musica.compartir
+
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
+import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.ReglasVideo
+import dev.arranque.musica.presentation.BarraProgreso
+import dev.arranque.musica.presentation.CachePortadas
+import dev.arranque.musica.presentation.ColorPortada
+import dev.arranque.musica.presentation.Hoja
+import dev.arranque.musica.presentation.Iconos
+import dev.arranque.musica.presentation.Paleta
+import dev.arranque.musica.presentation.SelectorSegmentado
+import dev.arranque.musica.presentation.TituloHoja
+import dev.arranque.musica.tube.imagenApaisada
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Compartir una canción como en las apps de música: arriba la tarjeta tal como saldrá (la canción o su videoclip) con
+ * varios fondos para elegir, también una foto propia; abajo, a dónde mandarla: copiar el enlace, WhatsApp, Instagram
+ * Stories, SMS, la galería o cualquier otra app. Solo salen las apps instaladas.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
+    val ctx = LocalContext.current
+    val ambito = rememberCoroutineScope()
+    val envio = remember { EnviarCancion(ctx) }
+    var esVideo by remember { mutableStateOf(false) }
+    var fondo by remember { mutableStateOf(FondoTarjeta.DIFUMINADO) }
+    var propia by remember { mutableStateOf<Bitmap?>(null) }
+    val galeria = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) ambito.launch { leerFoto(ctx, uri)?.let { propia = it; fondo = FondoTarjeta.PROPIA } }
+    }
+    // Las imágenes de la tarjeta: la portada y, para la del vídeo musical, la miniatura del videoclip.
+    val datos by produceState<DatosTarjeta?>(null, c.id, videoclip, propia) {
+        val portada = CachePortadas.obtener(ctx, c.uri, 900)
+        val color = withContext(Dispatchers.Default) { portada?.let { ColorPortada.principal(it) } }?.toArgb() ?: android.graphics.Color.rgb(0x3A, 0x3A, 0x3A)
+        val logo = ContextCompat.getDrawable(ctx, dev.arranque.musica.R.mipmap.ic_launcher)
+        fun con(imagen: Bitmap?) = DatosTarjeta(c.titulo, c.artistas.joinToString(", ").ifEmpty { c.artista }, portada, imagen, propia, color, "Ignis Tube", logo)
+        // Primero con lo que ya hay, para no esperar a la red.
+        if (value == null) value = con(null)
+        value = con(videoclip?.let { imagenApaisada(ReglasVideo.miniatura(it)) } ?: value?.imagen)
+    }
+    val tarjeta by produceState<Bitmap?>(null, datos, fondo, esVideo) {
+        val d = datos ?: return@produceState
+        value = withContext(Dispatchers.Default) { if (esVideo) TarjetaCancion.video(ctx, d) else TarjetaCancion.cancion(ctx, d, fondo) }
+    }
+    fun aviso(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show()
+    val enlace = envio.enlace(c, videoclip, esVideo)
+    /** Guarda la tarjeta y la manda; si la app no la abre, lo dice. */
+    fun mandar(accion: (File) -> Boolean) {
+        val b = tarjeta ?: return
+        ambito.launch {
+            val f = withContext(Dispatchers.IO) { runCatching { TarjetaCancion.guardar(ctx, b) }.getOrNull() }
+            if (f != null && accion(f)) alCerrar() else aviso("No se pudo compartir")
+        }
+    }
+
+    Hoja(onDismissRequest = alCerrar, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            TituloHoja("Compartir")
+            val alto = (LocalConfiguration.current.screenHeightDp * 0.46f).dp
+            Box(Modifier.fillMaxWidth().height(alto), contentAlignment = Alignment.Center) {
+                Box(Modifier.height(alto).aspectRatio(9f / 16f).clip(RoundedCornerShape(16.dp)).background(Paleta.Tonal), contentAlignment = Alignment.Center) {
+                    val b = tarjeta
+                    if (b == null) BarraProgreso(Modifier.width(90.dp))
+                    else Crossfade(b, label = "tarjeta") { Image(it.asImageBitmap(), "Así se verá al compartir", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            if (videoclip != null) SelectorSegmentado(
+                listOf(false to "Canción", true to "Vídeo musical"), esVideo, Modifier.padding(horizontal = 48.dp),
+            ) { esVideo = it }
+            if (!esVideo) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
+                val color = datos?.let { Color(it.color) } ?: Paleta.Tonal
+                MuestraFondo(FondoTarjeta.DIFUMINADO, fondo, datos?.portada, Brush.linearGradient(listOf(color, color))) { fondo = it }
+                MuestraFondo(FondoTarjeta.COLOR, fondo, null, Brush.linearGradient(listOf(color, color))) { fondo = it }
+                MuestraFondo(FondoTarjeta.DEGRADADO, fondo, null, Brush.verticalGradient(listOf(color, Color(0xFF121212)))) { fondo = it }
+                MuestraFondo(FondoTarjeta.PROPIA, fondo, propia, Brush.linearGradient(listOf(Paleta.Tonal, Paleta.Tonal)), if (propia == null) Iconos.Mas else null) {
+                    // Ya elegida, tocarla otra vez deja cambiarla.
+                    if (propia == null || fondo == FondoTarjeta.PROPIA) galeria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    else fondo = it
+                }
+            }
+            HorizontalDivider(Modifier.padding(top = 18.dp), color = Paleta.Borde.copy(alpha = 0.6f))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                DestinoEnvio("Copiar enlace", Iconos.Enlace) { envio.copiar(enlace); if (Build.VERSION.SDK_INT < 33) aviso("Enlace copiado"); alCerrar() }
+                envio.instagram?.let { p ->
+                    DestinoEnvio("Stories", null, p) { mandar { f -> envio.copiar(enlace); envio.aStories(f).also { if (it) aviso("Enlace copiado: pégalo con el sticker de enlace") } } }
+                }
+                envio.whatsapp?.let { p -> DestinoEnvio("WhatsApp", null, p) { mandar { envio.aWhatsApp(it, envio.texto(c, enlace)) } } }
+                DestinoEnvio("SMS", Iconos.Mensaje) { if (envio.porSms(envio.texto(c, enlace))) alCerrar() else aviso("No hay app de mensajes") }
+                if (Build.VERSION.SDK_INT >= 29) DestinoEnvio("Guardar imagen", Iconos.Descargar) {
+                    val b = tarjeta ?: return@DestinoEnvio
+                    ambito.launch { aviso(if (withContext(Dispatchers.IO) { envio.aGaleria(b, "${c.titulo} - ${c.artista}") }) "Guardada en tu galería" else "No se pudo guardar") }
+                }
+                DestinoEnvio("Más", Iconos.Mas3) { mandar { envio.aOtras(it, envio.texto(c, enlace)) } }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+/** Una foto de la galería, reducida a lo que cabe en la tarjeta y girada como toca. */
+private suspend fun leerFoto(ctx: android.content.Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
+    try {
+        if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri)) { d, info, _ ->
+            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val e = maxOf(TarjetaCancion.ANCHO.toFloat() / info.size.width, TarjetaCancion.ALTO.toFloat() / info.size.height).coerceAtMost(1f)
+            d.setTargetSize((info.size.width * e).toInt().coerceAtLeast(1), (info.size.height * e).toInt().coerceAtLeast(1))
+        } else ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }) }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+@Composable
+private fun MuestraFondo(f: FondoTarjeta, elegido: FondoTarjeta, imagen: Bitmap?, relleno: Brush, icono: ImageVector? = null, alElegir: (FondoTarjeta) -> Unit) {
+    Box(
+        Modifier.size(40.dp).border(2.dp, if (f == elegido) Paleta.Texto else Paleta.Texto.copy(alpha = 0.25f), CircleShape).padding(4.dp).clip(CircleShape).background(relleno)
+            .clickable(role = Role.RadioButton, onClickLabel = f.etiqueta) { alElegir(f) },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (imagen != null) Image(imagen.asImageBitmap(), f.etiqueta, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (icono != null) Icon(icono, f.etiqueta, Modifier.size(20.dp), tint = Paleta.Texto)
+    }
+}
+
+/** Un destino: su icono en un círculo (el de la propia app si es de otra) y el nombre debajo. */
+@Composable
+private fun DestinoEnvio(nombre: String, icono: ImageVector?, paquete: String? = null, alPulsar: () -> Unit) {
+    val ctx = LocalContext.current
+    Column(
+        Modifier.width(80.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = alPulsar).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(54.dp).clip(CircleShape).background(Paleta.Tonal), contentAlignment = Alignment.Center) {
+            val deApp = remember(paquete) { paquete?.let { runCatching { ctx.packageManager.getApplicationIcon(it).toBitmap(160, 160).asImageBitmap() }.getOrNull() } }
+            if (deApp != null) Image(deApp, null, Modifier.fillMaxSize()) else if (icono != null) Icon(icono, null, Modifier.size(24.dp), tint = Paleta.Texto)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(nombre, fontSize = 12.sp, color = Paleta.Texto, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 15.sp)
+    }
+}

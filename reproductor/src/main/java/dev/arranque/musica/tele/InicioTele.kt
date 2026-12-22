@@ -30,7 +30,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,16 +43,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.arranque.musica.domain.ArtistaEnLinea
 import dev.arranque.musica.domain.Cancion
-import dev.arranque.musica.domain.InicioEnLinea
-import dev.arranque.musica.domain.ListaEnLinea
+import dev.arranque.musica.domain.ListaReproduccion
+import dev.arranque.musica.domain.SeccionInicio
+import dev.arranque.musica.inicio.AccionesInicio
+import dev.arranque.musica.inicio.Imagen
+import dev.arranque.musica.inicio.InicioPropio
+import dev.arranque.musica.inicio.Tarjeta
+import dev.arranque.musica.inicio.filasInicio
+import dev.arranque.musica.inicio.rememberInicioDeYouTube
+import dev.arranque.musica.presentation.Ajustes
 import dev.arranque.musica.domain.Mix
 import dev.arranque.musica.domain.ResumenEscucha
 import dev.arranque.musica.presentation.Iconos
@@ -62,73 +66,38 @@ import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.Portada
 import dev.arranque.musica.presentation.ReproductorViewModel
 import dev.arranque.musica.presentation.esEscena
-import dev.arranque.musica.tube.ArtistasEnLinea
-import dev.arranque.musica.tube.ArtistasSeguidos
 import dev.arranque.musica.tube.IconosTube
 import dev.arranque.musica.tube.ImagenEnLinea
-import dev.arranque.musica.tube.ListasActuales
-import dev.arranque.musica.tube.rememberYouTubePermitido
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-
-/** La imagen de una tarjeta: la portada de una canción (uri) o una imagen de YouTube Music (url). */
-internal sealed interface Imagen {
-    data class DeCancion(val uri: String?) : Imagen
-    data class DeUrl(val url: String?) : Imagen
-}
-
-/** Una tarjeta de Inicio. `etiqueta` es la de su fila («Mixes para ti»): sale encima del título grande al enfocarla. */
-internal class Tarjeta(
-    val clave: String,
-    val titulo: String,
-    val subtitulo: String,
-    val imagen: Imagen,
-    val etiqueta: String,
-    val redonda: Boolean = false,
-    val icono: ImageVector? = null,
-    val alPulsar: () -> Unit,
-)
 
 private class Fila(val titulo: String, val tarjetas: List<Tarjeta>)
 
 /**
  * Inicio de Ignis Tube TV, al estilo de las apps de música de la tele: arriba, a lo grande, lo que tiene el foco (su
  * imagen de fondo fundida con el fondo, su fila, su título y de qué va); debajo, filas de tarjetas que se recorren con el
- * mando. Lo mismo que el Inicio del móvil: lo último que sonó, mixes, radios, listas de YouTube Music y álbumes.
+ * mando. Lo mismo que el Inicio del móvil: lo último que sonó, listas, mixes, novedades, radios, listas de YouTube Music y álbumes.
  */
 @Composable
 fun InicioTele(
     todas: List<Cancion>,
     mixes: List<Mix>,
+    listas: List<ListaReproduccion>,
     resumen: ResumenEscucha,
     rep: ReproductorViewModel,
-    abrirMix: (Mix) -> Unit,
-    abrirAlbum: (String) -> Unit,
-    abrirRadio: (String) -> Unit,
-    abrirLista: (ListaEnLinea) -> Unit,
+    acciones: AccionesInicio,
     alConectar: () -> Unit,
     alExplorar: () -> Unit,
 ) {
     val emparejado by Tele.emparejado.collectAsState()
     val estadoMovil by Tele.estado.collectAsState()
     val alAlcance = Tele.movilAlAlcance(estadoMovil)
-    val permitido = rememberYouTubePermitido()
-    val seguidos by ArtistasSeguidos.lista.collectAsState()
-    val semillas = remember(resumen, seguidos) { InicioEnLinea.semillas(resumen.topArtistas.map { it.first }, seguidos.map { it.nombre }) }
-    val artistas by produceState(emptyMap<String, ArtistaEnLinea>(), semillas, permitido) {
-        if (!permitido) return@produceState
-        val m = LinkedHashMap<String, ArtistaEnLinea>()
-        for (s in semillas) {
-            val a = try { ArtistasEnLinea.obtener(s) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: continue
-            m[s] = a
-            value = LinkedHashMap(m)
-        }
-    }
-    val listas by produceState(ListasActuales.guardadas.orEmpty(), permitido) {
-        if (permitido) value = try { ListasActuales.obtener() } catch (e: CancellationException) { throw e } catch (_: Exception) { value }
-    }
+    val yt = rememberInicioDeYouTube(remember(resumen) { resumen.topArtistas.map { it.first } })
+    val ocultas = Ajustes.inicioOcultas
 
-    val filas = remember(todas, mixes, resumen, artistas, listas, emparejado, semillas, alAlcance) {
+    val filas = remember(todas, mixes, listas, resumen, yt, emparejado, alAlcance, ocultas) {
+        val filaListas = listas.filter { it.canciones > 0 }.takeIf { it.isNotEmpty() && SeccionInicio.ACCESOS !in ocultas }?.let { ls ->
+            listOf(Fila("Tus listas", ls.map { l -> Tarjeta("mia-${l.id}", l.nombre, "${l.canciones} canciones", Imagen.DeCancion(l.portadaUri), "Tus listas", icono = Iconos.ColaMusica) { acciones.abrirLista(l) } }))
+        }.orEmpty()
         buildList {
             // Sin la música del móvil a mano (sin emparejar, o emparejado pero sin conexión): conectar o explorar.
             if (todas.isEmpty()) add(
@@ -144,26 +113,12 @@ fun InicioTele(
             // Lo escuchado del móvil solo con él conectado: sin él no tendría portada ni sonaría.
             val recientes = resumen.recientes.distinctBy { it.id }
                 .filter { alAlcance || it.carpeta != dev.arranque.musica.data.FuenteRemota.CARPETA }.take(15)
-            if (recientes.isNotEmpty()) add(Fila("Escuchado recientemente", recientes.mapIndexed { i, c ->
-                Tarjeta("rec-${c.id}", c.titulo, c.artista, Imagen.DeCancion(c.uri), "Escuchado recientemente") { rep.reproducir(recientes, i) }
-            }))
-            if (mixes.isNotEmpty()) add(Fila("Mixes para ti", mixes.map { m ->
-                Tarjeta("mix-${m.clave}", m.titulo, m.subtitulo, Imagen.DeCancion(m.portadaUri), "Mixes para ti", icono = Iconos.Aleatorio) { abrirMix(m) }
-            }))
-            if (permitido && semillas.isNotEmpty()) add(Fila("Radios para ti", semillas.map { s ->
-                Tarjeta("radio-$s", "Radio de $s", "Con $s y parecidos", Imagen.DeUrl(artistas[s]?.foto), "Radios para ti", redonda = true, icono = IconosTube.Radio) { abrirRadio(s) }
-            }))
-            val parecidos = InicioEnLinea.parecidos(semillas, semillas.map { artistas[it]?.similares.orEmpty() })
-            if (permitido && parecidos.isNotEmpty()) add(Fila("Radios de artistas parecidos", parecidos.map { a ->
-                Tarjeta("par-${a.id}", "Radio de ${a.nombre}", "Para descubrir", Imagen.DeUrl(a.foto), "Radios de artistas parecidos", redonda = true, icono = IconosTube.Radio) { abrirRadio(a.nombre) }
-            }))
-            if (permitido && listas.isNotEmpty()) add(Fila("Listas actuales", listas.take(20).map { l ->
-                Tarjeta("lista-${l.id}", l.titulo, l.autor.ifBlank { "YouTube Music" }, Imagen.DeUrl(l.miniatura), "Listas actuales") { abrirLista(l) }
-            }))
-            val albumes = todas.groupBy { it.album }.entries.filter { it.key.isNotBlank() }.sortedByDescending { e -> e.value.maxOf { it.anadida } }.take(20)
-            if (albumes.isNotEmpty()) add(Fila(if (emparejado != null) "Álbumes de tu móvil" else "Tus álbumes", albumes.map { (nombre, cs) ->
-                Tarjeta("alb-$nombre", nombre, cs.first().artista, Imagen.DeCancion(cs.first().uri), "Tus álbumes") { abrirAlbum(nombre) }
-            }))
+            for (f in filasInicio(InicioPropio(todas, mixes, listas, resumen, recientes), yt, acciones, rep, { it !in ocultas })) {
+                add(Fila(if (f.seccion == SeccionInicio.ALBUMES && emparejado != null) "Álbumes de tu móvil" else f.titulo, f.tarjetas))
+                // Los accesos rápidos del móvil son aquí las listas propias, detrás de lo reciente.
+                if (f.seccion == SeccionInicio.RECIENTES) addAll(filaListas)
+            }
+            if (none { it in filaListas }) addAll(filaListas)
         }
     }
     var enfocada by remember { mutableStateOf<Tarjeta?>(null) }

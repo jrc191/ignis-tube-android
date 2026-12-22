@@ -3,7 +3,6 @@ package dev.arranque.musica.tube
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,25 +22,11 @@ import androidx.compose.ui.unit.sp
 import dev.arranque.musica.presentation.Paleta
 
 /**
- * Inicio sin música en el móvil: en Ignis Tube no es una biblioteca vacía, porque todo YouTube Music está en Explorar.
- * Se lleva allí y, aparte, se ofrece elegir la carpeta de la música local.
+ * Arriba de Inicio cuando no hay música en el móvil: en Ignis Tube no es una biblioteca vacía, porque todo YouTube Music
+ * está en Explorar. Se lleva allí y, aparte, se ofrece elegir la carpeta de la música local.
  */
 @Composable
-fun InicioSinBiblioteca(
-    alExplorar: () -> Unit,
-    alCarpetas: () -> Unit,
-    abrirRadio: (String) -> Unit = {},
-    abrirLista: (dev.arranque.musica.domain.ListaEnLinea) -> Unit = {},
-) {
-    // Debajo, las radios de los artistas que sigues y las listas actuales de YouTube Music.
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = dev.arranque.musica.presentation.conInferior(androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp))) {
-        item(key = "bienvenida") { Bienvenida(alExplorar, alCarpetas) }
-        seccionesInicioEnLinea(emptyList(), abrirRadio, abrirLista)
-    }
-}
-
-@Composable
-private fun Bienvenida(alExplorar: () -> Unit, alCarpetas: () -> Unit) {
+internal fun Bienvenida(alExplorar: () -> Unit, alCarpetas: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(32.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,

@@ -2,6 +2,9 @@
 
 package dev.arranque.musica.presentation
 
+import dev.arranque.musica.domain.albumConocido
+import dev.arranque.musica.domain.OrigenCola
+import dev.arranque.musica.domain.TipoOrigen
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -64,7 +67,6 @@ import dev.arranque.musica.tube.resultadosEnLinea
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import dev.arranque.musica.tube.seccionesInicioEnLinea
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.isSpecified
@@ -325,6 +327,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     val listaExplorar = rememberLazyListState()
     var seleccion by remember { mutableStateOf<Set<String>>(emptySet()) }
     var opciones by remember { mutableStateOf<Pair<Cancion, List<Accion>>?>(null) }
+    var compartiendo by remember { mutableStateOf<Cancion?>(null) }
     var paraListas by remember { mutableStateOf<List<Cancion>?>(null) }
     var info by remember { mutableStateOf<Cancion?>(null) }
     var editando by remember { mutableStateOf<List<Cancion>?>(null) }
@@ -451,15 +454,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         val artistas = c.artistas.take(4)
         artistas.forEach { a -> add(Accion(if (artistas.size == 1) "Ir al artista" else "Ir al artista: $a", Iconos.Persona) { irA(Destino.Artista(a)) }) }
         addAll(extra)
-        dev.arranque.musica.domain.UriEnLinea.videoId(c.uri)?.let { id ->
-            add(Accion("Compartir enlace", Iconos.Compartir) {
-                val texto = "${c.titulo} · ${c.artista}\nhttps://music.youtube.com/watch?v=$id"
-                runCatching {
-                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto), null)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
-            })
-        }
+        add(Accion("Compartir", Iconos.Compartir) { compartiendo = c })
     }
     fun accionesDe(c: Cancion, extra: List<Accion> = emptyList()): List<Accion> = if (c.origen == dev.arranque.musica.domain.Origen.YOUTUBE) accionesEnLinea(c, extra) else buildList {
         add(Accion("Reproducir a continuación", Iconos.Siguiente) { rep.alCola(c, true) })
@@ -467,10 +462,11 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         if (Colas.estado.caben) add(Accion("Reproducir en una cola nueva", Iconos.ColaNueva) { rep.reproducirEnColaNueva(listOf(c), 0) })
         add(Accion(if (c.id in favoritos) "Quitar de favoritas" else "Añadir a favoritas", if (c.id in favoritos) Iconos.Corazon else Iconos.CorazonVacio) { bib.alternarFavorito(c.id) })
         add(Accion("Añadir a listas…", Iconos.ListaMas) { paraListas = listOf(c) })
-        add(Accion("Ir al álbum", Iconos.Disco) { irA(Destino.Album(c.album)) })
+        if (c.albumConocido != null) add(Accion("Ir al álbum", Iconos.Disco) { irA(Destino.Album(c.album)) })
         val artistas = c.artistas.take(4)
         artistas.forEach { a -> add(Accion(if (artistas.size == 1) "Ir al artista" else "Ir al artista: $a", Iconos.Persona) { irA(Destino.Artista(a)) }) }
         addAll(extra)
+        if (!tele) add(Accion("Compartir", Iconos.Compartir) { compartiendo = c })
         add(Accion("Editar etiquetas", Iconos.Editar) { editando = listOf(c) })
         add(Accion("Información del archivo", Iconos.Info) { info = c })
     }
@@ -525,6 +521,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 alAbrirReproductor = { rep.abrirReproductor(true) },
             )
             else if (horizontal && esCristal) RielCristal(
+                iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == PESTANA_AJUSTES) && !enSeleccion },
+            ) { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() }
+            else if (horizontal && esEscena) dev.arranque.musica.escena.RielEscena(
                 iconosPestana, titulosPestana, pestanaVista.takeIf { (destino == null || it == PESTANA_AJUSTES) && !enSeleccion },
             ) { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = ""; seleccion = emptySet() }
             else if (horizontal) NavigationRail(
@@ -599,7 +598,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             )
                         }
                         k.pestana == PESTANA_AJUSTES || k.pestana == PESTANA_EXPLORAR -> BarraSuperior(titulosPestana[k.pestana])
-                        else -> BarraSuperior(titulosPestana[k.pestana]) {
+                        else -> BarraSuperior(if (k.pestana == 0) dev.arranque.musica.inicio.saludo() else titulosPestana[k.pestana]) {
                             IconButton(onClick = { buscando = true }) { Icon(Iconos.Buscar, "Buscar") }
                         }
                     }
@@ -771,7 +770,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     // Los mixes automáticos también tienen su mezcla guardada y su editor, como las listas.
                                     val clave = dev.arranque.musica.domain.ClaveMezcla.mix(mix.clave)
                                     DetalleColeccion(
-                                        titulo = mix.titulo, subtitulo = mix.subtitulo, canciones = mix.canciones, rep = rep, numerar = false, alMenu = { abrirOpciones(it) }, enlace = null,
+                                        titulo = mix.titulo, subtitulo = mix.subtitulo, canciones = mix.canciones, rep = rep, numerar = false, alMenu = { abrirOpciones(it) }, enlace = null, tipoOrigen = TipoOrigen.MIX,
                                         debajo = {
                                             MezclaDeLaColeccion(clave, mix.canciones, rep) { abrir(Destino.EditorMezcla(clave)) }
                                             // Ignis Tube: si un mix gusta, se guarda como lista y se le van añadiendo canciones.
@@ -785,6 +784,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 val pistas = todas.filter { it.album == d.nombre }.sortedWith(compareBy({ it.pista }, { it.titulo.lowercase() }))
                                 DetalleColeccion(
                                     titulo = d.nombre, subtitulo = pistas.firstOrNull()?.artista ?: "", canciones = pistas, rep = rep, numerar = true,
+                                    // Los archivos sin etiqueta comparten «Álbum desconocido», que no es un álbum.
+                                    tipoOrigen = TipoOrigen.ALBUM.takeIf { pistas.firstOrNull()?.albumConocido != null },
                                     alMenu = { abrirOpciones(it) }, enlace = pistas.firstOrNull()?.artistas?.firstOrNull()?.let { a -> "Ver discografía completa" to { abrir(Destino.Artista(a)) } },
                                 )
                             }
@@ -833,7 +834,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                     { abrir(Destino.EditorMezcla(dev.arranque.musica.domain.ClaveMezcla.lista(l.id))) }, { c, extra -> abrirOpciones(c, extra) },
                                 ) { portada, extra, mezcla, cs ->
                                     DetalleColeccion(
-                                        titulo = l.nombre, subtitulo = "Lista", canciones = cs, rep = rep, numerar = false, alMenu = {}, enlace = null,
+                                        titulo = l.nombre, subtitulo = "Lista", canciones = cs, rep = rep, numerar = false, alMenu = {}, enlace = null, tipoOrigen = TipoOrigen.LISTA,
                                         extras = { c, i ->
                                             buildList {
                                                 add(Accion("Quitar de esta lista", Iconos.Borrar) { bib.quitarDeLista(l.id, c.id) })
@@ -849,25 +850,25 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 busquedaAplicada, canciones, todas, rep, seleccion, { seleccion = it }, { abrirOpciones(it) },
                                 { abrir(Destino.Album(it)) }, { abrir(Destino.Artista(it)) }, { bib.busqueda.value = "" },
                             ) else {
+                            // Lo mismo en el Inicio del móvil y en el de la tele, en cualquier estilo.
+                            val accionesInicio = dev.arranque.musica.inicio.AccionesInicio(
+                                abrirMix = { destino = Destino.Mix(it.clave) }, abrirAlbum = { destino = Destino.Album(it) }, abrirArtista = { abrir(Destino.Artista(it)) },
+                                abrirLista = { destino = Destino.Lista(it.id, it.nombre) }, abrirRadio = { destino = Destino.RadioEnLinea(it) },
+                                abrirListaEnLinea = { destino = Destino.ListaEnLinea(it.id, it.titulo) }, abrirDisco = { abrir(Destino.DiscoEnLinea(it.id, it.titulo)) },
+                                menuCancion = { abrirOpciones(it) },
+                            )
+                            var recapAbierto by rememberSaveable { mutableStateOf(false) }
+                            if (recapAbierto) RecapVivo(bib) { recapAbierto = false }
                             val pagina: @Composable (Int) -> Unit = { pag -> when {
-                                // Ignis Tube: sin música local, Inicio lleva a Explorar en lugar de «biblioteca vacía».
                                 pag == 0 && dev.arranque.musica.tele.Tele.activa -> dev.arranque.musica.tele.InicioTele(
-                                    todas, mixes, resumen, rep, { destino = Destino.Mix(it.clave) }, { destino = Destino.Album(it) },
-                                    { destino = Destino.RadioEnLinea(it) }, { destino = Destino.ListaEnLinea(it.id, it.titulo) },
+                                    todas, mixes, listas, resumen, rep, accionesInicio,
                                     alConectar = { destino = Destino.Carpetas }, alExplorar = { elegirPestana(PESTANA_EXPLORAR) },
                                 )
-                                pag == 0 && todas.isEmpty() && !bib.escaneando.collectAsState().value -> dev.arranque.musica.tube.InicioSinBiblioteca(
-                                    { elegirPestana(PESTANA_EXPLORAR) }, { destino = Destino.Carpetas },
-                                    { destino = Destino.RadioEnLinea(it) }, { destino = Destino.ListaEnLinea(it.id, it.titulo) },
-                                )
-                                pag == 0 -> PantallaInicio(
-                                    todas, mixes, resumen, estado, rep, { destino = Destino.Mix(it.clave) },
-                                    { destino = Destino.Ecualizador }, { destino = Destino.Estadisticas }, { destino = Destino.Carpetas }, { destino = Destino.Historial },
-                                    enLinea = {
-                                        seccionesInicioEnLinea(
-                                            resumen.topArtistas.map { it.first }, { destino = Destino.RadioEnLinea(it) }, { destino = Destino.ListaEnLinea(it.id, it.titulo) },
-                                        )
-                                    },
+                                pag == 0 -> dev.arranque.musica.inicio.PantallaInicio(
+                                    todas, mixes, listas, resumen, bib.escaneando.collectAsState().value, estado, rep, accionesInicio,
+                                    alEcualizador = { destino = Destino.Ecualizador }, alEstadisticas = { destino = Destino.Estadisticas },
+                                    alHistorial = { destino = Destino.Historial }, alCarpetas = { destino = Destino.Carpetas },
+                                    alExplorar = { elegirPestana(PESTANA_EXPLORAR) }, alRecap = { bib.rangoRecap.value = it; recapAbierto = true },
                                 )
                                 pag == PESTANA_EXPLORAR -> dev.arranque.musica.tube.PantallaExplorar(
                                     consultaExplorar, { consultaExplorar = it }, estado.actual?.id, { l, i -> rep.reproducir(l, i) },
@@ -972,6 +973,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     }
 
     opciones?.let { (c, acciones) -> HojaOpciones(c, acciones) { opciones = null } }
+    compartiendo?.let { c -> dev.arranque.musica.compartir.HojaCompartir(c, dev.arranque.musica.escena.rememberVideoclip(c)) { compartiendo = null } }
     info?.let { c -> DialogoInfo(c) { info = null } }
     editando?.let { cs ->
         DialogoEtiquetas(
@@ -1021,7 +1023,7 @@ private fun AvisoSync(texto: String, alCerrar: () -> Unit) {
     LaunchedEffect(texto) { delay(5000); alCerrar() }
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie)
-            .border(1.dp, Paleta.Borde, RoundedCornerShape(12.dp)).padding(start = 14.dp),
+            .filoTarjeta(Paleta.Borde, RoundedCornerShape(12.dp)).padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(texto, Modifier.weight(1f), color = Paleta.Texto, fontSize = 14.sp)
@@ -1131,7 +1133,7 @@ private fun PestanaListas(
         Spacer(Modifier.height(10.dp))
         Row(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie)
-                .border(1.dp, Paleta.Borde, RoundedCornerShape(12.dp)).clickable(onClick = alCrear).padding(14.dp),
+                .filoTarjeta(Paleta.Borde, RoundedCornerShape(12.dp)).clickable(onClick = alCrear).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Paleta.ContenedorPrimario), contentAlignment = Alignment.Center) { Icon(Iconos.Mas, null, tint = Paleta.Primario) }
@@ -1201,6 +1203,21 @@ private fun PestanaListas(
     }
 }
 
+/** Portada y ficha de una colección: una encima de la otra y, en horizontal, la portada a la izquierda. */
+@Composable
+private fun ConPortadaAlLado(modifier: Modifier, alineacion: Alignment.Horizontal, portada: @Composable () -> Unit, ficha: @Composable ColumnScope.() -> Unit) {
+    val apaisado = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    if (apaisado) Row(modifier, horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        portada()
+        Column(Modifier.weight(1f), content = ficha)
+    }
+    else Column(modifier, horizontalAlignment = alineacion) {
+        Box(Modifier.align(Alignment.CenterHorizontally)) { portada() }
+        Spacer(Modifier.height(16.dp))
+        ficha()
+    }
+}
+
 /** Álbum, artista: cabecera con portada, botones y pistas. */
 @Composable
 internal fun DetalleColeccion(
@@ -1218,7 +1235,10 @@ internal fun DetalleColeccion(
     mas: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
     /** Ignis Tube: más enlaces como `enlace`, debajo de él (en un disco de varios artistas, uno por cada uno). */
     masEnlaces: List<Pair<String, () -> Unit>> = emptyList(),
+    /** Qué es esta colección: el reproductor lo enseña arriba («Reproduciendo desde la lista…»). Null = que lo deduzca. */
+    tipoOrigen: TipoOrigen? = null,
 ) {
+    val origen = tipoOrigen?.let { OrigenCola(it, titulo) }
     val actual by rep.actualId.collectAsState()
     // Las mismas formas de ver las canciones que en la pestaña Canciones (lista, compacta, cuadrícula, por álbum...).
     val vista = Ajustes.vistaCanciones
@@ -1250,17 +1270,17 @@ internal fun DetalleColeccion(
     LazyColumn(Modifier.fillMaxSize(), state = estadoDetalle, contentPadding = conInferior(PaddingValues(bottom = 8.dp))) {
         if (escena) item(key = "cabecera-escena") {
             CabeceraDetalleEscena(
-                titulo, subtitulo, canciones, cola, esArtista, portada, extra, debajo, rep,
+                titulo, subtitulo, canciones, cola, esArtista, portada, extra, debajo, rep, origen,
                 Modifier.onSizeChanged { altoCabecera = it.height.coerceAtLeast(1) },
             ) { estadoDetalle.firstVisibleItemScrollOffset.toFloat() / altoCabecera }
         }
         if (!escena) item {
-            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            ConPortadaAlLado(Modifier.fillMaxWidth().padding(16.dp), Alignment.CenterHorizontally, portada = {
                 // La ficha de un artista lleva su foto de perfil, la misma que en el podio de estadísticas.
                 if (portada != null) portada()
                 else if (esArtista) FotoArtista(titulo, 200.dp, respaldo = canciones.firstOrNull()?.uri)
                 else Portada(canciones.firstOrNull()?.uri, 200.dp, lado = 500, esquina = 14.dp)
-                Spacer(Modifier.height(14.dp))
+            }) {
                 Text(titulo, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitulo.isNotEmpty()) Text(subtitulo, color = Paleta.Secundario, fontWeight = FontWeight.SemiBold)
                 Text("${cola.size} canciones · ${formatearDuracionLarga(cola.sumOf { it.duracionMs })}", color = Paleta.TextoSec, fontSize = 13.sp)
@@ -1280,10 +1300,10 @@ internal fun DetalleColeccion(
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { if (cola.isNotEmpty()) rep.reproducir(cola, 0) }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) {
+                    Button(onClick = { if (cola.isNotEmpty()) rep.reproducir(cola, 0, origen) }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) {
                         Icon(Iconos.Reproducir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir", fontWeight = FontWeight.Bold)
                     }
-                    BotonTonal(onClick = { if (cola.isNotEmpty()) rep.reproducir(mezclar(cola), 0) }) {
+                    BotonTonal(onClick = { if (cola.isNotEmpty()) rep.reproducir(mezclar(cola), 0, origen) }) {
                         Icon(Iconos.Aleatorio, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Aleatorio")
                     }
                 }
@@ -1301,7 +1321,7 @@ internal fun DetalleColeccion(
             vista == VistaCanciones.CUADRICULA -> itemsIndexed(canciones.chunked(columnas), key = { r, _ -> "${vista.name}|fila$r" }, contentType = { _, _ -> "fila-cuadricula" }) { r, fila ->
                 Row(Modifier.then(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier).fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     fila.forEachIndexed { k, c ->
-                        CeldaCancion(Modifier.weight(1f).then(atenuar(c)), c, c.id == actual, { rep.reproducir(canciones, r * columnas + k) }, { abrirMenu(c) })
+                        CeldaCancion(Modifier.weight(1f).then(atenuar(c)), c, c.id == actual, { rep.reproducir(canciones, r * columnas + k, origen) }, { abrirMenu(c) })
                     }
                     repeat(columnas - fila.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -1309,12 +1329,12 @@ internal fun DetalleColeccion(
             vista.agrupada -> grupos.forEach { g ->
                 val abierto = g.clave !in cerrados
                 item(key = "h|${g.clave}") {
-                    CabeceraGrupo(g, abierto, { cerrados = if (abierto) cerrados + g.clave else cerrados - g.clave }, { rep.reproducir(g.canciones, 0) })
+                    CabeceraGrupo(g, abierto, { cerrados = if (abierto) cerrados + g.clave else cerrados - g.clave }, { rep.reproducir(g.canciones, 0, origen) })
                 }
                 if (abierto) itemsIndexed(g.canciones, key = { _, c -> "${g.clave}|${c.id}" }, contentType = { _, _ -> "cancion" }) { i, c ->
                     Box(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier) {
                         FilaCancion(
-                            c, c.id == actual, { rep.reproducir(g.canciones, i) }, { abrirMenu(c) }, atenuar(c),
+                            c, c.id == actual, { rep.reproducir(g.canciones, i, origen) }, { abrirMenu(c) }, atenuar(c),
                             numero = if (vista == VistaCanciones.ALBUM) (if (c.pista > 0) c.pista else i + 1) else null,
                         )
                     }
@@ -1324,7 +1344,7 @@ internal fun DetalleColeccion(
                 // Al cambiar de vista en el detalle, las filas se funden (las claves cambian entre vistas).
                 Box(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier) {
                     FilaCancion(
-                        c, c.id == actual, { rep.reproducir(canciones, i) }, { abrirMenu(c) }, atenuar(c),
+                        c, c.id == actual, { rep.reproducir(canciones, i, origen) }, { abrirMenu(c) }, atenuar(c),
                         numero = if (numerar && vista == VistaCanciones.LISTA) (if (c.pista > 0) c.pista else i + 1) else null,
                         compacta = vista == VistaCanciones.COMPACTA,
                     )
@@ -1357,15 +1377,18 @@ internal fun DetalleColeccion(
 private fun CabeceraDetalleEscena(
     titulo: String, subtitulo: String, canciones: List<Cancion>, cola: List<Cancion>, esArtista: Boolean,
     portada: (@Composable () -> Unit)?, extra: (@Composable ColumnScope.() -> Unit)?, debajo: (@Composable ColumnScope.() -> Unit)?,
-    rep: ReproductorViewModel, modifier: Modifier, desplazado: () -> Float,
+    rep: ReproductorViewModel, origen: OrigenCola?, modifier: Modifier, desplazado: () -> Float,
 ) {
     val tinte = dev.arranque.musica.escena.CabeceraEscena.tinte.takeIf { it != Color.Unspecified } ?: Paleta.Lienzo
-    Column(
+    val apaisado = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val lado = if (apaisado) 180.dp else 240.dp
+    ConPortadaAlLado(
         modifier.fillMaxWidth().background(Brush.verticalGradient(0f to tinte, 0.75f to Paleta.Lienzo))
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-    ) {
+        Alignment.Start,
+        portada = {
         Box(
-            Modifier.align(Alignment.CenterHorizontally).graphicsLayer {
+            Modifier.graphicsLayer {
                 val p = desplazado().coerceIn(0f, 1f)
                 alpha = (1f - p * 1.6f).coerceIn(0f, 1f)
                 val s = 1f - 0.22f * p
@@ -1374,23 +1397,24 @@ private fun CabeceraDetalleEscena(
             },
         ) {
             if (portada != null) portada()
-            else if (esArtista) FotoArtista(titulo, 240.dp, respaldo = canciones.firstOrNull()?.uri)
-            else Portada(canciones.firstOrNull()?.uri, 240.dp, lado = 600, esquina = 4.dp)
+            else if (esArtista) FotoArtista(titulo, lado, respaldo = canciones.firstOrNull()?.uri)
+            else Portada(canciones.firstOrNull()?.uri, lado, lado = 600, esquina = 4.dp)
         }
-        Spacer(Modifier.height(18.dp))
+        },
+    ) {
         Text(titulo, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, maxLines = 2, overflow = TextOverflow.Ellipsis, letterSpacing = (-0.6).sp, lineHeight = 30.sp)
         if (subtitulo.isNotEmpty()) Text(subtitulo, Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text("${cola.size} canciones · ${formatearDuracionLarga(cola.sumOf { it.duracionMs })}", Modifier.padding(top = 4.dp), color = Paleta.TextoSec, fontSize = 14.sp)
         extra?.invoke(this)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { if (cola.isNotEmpty()) rep.reproducir(mezclar(cola), 0) }) {
+            if (!apaisado) Spacer(Modifier.weight(1f))
+            IconButton(onClick = { if (cola.isNotEmpty()) rep.reproducir(mezclar(cola), 0, origen) }) {
                 Icon(Iconos.Aleatorio, "Aleatorio", Modifier.size(28.dp), tint = Paleta.Primario)
             }
             Spacer(Modifier.width(8.dp))
             Box(
                 Modifier.size(58.dp).clip(CircleShape).background(Paleta.Primario)
-                    .clickable(onClickLabel = "Reproducir") { if (cola.isNotEmpty()) rep.reproducir(cola, 0) },
+                    .clickable(onClickLabel = "Reproducir") { if (cola.isNotEmpty()) rep.reproducir(cola, 0, origen) },
                 contentAlignment = Alignment.Center,
             ) { Icon(Iconos.Reproducir, null, Modifier.size(30.dp), tint = Paleta.SobrePrimario) }
         }
@@ -1427,7 +1451,7 @@ private fun PantallaCarpetas(bib: BibliotecaViewModel) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 aviso?.let { AvisoSync(it.texto, bib::descartarAviso) }
                 if (noDisp.isNotEmpty()) Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).border(1.dp, Paleta.Borde, RoundedCornerShape(16.dp)).padding(16.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie).filoTarjeta(Paleta.Borde, RoundedCornerShape(16.dp)).padding(16.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Paleta.Elevada), contentAlignment = Alignment.Center) { Icon(Iconos.Aviso, null, tint = Paleta.Primario) }
@@ -1481,7 +1505,7 @@ private fun PantallaCarpetas(bib: BibliotecaViewModel) {
         }
         item {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie).border(1.dp, Paleta.Borde, RoundedCornerShape(12.dp)).padding(14.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie).filoTarjeta(Paleta.Borde, RoundedCornerShape(12.dp)).padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -1503,11 +1527,11 @@ private fun HojaOpciones(c: Cancion, acciones: List<Accion>, alCerrar: () -> Uni
         // En horizontal la hoja usa todo el ancho en vez de quedarse en una columna estrecha.
         sheetMaxWidth = if (horizontal) androidx.compose.ui.unit.Dp.Unspecified else BottomSheetDefaults.SheetMaxWidth,
     ) {
-        if (horizontal) {
+        if (horizontal && !esCristal) {
             // Canción a la izquierda y las acciones en dos columnas a la derecha: se ven todas casi sin deslizar.
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Column(Modifier.width(190.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Portada(c.uri, 110.dp, lado = 240, esquina = 14.dp)
+                    Portada(c.uri, 110.dp, lado = 240, esquina = if (esEscena) 4.dp else 14.dp)
                     Spacer(Modifier.height(10.dp))
                     Text(c.titulo, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                     Text(c.artista, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec, textAlign = TextAlign.Center)
@@ -1521,10 +1545,10 @@ private fun HojaOpciones(c: Cancion, acciones: List<Accion>, alCerrar: () -> Uni
                     }
                 }
             }
-        } else if (esCristal) HojaOpcionesCristal(c, acciones, alCerrar)
+        } else if (esCristal) HojaOpcionesCristal(c, acciones, alCerrar, if (horizontal) 2 else 1)
         else Column(Modifier.verticalScroll(rememberScrollState())) {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Portada(c.uri, 48.dp, lado = 96)
+                Portada(c.uri, 48.dp, lado = 96, esquina = if (esEscena) 4.dp else 10.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
@@ -1553,7 +1577,7 @@ private fun grupoAccion(a: Accion): Int = when (a.icono) {
  * respeta el orden de siempre.
  */
 @Composable
-private fun HojaOpcionesCristal(c: Cancion, acciones: List<Accion>, alCerrar: () -> Unit) {
+private fun HojaOpcionesCristal(c: Cancion, acciones: List<Accion>, alCerrar: () -> Unit, columnas: Int = 1) {
     val grupos = remember(acciones) { acciones.groupBy(::grupoAccion).entries.sortedBy { (g, _) -> acciones.indexOfFirst { grupoAccion(it) == g } }.map { it.value } }
     val tarjeta = Paleta.Texto.copy(alpha = if (Paleta.datos.oscuro) 0.08f else 0.05f)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1566,20 +1590,25 @@ private fun HojaOpcionesCristal(c: Cancion, acciones: List<Accion>, alCerrar: ()
                 Text(c.artistas.joinToString(", "), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, color = Paleta.TextoSec)
             }
         }
-        grupos.forEach { grupo ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(tarjeta)) {
-                grupo.forEachIndexed { i, a ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 46.dp).then(if (i < grupo.lastIndex) Modifier.separacionCristal(52.dp) else Modifier)
-                            .clickable { alCerrar(); a.alPulsar() }.padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(a.icono, null, Modifier.size(20.dp), tint = if (a.icono == Iconos.Corazon) Paleta.Primario else Paleta.Texto.copy(alpha = 0.7f))
-                        Spacer(Modifier.width(16.dp))
-                        Text(a.texto, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Paleta.Texto, fontWeight = FontWeight.Normal)
+        // En horizontal, los bloques en dos columnas.
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            repeat(columnas) { n -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                grupos.filterIndexed { g, _ -> g % columnas == n }.forEach { grupo ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(tarjeta)) {
+                    grupo.forEachIndexed { i, a ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 46.dp).then(if (i < grupo.lastIndex) Modifier.separacionCristal(52.dp) else Modifier)
+                                .clickable { alCerrar(); a.alPulsar() }.padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(a.icono, null, Modifier.size(20.dp), tint = if (a.icono == Iconos.Corazon) Paleta.Primario else Paleta.Texto.copy(alpha = 0.7f))
+                            Spacer(Modifier.width(16.dp))
+                            Text(a.texto, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Paleta.Texto, fontWeight = FontWeight.Normal)
+                        }
                     }
                 }
-            }
+                }
+            } }
         }
         Spacer(Modifier.height(20.dp))
     }
@@ -1591,9 +1620,10 @@ private fun FilaAccion(a: Accion, modifier: Modifier, alCerrar: () -> Unit, marg
         modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { alCerrar(); a.alPulsar() }.padding(horizontal = margen, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(a.icono, null, tint = Paleta.Secundario)
+        // En Escena los iconos van en gris; solo la favorita marcada, en verde.
+        Icon(a.icono, null, tint = if (esEscena && a.icono != Iconos.Corazon) Paleta.TextoSec else Paleta.Secundario)
         Spacer(Modifier.width(16.dp))
-        Text(a.texto, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(a.texto, fontSize = if (esEscena) 16.sp else 15.sp, fontWeight = if (esEscena) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1609,7 +1639,7 @@ private fun DialogoInfo(c: Cancion, alCerrar: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    "Título" to c.titulo, "Artista" to c.artista, "Álbum" to c.album, "Formato" to c.etiquetaFormato,
+                    "Título" to c.titulo, "Artista" to c.artista, "Álbum" to (c.albumConocido ?: "Sin álbum"), "Formato" to c.etiquetaFormato,
                     "Duración" to formatearTiempo(c.duracionMs), "Carpeta" to nombreCarpeta(c.carpeta), "Archivo" to archivo,
                 ).plus(listOfNotNull(c.anio.takeIf { it > 0 }?.let { "Año" to it.toString() }, c.genero.takeIf { it.isNotBlank() }?.let { "Género" to it }))
                     .plus(tecnica).forEach { (k, v) ->
@@ -1778,7 +1808,7 @@ private fun PantallaBusqueda(
                     item(key = "ar1-${e.nombre}") {
                         Row(
                             Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.Superficie)
-                                .border(1.dp, Paleta.Borde, RoundedCornerShape(16.dp)).clickable { alArtista(e.nombre) }.padding(14.dp),
+                                .filoTarjeta(Paleta.Borde, RoundedCornerShape(16.dp)).clickable { alArtista(e.nombre) }.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Portada(e.canciones.firstOrNull()?.uri, 56.dp, lado = 128, esquina = 28.dp)
@@ -1872,10 +1902,14 @@ private fun EstadisticasVivas(bib: BibliotecaViewModel, alHistorial: () -> Unit,
             recapAbierto = true
         }
     }
-    if (recapAbierto) {
-        val recap by bib.recap.collectAsState()
-        val rango by bib.rangoRecap.collectAsState()
-        // Mientras se recalcula para otro tramo se muestra «preparando», no el recap anterior.
-        DialogoRecap(recap?.takeIf { it.rango == rango }, rango, { recapAbierto = false }, bib::crearListaCon)
-    }
+    if (recapAbierto) RecapVivo(bib) { recapAbierto = false }
+}
+
+/** El recap del tramo elegido, en historias. */
+@Composable
+private fun RecapVivo(bib: BibliotecaViewModel, alCerrar: () -> Unit) {
+    val recap by bib.recap.collectAsState()
+    val rango by bib.rangoRecap.collectAsState()
+    // Mientras se recalcula para otro tramo se muestra «preparando», no el recap anterior.
+    DialogoRecap(recap?.takeIf { it.rango == rango }, rango, alCerrar, bib::crearListaCon)
 }

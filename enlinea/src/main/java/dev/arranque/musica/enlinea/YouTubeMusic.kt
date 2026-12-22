@@ -13,6 +13,7 @@ import dev.arranque.musica.domain.CatalogoEnLinea
 import dev.arranque.musica.domain.PoliticaRed
 import dev.arranque.musica.domain.ResolutorAudio
 import dev.arranque.musica.domain.ResultadosEnLinea
+import dev.arranque.musica.domain.VideoEnDisco
 import dev.arranque.musica.domain.VideosEnLinea
 
 /**
@@ -37,5 +38,5 @@ object YouTubeMusic : CatalogoEnLinea, ResolutorAudio, VideosEnLinea {
     override fun miniatura(videoId: String): String? = cliente.miniatura(videoId)
     override suspend fun resolver(videoId: String, renovar: Boolean): AudioEnLinea = cliente.resolver(videoId, renovar)
     override suspend fun videoMusical(titulo: String, artistas: List<String>): String? = cliente.videoMusical(titulo, artistas)
-    override suspend fun resolverVideo(videoId: String, renovar: Boolean): AudioEnLinea = cliente.resolverVideo(videoId, renovar)
+    override suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, posicion: () -> Long) = cliente.descargarVideo(videoId, destino, posicion)
 }

@@ -310,7 +310,7 @@ private fun anotarNovedad(salida: MutableList<Pair<String, dev.arranque.musica.d
  * Los artistas ya pedidos salen desde el primer fotograma: al volver a Explorar las novedades no parpadean.
  */
 @Composable
-private fun rememberNovedades(seguidos: List<dev.arranque.musica.domain.ArtistaSeguido>): List<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>> {
+internal fun rememberNovedades(seguidos: List<dev.arranque.musica.domain.ArtistaSeguido>): List<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>> {
     val yaPedidas = remember {
         val salida = mutableListOf<Pair<String, dev.arranque.musica.domain.AlbumEnLinea>>()
         for (s in seguidos.take(12)) ArtistasEnLinea.enMemoria(s.nombre).second?.let { anotarNovedad(salida, it) }

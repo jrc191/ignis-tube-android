@@ -1,5 +1,6 @@
 package dev.arranque.musica.player
 
+import dev.arranque.musica.domain.albumConocido
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -442,7 +443,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         .setMediaId(c.id)
         .setUri(Uri.parse(c.uri))
         // Ignis Tube: las de YouTube no traen la portada dentro del audio; va su miniatura.
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(c.titulo).setArtist(c.artista).setAlbumTitle(c.album).setArtworkUri(portadaEnLinea(c)).build())
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(c.titulo).setArtist(c.artista).setAlbumTitle(c.albumConocido).setArtworkUri(portadaEnLinea(c)).build())
         .build()
 
     /** El servicio de medios (de cada app) mantiene el audio vivo con la pantalla apagada y muestra la notificación. */
