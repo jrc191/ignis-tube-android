@@ -118,9 +118,9 @@ pérdida. Más detalle en [Sonido y formatos](docs/wiki/Sonido-y-formatos.md).
 
 ## Instalar
 
-Necesitas Android 8.0 o posterior. Mientras no haya una versión estable, los APK de prueba están en
-[ignis-tube-versiones](https://github.com/jrc191/ignis-tube-versiones/releases): `movil-prueba` y `tele-prueba`. Después,
-la app se actualiza desde Ajustes → Novedades. [Guía paso a paso](docs/wiki/Instalacion.md).
+Necesitas Android 8.0 o posterior. En [ignis-tube-versiones](https://github.com/jrc191/ignis-tube-versiones/releases), abre
+la beta (`v0.1.0-beta.1`) y descarga el APK que termina en `-arm64` para casi cualquier móvil, o el de `IgnisTubeTV` para la tele.
+Después, la app se actualiza desde Ajustes → Novedades. [Guía paso a paso](docs/wiki/Instalacion.md).
 
 ## Compilar
 

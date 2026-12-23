@@ -5,17 +5,27 @@ Necesitas Android 8.0 o posterior, en el móvil o en la tele.
 ## En el móvil
 
 1. Abre [las versiones publicadas](https://github.com/jrc191/ignis-tube-versiones/releases).
-2. En `movil-prueba`, descarga `IgnisTube-prueba-….apk`.
-3. Ábrelo y permite instalar apps de ese origen cuando Android lo pida.
+2. En la versión más reciente (`v0.1.0-beta.1`), descarga el APK de tu móvil:
 
-La versión de prueba se llama **Tube Prueba** y lleva el icono sobre rojo. Se instala junto a la estable sin tocar sus datos.
-Cada compilación nueva sustituye a la anterior en esa página.
+   | APK | Para |
+   |---|---|
+   | `…-arm64.apk` | Casi todos los móviles desde 2017. Si dudas, este. |
+   | `…-armv7.apk` | Móviles antiguos o muy básicos de 32 bits. |
+   | `…-x86_64.apk`, `…-x86.apk` | Emuladores, Chromebooks y tabletas con procesador Intel o AMD. |
+   | `…-universal.apk` | Funciona en todos, pero pesa unas tres veces más. |
+
+3. Ábrelo y permite instalar apps de ese origen cuando Android lo pida.
 
 ## En Google TV
 
-1. Descarga `IgnisTubeTV-prueba-….apk` de `tele-prueba`.
+1. En esa misma versión, descarga `IgnisTubeTV-v….apk`.
 2. Pásalo a la tele con una app para enviar archivos o un USB, o con `adb install`.
 3. Ábrela desde «Tus aplicaciones» y sigue con [Google TV](Google-TV.md).
+
+## Versiones de prueba
+
+`movil-prueba` y `tele-prueba` llevan lo último que se está preparando, y cada compilación sustituye a la anterior. La del móvil
+se llama **Tube Prueba** y lleva el icono sobre rojo. Se instala aparte: no toca la app ni sus datos, y tampoco los comparte.
 
 ## Actualizar
 
