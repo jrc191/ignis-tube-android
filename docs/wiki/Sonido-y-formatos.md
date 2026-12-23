@@ -49,6 +49,8 @@ Funciona también con YouTube Music.
 ## Entre canciones
 
 - **Sin cortes** de serie, o **fundido** de hasta 12 segundos.
+- **Sin pisar las voces**: si las dos canciones tienen letra sincronizada, el fundido y la mezcla automática se mueven o se
+  acortan para que no canten a la vez, salvo versos que rimen en canciones que encajan. Sin esa letra, funcionan como siempre.
 - **Igualar el tempo**: las dos canciones van al mismo compás mientras se mezclan, hasta un 8 % de diferencia.
 - **Quitar el silencio del final** y **saltar silencios**.
 - **ReplayGain** por canción o por álbum, si el archivo trae la etiqueta.

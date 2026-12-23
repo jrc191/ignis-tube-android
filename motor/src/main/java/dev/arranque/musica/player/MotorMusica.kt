@@ -26,7 +26,9 @@ import dev.arranque.musica.domain.CurvaFundido
 import dev.arranque.musica.domain.CurvasMezcla
 import dev.arranque.musica.domain.EstadoReproductor
 import dev.arranque.musica.domain.EstiloTransicion
+import dev.arranque.musica.domain.MezclaSinPisar
 import dev.arranque.musica.domain.Transicion
+import dev.arranque.musica.domain.Voces
 import dev.arranque.musica.domain.Normalizacion
 import dev.arranque.musica.domain.Repetir
 import dev.arranque.musica.domain.TipoSalida
@@ -292,6 +294,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     var analisis: dev.arranque.musica.domain.AnalisisRepositorio? = null
     /** Se rellena desde el contenedor; las transiciones elegidas entre dos canciones concretas. */
     var transiciones: dev.arranque.musica.domain.TransicionesRepositorio? = null
+    /** Se rellena desde el contenedor; la letra de una canción (la guardada o, si se buscan solas, la que encuentre). */
+    var letras: (suspend (Cancion) -> dev.arranque.musica.domain.Letra?)? = null
     private var idRegistrado: String? = null
     private var msPendientes = 0L
     private var contada = false
@@ -740,16 +744,28 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val i = player.nextMediaItemIndex
         if (i == C.INDEX_UNSET) return null
         val a = player.getMediaItemAt(i).mediaId
-        val clave = "$de|$a"
+        val fundido = _audio.value.fundidoSeg
+        val clave = "$de|$a|$fundido"
         if (clave == parTransicion) return transicionPar
         if (clave != parPedido) {
             parPedido = clave
             ambito.launch {
-                val t = try { repo.entre(de, a) ?: automatica(de, a) } catch (_: Exception) { null }
+                val elegida = try { repo.entre(de, a) } catch (_: Exception) { null }
+                val auto = if (elegida == null) try { automatica(de, a, null, null) } catch (_: Exception) { null } else null
+                val t = elegida ?: auto
                 val f = if (_audio.value.igualarTempo) try {
                     dev.arranque.musica.domain.IgualarTempo.factor(analisis?.guardado(de)?.bpm, analisis?.guardado(a)?.bpm)
                 } catch (_: Exception) { null } else null
                 if (parPedido == clave) { parTransicion = clave; transicionPar = t; idSiguientePar = a; factorTempoPar = f }
+                // La elegida a mano se respeta; las demás se colocan para que no canten las dos a la vez. Las letras pueden
+                // tardar (se buscan en línea): mientras, vale la de antes.
+                if (elegida != null || auto == null && fundido <= 0) return@launch
+                val sinPisar = try { sinPisarVoces(de, a, fundido, auto != null) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+                // Con la mezcla ya preparada en su sitio no se cambia.
+                if (sinPisar != null && parPedido == clave && parTransicion == clave && fase == Fase.NADA) {
+                    transicionPar = sinPisar
+                    if (auto == null) factorTempoPar = null   // en el fundido simple los golpes no van cuadrados
+                }
             }
         }
         return null
@@ -767,11 +783,29 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     }
 
     /** La automática para la pareja, con lo ya analizado (no se decodifica nada aquí); null fuera de una mezcla. */
-    private suspend fun automatica(deId: String, aId: String): Transicion? {
+    private suspend fun automatica(deId: String, aId: String, vozDe: Voces?, vozA: Voces?): Transicion? {
         if (!mezclaAutomatica) return null
         val repo = analisis ?: return null
         val duracion = cola.firstOrNull { it.id == deId }?.duracionMs ?: 0L
-        return dev.arranque.musica.domain.TransicionAutomatica.elegir(repo.guardado(deId), repo.guardado(aId), duracion, _audio.value.igualarTempo)?.transicion
+        return dev.arranque.musica.domain.TransicionAutomatica.elegir(repo.guardado(deId), repo.guardado(aId), duracion, _audio.value.igualarTempo, vozDe, vozA)?.transicion
+    }
+
+    /**
+     * La automática o el fundido de Ajustes (`fundidoSeg`), colocados según las letras para que no se pisen las voces. null si
+     * no se sabe cuándo canta alguna de las dos o si ya estaba bien.
+     */
+    private suspend fun sinPisarVoces(deId: String, aId: String, fundidoSeg: Int, automatica: Boolean): Transicion? {
+        val pedir = letras ?: return null
+        val de = cola.firstOrNull { it.id == deId } ?: return null
+        val a = cola.firstOrNull { it.id == aId } ?: return null
+        // Primero la siguiente: la de la que suena la busca también la pantalla.
+        val vozA = Voces.de(pedir(a), a.duracionMs) ?: return null
+        val vozDe = Voces.de(pedir(de), de.duracionMs) ?: return null
+        if (automatica) return automatica(deId, aId, vozDe, vozA)
+        val duracion = player.duration.takeIf { it > 0 && player.currentMediaItem?.mediaId == deId } ?: de.duracionMs
+        val simple = Transicion(EstiloTransicion.FUNDIDO, fundidoSeg, duracionMs = fundidoSeg * 1000L)
+        val r = MezclaSinPisar.ajustar(simple, vozDe, vozA, finEfectivo(duracion))
+        return r.transicion.takeIf { r.cambio != MezclaSinPisar.Cambio.NINGUNO }
     }
 
     /** Final efectivo de la canción que suena: el real o, si se quita el silencio final y se sabe dónde acaba el sonido, ese. */

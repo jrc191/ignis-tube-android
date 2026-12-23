@@ -22,6 +22,10 @@ lo anterior está en su CHANGELOG.
   versos a la letra entera y a no ver ninguna.
 - **En horizontal, un toque esconde los controles** y la cabecera, y otro los devuelve, en los tres estilos: quedan solo el
   vídeo y la letra.
+- **Mezclas y fundidos sin pisar las voces**: con la letra sincronizada de las dos canciones, el cambio espera a que acabe de
+  cantar la que se va o se acorta para que quepa en la introducción de la otra. Si las dos cantan justo en el cambio, una acaba y
+  entra la siguiente. Solo cantan a la vez los versos que riman, y si además encajan en tono y tempo. Las transiciones elegidas a
+  mano no se tocan.
 - **Resumen del año y del mes, rediseñados**: láminas a todo color con cifras y portadas que llenan la pantalla, el disco al que
   más has vuelto, un reloj con tus horas y un calendario con cada día de música. Solo salen las que tienen datos, también con
   música de YouTube, y sus fragmentos ya suenan. Desde Estadísticas se abre además el mes en curso.
