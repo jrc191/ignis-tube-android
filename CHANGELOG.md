@@ -9,6 +9,8 @@ lo anterior está en su CHANGELOG.
 
 ## [Sin publicar]
 
+## [0.1.0-beta.1] - 2026-12-23
+
 ### Añadido
 
 - **Videoclip en el reproductor también en Material y Cristal**. En Cristal llena la pantalla y los controles flotan en un
@@ -267,4 +269,5 @@ lo anterior está en su CHANGELOG.
 - **Portadas más ligeras en la tele**: ocupan la mitad de memoria y suben antes a la pantalla, y las listas reutilizan
   mejor sus filas al recorrerlas con el mando.
 
-[Sin publicar]: https://github.com/jrc191/ignis-tube-android/compare/main...HEAD
+[Sin publicar]: https://github.com/jrc191/ignis-tube-android/compare/v0.1.0-beta.1...HEAD
+[0.1.0-beta.1]: https://github.com/jrc191/ignis-tube-android/releases/tag/v0.1.0-beta.1
