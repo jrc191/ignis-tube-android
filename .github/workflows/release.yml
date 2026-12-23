@@ -183,13 +183,35 @@ jobs:
         if: always()
         run: rm -f keystore.properties "$RUNNER_TEMP/publicacion.jks"
 
-      # La app se actualiza desde el repo público de versiones (el de este código es privado): se publica también allí.
-      - name: Publicar en el repo de versiones
-        env:
-          GH_TOKEN: ${{ secrets.TOKEN_VERSIONES }}
-          GH_REPO: jrc191/ignis-tube-versiones
+  # La app se actualiza desde el repo público de versiones (el de este código es privado): la release se copia también allí.
+  # Va aparte y parte de la release ya creada, para poder repetir solo la copia si falla. Si ya está allí, no hace nada.
+  versiones:
+    name: Copiar al repo de versiones
+    needs: [comprobar, publicar]
+    if: >-
+      !cancelled() && needs.comprobar.result == 'success' && needs.publicar.result != 'failure'
+      && !endsWith(needs.comprobar.outputs.version, '-dev')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.comprobar.outputs.version }}
+      DESTINO: jrc191/ignis-tube-versiones
+      TOKEN_VERSIONES: ${{ secrets.TOKEN_VERSIONES }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Copiar la release
         run: |
-          if [ -z "$GH_TOKEN" ]; then echo "::warning::Sin TOKEN_VERSIONES: la app no verá esta versión para actualizarse."; exit 0; fi
+          if [ -z "$TOKEN_VERSIONES" ]; then echo "::warning::Sin TOKEN_VERSIONES: la app no verá esta versión para actualizarse."; exit 0; fi
+          if GH_TOKEN="$TOKEN_VERSIONES" gh release view "v$VERSION" -R "$DESTINO" >/dev/null 2>&1; then
+            echo "v$VERSION ya está en $DESTINO: nada que hacer."
+            exit 0
+          fi
+          gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" -D dist
+          (cd dist && sha256sum -c ./*.sha256)
+          gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" --json body -q .body > notas.md
           previa=()
           [[ "$VERSION" == *-* ]] && previa=(--prerelease)
-          gh release create "v$VERSION" dist/* --title "Ignis Tube $VERSION" --notes-file "$RUNNER_TEMP/notas.md" "${previa[@]}"
+          export GH_TOKEN="$TOKEN_VERSIONES"
+          # La etiqueta no existe en el otro repo: --target la crea sobre su rama principal.
+          gh release create "v$VERSION" dist/* -R "$DESTINO" --target "$(gh api "repos/$DESTINO" --jq .default_branch)" \
+            --title "Ignis Tube $VERSION" --notes-file notas.md "${previa[@]}"
