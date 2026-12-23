@@ -67,7 +67,7 @@ class SincroniaMovilTest {
     private val ordenesAlPc = ColaOrdenes()
     @Volatile private var contado: EstadoTeleRed? = null
     private val ordenes = CopyOnWriteArrayList<Pair<String, OrdenRed>>()
-    private val sesion = Sesion(1, { a, o -> if (a in listOf("movil", "tele")) ordenes += a to o else ordenesAlPc.poner(o) }) { it.videoId != null || it.id == "movil01" }
+    private val sesion = Sesion(1, { a, o -> if (a in listOf("movil", "tele")) ordenes += a to o else ordenesAlPc.poner(o) }, { c, _ -> c.videoId != null || c.id == "movil01" })
     private fun ahora() = System.currentTimeMillis()
     private fun suena(aparato: String, e: EstadoAparatoRed) = sesion.contar(aparato, if (aparato == "tele") "Salón" else "Pixel", aparato, e, ahora())
     private val servidor = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -92,7 +92,7 @@ class SincroniaMovilTest {
             ContratoRed.Rutas.EMPAREJAR -> if ("123456" in cuerpo) x.ok(RespuestaEmparejar("llave"), RespuestaEmparejar.serializer()) else x.sendResponseHeaders(401, -1)
             RutasMando.MANDO -> x.ok(esperar({ ordenesAlPc.respuesta(q["desde"]!!.toLong()) }) { it.ordenes.isNotEmpty() || q["desde"]!!.toLong() < 0 }, MandoRed.serializer())
             RutasMando.ESTADO_TELE -> { val e = json.decodeFromString(EstadoTeleRed.serializer(), cuerpo); contado = if (e.cola == null) e.copy(cola = contado?.cola) else e
-                contado!!.let { c -> sesion.contar(c.tele, c.nombre, c.aparato, EstadoAparatoRed(c.reproduciendo, c.posicionMs, c.duracionMs, c.cola!!, c.indiceCola, c.desdeCola, c.aleatorio, c.repetir, c.volumen), ahora()) }
+                contado!!.let { c -> sesion.contar(c.tele, c.nombre, c.aparato, EstadoAparatoRed(c.reproduciendo, c.posicionMs, c.duracionMs, c.cola!!, c.indiceCola, c.desdeCola, c.aleatorio, c.repetir, c.volumen), ahora(), c.activo) }
                 x.sendResponseHeaders(200, -1) }
             RutasSesion.SESION -> x.ok(esperar({ sesion.foto(ahora()) }) { it.seq != q["desde"]!!.toLong() }, SesionRed.serializer())
             RutasSesion.ORDEN -> { ordenes += q["para"]!! to json.decodeFromString(OrdenRed.serializer(), cuerpo); x.sendResponseHeaders(200, -1) }

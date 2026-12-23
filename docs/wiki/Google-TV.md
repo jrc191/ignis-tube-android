@@ -36,7 +36,7 @@ Con la tele emparejada, lo que suena en un aparato sale en los demás y se manej
 el móvil o en el PC aparece en la barra lateral y en su reproductor, y el botón **Dónde suena** pasa la música a la tele o a
 otro aparato por donde iba. Desde el móvil, **Reproducir en** tu tele hace lo mismo.
 
-Hacen falta la app de la tele abierta y el móvil compartiendo. [Más detalles](Windows#una-sola-sesión-en-todos-los-aparatos).
+Hace falta la app de la tele abierta. Si el móvil no está, la tele y el PC siguen juntos sin él. [Más detalles](Windows#una-sola-sesión-en-todos-los-aparatos).
 
 ## Si una canción del móvil no llega
 

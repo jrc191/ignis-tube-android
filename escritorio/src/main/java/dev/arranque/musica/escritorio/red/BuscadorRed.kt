@@ -21,25 +21,26 @@ data class MovilVisto(val id: String, val nombre: String, val host: String, val 
  * sin preguntar nada.
  */
 object BuscadorRed {
-    private const val SERVICIO = ContratoRed.TIPO_SERVICIO + ".local"
+    private const val SERVICIO_MOVIL = ContratoRed.TIPO_SERVICIO + ".local"
     private val grupo = InetSocketAddress(InetAddress.getByAddress(byteArrayOf(224.toByte(), 0, 0, 251.toByte())), 5353)
 
-    /** Pregunta por cada tarjeta de red y espera respuestas durante `esperaMs`. Bloquea. */
-    fun buscar(esperaMs: Int = 1_500): List<MovilVisto> {
+    /** Pregunta por cada tarjeta de red y espera respuestas durante `esperaMs`. Bloquea. `tipo`: el móvil o la tele de relevo. */
+    fun buscar(esperaMs: Int = 1_500, tipo: String = ContratoRed.TIPO_SERVICIO): List<MovilVisto> {
+        val servicio = "$tipo.local"
         val direcciones = try {
             NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && it.supportsMulticast() }
                 .flatMap { it.inetAddresses.toList() }.filterIsInstance<Inet4Address>()
         } catch (_: Exception) { emptyList() }
         return direcciones.map { ip ->
-            java.util.concurrent.CompletableFuture.supplyAsync { try { preguntar(ip, esperaMs) } catch (_: Exception) { emptyList() } }
+            java.util.concurrent.CompletableFuture.supplyAsync { try { preguntar(ip, esperaMs, servicio) } catch (_: Exception) { emptyList() } }
         }.flatMap { it.join() }.distinctBy { it.id }
     }
 
-    private fun preguntar(desde: Inet4Address, esperaMs: Int): List<MovilVisto> {
-        val respuestas = Registros()
+    private fun preguntar(desde: Inet4Address, esperaMs: Int, servicio: String): List<MovilVisto> {
+        val respuestas = Registros(servicio)
         DatagramSocket(InetSocketAddress(desde, 0)).use { s ->
-            fun preguntar(nombre: String, tipo: Int) = pregunta(nombre, tipo).let { s.send(DatagramPacket(it, it.size, grupo)) }
-            preguntar(SERVICIO, PTR)
+            fun preguntar(nombre: String, tipo: Int) = pregunta(nombre, tipo, servicio).let { s.send(DatagramPacket(it, it.size, grupo)) }
+            preguntar(servicio, PTR)
             val fin = System.currentTimeMillis() + esperaMs
             var repetida = false
             val pedidos = HashSet<String>()
@@ -55,7 +56,7 @@ object BuscadorRed {
                     // Algunos solo contestan el nombre: se les piden el puerto y los datos.
                     respuestas.incompletos().filter { pedidos.add(it) }.forEach { preguntar(it, SRV); preguntar(it, TXT) }
                 } catch (_: SocketTimeoutException) {
-                    if (!repetida) { repetida = true; preguntar(SERVICIO, PTR) }   // UDP: la primera se pudo perder
+                    if (!repetida) { repetida = true; preguntar(servicio, PTR) }   // UDP: la primera se pudo perder
                 }
             }
         }
@@ -63,22 +64,22 @@ object BuscadorRed {
     }
 
     /** Una pregunta de DNS que pide la respuesta directa (bit QU). */
-    internal fun pregunta(nombre: String, tipo: Int): ByteArray = ByteArrayOutputStream().also { o ->
+    internal fun pregunta(nombre: String, tipo: Int, servicio: String = SERVICIO_MOVIL): ByteArray = ByteArrayOutputStream().also { o ->
         DataOutputStream(o).apply {
             writeShort(0); writeShort(0); writeShort(1); writeShort(0); writeShort(0); writeShort(0)
-            etiquetas(nombre).forEach { e -> val x = e.toByteArray(); writeByte(x.size); write(x) }
+            etiquetas(nombre, servicio).forEach { e -> val x = e.toByteArray(); writeByte(x.size); write(x) }
             writeByte(0); writeShort(tipo); writeShort(0x8001)
         }
     }.toByteArray()
 
     /** Las partes de un nombre. El de la instancia puede llevar puntos («Ignis Música · Pixel 9.1»): va entero. */
-    private fun etiquetas(nombre: String): List<String> {
-        val instancia = nombre.removeSuffix(".$SERVICIO")
-        return if (instancia != nombre) listOf(instancia) + SERVICIO.split('.') else nombre.split('.')
+    private fun etiquetas(nombre: String, servicio: String): List<String> {
+        val instancia = nombre.removeSuffix(".$servicio")
+        return if (instancia != nombre) listOf(instancia) + servicio.split('.') else nombre.split('.')
     }
 
     /** Lo que han contestado, juntando los distintos registros de cada servicio. */
-    internal class Registros {
+    internal class Registros(private val servicio: String = SERVICIO_MOVIL) {
         private val nombres = LinkedHashSet<String>()
         private val puertos = HashMap<String, Pair<String, Int>>()
         private val datos = HashMap<String, Map<String, String>>()
@@ -91,7 +92,7 @@ object BuscadorRed {
             val (equipo, puerto) = puertos[n] ?: return@mapNotNull null
             val txt = datos[n].orEmpty()
             MovilVisto(
-                txt[ContratoRed.TXT_ID] ?: n, txt[ContratoRed.TXT_NOMBRE] ?: n.removeSuffix(".$SERVICIO"), ips[equipo] ?: origen[n] ?: return@mapNotNull null,
+                txt[ContratoRed.TXT_ID] ?: n, txt[ContratoRed.TXT_NOMBRE] ?: n.removeSuffix(".$servicio"), ips[equipo] ?: origen[n] ?: return@mapNotNull null,
                 puerto, txt[ContratoRed.TXT_VERSION]?.toIntOrNull() ?: ContratoRed.VERSION,
             )
         }
@@ -110,9 +111,9 @@ object BuscadorRed {
                     val largo = b.short.toInt() and 0xFFFF
                     val fin = b.position() + largo
                     when (tipo) {
-                        PTR -> if (n.equals(SERVICIO, true)) nombre(b).let { nombres += it; origen[it] = de }
-                        SRV -> if (n.endsWith(".$SERVICIO", true)) { b.position(b.position() + 4); val p = b.short.toInt() and 0xFFFF; puertos[n] = nombre(b) to p; nombres += n; origen[n] = de }
-                        TXT -> if (n.endsWith(".$SERVICIO", true)) datos[n] = buildMap {
+                        PTR -> if (n.equals(servicio, true)) nombre(b).let { nombres += it; origen[it] = de }
+                        SRV -> if (n.endsWith(".$servicio", true)) { b.position(b.position() + 4); val p = b.short.toInt() and 0xFFFF; puertos[n] = nombre(b) to p; nombres += n; origen[n] = de }
+                        TXT -> if (n.endsWith(".$servicio", true)) datos[n] = buildMap {
                             while (b.position() < fin) {
                                 val x = ByteArray(b.get().toInt() and 0xFF).also(b::get)
                                 val t = String(x)

@@ -18,7 +18,7 @@ class SesionTest {
     private val yt = (0 until 5).map { cancionEnLinea("video%06d".format(it), "$it", listOf("A"), null, 200_000) }
     private val dePc = CancionMando("archivo", "Del PC", "B")
     private val ordenes = ArrayList<Pair<String, OrdenRed>>()
-    private val s = Sesion(100, { a, o -> ordenes += a to o }) { it.videoId != null }
+    private val s = Sesion(100, { a, o -> ordenes += a to o }) { c, _ -> c.videoId != null }
     private fun suena(i: Int = 0, ms: Long = 0, si: Boolean = true) = EstadoAparatoRed(si, ms, 200_000, yt.map(CancionMando::de), i, volumen = 50)
     private fun contar(id: String, e: EstadoAparatoRed, t: Long) = s.contar(id, id.uppercase(), id, e, t)
     private fun pausados() = ordenes.filter { it.second.tipo == "PAUSAR" }.map { it.first }
@@ -97,6 +97,39 @@ class SesionTest {
         contar("movil", suena(), 20_000); contar("movil", suena(si = false), 21_000)
         assertFalse(s.revisar(60_000, "movil"))
         assertTrue(s.revisar(21_000 + Sesion.OLVIDO_MS, "movil")); assertNull(s.foto(0).activo)
+    }
+
+    @Test fun alCambiarQuienLaLlevaSigueSiendoElActivoAunqueEsteEnPausa() {
+        contar("tele", suena(1, si = false), 0)
+        assertNull(s.foto(0).activo)
+        s.contar("pc", "PC", "pc", suena(2, si = false), 100, eraActivo = true)
+        assertEquals("pc", s.foto(100).activo)
+        s.contar("tele", "TELE", "tele", suena(1, si = false), 200, eraActivo = true)
+        assertEquals("pc", s.foto(200).activo)
+    }
+
+    @Test fun elEmpalmeEnsenaLoDeAntesHastaQueLlegaElQueSuena() {
+        fun red(activo: String?) = SesionRed(1, activo, listOf(AparatoRed("pc", "PC", "pc", suena()), AparatoRed("movil", "M", "movil", suena())))
+        val e = Empalme(red("pc"), 1_000)
+        assertFalse(e.vale(red(null), 2_000)); assertTrue(e.vale(red("pc"), 2_000)); assertTrue(e.vale(red(null), 9_500))
+        assertTrue(Empalme(red("movil"), 1_000).vale(red(null), 1_001)); assertTrue(Empalme(null, 1_000).vale(red(null), 1_001))
+    }
+
+    @Test fun elCentroReparteOrdenesYSueltaALosQueEsperanAlCerrarse() {
+        val aqui = ArrayList<OrdenRed>()
+        val c = CentroSesion("tele", "Salón", "tele", { aqui += it }, { _, _ -> true }) {}
+        c.contarme(suena(si = false), eraActivo = true)
+        assertEquals("tele", c.foto().activo)
+        val desde = c.ordenesPara("pc", -1, 0)!!.ultima
+        val espera = java.util.concurrent.CompletableFuture.supplyAsync { c.ordenesPara("pc", desde, 5_000) }
+        Thread.sleep(50); c.ordenar("pc", OrdenRed(0, "SIGUIENTE")); c.ordenar("tele", OrdenRed(0, "ALTERNAR"))
+        assertEquals(listOf("SIGUIENTE"), espera.get()!!.ordenes.map { it.tipo }); assertEquals(listOf("ALTERNAR"), aqui.map { it.tipo })
+        // La cola solo llega cuando cambia.
+        val t = EstadoTeleRed("pc", "PC", CancionMando.de(yt[1]), false, cola = yt.map(CancionMando::de), indiceCola = 1, firmaCola = 9, aparato = "pc")
+        c.recibir(t); c.recibir(t.copy(cola = null, reproduciendo = true))
+        assertEquals("pc" to 5, c.foto().let { it.activo to it.de("pc")!!.estado.cola.size })
+        val sesion = java.util.concurrent.CompletableFuture.supplyAsync { val x = c.foto().seq; c.esperarCambio(x, 10_000) }
+        Thread.sleep(50); c.cerrar(); assertNull(sesion.get(1, java.util.concurrent.TimeUnit.SECONDS))
     }
 
     // ---------- El reproductor que usan las pantallas ----------

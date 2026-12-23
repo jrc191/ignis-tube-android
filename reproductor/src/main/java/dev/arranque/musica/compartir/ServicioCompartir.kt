@@ -176,7 +176,7 @@ class ServicioCompartir : Service() {
 
     override fun onDestroy() {
         try { registro?.let { nsd?.unregisterService(it) } } catch (_: Exception) {}
-        servidor?.sesion?.parar()
+        servidor?.sesion?.let { it.parar(); dev.arranque.musica.tube.Aparatos.desconectar() }
         servidor?.stop()
         servidor = null
         wifi?.takeIf { it.isHeld }?.release()

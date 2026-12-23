@@ -105,6 +105,10 @@ data class EstadoTeleRed(
     val volumen: Int? = null,
     /** Qué es: «tele», «pc» o «movil». */
     val aparato: String = APARATO_TELE,
+    /** Al estrenar sesión (ha cambiado quién la lleva): en la de antes se estaba escuchando en este. */
+    val activo: Boolean = false,
+    /** La tele se ofrece a llevar la sesión cuando falte el móvil (sin `host`: lo pone el móvil, que ve de dónde viene). */
+    val relevo: RelevoRed? = null,
 ) {
     companion object {
         const val APARATO_TELE = "tele"
@@ -134,9 +138,9 @@ object ColaTele {
 }
 
 /** Órdenes pendientes de una tele, numeradas. Guarda solo las últimas: una tele que se pierde muchas no las necesita. */
-class ColaOrdenes(private val max: Int = 50) {
+class ColaOrdenes(private val max: Int = 50, primera: Long = 0L) {
     private val ordenes = ArrayDeque<OrdenRed>()
-    private var seq = 0L
+    private var seq = primera
 
     @Synchronized
     fun poner(tipo: TipoOrden, canciones: List<CancionMando> = emptyList(), indice: Int = 0, ms: Long = 0): OrdenRed =

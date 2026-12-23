@@ -5,8 +5,8 @@ import kotlin.math.abs
 
 /**
  * Una sola sesión para todos los aparatos: suena en uno y los demás lo ven y lo manejan. La lleva el móvil, que es con quien se
- * emparejan la tele y el PC; ellos la siguen por estas rutas, con su token. Es una ampliación del contrato v1: un móvil sin
- * actualizar responde 404.
+ * emparejan la tele y el PC; ellos la siguen por estas rutas, con su token. Si el móvil no está, la lleva la tele por las mismas
+ * rutas ([RelevoRed]); mientras no le toca, responde 503. Es una ampliación del contrato v1: un móvil sin actualizar responde 404.
  */
 object RutasSesion {
     /** `GET ?desde=<seq>&espera=<ms>`: la [SesionRed], en cuanto cambie respecto a `desde` o al acabar la espera. */
@@ -23,16 +23,43 @@ data class AparatoRed(val id: String, val nombre: String, val aparato: String, v
 
 /** Todos los aparatos conectados y en cuál se está escuchando (`activo`, también en pausa; null si en ninguno hace rato). */
 @Serializable
-data class SesionRed(val seq: Long, val activo: String? = null, val aparatos: List<AparatoRed> = emptyList()) {
+data class SesionRed(val seq: Long, val activo: String? = null, val aparatos: List<AparatoRed> = emptyList(), val relevo: RelevoRed? = null) {
     fun de(id: String?): AparatoRed? = aparatos.firstOrNull { it.id == id }
 }
 
 /**
+ * La tele que lleva la sesión cuando falta el móvil y la llave para entrar en ella. La da la tele y el móvil la reparte entre los
+ * aparatos emparejados con él: así no hay que emparejarlos entre sí.
+ */
+@Serializable
+data class RelevoRed(val id: String, val nombre: String, val host: String, val puerto: Int, val clave: String) {
+    companion object {
+        /** Cómo se anuncia por mDNS, por si cambia de dirección mientras no está el móvil. */
+        const val TIPO_SERVICIO = "_ignisrelevo._tcp"
+        const val PUERTO_PREFERIDO = 47322
+    }
+}
+
+/**
+ * El empalme al cambiar quién lleva la sesión: los aparatos entran en la nueva de uno en uno, y hasta que llega el que suena no se
+ * sabe que se escucha en él. Ese momento se sigue enseñando lo de antes.
+ */
+class Empalme(private val antes: SesionRed?, private val inicioMs: Long) {
+    // Si se escuchaba en el móvil y es él quien se ha ido, no hay a quién esperar.
+    private val espera = antes?.de(antes.activo)?.let { it.aparato != EstadoTeleRed.APARATO_MOVIL } == true
+    fun abierto(ahoraMs: Long) = espera && ahoraMs - inicioMs < MARGEN_MS
+    /** Si `s` ya se puede enseñar. */
+    fun vale(s: SesionRed, ahoraMs: Long): Boolean = s.activo != null || !abierto(ahoraMs)
+
+    private companion object { const val MARGEN_MS = 8_000L }
+}
+
+/**
  * Las reglas de la sesión, sin red ni reproductor: quién cuenta qué ([contar]), quién es el activo y a quién hay que callar.
- * `ordenar` hace llegar una orden a un aparato; `transferible` dice si una canción se puede oír en cualquiera. `primera` es el
+ * `ordenar` hace llegar una orden a un aparato; `transferible` dice si una canción se puede oír en un aparato de ese tipo. `primera` es el
  * primer número de la sesión: si el servicio se reinicia, tiene que ser mayor que los de antes.
  */
-class Sesion(primera: Long, private val ordenar: (String, OrdenRed) -> Unit, private val transferible: (CancionMando) -> Boolean) {
+class Sesion(primera: Long, private val ordenar: (String, OrdenRed) -> Unit, private val transferible: (CancionMando, String) -> Boolean) {
     private class Puesto(val nombre: String, val aparato: String, val estado: EstadoAparatoRed, val hora: Long) {
         fun ahora(t: Long): EstadoAparatoRed =
             if (!estado.reproduciendo) estado
@@ -50,10 +77,11 @@ class Sesion(primera: Long, private val ordenar: (String, OrdenRed) -> Unit, pri
 
     /**
      * Lo que cuenta un aparato de sí mismo. Si acaba de ponerse a sonar, pasa a ser el activo y se pausa a los demás: así da igual
-     * desde dónde se empiece. Devuelve si ha cambiado algo que se vea.
+     * desde dónde se empiece. Con `eraActivo` (se escuchaba en él en la sesión de antes) lo sigue siendo aunque esté en pausa.
+     * Devuelve si ha cambiado algo que se vea.
      */
     @Synchronized
-    fun contar(id: String, nombre: String, aparato: String, contado: EstadoAparatoRed, ahoraMs: Long): Boolean {
+    fun contar(id: String, nombre: String, aparato: String, contado: EstadoAparatoRed, ahoraMs: Long, eraActivo: Boolean = false): Boolean {
         val antes = puestos[id]
         llegando?.let { (a, cancion, cuando) ->
             if (a == id && antes != null) {
@@ -78,9 +106,14 @@ class Sesion(primera: Long, private val ordenar: (String, OrdenRed) -> Unit, pri
             }
             if (id == activo) sonoMs = ahoraMs
         }
+        if (eraActivo && activo == null && estado.cancion != null) { activo = id; sonoMs = ahoraMs; cambio = true }
         if (cambio) seq++
         return cambio
     }
+
+    /** Ha cambiado algo más que se cuenta con la sesión. */
+    @Synchronized
+    fun tocar() { seq++ }
 
     private fun callar(id: String, ahoraMs: Long) {
         callando[id] = ahoraMs
@@ -113,8 +146,8 @@ class Sesion(primera: Long, private val ordenar: (String, OrdenRed) -> Unit, pri
         val e = origen?.ahora(ahoraMs)
         val suena = e?.cancion
         if (e != null && suena != null) {
-            if (!transferible(suena)) return false
-            val valen = e.cola.withIndex().filter { transferible(it.value) }
+            if (!transferible(suena, destino.aparato)) return false
+            val valen = e.cola.withIndex().filter { transferible(it.value, destino.aparato) }
             val indice = valen.indexOfFirst { it.index == e.indiceCola }
             val cola = valen.map { it.value }
             ordenar(a, OrdenRed(0, TipoOrden.REPRODUCIR.name, cola, indice, e.posicionMs))

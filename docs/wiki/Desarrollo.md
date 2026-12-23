@@ -28,8 +28,8 @@ sonido y el vídeo los pone libmpv, por JNA: por la JVM no pasa ninguna muestra 
 | `datos` | SQLite, escáner de carpetas, letras y ajustes |
 | `ui` | Pantallas. Las diferencias entre estilos salen de `Paleta` y `Formas` |
 
-`Mando` es lo que usan las pantallas para reproducir: manda en este PC o en el aparato en el que se escucha. El móvil siempre es
-el servidor; `nucleo/red` tiene el contrato (`Mando.kt`: órdenes y estado de cada aparato; `Sesion.kt`: la sesión que lleva el móvil, quién suena y cómo pasa la música; `ReproductorConectado.kt`: el reproductor
+`Mando` es lo que usan las pantallas para reproducir: manda en este PC o en el aparato en el que se escucha. El servidor es
+el móvil y, si falta, la tele (`ServidorRelevo`), con las mismas rutas; `nucleo/red` tiene el contrato (`Mando.kt`: órdenes y estado de cada aparato; `Sesion.kt`: la sesión, quién suena y cómo pasa la música; `CentroSesion.kt`: lo que hace quien la lleva; `ReproductorConectado.kt`: el reproductor
 de las pantallas, que enseña y maneja el del aparato en el que se escucha).
 
 Para abrirla: `compilar-windows.bat` (con `instalador`, crea el `.msi`). En Linux: `./gradlew :escritorio:run`, con el paquete

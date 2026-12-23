@@ -3,6 +3,7 @@ package dev.arranque.musica.tube
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.red.AparatoRed
 import dev.arranque.musica.red.CancionMando
+import dev.arranque.musica.red.Empalme
 import dev.arranque.musica.red.EnlaceSesion
 import dev.arranque.musica.red.EstadoTeleRed
 import dev.arranque.musica.red.OrdenRed
@@ -13,8 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Ignis Tube: la sesión vista desde esta app, sea la del móvil (que la lleva: `compartir/SesionMovil`) o la de la tele (que la sigue
- * por la red: `tele/MandoTele`). De aquí la leen el reproductor y las pantallas.
+ * Ignis Tube: la sesión vista desde esta app, sea porque la lleva este aparato (`compartir/SesionPropia`) o porque la sigue
+ * por la red (`tele/MandoTele`). De aquí la leen el reproductor y las pantallas.
  */
 object Aparatos : EnlaceSesion {
     /** Cómo se llega a los demás aparatos. */
@@ -35,8 +36,21 @@ object Aparatos : EnlaceSesion {
 
     override val yo: String get() = via?.yo.orEmpty()
 
-    fun publicar(v: Via, s: SesionRed) { via = v; _vista.value = SesionVista(s, System.currentTimeMillis()) }
-    fun desconectar() { _vista.value = null }
+    @Volatile private var empalme: Empalme? = null
+    /** Acaba de cambiar quién lleva la sesión y aún no ha llegado a la nueva el aparato que suena. */
+    val empalmando: Boolean get() = empalme?.abierto(System.currentTimeMillis()) == true
+
+    /** Desde ahora la lleva otro: lo de antes se sigue viendo hasta que la nueva esté completa. */
+    fun cambiaCentro() { empalme = Empalme(_vista.value?.sesion, System.currentTimeMillis()) }
+
+    fun publicar(v: Via, s: SesionRed) {
+        via = v
+        val ahora = System.currentTimeMillis()
+        if (empalme?.vale(s, ahora) == false) return
+        empalme = null
+        _vista.value = SesionVista(s, ahora)
+    }
+    fun desconectar() { empalme = null; _vista.value = null }
 
     override fun ordenar(para: String, orden: OrdenRed) { via?.ordenar(para, orden) }
     suspend fun pasar(a: String): Boolean = via?.pasar(a) == true

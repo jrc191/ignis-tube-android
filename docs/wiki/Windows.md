@@ -32,7 +32,9 @@ de canción, buscar, poner otra lista o tocar la cola.
 
 - Sigue en la misma canción y el mismo punto, y el aparato de antes se calla. También si pones algo directamente en otro.
 - Con la música en el PC, los botones de volumen del móvil cambian el del PC. El de la tele se cambia con su mando.
-- El móvil lleva la sesión: tiene que estar en la misma Wi-Fi y compartiendo. Sin él, cada aparato va por su cuenta.
+- **Si falta el móvil**, la tele toma su lugar y el PC se conecta a ella solo; cuando vuelve, se le devuelve. Hace falta que los
+  tres hayan estado conectados a la vez al menos una vez, para que el móvil los presente, y que la tele tenga la app abierta. Sin
+  móvil, sus archivos no llegan al PC; lo de YouTube Music suena igual.
 - Tras 10 minutos en pausa, la sesión se suelta y lo siguiente suena donde lo pongas.
 - La biblioteca y las listas del móvil salen en **Biblioteca → En tu móvil** y suenan por tu Wi-Fi.
 - Los archivos que solo están en el PC no se pueden oír en los demás: se saltan con un aviso.

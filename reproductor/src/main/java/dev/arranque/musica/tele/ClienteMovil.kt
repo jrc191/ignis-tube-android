@@ -64,22 +64,22 @@ class ClienteMovil(val base: String, private val token: String?) {
     /** Las órdenes del móvil para esta tele posteriores a `desde`, esperando hasta `esperaMs` a que haya alguna. */
     fun mando(tele: String, desde: Long, esperaMs: Long): MandoRed = pedir(
         RutasMando.MANDO + "?tele=" + URLEncoder.encode(tele, "UTF-8") + "&desde=$desde&espera=$esperaMs",
-        MandoRed.serializer(), lectura = (esperaMs + 15_000).toInt(),
+        MandoRed.serializer(), lectura = (esperaMs + 6_000).toInt(), conexion = CONEXION_SESION_MS,
     )
 
     /** Cuenta al móvil lo que suena en la tele. */
     fun estado(e: EstadoTeleRed) {
-        abrir(RutasMando.ESTADO_TELE, json.encodeToString(EstadoTeleRed.serializer(), e), 10_000)
+        abrir(RutasMando.ESTADO_TELE, json.encodeToString(EstadoTeleRed.serializer(), e), 10_000, CONEXION_SESION_MS)
     }
 
     /** La sesión de todos los aparatos, en cuanto cambie respecto a `desde` o tras `esperaMs`. Null si el móvil no está actualizado (404). */
     fun sesion(desde: Long, esperaMs: Long): SesionRed? = siExiste {
-        pedir(RutasSesion.SESION + "?desde=$desde&espera=$esperaMs", SesionRed.serializer(), lectura = (esperaMs + 15_000).toInt())
+        pedir(RutasSesion.SESION + "?desde=$desde&espera=$esperaMs", SesionRed.serializer(), lectura = (esperaMs + 6_000).toInt(), conexion = CONEXION_SESION_MS)
     }
 
     /** Le pide algo a un aparato de la sesión (el móvil se lo hace llegar). */
     fun ordenar(para: String, o: OrdenRed) {
-        abrir(RutasSesion.ORDEN + "?para=" + codificar(para), json.encodeToString(OrdenRed.serializer(), o), 10_000)
+        abrir(RutasSesion.ORDEN + "?para=" + codificar(para), json.encodeToString(OrdenRed.serializer(), o), 10_000, CONEXION_SESION_MS)
     }
 
     /** Pasa lo que suena al aparato `a`. false si allí no se puede oír. */
@@ -101,8 +101,8 @@ class ClienteMovil(val base: String, private val token: String?) {
         if (e.codigo == 404) null else throw e
     }
 
-    private fun <T> pedir(ruta: String, serializador: KSerializer<T>, cuerpo: String? = null, lectura: Int = 20_000): T {
-        val texto = String(abrir(ruta, cuerpo, lectura), Charsets.UTF_8)
+    private fun <T> pedir(ruta: String, serializador: KSerializer<T>, cuerpo: String? = null, lectura: Int = 20_000, conexion: Int = CONEXION_MS): T {
+        val texto = String(abrir(ruta, cuerpo, lectura, conexion), Charsets.UTF_8)
         return try {
             json.decodeFromString(serializador, texto)
         } catch (e: Exception) {
@@ -110,9 +110,9 @@ class ClienteMovil(val base: String, private val token: String?) {
         }
     }
 
-    private fun abrir(ruta: String, cuerpo: String?, lectura: Int = 20_000): ByteArray {
+    private fun abrir(ruta: String, cuerpo: String?, lectura: Int = 20_000, conexion: Int = CONEXION_MS): ByteArray {
         val con = URL(base + ruta).openConnection() as HttpURLConnection
-        con.connectTimeout = 5_000
+        con.connectTimeout = conexion
         con.readTimeout = lectura
         cabeceras().forEach { (k, v) -> con.setRequestProperty(k, v) }
         try {
@@ -136,5 +136,11 @@ class ClienteMovil(val base: String, private val token: String?) {
         } finally {
             con.disconnect()
         }
+    }
+
+    private companion object {
+        const val CONEXION_MS = 5_000
+        /** En la sesión conviene saber pronto que el otro no está, para buscar a quien la lleve. */
+        const val CONEXION_SESION_MS = 2_500
     }
 }

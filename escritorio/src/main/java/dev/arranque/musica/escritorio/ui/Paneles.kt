@@ -177,6 +177,7 @@ private fun PanelAparatos() {
     val conexion by app.movil.conexion.collectAsState()
     val sinActualizar by app.movil.sinActualizar.collectAsState()
     val vista by app.movil.vista.collectAsState()
+    val centro by app.movil.centro.collectAsState()
     val pc by app.motor.estado.collectAsState()
     val otro by app.mando.otro.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -195,6 +196,7 @@ private fun PanelAparatos() {
                     else -> null
                 }
                 if (aviso != null) Aparato(Iconos.Movil, x.nombre, null, false, false, aviso) {}
+                centro?.takeIf { !it.esMovil }?.let { Text("${x.nombre} no está: mientras tanto conecta los aparatos ${it.nombre}. Vuelve a él solo.", Modifier.padding(4.dp), fontSize = 12.sp, color = Paleta.TextoSec) }
                 Text("Suena en uno y los demás lo ven y lo manejan. Al elegir otro, la música pasa a él por donde iba.", Modifier.padding(4.dp), fontSize = 12.sp, color = Paleta.TextoSec)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (conexion == Conexion.CONECTADO) Boton("Traer su biblioteca", icono = Iconos.Refrescar) { app.movil.refrescar(); app.avisar("Actualizando la biblioteca del móvil…") }

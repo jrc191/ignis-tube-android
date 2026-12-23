@@ -21,9 +21,10 @@ import dev.arranque.musica.red.ListaConCanciones
 import dev.arranque.musica.red.ListaRed
 import dev.arranque.musica.red.PeticionEmparejar
 import dev.arranque.musica.red.RespuestaEmparejar
+import dev.arranque.musica.red.RutasMando
 import dev.arranque.musica.red.RutasSesion
-import dev.arranque.musica.red.SesionRed
 import dev.arranque.musica.red.TransicionRed
+import dev.arranque.musica.tube.Aparatos
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -70,20 +71,28 @@ class ServidorMusica(
     }
 
     /** La sesión de todos los aparatos: empieza y acaba con el servidor. */
-    val sesion = SesionMovil(contexto, emparejamiento.idServidor, nombre, c.motor)
+    val sesion = SesionPropia(
+        contexto, emparejamiento.idServidor, nombre, EstadoTeleRed.APARATO_MOVIL, c.motor,
+        resolver = { m -> if (m.videoId != null) m.aDominio(null) else Aparatos.biblioteca[m.id] },
+        transferible = { m, _ -> m.videoId != null || m.id in Aparatos.biblioteca },
+    ).also { it.centro.relevo = emparejamiento.relevo }
 
     /**
      * Si la petición cuenta como usar el servidor. Un PC pregunta sin parar mientras está encendido: solo cuenta si suena algo
      * en él o aquí. Si no, el móvil no dejaría nunca de compartir y gastaría batería.
      */
-    private fun esUso(ruta: String, s: IHTTPSession): Boolean {
-        if (ruta == dev.arranque.musica.red.RutasMando.ESTADO_TELE) return false   // lo decide lo que cuente
-        val pc = when (ruta) {
-            RutasSesion.SESION -> null
-            dev.arranque.musica.red.RutasMando.MANDO -> MandoTeles.teles.value[s.parameters["tele"]?.firstOrNull()]?.estado?.takeIf { it.aparato == EstadoTeleRed.APARATO_PC } ?: return true
-            else -> return true
-        }
-        return pc?.reproduciendo == true || sesion.sonando
+    private fun esUso(ruta: String, s: IHTTPSession): Boolean = when (ruta) {
+        RutasMando.ESTADO_TELE -> false   // lo decide lo que cuente
+        RutasSesion.SESION -> sesion.sonando
+        RutasMando.MANDO -> sesion.sonando || sesion.centro.foto().de(s.parameters["tele"]?.firstOrNull())?.aparato != EstadoTeleRed.APARATO_PC
+        else -> true
+    }
+
+    /** Lo que cuenta la tele o el PC: si es uso y, si la tele se ofrece para el relevo, dónde está. */
+    private fun contado(e: EstadoTeleRed, de: String) {
+        if (e.aparato != EstadoTeleRed.APARATO_PC || e.reproduciendo) ultimaPeticion = System.currentTimeMillis()
+        val r = e.relevo?.copy(host = de)?.takeIf { de.isNotEmpty() } ?: return
+        if (r != sesion.centro.relevo) { emparejamiento.relevo = r; sesion.centro.relevo = r }
     }
 
     override fun serve(s: IHTTPSession): Response {
@@ -94,17 +103,9 @@ class ServidorMusica(
                 ruta == ContratoRed.Rutas.INFO -> info()
                 ruta == ContratoRed.Rutas.EMPAREJAR -> if (s.method == Method.POST) emparejar(s) else error(Response.Status.METHOD_NOT_ALLOWED, "Usa POST")
                 !autorizado(s) -> error(Response.Status.UNAUTHORIZED, "Hace falta emparejar con el código que muestra el móvil")
-                // Ignis Tube: el móvil como mando de la tele (la tele cuenta qué suena y pide órdenes).
-                ruta == dev.arranque.musica.red.RutasMando.ESTADO_TELE && s.method == Method.POST -> estadoTele(s)
                 // Ignis Tube: la sesión que comparten todos los aparatos.
-                ruta == RutasSesion.ORDEN && s.method == Method.POST -> orden(s)
-                ruta == RutasSesion.PASAR && s.method == Method.POST -> pasar(s)
+                RutasCentro.es(ruta) -> RutasCentro.atender(ruta, s, sesion.centro, ::contado)
                 s.method != Method.GET -> error(Response.Status.METHOD_NOT_ALLOWED, "Solo GET")
-                ruta == dev.arranque.musica.red.RutasMando.MANDO -> mando(s)
-                ruta == RutasSesion.SESION -> ok(
-                    sesion.esperar(s.parameters["desde"]?.firstOrNull()?.toLongOrNull() ?: -1L, s.parameters["espera"]?.firstOrNull()?.toLongOrNull() ?: 0L),
-                    SesionRed.serializer(),
-                )
                 ruta == ContratoRed.Rutas.CANCIONES -> canciones(s.parameters["desde"]?.firstOrNull())
                 ruta == ContratoRed.Rutas.LISTAS -> ok(runBlocking { c.listas.listas.first() }.map(ListaRed::de), ListSerializer(ListaRed.serializer()))
                 ruta == ContratoRed.Rutas.TRANSICIONES -> ok(
@@ -141,35 +142,6 @@ class ServidorMusica(
         val p = try { json.decodeFromString(PeticionEmparejar.serializer(), cuerpo) } catch (_: Exception) { return error(Response.Status.BAD_REQUEST, "JSON no válido") }
         val token = emparejamiento.emparejar(p.codigo, p.nombreDispositivo) ?: return error(Response.Status.UNAUTHORIZED, "Código incorrecto")
         return ok(RespuestaEmparejar(token), RespuestaEmparejar.serializer())
-    }
-
-    private fun estadoTele(s: IHTTPSession): Response {
-        val cuerpo = HashMap<String, String>().also { s.parseBody(it) }["postData"] ?: return error(Response.Status.BAD_REQUEST, "Falta el cuerpo")
-        val e = try { json.decodeFromString(dev.arranque.musica.red.EstadoTeleRed.serializer(), cuerpo) } catch (_: Exception) { return error(Response.Status.BAD_REQUEST, "JSON no válido") }
-        sesion.recibir(MandoTeles.recibir(e))
-        if (e.aparato != EstadoTeleRed.APARATO_PC || e.reproduciendo) ultimaPeticion = System.currentTimeMillis()
-        return ok(ErrorRed("ok"), ErrorRed.serializer())
-    }
-
-    private fun orden(s: IHTTPSession): Response {
-        val para = s.parameters["para"]?.firstOrNull() ?: return error(Response.Status.BAD_REQUEST, "Falta el aparato")
-        val cuerpo = HashMap<String, String>().also { s.parseBody(it) }["postData"] ?: return error(Response.Status.BAD_REQUEST, "Falta el cuerpo")
-        val o = try { json.decodeFromString(dev.arranque.musica.red.OrdenRed.serializer(), cuerpo) } catch (_: Exception) { return error(Response.Status.BAD_REQUEST, "JSON no válido") }
-        sesion.ordenar(para, o)
-        return ok(ErrorRed("ok"), ErrorRed.serializer())
-    }
-
-    private fun pasar(s: IHTTPSession): Response {
-        s.parseBody(HashMap<String, String>())   // sin leerlo, la conexión se quedaría con él dentro
-        val a = s.parameters["a"]?.firstOrNull() ?: return error(Response.Status.BAD_REQUEST, "Falta el aparato")
-        return if (sesion.pasarYa(a)) ok(ErrorRed("ok"), ErrorRed.serializer()) else error(Response.Status.CONFLICT, "Lo que suena no se puede oír en ese aparato")
-    }
-
-    private fun mando(s: IHTTPSession): Response {
-        val tele = s.parameters["tele"]?.firstOrNull()?.takeIf { it.isNotBlank() } ?: return error(Response.Status.BAD_REQUEST, "Falta la tele")
-        val desde = s.parameters["desde"]?.firstOrNull()?.toLongOrNull() ?: -1L
-        val espera = s.parameters["espera"]?.firstOrNull()?.toLongOrNull() ?: 0L
-        return ok(MandoTeles.esperar(tele, desde, espera), dev.arranque.musica.red.MandoRed.serializer())
     }
 
     private fun canciones(desde: String?): Response {
@@ -237,11 +209,8 @@ class ServidorMusica(
         else -> "application/octet-stream"   // APE, WavPack, DSD…: la tele los reconoce por su contenido
     }
 
-    private fun <T> ok(valor: T, serializador: KSerializer<T>): Response =
-        newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", json.encodeToString(serializador, valor))
-
-    private fun error(estado: Response.Status, mensaje: String): Response =
-        newFixedLengthResponse(estado, "application/json; charset=utf-8", json.encodeToString(ErrorRed.serializer(), ErrorRed(mensaje)))
+    private fun <T> ok(valor: T, serializador: KSerializer<T>): Response = RutasCentro.ok(valor, serializador)
+    private fun error(estado: Response.Status, mensaje: String): Response = RutasCentro.error(estado, mensaje)
 
     companion object {
         /** Nombre con que se ve el móvil en la tele. */

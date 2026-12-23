@@ -17,6 +17,9 @@ lo anterior está en su CHANGELOG.
 - **Una sola sesión en el móvil, el PC y la tele**, por la Wi-Fi de casa: suena en uno y los demás lo enseñan y lo manejan desde
   su reproductor de siempre (pausa, posición, canción, lista, cola y, en el PC y el móvil, volumen). También entre el PC y la tele.
   Al poner música en otro, el primero se calla.
+- **También sin el móvil**: si se apaga, sale de casa o deja de compartir, la tele pasa a conectar los aparatos y el PC se va a ella
+  solo. Cuando el móvil vuelve, recupera su sitio. Ni la música ni lo que se ve en pantalla se cortan, y no hay que emparejar la
+  tele con el PC: los presenta el móvil.
 - **Dónde suena**: el botón de salida del móvil, **Aparatos** en el PC y un botón nuevo en el reproductor de la tele pasan la
   música de un aparato a otro por donde iba. Con la música en el PC, los botones de volumen del móvil cambian el de allí.
 - **Conectar al abrir la app** (Ajustes → Tele y PC): si hay algún aparato emparejado, no hace falta activar «Compartir» cada vez.

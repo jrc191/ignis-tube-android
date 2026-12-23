@@ -173,8 +173,8 @@ pantallas, estética y funciones, en horizontal (la app ya pone las pestañas en
 - Por el canal que ya existe (la tele es cliente del móvil, con su token): la tele pide `GET /v1/mando?tele&desde&espera`
   (el servidor espera hasta 20 s a que haya órdenes) y cuenta lo que suena con `POST /v1/tele/estado` cada 3 s y tras
   cada orden. Sin servidor ni emparejamiento nuevos en la tele. Ampliación compatible del contrato v1 (`red/Mando.kt`).
-- Móvil: `MandoTeles` (órdenes por tele, teles vivas si avisaron hace menos de 12 s). Desde la app de Windows, `SesionMovil`
-  lleva además la sesión de todos los aparatos (`red/Sesion.kt`: suena en uno y los demás lo ven y lo manejan) y las pantallas
+- Desde la app de Windows, el móvil lleva la sesión de todos los aparatos (`red/CentroSesion.kt` y `SesionPropia`: suena en uno
+  y los demás lo ven y lo manejan). Si falta, la lleva la tele (`MandoTele`, `ServidorRelevo`). Las pantallas
   usan `ReproductorConectado`, que enseña y maneja el reproductor del aparato activo.
 - Tele: `MandoTele` ejecuta las órdenes con el motor (las del móvil por su id; las de YouTube, por su videoId). Al
   arrancar no repite órdenes viejas. Hace falta la app de la tele abierta y el móvil compartiendo.
