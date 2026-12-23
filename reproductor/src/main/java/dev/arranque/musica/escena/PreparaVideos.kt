@@ -14,10 +14,11 @@ import kotlinx.coroutines.flow.map
 /**
  * Encaja los videoclips antes de que hagan falta ([EncajeVideo]): el de la canción que suena, aunque no esté abierto el
  * reproductor, y los de las dos siguientes de la cola. Así, al llegar a ellas ya se sabe por dónde empieza el vídeo.
+ * Con `soloLaQueSuena` no se mira la cola: para Ignis Island, con la app cerrada, se gasta lo justo.
  */
 internal object PreparaVideos {
-    suspend fun seguir(contexto: Context, estado: Flow<EstadoReproductor>) {
-        estado.map(::proximas).distinctUntilChanged { a, b -> a.map { it.id } == b.map { it.id } }.collectLatest { canciones ->
+    suspend fun seguir(contexto: Context, estado: Flow<EstadoReproductor>, soloLaQueSuena: Boolean = false) {
+        estado.map { proximas(it).take(if (soloLaQueSuena) 1 else 3) }.distinctUntilChanged { a, b -> a.map { it.id } == b.map { it.id } }.collectLatest { canciones ->
             for (c in canciones) {
                 if (!videoPermitido(RedDelMovil.estado.value)) return@collectLatest
                 try {
