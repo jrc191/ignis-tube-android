@@ -9,12 +9,16 @@ lo anterior está en su CHANGELOG.
 
 ## [Sin publicar]
 
+## [0.1.0-beta.1] - 2026-12-23
+
 ### Añadido
 
 - **Videoclip en el reproductor también en Material y Cristal**. En Cristal llena la pantalla y los controles flotan en un
   panel de vidrio; en Material va en el sitio de la portada. En horizontal va a un lado o de fondo, como en Escena: se
   cambia con el botón que lleva el propio vídeo. Con la letra abierta se queda atenuado detrás. Se elige cuándo en
   Ajustes → YouTube Music.
+- **El videoclip también en Ignis Island**: detrás de los controles de su tarjeta, al compás de la canción, aunque Ignis Tube
+  esté cerrado. Con las mismas reglas que en el reproductor (Ajustes → YouTube Music); se quita desde los ajustes de la isla.
 - **En Escena, la letra también sobre el vídeo**, con los botones a la vista, además de en su hoja; en vertical y en
   horizontal. Se abre con el botón de la letra y se cambia de una a otra desde ella misma o en Ajustes → Letra.
 - **Versos en el reproductor (experimental)**: el verso que suena, con los de al lado, sobre el videoclip o la portada, y
@@ -265,4 +269,5 @@ lo anterior está en su CHANGELOG.
 - **Portadas más ligeras en la tele**: ocupan la mitad de memoria y suben antes a la pantalla, y las listas reutilizan
   mejor sus filas al recorrerlas con el mando.
 
-[Sin publicar]: https://github.com/jrc191/ignis-tube-android/compare/main...HEAD
+[Sin publicar]: https://github.com/jrc191/ignis-tube-android/compare/v0.1.0-beta.1...HEAD
+[0.1.0-beta.1]: https://github.com/jrc191/ignis-tube-android/releases/tag/v0.1.0-beta.1

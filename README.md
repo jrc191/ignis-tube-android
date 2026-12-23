@@ -6,7 +6,7 @@
 
 **YouTube Music y tu música local en una sola app, para el móvil y para Google TV.**
 
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.1.0--dev-76F265)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.1.0--beta.1-76F265)
 [![CI](https://github.com/jrc191/ignis-tube-android/actions/workflows/ci.yml/badge.svg)](https://github.com/jrc191/ignis-tube-android/actions/workflows/ci.yml)
 [![Licencia: GPL-3.0](https://img.shields.io/badge/licencia-GPL--3.0-blue)](LICENSE)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)

@@ -35,8 +35,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // La CI numera cada APK de prueba con su ejecución (-PcodigoVersion): así la app sabe si hay uno más nuevo.
-        versionCode = (project.findProperty("codigoVersion") as String?)?.toIntOrNull() ?: 1
-        versionName = "0.1.0-dev"
+        versionCode = (project.findProperty("codigoVersion") as String?)?.toIntOrNull() ?: 10001
+        versionName = "0.1.0-beta.1"
         // Muchas teles (el Chromecast con Google TV, por ejemplo) tienen Android de 32 bits: van las dos de ARM. El APK de
         // prueba solo lleva la de 32 bits, que también funciona en las de 64 (se compila y empaqueta antes en la CI).
         // -PabiTodas añade las de x86 (emuladores).
