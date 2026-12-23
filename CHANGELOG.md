@@ -9,6 +9,11 @@ lo anterior está en su CHANGELOG.
 
 ## [Sin publicar]
 
+### Corregido
+
+- Cuando YouTube no manda el videoclip entero, Ajustes → YouTube Music dice hasta dónde ha llegado y qué se ve después según
+  «Solo si va al compás» (antes decía siempre que se repetía). El motivo técnico va aparte.
+
 ## [0.1.0-beta.1] - 2026-12-23
 
 ### Añadido

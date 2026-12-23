@@ -989,6 +989,10 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
                         else -> dev.arranque.musica.escena.EstadoVideo.texto
                     }
                     motivo?.let { Text(it, Modifier.padding(top = 10.dp), fontSize = 12.sp, color = Paleta.TextoSec) }
+                    // El motivo técnico, aparte y más discreto: sirve para buscar el fallo, no para entender qué pasa.
+                    dev.arranque.musica.escena.EstadoVideo.detalle?.takeIf { motivo != null && !t.ahorroDatos }?.let {
+                        Text("Detalle técnico: $it", Modifier.padding(top = 4.dp).alpha(0.7f), fontSize = 11.sp, color = Paleta.TextoSec)
+                    }
                 }
                 FilaInterruptorSimple(
                     "Solo si va al compás", "Si el vídeo no encaja con la canción, queda la portada. Desactivado, se ve igualmente por su cuenta",
