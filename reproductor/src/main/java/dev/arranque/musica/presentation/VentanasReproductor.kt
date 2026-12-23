@@ -160,7 +160,7 @@ private val TIPOS_SALIDA: Map<Int, String> = buildMap {
 private fun AudioDeviceInfo.nombreVisible(): String =
     productName?.toString()?.trim()?.takeIf { it.isNotEmpty() && type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER } ?: TIPOS_SALIDA[type] ?: "Otra salida"
 
-private fun iconoSalida(tipo: Int): ImageVector = when (tipo) {
+internal fun iconoSalida(tipo: Int): ImageVector = when (tipo) {
     AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_LINE_ANALOG, 27 -> Iconos.Altavoz
     else -> Iconos.Auriculares
 }
@@ -198,7 +198,7 @@ fun rememberSalidaActual(elegida: Int?): SalidaAudio? {
     return actual
 }
 
-/** Hoja para elegir por dónde suena. Arriba, en Escena, lo que está sonando ahora, y abajo el volumen. */
+/** Hoja para elegir por dónde suena. Arriba, por dónde suena ahora, y abajo el volumen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HojaSalida(seleccion: Int?, alElegir: (Int?) -> Unit, alCerrar: () -> Unit) {
@@ -215,8 +215,8 @@ internal fun HojaSalida(seleccion: Int?, alElegir: (Int?) -> Unit, alCerrar: () 
     Hoja(onDismissRequest = alCerrar, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         TituloHoja(if (esEscena) "Conectar" else "Salida de audio")
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            if (esEscena && actual != null) Row(
-                Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.07f)).padding(16.dp),
+            if (actual != null) Row(
+                Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp).fillMaxWidth().clip(RoundedCornerShape(if (esEscena) 8.dp else 20.dp)).background(Paleta.Texto.copy(alpha = 0.07f)).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(iconoSalida(actual.tipo), null, Modifier.size(34.dp), tint = Paleta.Primario)
@@ -234,8 +234,7 @@ internal fun HojaSalida(seleccion: Int?, alElegir: (Int?) -> Unit, alCerrar: () 
                 }
                 FilaEleccion("Más opciones del sistema", "Bluetooth, Cast y otros altavoces", false, Iconos.Ajustes, ultima = true) { masOpciones() }
             }
-            // Escena y Cristal no llevan el volumen en el reproductor: está aquí.
-            if (esEscena || esCristal) ControlVolumen(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp))
+            ControlVolumen(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp))
             Spacer(Modifier.height(24.dp))
         }
     }

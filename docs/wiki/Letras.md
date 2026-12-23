@@ -17,7 +17,8 @@ Con «Versos en el reproductor» activado, el botón de la letra pasa por este o
 Los versos se activan en **Ajustes → Letra** y solo salen si la letra está sincronizada. Sin ellos, el botón abre y cierra la
 letra entera. Tocar los versos también la abre.
 
-En Escena, la letra entera puede ir **sobre el vídeo** o en **una hoja aparte**: se cambia con el botón de su esquina.
+La letra entera puede ir **sobre el vídeo** o en **una hoja aparte**: se cambia con el botón de su esquina o en Ajustes → Letra.
+Escena empieza con la hoja; Material y Cristal, con ella sobre el vídeo.
 
 ## Moverla y alinearla
 
