@@ -1322,19 +1322,7 @@ internal fun DetalleColeccion(
                 if (subtitulo.isNotEmpty()) Text(subtitulo, color = Paleta.Secundario, fontWeight = FontWeight.SemiBold)
                 Text("${cola.size} canciones · ${formatearDuracionLarga(cola.sumOf { it.duracionMs })}", color = Paleta.TextoSec, fontSize = 13.sp)
                 extra?.invoke(this)
-                val ctxDetalle = LocalContext.current.applicationContext
-                val canales by produceState(0, canciones.firstOrNull()?.id) {
-                    value = canciones.firstOrNull()?.let { c -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.arranque.musica.data.EtiquetasAudio.canales(ctxDetalle, Uri.parse(c.uri)) } } ?: 0
-                }
-                canciones.groupingBy { it.etiquetaFormato }.eachCount().maxByOrNull { it.value }?.key?.let { f ->
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Insignia(f)
-                        when (canales) { 0 -> {}; 1 -> Insignia("MONO"); 2 -> Insignia("ESTÉREO"); else -> Insignia("$canales CANALES") }
-                        canciones.maxOf { it.anio }.takeIf { it > 0 }?.let { Insignia(it.toString()) }
-                        Insignia("${canciones.size} PISTAS")
-                    }
-                }
+                InsigniasDetalle(canciones)
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { if (cola.isNotEmpty()) rep.reproducir(cola, 0, origen) }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) {
@@ -1405,6 +1393,24 @@ internal fun DetalleColeccion(
     }
 }
 
+/** Formato, canales, año y número de pistas de un disco o una lista. */
+@Composable
+private fun InsigniasDetalle(canciones: List<Cancion>) {
+    val ctxDetalle = LocalContext.current.applicationContext
+    val canales by produceState(0, canciones.firstOrNull()?.id) {
+        value = canciones.firstOrNull()?.let { c -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.arranque.musica.data.EtiquetasAudio.canales(ctxDetalle, Uri.parse(c.uri)) } } ?: 0
+    }
+    canciones.groupingBy { it.etiquetaFormato }.eachCount().maxByOrNull { it.value }?.key?.let { f ->
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Insignia(f)
+            when (canales) { 0 -> {}; 1 -> Insignia("MONO"); 2 -> Insignia("ESTÉREO"); else -> Insignia("$canales CANALES") }
+            canciones.maxOf { it.anio }.takeIf { it > 0 }?.let { Insignia(it.toString()) }
+            Insignia("${canciones.size} PISTAS")
+        }
+    }
+}
+
 /**
  * Cabecera de álbum o lista en el estilo Escena: el color de la portada fundiéndose con el negro, la portada grande
  * en el centro (al bajar se difumina, encoge y se queda atrás), el título a la izquierda, los datos y, a la derecha,
@@ -1443,6 +1449,7 @@ private fun CabeceraDetalleEscena(
         if (subtitulo.isNotEmpty()) Text(subtitulo, Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text("${cola.size} canciones · ${formatearDuracionLarga(cola.sumOf { it.duracionMs })}", Modifier.padding(top = 4.dp), color = Paleta.TextoSec, fontSize = 14.sp)
         extra?.invoke(this)
+        InsigniasDetalle(canciones)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!apaisado) Spacer(Modifier.weight(1f))
             IconButton(onClick = { if (cola.isNotEmpty()) rep.reproducir(mezclar(cola), 0, origen) }) {

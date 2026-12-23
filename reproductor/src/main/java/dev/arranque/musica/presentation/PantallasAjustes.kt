@@ -606,7 +606,7 @@ fun PantallaAjustesLetra() {
                         AlineacionLetra.entries.forEach { a -> ChipFiltro(a.etiqueta, Ajustes.letraAlineacion == a) { Ajustes.fijarLetraAlineacion(a) } }
                     }
                 }
-                if (esEscena && !dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
+                if (!dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
                     Iconos.Ampliar, "Letra sobre el vídeo",
                     "La letra entera se abre encima del videoclip o la portada, con los botones a la vista, en vez de en una hoja aparte. También se cambia desde la propia letra",
                     Ajustes.letraSobreVideo, Ajustes::fijarLetraSobreVideo,

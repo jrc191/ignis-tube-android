@@ -42,6 +42,12 @@ lo anterior está en su CHANGELOG.
 - **La letra se pone donde quieras**: se mantiene pulsada y se arrastra, tanto los versos del reproductor como la letra
   entera. Se recuerda un sitio en vertical y otro en horizontal, y se devuelve al suyo desde el menú ⋮.
 - **Alineación de la letra** (Ajustes → Letra): izquierda, centrada, derecha o justificada.
+- **Las mismas funciones en los tres estilos** del móvil. Material y Cristal ganan el botón de **compartir en foto o en vídeo** en
+  el reproductor; las tarjetas al deslizar hacia arriba (letra, artista, conciertos, créditos y lo siguiente); de dónde sale lo
+  que suena; el temporizador a la vista; la letra en una hoja aparte, y tocar la imagen para esconder la cabecera. Escena gana
+  **repetir**, el formato del audio, los marcadores en la barra, el vídeo a un lado en horizontal, los datos del disco en su
+  página y cerrar el reproductor deslizándolo hacia abajo. La hoja de la salida de audio, con lo que suena ahora y el volumen,
+  es igual en todos.
 - **Alta resolución**: los archivos de 24 bits se procesan y salen sin bajarlos a 16, también con el ecualizador, la velocidad,
   las mezclas o la normalización. Después depende del móvil y de los auriculares. Se apaga en Ajustes → Sonido, y el
   reproductor indica los bits junto al formato.

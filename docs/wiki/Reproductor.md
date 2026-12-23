@@ -10,9 +10,9 @@
 
 | Gesto | Qué hace |
 |---|---|
-| Arrastrar el reproductor hacia abajo | Lo cierra (Material y Cristal) |
-| Deslizar hacia arriba en Escena | Enseña la letra, el artista, sus conciertos, los créditos y lo siguiente |
-| Tocar el vídeo en horizontal | Esconde o devuelve los controles |
+| Arrastrar el reproductor hacia abajo | Lo cierra |
+| Deslizar hacia arriba | Enseña la letra, el artista, sus conciertos, los créditos y lo siguiente |
+| Tocar el vídeo o la portada | Esconde o devuelve la cabecera; en horizontal, con el vídeo de fondo, también los controles |
 | Mantener pulsada la letra y arrastrar | La cambia de sitio |
 | Deslizar la letra entera hacia abajo | La quita |
 | Mini reproductor a los lados | Canción anterior o siguiente |
@@ -37,8 +37,8 @@ En **Ajustes → YouTube Music**:
 
 ## En horizontal
 
-En Material y Cristal, el botón que hay sobre el vídeo lo cambia entre **a un lado** y **de fondo**. En Escena va siempre de
-fondo. Esconder los controles con un toque funciona con el vídeo de fondo.
+El vídeo va **a un lado** o **de fondo**: se cambia con el botón que hay sobre él y, de vuelta, con el de la cabecera. Escena empieza
+con el vídeo de fondo; Material y Cristal, a un lado. Se recuerda aparte en Escena y en los otros dos.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/horizontal-lado-cristal.webp" width="400" alt="Vídeo a un lado">
@@ -54,5 +54,6 @@ fondo. Esconder los controles con un toque funciona con el vídeo de fondo.
 
 ## Compartir
 
-La canción se comparte como **tarjeta para historias**: su portada o 15 segundos de su videoclip, con el fondo que elijas. En
+El botón de compartir está en el reproductor de los tres estilos y en el menú de cada canción. La canción se comparte como
+**tarjeta para historias**: su portada o 15 segundos de su videoclip, con el fondo que elijas. En
 «Vídeo musical», la barra elige qué 15 segundos salen. En Instagram, la música se añade con su sticker, porque el vídeo va sin sonido.
