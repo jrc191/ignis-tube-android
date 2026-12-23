@@ -132,6 +132,25 @@ class SesionTest {
         Thread.sleep(50); c.cerrar(); assertNull(sesion.get(1, java.util.concurrent.TimeUnit.SECONDS))
     }
 
+    /** Preguntar por la sesión mientras los aparatos se quitan la música unos a otros llegó a dejarla bloqueada. */
+    @Test(timeout = 30_000) fun preguntarMientrasCambiaNoLaBloquea() {
+        val c = CentroSesion("tele", "Salón", "tele", {}, { _, _ -> true }) {}
+        val fin = System.currentTimeMillis() + 1_500
+        val hilos = (0 until 8).map { n ->
+            kotlin.concurrent.thread {
+                var i = 0
+                while (System.currentTimeMillis() < fin) {
+                    i++
+                    when (n) {
+                        0 -> c.contarme(suena(si = i % 2 == 0)); 1, 2 -> c.recibir(EstadoTeleRed("a$n", "A", CancionMando.de(yt[1]), i % 3 != 0)); 3 -> c.pasar(if (i % 2 == 0) "a1" else "tele")
+                        4 -> c.ordenesPara("a1", Long.MAX_VALUE, 1); 5 -> c.revisar(); else -> c.esperarCambio(c.foto().seq, 1)
+                    }
+                }
+            }
+        }
+        hilos.forEach { it.join() }
+    }
+
     // ---------- El reproductor que usan las pantallas ----------
 
     private val llamadas = ArrayList<String>()

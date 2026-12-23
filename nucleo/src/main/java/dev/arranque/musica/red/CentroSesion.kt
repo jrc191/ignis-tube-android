@@ -21,6 +21,8 @@ class CentroSesion(
     private val colaDe = HashMap<String, Pair<Int, List<CancionMando>>>()
     private val cerrojo = java.util.concurrent.locks.ReentrantLock()
     private val novedad = cerrojo.newCondition()
+    /** Cuántas veces se ha avisado. Solo cambia con el cerrojo. */
+    @Volatile private var novedades = 0L
     @Volatile private var cerrado = false
 
     /** La tele que se ofrece para cuando falte este aparato. */
@@ -77,22 +79,24 @@ class CentroSesion(
     /** Deja de llevar la sesión: los que esperan se enteran al momento. */
     fun cerrar() { cerrado = true; despertar() }
 
+    /**
+     * Se lee sin el cerrojo: leer la sesión pide el suyo, y quien la cambia lo tiene mientras avisa (se bloquearían uno a otro). Si
+     * hay una novedad entre leer y esperar, se nota en [novedades] y se vuelve a leer.
+     */
     private inline fun <T> esperar(esperaMs: Long, leer: () -> T, vale: (T) -> Boolean): T? {
         val hasta = System.nanoTime() + esperaMs.coerceIn(0, 30_000) * 1_000_000
-        cerrojo.lock()
-        try {
-            while (true) {
-                if (cerrado) return null
-                val v = leer()
-                val queda = hasta - System.nanoTime()
-                if (vale(v) || queda <= 0) return v
-                novedad.awaitNanos(queda)
-            }
-        } finally { cerrojo.unlock() }
+        while (true) {
+            val visto = novedades
+            if (cerrado) return null
+            val v = leer()
+            if (vale(v) || hasta - System.nanoTime() <= 0) return v
+            cerrojo.lock()
+            try { if (novedades == visto) novedad.awaitNanos(hasta - System.nanoTime()) } finally { cerrojo.unlock() }
+        }
     }
 
     private fun cola(de: String) = synchronized(colas) { colas.getOrPut(de) { ColaOrdenes(primera = primera) } }
     private fun avisar() { if (!cerrado) alCambiar(foto()); despertar() }
-    private fun despertar() { cerrojo.lock(); try { novedad.signalAll() } finally { cerrojo.unlock() } }
+    private fun despertar() { cerrojo.lock(); try { novedades++; novedad.signalAll() } finally { cerrojo.unlock() } }
     private fun ahora() = System.currentTimeMillis()
 }
