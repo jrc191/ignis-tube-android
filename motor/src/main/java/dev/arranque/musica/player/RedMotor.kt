@@ -36,7 +36,7 @@ private class ErroresConRed : DefaultLoadErrorHandlingPolicy() {
 
 /** Fábrica de fuentes de todos los reproductores del motor: archivos, canciones `yt://` y la política de red. */
 @OptIn(UnstableApi::class)
-internal fun fabricaMedios(contexto: Context): DefaultMediaSourceFactory =
+fun fabricaMedios(contexto: Context): DefaultMediaSourceFactory =
     DefaultMediaSourceFactory(FabricaDatos(contexto), { DefaultExtractorsFactory().createExtractors() + ExtractorAiff() }).setLoadErrorHandlingPolicy(ErroresConRed())
 
 /**

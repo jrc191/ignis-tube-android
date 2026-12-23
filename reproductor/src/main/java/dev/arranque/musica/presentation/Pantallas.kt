@@ -458,6 +458,23 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         rep.abrirReproductor(false); buscando = false; bib.busqueda.value = ""; destino = null; pila.clear()
         consultaExplorar = consulta
     }
+    // Desde el reproductor, pulsar el artista lleva a su página; si la canción tiene varios, se elige cuál.
+    fun irAlArtistaDe(c: Cancion) {
+        val artistas = c.artistas
+        // También si viene de YouTube Music: la página del artista junta lo local y lo de YouTube.
+        fun ir(a: String) = irA(Destino.Artista(a))
+        when (artistas.size) {
+            0 -> Unit
+            1 -> ir(artistas[0])
+            else -> opciones = c to artistas.map { a -> Accion("Ir al artista: $a", Iconos.Persona) { ir(a) } }
+        }
+    }
+    // En el menú de la canción: cada artista con su línea o, si son muchos, una sola que los enseña todos.
+    fun accionesArtistas(c: Cancion): List<Accion> = when {
+        c.artistas.size == 1 -> listOf(Accion("Ir al artista", Iconos.Persona) { irA(Destino.Artista(c.artistas[0])) })
+        c.artistas.size > 3 -> listOf(Accion("Ir a uno de los ${c.artistas.size} artistas…", Iconos.Persona) { irAlArtistaDe(c) })
+        else -> c.artistas.map { a -> Accion("Ir al artista: $a", Iconos.Persona) { irA(Destino.Artista(a)) } }
+    }
     // Canciones de YouTube Music: no están en la biblioteca, así que sin etiquetas, listas ni álbum local.
     fun accionesEnLinea(c: Cancion, extra: List<Accion>): List<Accion> = buildList {
         add(Accion("Reproducir a continuación", Iconos.Siguiente) { rep.alCola(c, true) })
@@ -465,8 +482,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         if (Colas.estado.caben) add(Accion("Reproducir en una cola nueva", Iconos.ColaNueva) { rep.reproducirEnColaNueva(listOf(c), 0) })
         // Se guarda en la base (sin salir en la biblioteca) para que pueda ir en listas.
         add(Accion("Añadir a listas…", Iconos.ListaMas) { ambito.launch { dev.arranque.musica.tube.guardarEnLinea(ctx, listOf(c)); paraListas = listOf(c) } })
-        val artistas = c.artistas.take(4)
-        artistas.forEach { a -> add(Accion(if (artistas.size == 1) "Ir al artista" else "Ir al artista: $a", Iconos.Persona) { irA(Destino.Artista(a)) }) }
+        addAll(accionesArtistas(c))
         addAll(extra)
         add(Accion("Compartir", Iconos.Compartir) { compartiendo = c })
     }
@@ -477,25 +493,13 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         add(Accion(if (c.id in favoritos) "Quitar de favoritas" else "Añadir a favoritas", if (c.id in favoritos) Iconos.Corazon else Iconos.CorazonVacio) { bib.alternarFavorito(c.id) })
         add(Accion("Añadir a listas…", Iconos.ListaMas) { paraListas = listOf(c) })
         if (c.albumConocido != null) add(Accion("Ir al álbum", Iconos.Disco) { irA(Destino.Album(c.album)) })
-        val artistas = c.artistas.take(4)
-        artistas.forEach { a -> add(Accion(if (artistas.size == 1) "Ir al artista" else "Ir al artista: $a", Iconos.Persona) { irA(Destino.Artista(a)) }) }
+        addAll(accionesArtistas(c))
         addAll(extra)
         if (!tele) add(Accion("Compartir", Iconos.Compartir) { compartiendo = c })
         add(Accion("Editar etiquetas", Iconos.Editar) { editando = listOf(c) })
         add(Accion("Información del archivo", Iconos.Info) { info = c })
     }
     fun abrirOpciones(c: Cancion, extra: List<Accion> = emptyList()) { opciones = c to accionesDe(c, extra) }
-    // Desde el reproductor, pulsar el artista lleva a su página; si la canción tiene varios, se elige cuál.
-    fun irAlArtistaDe(c: Cancion) {
-        val artistas = c.artistas.take(4)
-        // También si viene de YouTube Music: la página del artista junta lo local y lo de YouTube.
-        fun ir(a: String) = irA(Destino.Artista(a))
-        when (artistas.size) {
-            0 -> Unit
-            1 -> ir(artistas[0])
-            else -> opciones = c to artistas.map { a -> Accion("Ir al artista: $a", Iconos.Persona) { ir(a) } }
-        }
-    }
 
     val enSeleccion = seleccion.isNotEmpty()
     // Al deslizar entre pestañas, la barra y el título muestran la que ocupa más de media pantalla.

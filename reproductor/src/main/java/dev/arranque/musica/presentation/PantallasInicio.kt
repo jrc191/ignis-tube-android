@@ -152,31 +152,37 @@ fun PantallaEstadisticas(
 }
 
 
-/** Acceso a «Tu año en música» (y al resumen del mes pasado) en formato historias. */
+/** Acceso a los resúmenes en formato historias: el del año, en grande, y los del mes pasado y el que corre. */
 @Composable
 internal fun BannerRecap(alRecap: (dev.arranque.musica.domain.Rango) -> Unit) {
     val hoy = java.time.LocalDate.now()
     // En enero, el año que apetece ver es el que acaba de terminar.
     val anio = if (hoy.monthValue == 1) hoy.year - 1 else hoy.year
-    val mesPasado = java.time.YearMonth.from(hoy).minusMonths(1)
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(if (esEscena) 8.dp else 24.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF1E1B4B), Color(0xFF6D28D9), Color(0xFFBE185D))))
-            .clickable(onClickLabel = "Ver historias") { alRecap(dev.arranque.musica.domain.Rango.anio(anio, hoy)) }
-            .padding(20.dp),
-    ) {
-        Text("Tu $anio en música", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope)
-        Text("Tu año en historias: artistas, géneros, edad musical, personalidad…", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
-        Spacer(Modifier.height(12.dp))
+    val este = java.time.YearMonth.from(hoy)
+    val forma = RoundedCornerShape(if (esEscena) 8.dp else 24.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalEsquema provides Esquemas.portada) {
+            Box(
+                Modifier.fillMaxWidth().height(176.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).clip(forma).background(Esquemas.portada.fondo)
+                    .clickable(onClickLabel = "Ver el resumen del año") { alRecap(dev.arranque.musica.domain.Rango.anio(anio, hoy)) },
+            ) {
+                Surcos(androidx.compose.ui.geometry.Offset(0.93f, 0.62f), 0.40f, anillos = 5)
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.62f).padding(20.dp).semantics(mergeDescendants = true) {}) {
+                    Frase("Tu", tam = 20.sp)
+                    Gigante("$anio", maximo = 72.sp)
+                    Frase("en música", tam = 20.sp)
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { alRecap(dev.arranque.musica.domain.Rango.anio(anio, hoy)) },
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1B1B1F)),
-            ) { Text("Ver mi año") }
-            BotonContorno(
-                onClick = { alRecap(dev.arranque.musica.domain.Rango.mes(mesPasado, hoy)) },
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
-            ) { Text("Tu ${dev.arranque.musica.domain.nombreMes(mesPasado.monthValue)}", color = Color.White) }
+            for ((mes, e) in listOf(este.minusMonths(1) to Esquemas.minutos, este to Esquemas.artistas)) Column(
+                Modifier.weight(1f).clip(forma).background(e.fondo)
+                    .clickable(onClickLabel = "Ver el resumen del mes") { alRecap(dev.arranque.musica.domain.Rango.mes(mes, hoy)) }
+                    .padding(horizontal = 18.dp, vertical = 14.dp).semantics(mergeDescendants = true) {},
+            ) {
+                Text(dev.arranque.musica.domain.nombreMes(mes.monthValue).replaceFirstChar { it.uppercase() }, color = e.tinta, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, maxLines = 1)
+                Text(if (mes == este) "Lo que llevas" else "Tu mes", color = e.suave, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
         }
     }
 }

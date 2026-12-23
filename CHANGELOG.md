@@ -22,6 +22,9 @@ lo anterior está en su CHANGELOG.
   versos a la letra entera y a no ver ninguna.
 - **En horizontal, un toque esconde los controles** y la cabecera, y otro los devuelve, en los tres estilos: quedan solo el
   vídeo y la letra.
+- **Resumen del año y del mes, rediseñados**: láminas a todo color con cifras y portadas que llenan la pantalla, el disco al que
+  más has vuelto, un reloj con tus horas y un calendario con cada día de música. Solo salen las que tienen datos, también con
+  música de YouTube, y sus fragmentos ya suenan. Desde Estadísticas se abre además el mes en curso.
 - **El videoclip va al compás de la canción** aunque lleve introducción, diálogos en medio o partes quitadas: se compara su
   audio con el de la canción y se salta a la escena que toca. Se calcula por adelantado, para la canción que suena y las dos
   siguientes de la cola, y se recuerda. Mientras no está en su sitio se ve la portada.
@@ -159,6 +162,10 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- Las canciones con más de cuatro artistas los enseñan todos, no solo los cuatro primeros.
+- «Mantener la pantalla encendida» funciona con el reproductor abierto en los tres estilos (portada, vídeo, versos y letra), y no
+  deja de hacerlo al cambiar de canción.
+- Los videoclips con franjas negras grabadas en la propia imagen llenan la pantalla sin ellas.
 - **El historial enseña también lo escuchado en YouTube Music**, y las estadísticas ampliadas y el recap lo cuentan. Se
   guardaba, pero esas pantallas solo miraban la biblioteca del móvil: sale también lo que ya habías escuchado. Lo último que
   sonó va primero también dentro de la misma hora.
