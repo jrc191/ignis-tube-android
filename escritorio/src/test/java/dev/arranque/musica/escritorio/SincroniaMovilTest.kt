@@ -59,6 +59,8 @@ import java.util.concurrent.Executors
 /** La sesión entre aparatos, contra un móvil que habla el contrato por HTTP y la lleva con las reglas de verdad ([Sesion]), y una tele. */
 class SincroniaMovilTest {
     @get:Rule val tmp = TemporaryFolder()
+    /** Si una se atasca, que diga dónde en vez de parar la CI. */
+    @get:Rule val limite: org.junit.rules.Timeout = org.junit.rules.Timeout.builder().withTimeout(90, java.util.concurrent.TimeUnit.SECONDS).withLookingForStuckThread(true).build()
     private val json = ContratoRed.json
     private val yt = (0 until 4).map { cancionEnLinea("video%06d".format(it), "Canción $it", listOf("Artista"), null, 200_000) }
     private val suya = CancionRed("movil01", "Del móvil", "Vera", "Faro", 180_000, 1, "flac")

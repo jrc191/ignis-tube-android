@@ -53,6 +53,8 @@ import java.util.concurrent.Executors
 /** El móvil se va y vuelve: la tele lleva la sesión mientras tanto y el PC cambia de uno a otro sin que se note. */
 class RelevoTest {
     @get:Rule val tmp = TemporaryFolder()
+    /** Si una se atasca, que diga dónde en vez de parar la CI. */
+    @get:Rule val limite: org.junit.rules.Timeout = org.junit.rules.Timeout.builder().withTimeout(90, java.util.concurrent.TimeUnit.SECONDS).withLookingForStuckThread(true).build()
     private val json = ContratoRed.json
     private val yt = (0 until 4).map { cancionEnLinea("video%06d".format(it), "Canción $it", listOf("Artista"), null, 200_000) }
 
