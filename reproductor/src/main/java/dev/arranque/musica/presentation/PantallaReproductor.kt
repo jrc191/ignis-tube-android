@@ -839,6 +839,7 @@ private fun BotonCompartir(color: Color, alPulsar: () -> Unit) = IconButton(onCl
 @Composable
 private fun BotonSalida(e: EstadoReproductor, alPulsar: () -> Unit) {
     val s = rememberSalidaActual(e.salidaId)
+    rememberOtroAparato()?.let { BotonCuadrado(dev.arranque.musica.tube.iconoAparato(it.aparato), "Sonando en ${it.nombre}", true, alPulsar); return }
     val externa = s?.externa == true
     BotonCuadrado(if (s != null) iconoSalida(s.tipo) else Iconos.Altavoz, if (externa) "Salida de audio: ${s!!.nombre}" else "Salida de audio", externa, alPulsar)
 }

@@ -21,11 +21,11 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import dev.arranque.musica.escritorio.Destino
 import dev.arranque.musica.escritorio.red.BuscadorRed
 import dev.arranque.musica.escritorio.red.Conexion
 import dev.arranque.musica.escritorio.red.MovilVisto
 import dev.arranque.musica.red.ClienteRed
+import dev.arranque.musica.red.EstadoTeleRed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -52,11 +52,11 @@ private fun PanelCola() {
     val app = LocalApp.current
     val nav = LocalNav.current
     val e by app.mando.estado.collectAsState()
-    val destino by app.mando.destino.collectAsState()
+    val otro by app.mando.otro.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        CabeceraPanel(if (destino == Destino.MOVIL) "Cola del móvil" else "Cola") {
+        CabeceraPanel(otro?.let { "Cola de ${it.nombre}" } ?: "Cola") {
             if (e.cola.isNotEmpty()) BotonIcono(Iconos.ListaMas, "Guardar la cola en una lista", tamano = 32.dp, lado = 18.dp) { nav.paraLista = e.cola }
-            if (e.cola.size > 1 && destino == Destino.PC) BotonIcono(Iconos.Borrar, "Vaciar la cola", tamano = 32.dp, lado = 18.dp) { app.mando.limpiarCola() }
+            if (e.cola.size > 1) BotonIcono(Iconos.Borrar, "Vaciar la cola", tamano = 32.dp, lado = 18.dp) { app.mando.limpiarCola() }
         }
         if (e.cola.isEmpty()) { Mensaje("La cola está vacía", "Pon algo a sonar y aquí verás lo que viene después", Iconos.ColaMusica); return }
         val estado = rememberLazyListState()
@@ -163,34 +163,42 @@ fun LetraViva(c: Cancion?, vez: Int, tamano: Float, modifier: Modifier = Modifie
 
 // ---------- Aparatos ----------
 
+/** El icono de un aparato de la sesión. */
+internal fun iconoAparato(aparato: String): ImageVector = when (aparato) {
+    EstadoTeleRed.APARATO_TELE -> Iconos.Tele
+    EstadoTeleRed.APARATO_PC -> Iconos.Pc
+    else -> Iconos.Movil
+}
+
 @Composable
 private fun PanelAparatos() {
     val app = LocalApp.current
     val emparejado by app.movil.emparejado.collectAsState()
     val conexion by app.movil.conexion.collectAsState()
     val sinActualizar by app.movil.sinActualizar.collectAsState()
-    val m by app.movil.movil.collectAsState()
+    val vista by app.movil.vista.collectAsState()
     val pc by app.motor.estado.collectAsState()
-    val destino by app.mando.destino.collectAsState()
+    val otro by app.mando.otro.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         CabeceraPanel("Aparatos")
         Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Aparato(Iconos.Pc, "Este PC", pc.actual, pc.reproduciendo, destino == Destino.PC, null) { app.mando.elegir(Destino.PC) }
+            val aparatos = vista?.sesion?.aparatos.orEmpty()
+            Aparato(Iconos.Pc, "Este PC", pc.actual, pc.reproduciendo, otro == null, null) { aparatos.firstOrNull { it.id == app.movil.yo }?.let(app.mando::elegir) }
+            aparatos.filter { it.id != app.movil.yo }.forEach { a ->
+                Aparato(iconoAparato(a.aparato), a.nombre, a.estado.cancion?.let(app.movil::ver), a.estado.reproduciendo, otro?.id == a.id, null) { app.mando.elegir(a) }
+            }
             emparejado?.let { x ->
-                val red = m?.red
-                Aparato(
-                    Iconos.Movil, x.nombre, red?.cancion?.aDominio("http://movil"), red?.reproduciendo == true, destino == Destino.MOVIL,
-                    when {
-                        conexion == Conexion.SIN_PERMISO -> "El móvil ha olvidado este PC: vuelve a emparejarlo"
-                        conexion != Conexion.CONECTADO -> "Sin conexión. Abre Ignis Tube en el móvil"
-                        sinActualizar -> "Actualiza Ignis Tube en el móvil para ver y manejar lo que suena allí"
-                        else -> null
-                    },
-                ) { if (m != null) app.mando.elegir(Destino.MOVIL) }
-                Text("Al elegir un aparato, la música pasa a él por donde iba. Todo lo que pongas después suena allí.", Modifier.padding(4.dp), fontSize = 12.sp, color = Paleta.TextoSec)
+                val aviso = when {
+                    conexion == Conexion.SIN_PERMISO -> "El móvil ha olvidado este PC: vuelve a emparejarlo"
+                    sinActualizar -> "Actualiza Ignis Tube en el móvil para ver y manejar los demás aparatos"
+                    vista == null -> "Sin conexión. Abre Ignis Tube en el móvil"
+                    else -> null
+                }
+                if (aviso != null) Aparato(Iconos.Movil, x.nombre, null, false, false, aviso) {}
+                Text("Suena en uno y los demás lo ven y lo manejan. Al elegir otro, la música pasa a él por donde iba.", Modifier.padding(4.dp), fontSize = 12.sp, color = Paleta.TextoSec)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (conexion == Conexion.CONECTADO) Boton("Traer su biblioteca", icono = Iconos.Refrescar) { app.movil.refrescar(); app.avisar("Actualizando la biblioteca del móvil…") }
-                    Boton("Olvidar") { app.mando.elegir(Destino.PC); app.movil.olvidar() }
+                    Boton("Olvidar") { app.movil.olvidar() }
                 }
             }
             if (emparejado == null || conexion == Conexion.SIN_PERMISO) Emparejar()

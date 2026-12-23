@@ -14,10 +14,11 @@ lo anterior está en su CHANGELOG.
 - **Ignis Tube para Windows**: YouTube Music y tu música local en el PC, con Explorar, artistas, discos, radios, listas,
   favoritas, letra sincronizada, videoclip al compás, ecualizador, fundido, historial y estadísticas, y los tres estilos. Suena
   también APE, WavPack, DSD y WMA. Al cerrar la ventana sigue junto al reloj.
-- **El móvil y el PC se manejan entre sí** por la Wi-Fi de casa: cada uno enseña qué suena en el otro y puede pausar, buscar,
-  cambiar de canción, de lista o de cola y ajustar el volumen. La música pasa de uno a otro por donde iba.
-- **Mando completo en el móvil** de lo que suena en el PC o en la tele: al tocar su barra salen la posición, el volumen y su cola,
-  en la que se puede saltar o quitar. «Poner aquí la música» hace que lo que elijas en el móvil suene allí.
+- **Una sola sesión en el móvil, el PC y la tele**, por la Wi-Fi de casa: suena en uno y los demás lo enseñan y lo manejan desde
+  su reproductor de siempre (pausa, posición, canción, lista, cola y, en el PC y el móvil, volumen). También entre el PC y la tele.
+  Al poner música en otro, el primero se calla.
+- **Dónde suena**: el botón de salida del móvil, **Aparatos** en el PC y un botón nuevo en el reproductor de la tele pasan la
+  música de un aparato a otro por donde iba. Con la música en el PC, los botones de volumen del móvil cambian el de allí.
 - **Conectar al abrir la app** (Ajustes → Tele y PC): si hay algún aparato emparejado, no hace falta activar «Compartir» cada vez.
   Se puede apagar.
 

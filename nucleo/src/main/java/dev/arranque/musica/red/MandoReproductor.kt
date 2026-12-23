@@ -6,48 +6,34 @@ import dev.arranque.musica.domain.Repetir
 import dev.arranque.musica.domain.ReproductorControl
 import kotlinx.serialization.Serializable
 
-/**
- * El sentido contrario de [RutasMando]: el PC ve y maneja lo que suena en el móvil. El móvil sigue siendo el servidor y las
- * dos rutas piden el token de emparejamiento. Es una ampliación del contrato v1: un móvil sin actualizar responde 404 y el PC
- * lo dice.
- */
-object RutasMovil {
-    /** `GET ?desde=<seq>&espera=<ms>`: lo que suena en el móvil, en cuanto cambie respecto a `desde` o al acabar la espera. */
-    const val ESTADO = "/v1/movil/estado"
-    /** `POST` con [OrdenRed]. */
-    const val ORDEN = "/v1/movil/orden"
-}
-
-/** Lo que suena en el móvil. `cola` es el trozo que rodea a la que suena, como en [EstadoTeleRed]; siempre va. */
+/** Lo que suena en un aparato (el móvil, la tele o el PC). `cola` es el trozo que rodea a la que suena, como en [EstadoTeleRed]. */
 @Serializable
-data class EstadoMovilRed(
-    /** Crece con cada cambio que se ve (canción, pausa, cola, salto…): se manda de vuelta en `desde`. */
-    val seq: Long,
+data class EstadoAparatoRed(
     val reproduciendo: Boolean = false,
     val posicionMs: Long = 0,
     val duracionMs: Long = 0,
     val cola: List<CancionMando> = emptyList(),
     val indiceCola: Int = -1,
+    /** Posición en su cola de la primera del trozo. */
     val desdeCola: Int = 0,
     val aleatorio: Boolean = false,
     val repetir: String = "NO",
+    /** De 0 a 100, o null si no deja cambiarlo desde fuera. */
     val volumen: Int? = null,
-    /** Id del aparato que está manejando el móvil (suena allí y no aquí), o null si suena en el propio móvil. */
-    val suenaEn: String? = null,
 ) {
     val cancion: CancionMando? get() = cola.getOrNull(indiceCola)
 }
 
-/** Lo común a los dos sentidos: contar un reproductor y hacerle caso a una orden. */
+/** Lo común a todos los aparatos: contar un reproductor y hacerle caso a una orden. */
 object MandoReproductor {
     fun repetirDe(nombre: String?): Repetir = Repetir.entries.firstOrNull { it.name == nombre } ?: Repetir.NO
 
-    /** Lo que se cuenta de `e` con el número `seq`. */
-    fun estado(e: EstadoReproductor, seq: Long, volumen: Int?, suenaEn: String?): EstadoMovilRed {
-        val (trozo, indice) = ColaTele.trozo(e.cola.map(CancionMando::de), e.indice)
-        return EstadoMovilRed(
-            seq, e.reproduciendo, e.posicionMs, e.duracionMs, trozo, indice, if (indice < 0) 0 else e.indice - indice,
-            e.aleatorio, e.repetir.name, volumen, suenaEn,
+    /** Lo que se cuenta de `e` a los demás aparatos. */
+    fun estado(e: EstadoReproductor, volumen: Int?): EstadoAparatoRed {
+        val (trozo, indice) = ColaTele.trozo(e.cola, e.indice)
+        return EstadoAparatoRed(
+            e.reproduciendo, e.posicionMs, e.duracionMs, trozo.map(CancionMando::de), indice, if (indice < 0) 0 else e.indice - indice,
+            e.aleatorio, e.repetir.name, volumen,
         )
     }
 
@@ -91,6 +77,7 @@ object MandoReproductor {
             }
             TipoOrden.ALEATORIO -> motor.aleatorio(o.valor == 1)
             TipoOrden.REPETIR -> motor.repetir(repetirDe(o.texto))
+            TipoOrden.LIMPIAR -> motor.limpiarCola()
             TipoOrden.VOLUMEN -> volumen(o.valor.coerceIn(0, 100))
             null -> Unit
         }

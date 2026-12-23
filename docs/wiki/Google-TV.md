@@ -30,10 +30,13 @@
 Los dos tienen que estar en la misma Wi-Fi. La música va del móvil a la tele sin pasar por Internet, y el móvil deja de compartir
 tras 30 minutos sin usarse.
 
-## Manejarla desde el móvil
+## La tele, el móvil y el PC a la vez
 
-Con la tele abierta, encima del mini reproductor sale **Reproducir en** tu tele. Lo que suena pasa a ella y el móvil hace de
-mando. «Móvil» lo devuelve por donde iba. Al tocar la barra se abre el mando entero, con la cola de la tele.
+Con la tele emparejada, lo que suena en un aparato sale en los demás y se maneja desde cualquiera. En la tele, lo que suena en
+el móvil o en el PC aparece en la barra lateral y en su reproductor, y el botón **Dónde suena** pasa la música a la tele o a
+otro aparato por donde iba. Desde el móvil, **Reproducir en** tu tele hace lo mismo.
+
+Hacen falta la app de la tele abierta y el móvil compartiendo. [Más detalles](Windows#una-sola-sesión-en-todos-los-aparatos).
 
 ## Si una canción del móvil no llega
 

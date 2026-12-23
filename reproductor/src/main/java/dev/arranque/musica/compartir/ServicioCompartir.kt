@@ -91,6 +91,7 @@ class ServicioCompartir : Service() {
             stopSelf(); return
         }
         servidor = srv
+        srv.sesion.iniciar()
         anunciar(srv.listeningPort, nombre)
         mantenerDespierto()
         publicar()
@@ -175,6 +176,7 @@ class ServicioCompartir : Service() {
 
     override fun onDestroy() {
         try { registro?.let { nsd?.unregisterService(it) } } catch (_: Exception) {}
+        servidor?.sesion?.parar()
         servidor?.stop()
         servidor = null
         wifi?.takeIf { it.isHeld }?.release()

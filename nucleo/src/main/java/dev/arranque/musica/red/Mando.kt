@@ -23,7 +23,7 @@ object RutasMando {
  */
 enum class TipoOrden {
     REPRODUCIR, ALTERNAR, PAUSAR, SIGUIENTE, ANTERIOR, BUSCAR,
-    SALTAR, QUITAR, MOVER, ANADIR, ALEATORIO, REPETIR, VOLUMEN,
+    SALTAR, QUITAR, MOVER, ANADIR, LIMPIAR, ALEATORIO, REPETIR, VOLUMEN,
 }
 
 /**
@@ -103,12 +103,13 @@ data class EstadoTeleRed(
     val repetir: String = "NO",
     /** De 0 a 100, o null si no deja cambiarlo desde fuera. */
     val volumen: Int? = null,
-    /** Qué es: «tele» o «pc». */
+    /** Qué es: «tele», «pc» o «movil». */
     val aparato: String = APARATO_TELE,
 ) {
     companion object {
         const val APARATO_TELE = "tele"
         const val APARATO_PC = "pc"
+        const val APARATO_MOVIL = "movil"
     }
 }
 
@@ -121,8 +122,8 @@ object ColaTele {
     const val REPETIR_MS = 30_000L
 
     /** El trozo de `cola` alrededor de `indice` y dónde queda `indice` dentro de él; vacío si no suena nada. */
-    fun trozo(cola: List<CancionMando>, indice: Int): Pair<List<CancionMando>, Int> {
-        if (indice !in cola.indices) return emptyList<CancionMando>() to -1
+    fun <T> trozo(cola: List<T>, indice: Int): Pair<List<T>, Int> {
+        if (indice !in cola.indices) return emptyList<T>() to -1
         val desde = (indice - ANTES).coerceAtLeast(0)
         val hasta = (indice + DESPUES + 1).coerceAtMost(cola.size)
         return cola.subList(desde, hasta).toList() to indice - desde

@@ -650,8 +650,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         AnimatedVisibility(estado.error != null, enter = expandVertically(tween(ms(180))) + fadeIn(tween(ms(150))), exit = shrinkVertically(tween(ms(150))) + fadeOut(tween(ms(100)))) {
                             Column { AvisoError(estado.error ?: "", rep::saltarError); Spacer(Modifier.height(6.dp)) }
                         }
-                        // Ignis Tube: en el móvil, «Reproducir en <tele>» o el mando de lo que suena en ella.
-                        if (!dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.tube.BarraTele(remember { ContenedorMusica.obtener(ctx).reproductor })
+                        // Ignis Tube: en qué otro aparato suena, o en cuál se puede poner.
+                        if (!dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.tube.BarraAparatos(estado.actual != null)
                         // En la tele, lo que suena va en la barra lateral.
                         AnimatedVisibility(estado.actual != null && !dev.arranque.musica.tele.Tele.activa, enter = expandVertically(tween(ms(200), easing = suavizado)) + fadeIn(tween(ms(150))), exit = shrinkVertically(tween(ms(160))) + fadeOut(tween(ms(100)))) {
                             MiniReproductorVivo(rep)

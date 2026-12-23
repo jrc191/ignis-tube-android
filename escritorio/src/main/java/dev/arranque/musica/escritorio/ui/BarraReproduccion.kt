@@ -18,8 +18,6 @@ import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import dev.arranque.musica.domain.*
 import androidx.compose.ui.input.pointer.*
-import dev.arranque.musica.escritorio.Destino
-import dev.arranque.musica.escritorio.red.Conexion
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -99,7 +97,7 @@ fun Progreso(modifier: Modifier = Modifier, grosor: Dp = 4.dp) {
 fun ControlesPrincipales(grande: Boolean = false) {
     val app = LocalApp.current
     val e by app.mando.estado.collectAsState()
-    val destino by app.mando.destino.collectAsState()
+    val otro by app.mando.otro.collectAsState()
     val cargando by app.motor.cargando.collectAsState()
     val hay = e.actual != null
     val t = if (grande) 48.dp else 34.dp
@@ -109,7 +107,7 @@ fun ControlesPrincipales(grande: Boolean = false) {
         BotonIcono(Iconos.Anterior, "Anterior", tamano = t, lado = l, color = Paleta.Texto, habilitado = hay) { app.mando.anterior() }
         BotonReproducir(
             e.reproduciendo, if (grande) 68.dp else 38.dp, if (esEscena || (esCristal && !grande)) Paleta.Texto else Paleta.Primario, if (esEscena || (esCristal && !grande)) Paleta.Lienzo.copy(alpha = 1f) else Paleta.SobrePrimario,
-            cargando && destino == Destino.PC,
+            cargando && otro == null,
         ) { app.mando.alternar() }
         BotonIcono(Iconos.Siguiente, "Siguiente", tamano = t, lado = l, color = Paleta.Texto, habilitado = hay && (e.siguiente >= 0 || e.repetir != Repetir.NO)) { app.mando.siguiente() }
         BotonIcono(if (e.repetir == Repetir.UNA) Iconos.RepetirUna else Iconos.Repetir, "Repetir", tamano = t, lado = l * 0.85f, activo = e.repetir != Repetir.NO, habilitado = hay) {
@@ -140,9 +138,7 @@ fun BarraReproduccion() {
     val app = LocalApp.current
     val nav = LocalNav.current
     val e by app.mando.estado.collectAsState()
-    val destino by app.mando.destino.collectAsState()
-    val conexion by app.movil.conexion.collectAsState()
-    val movil by app.movil.emparejado.collectAsState()
+    val otro by app.mando.otro.collectAsState()
     val c = e.actual
     val forma = when { esCristal -> RoundedCornerShape(26.dp); esMaterial -> RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp); else -> RoundedCornerShape(0.dp) }
     Column(Modifier.padding(horizontal = if (esCristal) 12.dp else 0.dp).padding(bottom = if (esCristal) 12.dp else 0.dp)) {
@@ -169,20 +165,20 @@ fun BarraReproduccion() {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 BotonIcono(Iconos.Letra, "Letra", activo = nav.panel == Panel.LETRA) { nav.alternar(Panel.LETRA) }
                 BotonIcono(Iconos.ColaMusica, "Cola", activo = nav.panel == Panel.COLA) { nav.alternar(Panel.COLA) }
-                BotonIcono(if (destino == Destino.MOVIL) Iconos.Movil else Iconos.Aparatos, "Aparatos", activo = nav.panel == Panel.APARATOS || destino == Destino.MOVIL) { nav.alternar(Panel.APARATOS) }
+                BotonIcono(otro?.let { iconoAparato(it.aparato) } ?: Iconos.Aparatos, "Aparatos", activo = nav.panel == Panel.APARATOS || otro != null) { nav.alternar(Panel.APARATOS) }
                 Volumen()
                 BotonIcono(Iconos.Ampliar, "Reproductor grande", habilitado = c != null) { nav.reproductor = true }
             }
         }
         // Dónde suena, cuando no es solo aquí: como el aviso verde de Spotify.
-        if (destino == Destino.MOVIL && conexion == Conexion.CONECTADO) Row(
+        otro?.let { o -> Row(
             Modifier.fillMaxWidth().height(26.dp).then(if (esCristal) Modifier.padding(horizontal = 24.dp) else Modifier.background(Paleta.Primario)).clickable { nav.panel = Panel.APARATOS }.padding(horizontal = 18.dp),
             horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically,
         ) {
             val color = if (esCristal) Paleta.Primario else Paleta.SobrePrimario
             Icon(Iconos.VolAlto, null, Modifier.size(15.dp), tint = color); Spacer(Modifier.width(6.dp))
-            Text("Escuchando en ${movil?.nombre ?: "el móvil"}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = color)
-        }
+            Text("Escuchando en ${o.nombre}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = color)
+        } }
     }
 }
 

@@ -10,10 +10,10 @@ import dev.arranque.musica.red.ListaConCanciones
 import dev.arranque.musica.red.ListaRed
 import dev.arranque.musica.red.MandoRed
 import dev.arranque.musica.red.RutasMando
-import dev.arranque.musica.red.EstadoMovilRed
 import dev.arranque.musica.red.EstadoTeleRed
 import dev.arranque.musica.red.OrdenRed
-import dev.arranque.musica.red.RutasMovil
+import dev.arranque.musica.red.RutasSesion
+import dev.arranque.musica.red.SesionRed
 import dev.arranque.musica.red.PeticionEmparejar
 import dev.arranque.musica.red.RespuestaEmparejar
 import dev.arranque.musica.red.TransicionRed
@@ -72,14 +72,22 @@ class ClienteMovil(val base: String, private val token: String?) {
         abrir(RutasMando.ESTADO_TELE, json.encodeToString(EstadoTeleRed.serializer(), e), 10_000)
     }
 
-    /** Lo que suena en el móvil, en cuanto cambie respecto a `desde` o tras `esperaMs`. Null si el móvil no está actualizado (404). */
-    fun movil(desde: Long, esperaMs: Long): EstadoMovilRed? = siExiste {
-        pedir(RutasMovil.ESTADO + "?desde=$desde&espera=$esperaMs", EstadoMovilRed.serializer(), lectura = (esperaMs + 15_000).toInt())
+    /** La sesión de todos los aparatos, en cuanto cambie respecto a `desde` o tras `esperaMs`. Null si el móvil no está actualizado (404). */
+    fun sesion(desde: Long, esperaMs: Long): SesionRed? = siExiste {
+        pedir(RutasSesion.SESION + "?desde=$desde&espera=$esperaMs", SesionRed.serializer(), lectura = (esperaMs + 15_000).toInt())
     }
 
-    /** Le pide algo al reproductor del móvil. */
-    fun ordenar(o: OrdenRed) {
-        abrir(RutasMovil.ORDEN, json.encodeToString(OrdenRed.serializer(), o), 10_000)
+    /** Le pide algo a un aparato de la sesión (el móvil se lo hace llegar). */
+    fun ordenar(para: String, o: OrdenRed) {
+        abrir(RutasSesion.ORDEN + "?para=" + codificar(para), json.encodeToString(OrdenRed.serializer(), o), 10_000)
+    }
+
+    /** Pasa lo que suena al aparato `a`. false si allí no se puede oír. */
+    fun pasar(a: String): Boolean = try {
+        abrir(RutasSesion.PASAR + "?a=" + codificar(a), "", 10_000)
+        true
+    } catch (e: ErrorMovil) {
+        if (e.codigo == 409) false else throw e
     }
 
     /** URL de la portada (JPEG); se pide con [cabeceras]. */

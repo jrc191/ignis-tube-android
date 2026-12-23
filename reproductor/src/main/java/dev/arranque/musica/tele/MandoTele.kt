@@ -2,6 +2,7 @@ package dev.arranque.musica.tele
 
 import android.content.Context
 import android.os.Build
+import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.player.MotorMusica
 import dev.arranque.musica.presentation.ContenedorMusica
@@ -9,12 +10,15 @@ import dev.arranque.musica.red.CancionMando
 import dev.arranque.musica.red.EstadoTeleRed
 import dev.arranque.musica.red.MandoReproductor
 import dev.arranque.musica.red.OrdenRed
+import dev.arranque.musica.tube.Aparatos
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -22,11 +26,12 @@ import java.io.IOException
 import java.util.UUID
 
 /**
- * Ignis Tube TV como altavoz del móvil: mientras la app está abierta, pide al móvil emparejado sus órdenes (esperando a
- * que haya alguna) y las hace con el reproductor de la tele; y cada pocos segundos le cuenta qué suena, para que el móvil
- * lo enseñe y pueda manejarlo.
+ * Ignis Tube TV en la sesión que lleva el móvil. Mientras la app está abierta:
+ *  - pide al móvil emparejado las órdenes para la tele (esperando a que haya alguna) y las hace con su reproductor ([escuchar]);
+ *  - le cuenta qué suena aquí ([contar]);
+ *  - sigue la sesión ([seguir]), para enseñar y manejar lo que suena en el móvil o en el PC.
  */
-internal object MandoTele {
+internal object MandoTele : Aparatos.Via {
     private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val contarYa = Channel<Unit>(Channel.CONFLATED)
     @Volatile private var iniciado = false
@@ -41,7 +46,50 @@ internal object MandoTele {
         id = prefs.getString("id", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("id", it).apply() }
         ambito.launch { escuchar() }
         ambito.launch { contar() }
+        ambito.launch { seguir() }
+        // De una en una y en orden.
+        ambito.launch { for ((para, o) in ordenes) try { cliente()?.ordenar(para, o) } catch (_: IOException) {} }
+        // Lo que se toca en la tele se cuenta enseguida: los demás aparatos lo están viendo.
+        ambito.launch(Dispatchers.Main) {
+            MotorMusica.obtener(app).estado.map { listOf(it.actual?.id, it.reproduciendo, it.cola.size, it.aleatorio, it.repetir) }.distinctUntilChanged().collect { contarYa.trySend(Unit) }
+        }
     }
+
+    // ---------- La sesión ----------
+
+    private val ordenes = Channel<Pair<String, OrdenRed>>(Channel.UNLIMITED)
+
+    override val yo: String get() = id
+    override fun ordenar(para: String, orden: OrdenRed) { ordenes.trySend(para to orden) }
+    override suspend fun pasar(a: String): Boolean = withContext(Dispatchers.IO) { try { cliente()?.pasar(a) == true } catch (_: IOException) { false } }
+    override fun ver(c: CancionMando): Cancion? = c.aDominio(Tele.emparejado.value?.base)
+    private fun cliente(): ClienteMovil? = Tele.emparejado.value?.let { ClienteMovil(it.base, it.token) }
+
+    private suspend fun seguir() {
+        var desde = -1L
+        var base: String? = null
+        var fallos = 0
+        while (true) {
+            val e = Tele.emparejado.value
+            if (e == null) { Aparatos.desconectar(); delay(5_000); continue }
+            if (e.base != base) { base = e.base; desde = -1 }
+            try {
+                val s = ClienteMovil(e.base, e.token).sesion(desde, if (desde < 0) 0 else ESPERA_MS)
+                // Un móvil sin actualizar: la tele va por su cuenta, como antes.
+                if (s == null) { Aparatos.desconectar(); delay(60_000); continue }
+                desde = s.seq
+                fallos = 0
+                Aparatos.publicar(this, s)
+            } catch (_: IOException) {
+                // Un corte corto no deshace la sesión.
+                if (++fallos > 2) Aparatos.desconectar()
+                desde = -1
+                delay(3_000)
+            }
+        }
+    }
+
+    // ---------- Lo que suena aquí ----------
 
     private suspend fun escuchar() {
         var desde = -1L
@@ -87,7 +135,7 @@ internal object MandoTele {
                 motor.estado.value
             }
             val actual = estado.actual
-            val (trozo, indiceTrozo) = dev.arranque.musica.red.ColaTele.trozo(estado.cola.map(CancionMando::de), estado.indice)
+            val (trozo, indiceTrozo) = dev.arranque.musica.red.ColaTele.trozo(estado.cola, estado.indice).let { (t, i) -> t.map(CancionMando::de) to i }
             val firma = dev.arranque.musica.red.ColaTele.firma(trozo)
             val ahora = System.currentTimeMillis()
             val conCola = firma != firmaEnviada || ahora - enviadaMs > dev.arranque.musica.red.ColaTele.REPETIR_MS

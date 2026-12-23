@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
 
-class MandoMovilTest {
+class MandoReproductorTest {
     private fun c(n: Int) = cancionEnLinea("video%06d".format(n), "Canción $n", listOf("Artista"), null, 200_000)
     private val cola = (0 until 5).map(::c)
     private val llamadas = ArrayList<String>()
@@ -68,11 +68,11 @@ class MandoMovilTest {
 
     @Test fun elEstadoDiceDondeEmpiezaElTrozo() {
         val larga = (0 until 100).map(::c)
-        val e = MandoReproductor.estado(EstadoReproductor(cola = larga, indice = 60, repetir = Repetir.TODO), 7, 40, null)
+        val e = MandoReproductor.estado(EstadoReproductor(cola = larga, indice = 60, repetir = Repetir.TODO), 40)
         assertEquals(larga[60].id, e.cancion?.id)
         assertEquals(60, e.desdeCola + e.indiceCola)
         assertEquals(Repetir.TODO, MandoReproductor.repetirDe(e.repetir))
-        assertEquals(e, ContratoRed.json.decodeFromString(EstadoMovilRed.serializer(), ContratoRed.json.encodeToString(EstadoMovilRed.serializer(), e)))
+        assertEquals(e, ContratoRed.json.decodeFromString(EstadoAparatoRed.serializer(), ContratoRed.json.encodeToString(EstadoAparatoRed.serializer(), e)))
     }
 
     @Test fun elAvanceNormalNoEsUnCambioPeroUnSaltoSi() {

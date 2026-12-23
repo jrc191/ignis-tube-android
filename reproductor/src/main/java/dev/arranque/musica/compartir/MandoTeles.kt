@@ -52,12 +52,14 @@ object MandoTeles {
         }
     }
 
-    fun recibir(e: EstadoTeleRed) {
+    /** Apunta lo que cuenta una tele y lo devuelve con su cola. */
+    fun recibir(e: EstadoTeleRed): Tele {
         _teles.update { m ->
             // Sin cola en el aviso: sigue la de antes si es la misma (misma firma); si no, aún no se sabe.
             val antes = m[e.tele]
             val cola = e.cola ?: antes?.cola?.takeIf { antes.estado.firmaCola == e.firmaCola }.orEmpty()
             m + (e.tele to Tele(e.copy(cola = null), System.currentTimeMillis(), cola))
         }
+        return _teles.value.getValue(e.tele)
     }
 }

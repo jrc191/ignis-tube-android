@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -198,6 +199,13 @@ fun rememberSalidaActual(elegida: Int?): SalidaAudio? {
     return actual
 }
 
+/** Ignis Tube: el otro aparato en el que se está escuchando, o null si es este. */
+@Composable
+internal fun rememberOtroAparato(): dev.arranque.musica.red.AparatoRed? {
+    val vista by dev.arranque.musica.tube.Aparatos.vista.collectAsState()
+    return dev.arranque.musica.tube.Aparatos.otro(vista)
+}
+
 /** Hoja para elegir por dónde suena. Arriba, por dónde suena ahora, y abajo el volumen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -205,6 +213,7 @@ internal fun HojaSalida(seleccion: Int?, alElegir: (Int?) -> Unit, alCerrar: () 
     val ctx = LocalContext.current
     val audio = remember { ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val actual = rememberSalidaActual(seleccion)
+    val enOtro = rememberOtroAparato() != null
     // Se vuelve a leer cuando cambia la actual: al conectar unos auriculares con la hoja abierta, aparecen.
     val dispositivos = remember(actual) { salidas(audio) }
     fun masOpciones() {
@@ -215,6 +224,9 @@ internal fun HojaSalida(seleccion: Int?, alElegir: (Int?) -> Unit, alCerrar: () 
     Hoja(onDismissRequest = alCerrar, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         TituloHoja(if (esEscena) "Conectar" else "Salida de audio")
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            // Ignis Tube: los demás aparatos van primero. Si suena en otro, lo de por dónde sale aquí no viene al caso.
+            dev.arranque.musica.tube.FilasAparatos(alCerrar)
+            if (enOtro) { Spacer(Modifier.height(24.dp)); return@Column }
             if (actual != null) Row(
                 Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp).fillMaxWidth().clip(RoundedCornerShape(if (esEscena) 8.dp else 20.dp)).background(Paleta.Texto.copy(alpha = 0.07f)).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -244,12 +256,13 @@ internal fun HojaSalida(seleccion: Int?, alElegir: (Int?) -> Unit, alCerrar: () 
 @Composable
 internal fun BotonSalidaEscena(elegida: Int?, modifier: Modifier = Modifier, alPulsar: () -> Unit) {
     val s = rememberSalidaActual(elegida)
-    val externa = s?.externa == true
+    val otro = rememberOtroAparato()
+    val externa = otro != null || s?.externa == true
     Row(
         modifier.height(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Salida de audio", onClick = alPulsar).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (s != null) iconoSalida(s.tipo) else Iconos.Altavoz, "Salida de audio", Modifier.size(24.dp), tint = if (externa) Paleta.Primario else Color.White)
-        if (externa) Text(s!!.nombre, Modifier.padding(start = 10.dp).weight(1f, fill = false), fontSize = 13.sp, color = Paleta.Primario, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(if (otro != null) dev.arranque.musica.tube.iconoAparato(otro.aparato) else if (s != null) iconoSalida(s.tipo) else Iconos.Altavoz, "Salida de audio", Modifier.size(24.dp), tint = if (externa) Paleta.Primario else Color.White)
+        if (externa) Text(otro?.nombre ?: s!!.nombre, Modifier.padding(start = 10.dp).weight(1f, fill = false), fontSize = 13.sp, color = Paleta.Primario, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

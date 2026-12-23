@@ -93,7 +93,20 @@ class MusicaActivity : ComponentActivity() {
     }
 
     @android.annotation.SuppressLint("RestrictedApi")
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = Intro.tecla(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = Intro.tecla(event) || volumenDelOtro(event) || super.dispatchKeyEvent(event)
+
+    /** Ignis Tube: con la música en otro aparato, los botones de volumen cambian el de allí. */
+    private fun volumenDelOtro(event: android.view.KeyEvent): Boolean {
+        val paso = when (event.keyCode) {
+            android.view.KeyEvent.KEYCODE_VOLUME_UP -> 5
+            android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> -5
+            else -> return false
+        }
+        val rep = ContenedorMusica.existente()?.reproductor ?: return false
+        val v = rep.otro?.estado?.volumen ?: return false
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) rep.volumenDelOtro(v + paso)
+        return true
+    }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)

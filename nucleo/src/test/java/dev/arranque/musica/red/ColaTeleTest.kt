@@ -25,7 +25,7 @@ class ColaTeleTest {
 
     @Test fun sinNadaQueSuene() {
         assertTrue(ColaTele.trozo(cola(5), -1).first.isEmpty())
-        assertEquals(-1, ColaTele.trozo(emptyList(), 0).second)
+        assertEquals(-1, ColaTele.trozo(emptyList<CancionMando>(), 0).second)
     }
 
     @Test fun laFirmaCambiaConLaCola() {

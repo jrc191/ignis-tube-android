@@ -1,7 +1,7 @@
 # Windows
 
 La app de Windows hace lo mismo que la del móvil con ratón y teclado: YouTube Music, tu música local, letra, videoclip,
-ecualizador y los tres estilos. Y las dos se manejan entre sí.
+ecualizador y los tres estilos. Y todos tus aparatos se manejan entre sí.
 
 ## Instalar
 
@@ -18,17 +18,24 @@ avisar de que no conoce al editor: **Más información → Ejecutar de todas for
 Solo hace falta una vez, con los dos en la misma Wi-Fi. Después se encuentran solos al abrir Ignis Tube en el móvil. Si no sale,
 **Escribir la dirección** acepta la que enseña el móvil.
 
-## Manejar uno desde el otro
+## Una sola sesión en todos los aparatos
 
-| Desde el PC | Desde el móvil |
+El móvil, el PC y la tele emparejados con el mismo móvil forman una sola sesión: **suena en uno y los demás lo enseñan y lo
+manejan**. No hay que elegir nada: si pones algo en la tele, sale en el PC y en el móvil, y desde los tres se puede pausar, cambiar
+de canción, buscar, poner otra lista o tocar la cola.
+
+| Para pasar la música a otro aparato | Dónde |
 |---|---|
-| **Aparatos** dice qué suena en cada uno | Encima del mini reproductor sale lo que suena en el PC |
-| Elegir el móvil le pasa la música por donde iba | **Reproducir en** tu PC se la pasa |
-| Con el móvil elegido, todo lo que pongas suena allí | Con **Poner aquí la música**, lo que elijas suena en el PC |
-| Su cola se ve, se ordena y se salta en ella; también el volumen | Al tocar la barra se abre el mando, con la cola y el volumen |
+| En el PC | **Aparatos**, abajo a la derecha |
+| En el móvil | **Reproducir en…**, encima del mini reproductor, o el botón de salida del reproductor |
+| En la tele | El botón **Dónde suena** del reproductor |
 
+- Sigue en la misma canción y el mismo punto, y el aparato de antes se calla. También si pones algo directamente en otro.
+- Con la música en el PC, los botones de volumen del móvil cambian el del PC. El de la tele se cambia con su mando.
+- El móvil lleva la sesión: tiene que estar en la misma Wi-Fi y compartiendo. Sin él, cada aparato va por su cuenta.
+- Tras 10 minutos en pausa, la sesión se suelta y lo siguiente suena donde lo pongas.
 - La biblioteca y las listas del móvil salen en **Biblioteca → En tu móvil** y suenan por tu Wi-Fi.
-- Los archivos que solo están en el PC no se pueden oír en el móvil: se saltan con un aviso.
+- Los archivos que solo están en el PC no se pueden oír en los demás: se saltan con un aviso.
 - El móvil deja de compartir tras 30 minutos sin que suene nada en ninguno. Vuelve al abrir la app.
 
 ## Atajos
