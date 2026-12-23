@@ -5,10 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import dev.arranque.musica.domain.Cancion
@@ -41,17 +38,20 @@ fun FondoReproductor(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel
 @Composable
 fun CapaVideoclip(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, videoclip: String?, modifier: Modifier = Modifier, alVerse: (Boolean) -> Unit = {}) {
     if (videoclip != null) androidx.compose.runtime.key(videoclip) {
-        // Algunos «vídeos» son una imagen quieta con el audio: se sabe comparando sus fotogramas, y entonces no se ponen.
-        // De paso se miden sus franjas negras, para que el vídeo llene su sitio sin ellas.
-        var franjas by remember { mutableStateOf(Franjas.NINGUNA) }
-        val conMovimiento by produceState(false) {
-            val fotogramas = coroutineScope { ReglasVideo.fotogramas(videoclip).map { async { imagenApaisada(it) } }.awaitAll() }.filterNotNull()
-            franjas = withContext(Dispatchers.Default) { FranjasVideo.medir(fotogramas.map { puntos(it, 320, 180) }, 320, 180) }
-            value = !withContext(Dispatchers.Default) { ReglasVideo.imagenFija(fotogramas.map { puntos(it, 16, 9) }) }
-            if (!value) EstadoVideo.texto = "El vídeo de «${c.titulo}» es una imagen fija: queda la portada"
-        }
-        if (conMovimiento) VideoFondo(videoclip, c, e.reproduciendo, e.duracionMs, e.velocidad, { rep.refrescar(); rep.estado.value.posicionMs }, modifier, franjas, alVerse)
+        val franjas by produceState<Franjas?>(null) { value = franjasSiSeMueve(videoclip, c) }
+        franjas?.let { VideoFondo(videoclip, c, e.reproduciendo, e.duracionMs, e.velocidad, { rep.refrescar(); rep.estado.value.posicionMs }, modifier, it, alVerse) }
     }
+}
+
+/**
+ * Las franjas negras del videoclip, para que llene su sitio sin ellas; null si no se debe poner. Algunos «vídeos» son una
+ * imagen quieta con el audio: se sabe comparando sus fotogramas.
+ */
+internal suspend fun franjasSiSeMueve(videoclip: String, c: Cancion): Franjas? {
+    val fotogramas = coroutineScope { ReglasVideo.fotogramas(videoclip).map { async { imagenApaisada(it) } }.awaitAll() }.filterNotNull()
+    return withContext(Dispatchers.Default) {
+        if (ReglasVideo.imagenFija(fotogramas.map { puntos(it, 16, 9) })) null else FranjasVideo.medir(fotogramas.map { puntos(it, 320, 180) }, 320, 180)
+    }.also { if (it == null) EstadoVideo.texto = "El vídeo de «${c.titulo}» es una imagen fija: queda la portada" }
 }
 
 /** El brillo de la imagen en `ancho` × `alto` puntos, para comparar fotogramas y medir franjas. */
