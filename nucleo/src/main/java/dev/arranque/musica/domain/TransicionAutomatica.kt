@@ -4,7 +4,8 @@ package dev.arranque.musica.domain
  * La transición «Automática» de las mezclas («Reproducir mezclada», «Mezclar» en la cola y el editor), como la de
  * Spotify pero por reglas: según encajen la tonalidad (rueda Camelot) y el tempo, elige estilo y duración en compases.
  * Con el pulso analizado, la mezcla empieza en un compás: al empezar el outro de la que se va (o a tiempo de acabar
- * donde deja de sonar) y la que entra lo hace en su primer compás. Sin pulso, al final, antes del silencio. Kotlin puro.
+ * donde deja de sonar) y la que entra lo hace en su primer compás. Sin pulso, al final, antes del silencio. Con las letras de
+ * las dos, además, se mueve o se acorta para que no canten a la vez ([MezclaSinPisar]). Kotlin puro.
  */
 object TransicionAutomatica {
     /** La transición elegida y por qué, en palabras (se enseña en el editor). */
@@ -14,9 +15,9 @@ object TransicionAutomatica {
      * null si de alguna de las dos no se sabe ni el tempo ni la tonalidad: entonces se usa el fundido de Ajustes.
      * `duracionDeMs` es lo que dura la canción que se va (para el silencio del final; 0 si no se sabe). Con
      * `igualarTempo` (y una diferencia de tempo que se pueda igualar, ver [IgualarTempo]), las mezclas largas aguantan
-     * más diferencia: los golpes no se separan.
+     * más diferencia: los golpes no se separan. `vozDe` y `vozA`: cuándo se canta en cada una (null si no se sabe).
      */
-    fun elegir(de: AnalisisCancion?, a: AnalisisCancion?, duracionDeMs: Long, igualarTempo: Boolean = false): Eleccion? {
+    fun elegir(de: AnalisisCancion?, a: AnalisisCancion?, duracionDeMs: Long, igualarTempo: Boolean = false, vozDe: Voces? = null, vozA: Voces? = null): Eleccion? {
         val bd = de?.bpm; val ba = a?.bpm
         val cd = de?.camelot; val ca = a?.camelot
         val tempoConocido = bd != null && ba != null
@@ -92,6 +93,18 @@ object TransicionAutomatica {
             fin != null -> ", antes del silencio del final"
             else -> ""
         }
-        return Eleccion(t, motivo + donde + if (conPulso && salida != null) ", cuadrada al compás" else "")
+        val normal = Eleccion(t, motivo + donde + if (conPulso && salida != null) ", cuadrada al compás" else "")
+        if (vozDe == null || vozA == null || duracionDeMs <= 0L) return normal
+        val r = MezclaSinPisar.ajustar(
+            t, vozDe, vozA, fin ?: duracionDeMs, puedenRimar = clave <= 1 && (igualado || tempo <= 1.5) && tempoConocido && claveConocida,
+            compasMs = de?.compasMs?.takeIf { conPulso }, compasCerca = { ms -> if (conPulso) de?.compasCerca(ms, antes = true) else null },
+        )
+        return when (r.cambio) {
+            MezclaSinPisar.Cambio.NINGUNO -> normal
+            MezclaSinPisar.Cambio.RIMAN -> Eleccion(r.transicion, normal.motivo + "; los versos que coinciden riman")
+            MezclaSinPisar.Cambio.RETRASADA -> Eleccion(r.transicion, "$motivo, cuando ya no se pisan las voces")
+            MezclaSinPisar.Cambio.ACORTADA -> Eleccion(r.transicion, "$motivo, acortado para que no se pisen las voces")
+            MezclaSinPisar.Cambio.SIN_MEZCLA -> Eleccion(r.transicion, "Las dos cantan justo en el cambio: la siguiente entra cuando acaba esta")
+        }
     }
 }

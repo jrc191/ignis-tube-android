@@ -71,6 +71,24 @@ class ContenedorMusica private constructor(private val contexto: Context) {
     val cargarLetra = CargarLetra(biblioteca)
     val buscarLetraEnLinea = BuscarLetraEnLinea(biblioteca, dev.arranque.musica.data.LetrasEnCadena(listOf(LrcLib(), dev.arranque.musica.data.NetEase(), dev.arranque.musica.data.LyricsOvh())))
     val guardarLetra = GuardarLetraPropia(biblioteca)
+    private val buscandoLetras = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * La letra guardada o, si se buscan solas, la que haya en línea (una vez por canción): la mezcla la necesita antes de que
+     * suene la canción, y así ya está al llegar a ella.
+     */
+    suspend fun letraLista(c: Cancion): dev.arranque.musica.domain.Letra? {
+        cargarLetra(c)?.let { return it }
+        if (!Ajustes.letraAutomatica) return null
+        return buscandoLetras.withLock {
+            cargarLetra(c) ?: run {
+                if (biblioteca.letraYaBuscada(c.id)) return@withLock null
+                val hay = try { buscarLetraEnLinea(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { return@withLock null }
+                biblioteca.marcarLetraBuscada(c.id)
+                if (hay) cargarLetra(c) else null
+            }
+        }
+    }
     val reproducir = ReproducirCanciones(reproductor)
     val gestionarListas = GestionarListas(listas)
     val estadisticas: EstadisticasRepositorio = repo
@@ -129,6 +147,7 @@ class ContenedorMusica private constructor(private val contexto: Context) {
         (reproductor as MotorMusica).registro = repo
         reproductor.analisis = repo
         reproductor.transiciones = repo
+        reproductor.letras = ::letraLista
         // Lo que suena (cola, mini reproductor, notificación) refleja siempre las etiquetas actuales de la biblioteca.
         ambito.launch { biblioteca.canciones.collect { reproductor.actualizarCanciones(it) } }
         // Ignis Tube: las de YouTube que suenan se guardan (sin salir en la biblioteca) para que cuenten en las
@@ -824,6 +843,8 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     fun ondaYaHecha(cancion: Cancion, desdeMs: Long, duracionMs: Long, porSegundo: Int) = c.ondaEnMemoria(cancion, desdeMs, duracionMs, porSegundo)
     suspend fun transicionEntre(deId: String, aId: String) = c.transiciones.entre(deId, aId)
     suspend fun analisisDe(id: String) = c.analisis.guardado(id)
+    /** Cuándo se canta en una canción, por su letra sincronizada; null si no se sabe. */
+    suspend fun vocesDe(cancion: Cancion): dev.arranque.musica.domain.Voces? = dev.arranque.musica.domain.Voces.de(c.letraLista(cancion), cancion.duracionMs)
     fun preescuchar(de: Cancion, a: Cancion, t: dev.arranque.musica.domain.Transicion) = c.reproductor.preescuchar(de, a, t)
     fun detenerPreescucha() = c.reproductor.detenerPreescucha()
 

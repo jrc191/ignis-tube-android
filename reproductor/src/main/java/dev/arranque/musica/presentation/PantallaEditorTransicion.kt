@@ -121,6 +121,8 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
     val preescucha by rep.preescucha.collectAsState()
     val datosDe by produceState<AnalisisCancion?>(null, de.id) { value = rep.analisisDe(de.id) }
     val datosA by produceState<AnalisisCancion?>(null, a.id) { value = rep.analisisDe(a.id) }
+    val vozDe by produceState<dev.arranque.musica.domain.Voces?>(null, de.id) { value = rep.vocesDe(de) }
+    val vozA by produceState<dev.arranque.musica.domain.Voces?>(null, a.id) { value = rep.vocesDe(a) }
     val porDefectoMs = (audio.fundidoSeg.takeIf { it > 0 } ?: 8) * 1000L
 
     var auto by remember { mutableStateOf(guardada == null) }
@@ -138,8 +140,8 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
         curvas.takeIf { estilo == EstiloTransicion.PERSONALIZADA },
     )
     // La automática de las mezclas (por tempo y tonalidad); sin análisis, el fundido de Ajustes.
-    val automatica = remember(datosDe, datosA, audio.igualarTempo) {
-        dev.arranque.musica.domain.TransicionAutomatica.elegir(datosDe, datosA, de.duracionMs, audio.igualarTempo)
+    val automatica = remember(datosDe, datosA, audio.igualarTempo, vozDe, vozA) {
+        dev.arranque.musica.domain.TransicionAutomatica.elegir(datosDe, datosA, de.duracionMs, audio.igualarTempo, vozDe, vozA)
     }
     val vista = propuesta ?: automatica?.transicion ?: Transicion(EstiloTransicion.FUNDIDO, porDefectoMs.toInt() / 1000, duracionMs = porDefectoMs)
     val curvasVista = vista.curvasEfectivas()
