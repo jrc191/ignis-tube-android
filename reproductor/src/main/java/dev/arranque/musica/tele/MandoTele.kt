@@ -2,14 +2,13 @@ package dev.arranque.musica.tele
 
 import android.content.Context
 import android.os.Build
-import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.player.MotorMusica
 import dev.arranque.musica.presentation.ContenedorMusica
 import dev.arranque.musica.red.CancionMando
 import dev.arranque.musica.red.EstadoTeleRed
+import dev.arranque.musica.red.MandoReproductor
 import dev.arranque.musica.red.OrdenRed
-import dev.arranque.musica.red.TipoOrden
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,22 +68,10 @@ internal object MandoTele {
 
     private suspend fun aplicar(o: OrdenRed, base: String) {
         val motor = MotorMusica.obtener(app)
-        when (o.tipoOrden) {
-            TipoOrden.REPRODUCIR -> {
-                // Las del móvil, como están en la biblioteca de la tele (con su formato); si no, desde lo que mandó.
-                val biblioteca = ContenedorMusica.existente()?.biblioteca?.canciones?.let { f -> withTimeoutOrNull(3_000) { f.first() } }.orEmpty().associateBy { it.id }
-                val lista: List<Cancion> = o.canciones.mapNotNull { m -> if (m.videoId == null) biblioteca[m.id] ?: m.aDominio(base) else m.aDominio(base) }
-                if (lista.isEmpty()) return
-                motor.reproducir(lista, o.indice.coerceIn(0, lista.lastIndex))
-                if (o.ms > 0) motor.buscar(o.ms)
-            }
-            TipoOrden.ALTERNAR -> motor.alternar()
-            TipoOrden.PAUSAR -> if (motor.estado.value.reproduciendo) motor.alternar()
-            TipoOrden.SIGUIENTE -> motor.siguiente()
-            TipoOrden.ANTERIOR -> motor.anterior()
-            TipoOrden.BUSCAR -> motor.buscar(o.ms)
-            null -> Unit   // una orden de una versión más nueva del móvil
-        }
+        // Las del móvil, como están en la biblioteca de la tele (con su formato); si no, desde lo que mandó.
+        val biblioteca = if (o.canciones.none { it.videoId == null }) emptyMap()
+        else ContenedorMusica.existente()?.biblioteca?.canciones?.let { f -> withTimeoutOrNull(3_000) { f.first() } }.orEmpty().associateBy { it.id }
+        MandoReproductor.aplicar(o, motor, { m -> if (m.videoId == null) biblioteca[m.id] ?: m.aDominio(base) else m.aDominio(base) })
     }
 
     private suspend fun contar() {
@@ -115,6 +102,8 @@ internal object MandoTele {
                         duracionMs = estado.duracionMs,
                         uri = actual?.uri?.takeIf { it.startsWith(UriEnLinea.ESQUEMA) },
                         cola = if (conCola) trozo else null, indiceCola = indiceTrozo, firmaCola = firma,
+                        desdeCola = if (indiceTrozo < 0) 0 else estado.indice - indiceTrozo,
+                        aleatorio = estado.aleatorio, repetir = estado.repetir.name,
                     ),
                 )
                 if (conCola) { firmaEnviada = firma; enviadaMs = ahora }

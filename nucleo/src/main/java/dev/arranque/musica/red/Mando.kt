@@ -17,8 +17,14 @@ object RutasMando {
     const val ESTADO_TELE = "/v1/tele/estado"
 }
 
-/** Qué se le pide a la tele. */
-enum class TipoOrden { REPRODUCIR, ALTERNAR, PAUSAR, SIGUIENTE, ANTERIOR, BUSCAR }
+/**
+ * Qué se le pide al otro aparato (la tele, el PC o el móvil). Las de la segunda línea llegaron con la app de Windows: quien
+ * no las conozca las ignora.
+ */
+enum class TipoOrden {
+    REPRODUCIR, ALTERNAR, PAUSAR, SIGUIENTE, ANTERIOR, BUSCAR,
+    SALTAR, QUITAR, MOVER, ANADIR, ALEATORIO, REPETIR, VOLUMEN,
+}
 
 /**
  * Una canción mandada a la tele: si es de YouTube Music, su `videoId` (la tele la pide a YouTube); si no, es del móvil y
@@ -56,6 +62,15 @@ data class OrdenRed(
     val canciones: List<CancionMando> = emptyList(),
     val indice: Int = 0,
     val ms: Long = 0,
+    /** MOVER: a dónde va. ANADIR: 0 = al final, 1 = detrás de la que suena. ALEATORIO: 0 o 1. VOLUMEN: de 0 a 100. */
+    val valor: Int = 0,
+    /**
+     * La canción a la que apunta `indice` (SALTAR, QUITAR, MOVER): si la cola cambió mientras llegaba la orden, se busca por
+     * ella en vez de tocar otra.
+     */
+    val cancionId: String? = null,
+    /** REPETIR: el nombre de [dev.arranque.musica.domain.Repetir]. */
+    val texto: String? = null,
 ) {
     val tipoOrden: TipoOrden? get() = TipoOrden.entries.firstOrNull { it.name == tipo }
 }
@@ -82,7 +97,20 @@ data class EstadoTeleRed(
     val cola: List<CancionMando>? = null,
     val indiceCola: Int = -1,
     val firmaCola: Int = 0,
-)
+    /** Posición en su cola de la primera canción del trozo: con ella se le puede pedir que salte, quite o mueva. */
+    val desdeCola: Int = 0,
+    val aleatorio: Boolean = false,
+    val repetir: String = "NO",
+    /** De 0 a 100, o null si no deja cambiarlo desde fuera. */
+    val volumen: Int? = null,
+    /** Qué es: «tele» o «pc». */
+    val aparato: String = APARATO_TELE,
+) {
+    companion object {
+        const val APARATO_TELE = "tele"
+        const val APARATO_PC = "pc"
+    }
+}
 
 /** La cola de la tele que se cuenta al móvil: no entera (puede ser muy larga), sino lo que rodea a la que suena. */
 object ColaTele {
@@ -110,8 +138,13 @@ class ColaOrdenes(private val max: Int = 50) {
     private var seq = 0L
 
     @Synchronized
-    fun poner(tipo: TipoOrden, canciones: List<CancionMando> = emptyList(), indice: Int = 0, ms: Long = 0): OrdenRed {
-        val o = OrdenRed(++seq, tipo.name, canciones, indice, ms)
+    fun poner(tipo: TipoOrden, canciones: List<CancionMando> = emptyList(), indice: Int = 0, ms: Long = 0): OrdenRed =
+        poner(OrdenRed(0, tipo.name, canciones, indice, ms))
+
+    /** La orden tal cual, con el número que le toca. */
+    @Synchronized
+    fun poner(orden: OrdenRed): OrdenRed {
+        val o = orden.copy(seq = ++seq)
         ordenes.addLast(o)
         while (ordenes.size > max) ordenes.removeFirst()
         return o

@@ -10,7 +10,10 @@ import dev.arranque.musica.red.ListaConCanciones
 import dev.arranque.musica.red.ListaRed
 import dev.arranque.musica.red.MandoRed
 import dev.arranque.musica.red.RutasMando
+import dev.arranque.musica.red.EstadoMovilRed
 import dev.arranque.musica.red.EstadoTeleRed
+import dev.arranque.musica.red.OrdenRed
+import dev.arranque.musica.red.RutasMovil
 import dev.arranque.musica.red.PeticionEmparejar
 import dev.arranque.musica.red.RespuestaEmparejar
 import dev.arranque.musica.red.TransicionRed
@@ -29,7 +32,7 @@ class ErrorMovil(val codigo: Int, mensaje: String) : IOException(mensaje) {
 
 /**
  * Peticiones al móvil según el contrato v1 (`nucleo/red`). Bloquean: se llaman desde `Dispatchers.IO`. `token` es el
- * que dio el móvil al emparejar (null antes de emparejar: solo valen `info` y `emparejar`).
+ * que dio el móvil al emparejar (null antes de emparejar: solo valen `info` y `emparejar`). También lo usa la app de Windows.
  */
 class ClienteMovil(val base: String, private val token: String?) {
     private val json = ContratoRed.json
@@ -67,6 +70,16 @@ class ClienteMovil(val base: String, private val token: String?) {
     /** Cuenta al móvil lo que suena en la tele. */
     fun estado(e: EstadoTeleRed) {
         abrir(RutasMando.ESTADO_TELE, json.encodeToString(EstadoTeleRed.serializer(), e), 10_000)
+    }
+
+    /** Lo que suena en el móvil, en cuanto cambie respecto a `desde` o tras `esperaMs`. Null si el móvil no está actualizado (404). */
+    fun movil(desde: Long, esperaMs: Long): EstadoMovilRed? = siExiste {
+        pedir(RutasMovil.ESTADO + "?desde=$desde&espera=$esperaMs", EstadoMovilRed.serializer(), lectura = (esperaMs + 15_000).toInt())
+    }
+
+    /** Le pide algo al reproductor del móvil. */
+    fun ordenar(o: OrdenRed) {
+        abrir(RutasMovil.ORDEN, json.encodeToString(OrdenRed.serializer(), o), 10_000)
     }
 
     /** URL de la portada (JPEG); se pide con [cabeceras]. */
