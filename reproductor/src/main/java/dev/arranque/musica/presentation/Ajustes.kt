@@ -58,6 +58,7 @@ object Ajustes {
                 if (!prefs.getBoolean("mixes_inicio", true)) add(SeccionInicio.MIXES)
             }
         escaneoAutomatico = prefs.getBoolean("escaneo_auto", true)
+        conectarSolo = prefs.getBoolean("conectar_solo", true)
         analisisAlCargar = prefs.getBoolean("analisis_al_cargar", true)
         letraTamano = prefs.getFloat("letra_tamano", 1f)
         letraDesfaseMs = prefs.getLong("letra_desfase", 0L)
@@ -122,6 +123,8 @@ object Ajustes {
     /** Las partes de Inicio que se han quitado (en el móvil y en la tele, y en todos los estilos). */
     var inicioOcultas by mutableStateOf(emptySet<SeccionInicio>()); private set
     var escaneoAutomatico by mutableStateOf(true); private set
+    /** Compartir con la tele y el PC al abrir la app, si hay alguno emparejado. */
+    var conectarSolo by mutableStateOf(true); private set
     /** Analiza la biblioteca (tempo, tonalidad, final del sonido) mientras el móvil carga. */
     var analisisAlCargar by mutableStateOf(true); private set
     var letraTamano by mutableStateOf(1f); private set
@@ -251,6 +254,7 @@ object Ajustes {
         inicioOcultas = if (visible) inicioOcultas - s else inicioOcultas + s
         prefs.edit().putStringSet("inicio_ocultas", inicioOcultas.mapTo(HashSet()) { it.name }).apply()
     }
+    fun fijarConectarSolo(v: Boolean) { conectarSolo = v; prefs.edit().putBoolean("conectar_solo", v).apply() }
     fun fijarEscaneoAutomatico(v: Boolean) { escaneoAutomatico = v; prefs.edit().putBoolean("escaneo_auto", v).apply() }
     fun fijarAnalisisAlCargar(contexto: Context, v: Boolean) {
         analisisAlCargar = v

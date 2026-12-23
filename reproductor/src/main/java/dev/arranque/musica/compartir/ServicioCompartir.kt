@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.net.Inet4Address
 
-/** Lo que la pantalla «Compartir con la tele» necesita saber del servicio. */
+/** Lo que la pantalla «Tele y PC» necesita saber del servicio. */
 object EstadoCompartir {
     data class Estado(val activo: Boolean = false, val direccion: String? = null, val codigo: String? = null, val error: String? = null)
 
@@ -39,6 +39,15 @@ object EstadoCompartir {
     fun iniciar(contexto: Context) {
         val i = Intent(contexto, ServicioCompartir::class.java)
         try { ContextCompat.startForegroundService(contexto, i) } catch (e: Exception) { mutable.value = Estado(error = "Android no deja empezar a compartir ahora") }
+    }
+
+    /**
+     * Al abrir la app, si hay algún aparato emparejado y no se ha apagado en Ajustes: así el PC y el móvil se encuentran sin tener
+     * que activarlo cada vez. Se para solo cuando no se usa.
+     */
+    fun iniciarSiHayAparatos(contexto: Context) {
+        if (mutable.value.activo || !dev.arranque.musica.presentation.Ajustes.conectarSolo || dev.arranque.musica.tele.Tele.activa) return
+        if (Emparejamiento(contexto).dispositivos().isNotEmpty()) iniciar(contexto)
     }
 
     fun parar(contexto: Context) = contexto.startService(Intent(contexto, ServicioCompartir::class.java).setAction(ServicioCompartir.PARAR))
@@ -141,14 +150,14 @@ class ServicioCompartir : Service() {
 
     private fun crearCanal() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CANAL, "Compartir con la tele", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CANAL, "Compartir con la tele y el PC", NotificationManager.IMPORTANCE_LOW),
         )
     }
 
     private fun notificacion(texto: String) = NotificationCompat.Builder(this, CANAL)
         .setSmallIcon(R.drawable.ic_compartir)
         .setColor(0xFF76F265.toInt())   // acento de la app en el icono y las acciones
-        .setContentTitle("Compartiendo con la tele")
+        .setContentTitle("Conectado con tu tele y tu PC")
         .setContentText(texto)
         .setOngoing(true)
         .setOnlyAlertOnce(true)

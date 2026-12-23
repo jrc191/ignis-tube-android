@@ -6,12 +6,15 @@ import android.net.Uri
 import android.os.Build
 import dev.arranque.musica.data.EtiquetasAudio
 import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.Origen
 import dev.arranque.musica.presentation.ContenedorMusica
 import dev.arranque.musica.red.AnalisisRed
 import dev.arranque.musica.red.BibliotecaRed
+import dev.arranque.musica.red.CancionMando
 import dev.arranque.musica.red.CancionRed
 import dev.arranque.musica.red.ContratoRed
 import dev.arranque.musica.red.ErrorRed
+import dev.arranque.musica.red.EstadoTeleRed
 import dev.arranque.musica.red.InfoServidor
 import dev.arranque.musica.red.LetraRed
 import dev.arranque.musica.red.ListaConCanciones
@@ -64,9 +67,25 @@ class ServidorMusica(
         return indice[id]
     }
 
+    private val mandoMovil by lazy { MandoEsteMovil(contexto, c.reproductor) }
+
+    /**
+     * Si la petición cuenta como usar el servidor. Un PC pregunta sin parar mientras está encendido: solo cuenta si suena algo
+     * en él o aquí. Si no, el móvil no dejaría nunca de compartir y gastaría batería.
+     */
+    private fun esUso(ruta: String, s: IHTTPSession): Boolean {
+        if (ruta == dev.arranque.musica.red.RutasMando.ESTADO_TELE) return false   // lo decide lo que cuente
+        val pc = when (ruta) {
+            dev.arranque.musica.red.RutasMovil.ESTADO -> null
+            dev.arranque.musica.red.RutasMando.MANDO -> MandoTeles.teles.value[s.parameters["tele"]?.firstOrNull()]?.estado?.takeIf { it.aparato == EstadoTeleRed.APARATO_PC } ?: return true
+            else -> return true
+        }
+        return pc?.reproduciendo == true || mandoMovil.sonando
+    }
+
     override fun serve(s: IHTTPSession): Response {
-        ultimaPeticion = System.currentTimeMillis()
         val ruta = s.uri.trimEnd('/')
+        if (esUso(ruta, s)) ultimaPeticion = System.currentTimeMillis()
         return try {
             when {
                 ruta == ContratoRed.Rutas.INFO -> info()
@@ -74,8 +93,14 @@ class ServidorMusica(
                 !autorizado(s) -> error(Response.Status.UNAUTHORIZED, "Hace falta emparejar con el código que muestra el móvil")
                 // Ignis Tube: el móvil como mando de la tele (la tele cuenta qué suena y pide órdenes).
                 ruta == dev.arranque.musica.red.RutasMando.ESTADO_TELE && s.method == Method.POST -> estadoTele(s)
+                // Ignis Tube: el PC como mando de este móvil.
+                ruta == dev.arranque.musica.red.RutasMovil.ORDEN && s.method == Method.POST -> ordenPc(s)
                 s.method != Method.GET -> error(Response.Status.METHOD_NOT_ALLOWED, "Solo GET")
                 ruta == dev.arranque.musica.red.RutasMando.MANDO -> mando(s)
+                ruta == dev.arranque.musica.red.RutasMovil.ESTADO -> ok(
+                    mandoMovil.esperar(s.parameters["desde"]?.firstOrNull()?.toLongOrNull() ?: -1L, s.parameters["espera"]?.firstOrNull()?.toLongOrNull() ?: 0L),
+                    dev.arranque.musica.red.EstadoMovilRed.serializer(),
+                )
                 ruta == ContratoRed.Rutas.CANCIONES -> canciones(s.parameters["desde"]?.firstOrNull())
                 ruta == ContratoRed.Rutas.LISTAS -> ok(runBlocking { c.listas.listas.first() }.map(ListaRed::de), ListSerializer(ListaRed.serializer()))
                 ruta == ContratoRed.Rutas.TRANSICIONES -> ok(
@@ -118,6 +143,14 @@ class ServidorMusica(
         val cuerpo = HashMap<String, String>().also { s.parseBody(it) }["postData"] ?: return error(Response.Status.BAD_REQUEST, "Falta el cuerpo")
         val e = try { json.decodeFromString(dev.arranque.musica.red.EstadoTeleRed.serializer(), cuerpo) } catch (_: Exception) { return error(Response.Status.BAD_REQUEST, "JSON no válido") }
         MandoTeles.recibir(e)
+        if (e.aparato != EstadoTeleRed.APARATO_PC || e.reproduciendo) ultimaPeticion = System.currentTimeMillis()
+        return ok(ErrorRed("ok"), ErrorRed.serializer())
+    }
+
+    private fun ordenPc(s: IHTTPSession): Response {
+        val cuerpo = HashMap<String, String>().also { s.parseBody(it) }["postData"] ?: return error(Response.Status.BAD_REQUEST, "Falta el cuerpo")
+        val o = try { json.decodeFromString(dev.arranque.musica.red.OrdenRed.serializer(), cuerpo) } catch (_: Exception) { return error(Response.Status.BAD_REQUEST, "JSON no válido") }
+        mandoMovil.hacer(o, ::cancion)
         return ok(ErrorRed("ok"), ErrorRed.serializer())
     }
 
@@ -136,8 +169,9 @@ class ServidorMusica(
 
     private fun lista(id: Long?): Response {
         val l = runBlocking { c.listas.listas.first() }.firstOrNull { it.id == id } ?: return error(Response.Status.NOT_FOUND, "No existe esa lista")
-        val ids = runBlocking { c.listas.cancionesDe(l.id).first() }.map { it.id }
-        return ok(ListaConCanciones(ListaRed.de(l), ids), ListaConCanciones.serializer())
+        val canciones = runBlocking { c.listas.cancionesDe(l.id).first() }
+        val deYouTube = canciones.filter { it.origen == Origen.YOUTUBE }.map(CancionMando::de)
+        return ok(ListaConCanciones(ListaRed.de(l), canciones.map { it.id }, deYouTube), ListaConCanciones.serializer())
     }
 
     private fun portada(c: Cancion, lado: Int?): Response {

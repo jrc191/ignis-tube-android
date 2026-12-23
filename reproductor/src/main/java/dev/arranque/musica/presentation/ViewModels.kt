@@ -653,7 +653,7 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         if (dev.arranque.musica.tube.EnTele.reproducir(lista, indice)) return
         desfaseMs.value = 0; c.reproducir(lista, indice)
     }
-    fun alCola(cancion: Cancion, tras: Boolean) = c.reproductor.anadirALaCola(cancion, tras)
+    fun alCola(cancion: Cancion, tras: Boolean) { if (!dev.arranque.musica.tube.EnTele.anadir(cancion, tras)) c.reproductor.anadirALaCola(cancion, tras) }
     fun quitarDeCola(i: Int) = c.reproductor.quitarDeCola(i)
     fun insertarEnCola(i: Int, cancion: Cancion) = c.reproductor.insertarEnCola(i, cancion)
     fun moverEnCola(desde: Int, hasta: Int) = c.reproductor.moverEnCola(desde, hasta)

@@ -71,6 +71,11 @@ class MusicaActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (!dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.compartir.EstadoCompartir.iniciarSiHayAparatos(applicationContext)
+    }
+
     // Se mira cada vez que se vuelve a la app: con la música puesta puede pasar días sin arrancar de cero.
     override fun onResume() {
         super.onResume()

@@ -4,6 +4,7 @@ import dev.arranque.musica.red.CancionMando
 import dev.arranque.musica.red.ColaOrdenes
 import dev.arranque.musica.red.EstadoTeleRed
 import dev.arranque.musica.red.MandoRed
+import dev.arranque.musica.red.OrdenRed
 import dev.arranque.musica.red.TipoOrden
 import dev.arranque.musica.red.teleViva
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,7 +14,7 @@ import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Ignis Tube: el móvil como mando de las teles emparejadas. Guarda las órdenes de cada tele hasta que esta las pide
+ * Ignis Tube: el móvil como mando de las teles y los PC emparejados (aquí, «teles»). Guarda las órdenes de cada tele hasta que esta las pide
  * (la tele espera en [esperar] a que haya alguna) y lo último que contó cada tele de lo que suena.
  */
 object MandoTeles {
@@ -31,7 +32,12 @@ object MandoTeles {
     private fun cola(tele: String) = colas.getOrPut(tele) { ColaOrdenes() }
 
     fun ordenar(tele: String, tipo: TipoOrden, canciones: List<CancionMando> = emptyList(), indice: Int = 0, ms: Long = 0) {
-        cola(tele).poner(tipo, canciones, indice, ms)
+        ordenar(tele, OrdenRed(0, tipo.name, canciones, indice, ms))
+    }
+
+    /** Cualquier orden, también las de la cola y el volumen. */
+    fun ordenar(tele: String, orden: OrdenRed) {
+        cola(tele).poner(orden)
         synchronized(cerrojo) { cerrojo.notifyAll() }
     }
 

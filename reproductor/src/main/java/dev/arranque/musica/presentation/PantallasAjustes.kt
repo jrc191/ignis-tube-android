@@ -161,7 +161,7 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
                 if (alOverlay != null) FilaAjuste(Iconos.Siguiente, "Mini controlador flotante", "Anterior, pausa y siguiente sobre Waze, Google Maps…", alOverlay)
                 FilaAjuste(Iconos.Ecualizador, "Ecualizador", "Presets y ajuste por bandas", alEcualizador)
                 FilaAjuste(Iconos.Estadisticas, "Estadísticas de escucha", if (dev.arranque.musica.tele.Tele.activa) "Lo que más escuchas en esta tele" else "Lo que más escuchas, solo en este móvil", alEstadisticas)
-                if (!dev.arranque.musica.tele.Tele.activa) FilaAjuste(Iconos.Compartir, "Compartir con la tele", "Tu biblioteca en Google TV por la red de casa", alTele)
+                if (!dev.arranque.musica.tele.Tele.activa) FilaAjuste(Iconos.Compartir, "Tele y PC", "Oír tu biblioteca en Google TV y manejar la música del PC, y al revés", alTele)
             }
         }
         // En la tele no hay gestos que enseñar.
@@ -880,8 +880,8 @@ fun PantallaAjustesOverlay() {
 }
 
 /**
- * Ajustes → Compartir con la tele: activa el servidor del móvil, enseña el código de emparejamiento y la dirección, y
- * las teles emparejadas (se pueden quitar).
+ * Ajustes → Tele y PC: activa el servidor del móvil, enseña el código de emparejamiento y la dirección, y
+ * los aparatos emparejados (se pueden quitar).
  */
 @Composable
 fun PantallaAjustesTele() {
@@ -895,13 +895,13 @@ fun PantallaAjustesTele() {
         item {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Paleta.Tonal).padding(20.dp)) {
                 if (estado.activo) {
-                    Text("Código para la tele", color = Paleta.TextoSec)
+                    Text("Código para la tele o el PC", color = Paleta.TextoSec)
                     Text(estado.codigo.orEmpty().chunked(3).joinToString(" "), fontSize = 40.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope)
                     Spacer(Modifier.height(4.dp))
                     Text(estado.direccion?.let { "En la red de casa: $it" } ?: "Conéctate a una red Wi-Fi para compartir", fontSize = 12.sp, color = Paleta.TextoSec)
                 } else {
                     Text("Sin compartir", fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope)
-                    Text("Activa «Compartir con la tele» y escribe en la tele el código que aparecerá aquí", fontSize = 12.sp, color = Paleta.TextoSec)
+                    Text("Activa «Compartir con la tele y el PC» y escribe allí el código que aparecerá aquí", fontSize = 12.sp, color = Paleta.TextoSec)
                 }
             }
         }
@@ -909,19 +909,24 @@ fun PantallaAjustesTele() {
         item {
             Tarjeta {
                 FilaInterruptor(
-                    Iconos.Compartir, "Compartir con la tele",
-                    "La tele reproduce tu biblioteca desde este móvil, solo en tu Wi-Fi y solo si está emparejada. Se para sola tras 30 min sin usarse",
+                    Iconos.Compartir, "Compartir con la tele y el PC",
+                    "Reproducen tu biblioteca desde este móvil y se manejan entre sí, solo en tu Wi-Fi y solo si están emparejados. Se para solo tras 30 min sin usarse",
                     estado.activo,
                 ) { v -> if (v) dev.arranque.musica.compartir.EstadoCompartir.iniciar(ctx) else dev.arranque.musica.compartir.EstadoCompartir.parar(ctx) }
+                FilaInterruptor(
+                    Iconos.Refrescar, "Conectar al abrir la app",
+                    "Si hay algún aparato emparejado, se activa solo cada vez que abres Ignis Tube",
+                    Ajustes.conectarSolo, Ajustes::fijarConectarSolo,
+                )
             }
             estado.error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 12.sp, color = Paleta.Error) }
         }
-        item { Seccion("Teles emparejadas") }
+        item { Seccion("Aparatos emparejados") }
         item {
             Tarjeta {
-                if (teles.isEmpty()) Text("Ninguna todavía", Modifier.padding(16.dp), color = Paleta.TextoSec)
+                if (teles.isEmpty()) Text("Ninguno todavía", Modifier.padding(16.dp), color = Paleta.TextoSec)
                 teles.forEach { t ->
-                    FilaAjuste(Iconos.Borrar, t.nombre, "Emparejada ${hace(t.desde)} · toca para quitarla") {
+                    FilaAjuste(Iconos.Borrar, t.nombre, "Emparejado ${hace(t.desde)} · toca para quitarlo") {
                         emparejamiento.olvidar(t.clave)
                         teles = emparejamiento.dispositivos()
                     }
@@ -930,7 +935,7 @@ fun PantallaAjustesTele() {
         }
         item {
             Text(
-                "Mientras compartes, el móvil mantiene el Wi-Fi despierto y gasta algo más de batería. La música no sale de tu red: la tele la reproduce directamente desde el móvil, sin cuentas ni Internet.",
+                "Mientras compartes, el móvil mantiene el Wi-Fi despierto y gasta algo más de batería. La música no sale de tu red: la tele y el PC la reproducen directamente desde el móvil, sin cuentas ni Internet.",
                 Modifier.padding(16.dp), fontSize = 12.sp, color = Paleta.TextoSec,
             )
         }

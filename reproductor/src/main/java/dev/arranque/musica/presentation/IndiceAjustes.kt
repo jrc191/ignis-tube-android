@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 /** Dónde está cada ajuste. */
 enum class PantallaAjuste(val titulo: String) {
     APARIENCIA("Apariencia"), ANIMACIONES("Apariencia · Animaciones"), LIBRERIA("Librería local"), LETRA("Letra"), SONIDO("Sonido"),
-    FLOTANTE("Mini controlador flotante"), ECUALIZADOR("Ecualizador"), ESTADISTICAS("Estadísticas de escucha"), TELE("Compartir con la tele"),
+    FLOTANTE("Mini controlador flotante"), ECUALIZADOR("Ecualizador"), ESTADISTICAS("Estadísticas de escucha"), TELE("Tele y PC"),
     YOUTUBE("YouTube Music"), NOVEDADES("Novedades"), TUTORIAL("Ayuda"),
 }
 
@@ -113,8 +113,9 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.ECUALIZADOR, "Ecualizador", "Presets, ajuste por bandas, graves y balance"),
     AjusteBuscable(PantallaAjuste.TUTORIAL, "Ver el tutorial", "Lo principal del reproductor y sus gestos. Ayuda, cómo se usa"),
     AjusteBuscable(PantallaAjuste.ESTADISTICAS, "Estadísticas de escucha", "Lo que más escuchas, solo en este móvil"),
-    AjusteBuscable(PantallaAjuste.TELE, "Compartir con la tele", "La tele reproduce tu biblioteca desde este móvil"),
-    AjusteBuscable(PantallaAjuste.TELE, "Teles emparejadas", "Ver y quitar las teles"),
+    AjusteBuscable(PantallaAjuste.TELE, "Compartir con la tele y el PC", "Tu biblioteca en la tele y el mando del PC, por tu Wi-Fi"),
+    AjusteBuscable(PantallaAjuste.TELE, "Conectar al abrir la app", "Sin tener que activarlo cada vez"),
+    AjusteBuscable(PantallaAjuste.TELE, "Aparatos emparejados", "Ver y quitar las teles y los PC"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Artistas que sigues", "Seguidores y fans, con avisos de sus novedades"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Ahorro de datos", "Audio de menor calidad y miniaturas pequeñas"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Solo con Wi-Fi", "Con datos móviles no se busca ni suena nada de YouTube Music"),

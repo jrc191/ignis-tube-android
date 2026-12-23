@@ -596,7 +596,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 is Destino.Carpeta -> d.ruta.nombre
                                 Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"; Destino.Historial -> "Historial"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
-                                Destino.AjustesLibreria -> if (dev.arranque.musica.tele.Tele.activa) "Tu móvil" else "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.AjustesTele -> "Compartir con la tele"; Destino.AjustesYouTube -> "YouTube Music"; Destino.Duplicados -> "Duplicados"
+                                Destino.AjustesLibreria -> if (dev.arranque.musica.tele.Tele.activa) "Tu móvil" else "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.AjustesTele -> "Tele y PC"; Destino.AjustesYouTube -> "YouTube Music"; Destino.Duplicados -> "Duplicados"
                                 else -> if (dev.arranque.musica.tele.Tele.activa) "Tu móvil" else "Carpetas de música"
                             },
                             alAtras = { volverDestino() },
