@@ -22,8 +22,11 @@ Actualiza la app y abre Ajustes → Librería local → Escanear librería: al r
 Quita la optimización de batería a Ignis Tube en los ajustes de Android.
 
 **La tele no encuentra el móvil.**
-Comprueba que los dos están en la misma Wi-Fi y que «Compartir con la tele» sigue activado: se apaga tras 30 minutos sin usarse.
+Comprueba que los dos están en la misma Wi-Fi y que «Compartir con la tele y el PC» sigue activado: se apaga tras 30 minutos sin usarse.
 Las redes de invitados suelen impedir que los aparatos se vean.
+
+**El PC no encuentra el móvil.**
+Lo mismo que con la tele. Si aun así no sale, en Aparatos pulsa «Escribir la dirección» y pon la que enseña el móvil en Ajustes → Tele y PC.
 
 **¿En qué se diferencia de Ignis Música?**
 Ignis Tube es otra app, con YouTube Music. Se instalan a la vez sin mezclarse.

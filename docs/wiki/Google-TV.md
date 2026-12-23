@@ -23,7 +23,7 @@
 
 ## Emparejar
 
-1. En el móvil, activa **Ajustes → Compartir con la tele**.
+1. En el móvil, activa **Ajustes → Tele y PC → Compartir con la tele y el PC**.
 2. En la tele, abre **Ajustes → Tu móvil** y elige el tuyo.
 3. Escribe en la tele el código de 6 cifras que sale en el móvil.
 
@@ -33,7 +33,7 @@ tras 30 minutos sin usarse.
 ## Manejarla desde el móvil
 
 Con la tele abierta, encima del mini reproductor sale **Reproducir en** tu tele. Lo que suena pasa a ella y el móvil hace de
-mando. «Móvil» lo devuelve por donde iba.
+mando. «Móvil» lo devuelve por donde iba. Al tocar la barra se abre el mando entero, con la cola de la tele.
 
 ## Si una canción del móvil no llega
 

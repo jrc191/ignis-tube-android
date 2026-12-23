@@ -1,6 +1,6 @@
 # Changelog
 
-Todos los cambios relevantes de Ignis Tube para Android.
+Todos los cambios relevantes de Ignis Tube para Android, Google TV y Windows.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
@@ -8,6 +8,22 @@ Ignis Tube parte de [Ignis Música 0.3.0-beta.1](https://github.com/jrc191/ignis
 lo anterior está en su CHANGELOG.
 
 ## [Sin publicar]
+
+### Añadido
+
+- **Ignis Tube para Windows**: YouTube Music y tu música local en el PC, con Explorar, artistas, discos, radios, listas,
+  favoritas, letra sincronizada, videoclip al compás, ecualizador, fundido, historial y estadísticas, y los tres estilos. Suena
+  también APE, WavPack, DSD y WMA. Al cerrar la ventana sigue junto al reloj.
+- **El móvil y el PC se manejan entre sí** por la Wi-Fi de casa: cada uno enseña qué suena en el otro y puede pausar, buscar,
+  cambiar de canción, de lista o de cola y ajustar el volumen. La música pasa de uno a otro por donde iba.
+- **Mando completo en el móvil** de lo que suena en el PC o en la tele: al tocar su barra salen la posición, el volumen y su cola,
+  en la que se puede saltar o quitar. «Poner aquí la música» hace que lo que elijas en el móvil suene allí.
+- **Conectar al abrir la app** (Ajustes → Tele y PC): si hay algún aparato emparejado, no hace falta activar «Compartir» cada vez.
+  Se puede apagar.
+
+### Cambiado
+
+- «Compartir con la tele» pasa a llamarse **«Tele y PC»** en Ajustes.
 
 ## [0.1.0-beta.1] - 2026-12-23
 

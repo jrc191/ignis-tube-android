@@ -13,6 +13,26 @@ Kotlin, Jetpack Compose y Media3. Compilar está explicado en el
 | `enlinea` | YouTube Music con InnerTubeX | `nucleo` |
 | `reproductor` | App del móvil: pantallas, datos, widgets y compartir | Todos |
 | `tele` | App de Google TV: compila el código de `reproductor` con su manifiesto | Todos |
+| `escritorio` | App de Windows: Compose para escritorio y libmpv | `nucleo`, y el código de `enlinea` |
+
+## La app de Windows
+
+`escritorio` es Kotlin para la JVM. Compila tal cual el código de `enlinea` y unos pocos archivos del móvil que no usan Android (la
+tarea `compartido` de su `build.gradle.kts` dice cuáles), así que un arreglo de YouTube o del contrato de red vale para todas. El
+sonido y el vídeo los pone libmpv, por JNA: por la JVM no pasa ninguna muestra de audio.
+
+| Paquete | Qué lleva |
+|---|---|
+| `motor` | `MotorEscritorio` (el `ReproductorControl` de Windows), libmpv, cola, filtros, caché de audio y videoclip |
+| `red` | Encontrar el móvil (mDNS), sincronizar con él y las fuentes de audio |
+| `datos` | SQLite, escáner de carpetas, letras y ajustes |
+| `ui` | Pantallas. Las diferencias entre estilos salen de `Paleta` y `Formas` |
+
+`Mando` es lo que usan las pantallas para reproducir: manda en este PC o en el móvil según el aparato elegido. El móvil siempre es
+el servidor; `nucleo/red` tiene el contrato (`Mando.kt`: el móvil ordena; `MandoMovil.kt`: el PC ordena).
+
+Para abrirla: `compilar-windows.bat` (con `instalador`, crea el `.msi`). En Linux: `./gradlew :escritorio:run`, con el paquete
+`libmpv2`. La versión de libmpv está fijada en `scripts/libmpv.sh`.
 
 ## Reglas que conviene saber
 

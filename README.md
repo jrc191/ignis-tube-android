@@ -4,7 +4,7 @@
 
 # Ignis Tube
 
-**YouTube Music y tu música local en una sola app, para el móvil y para Google TV.**
+**YouTube Music y tu música local en una sola app, para el móvil, Google TV y Windows.**
 
 ![Versión](https://img.shields.io/badge/versi%C3%B3n-0.1.0--beta.1-76F265)
 [![CI](https://github.com/jrc191/ignis-tube-android/actions/workflows/ci.yml/badge.svg)](https://github.com/jrc191/ignis-tube-android/actions/workflows/ci.yml)
@@ -12,7 +12,7 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
 
-[Instalar](#instalar) · [Funciones](#funciones) · [Google TV](#google-tv) · [Formatos](#formatos-de-audio) · [Wiki](docs/wiki/Home.md) · [Cambios](CHANGELOG.md)
+[Instalar](#instalar) · [Funciones](#funciones) · [Google TV](#google-tv) · [Windows](#windows) · [Formatos](#formatos-de-audio) · [Wiki](docs/wiki/Home.md) · [Cambios](CHANGELOG.md)
 
 </div>
 
@@ -99,6 +99,12 @@ biblioteca del móvil se empareja con un código de 6 cifras y la reproduce por 
   <img src="docs/capturas/tele-reproductor-cristal.webp" width="400" alt="Reproductor de la tele en Cristal">
 </p>
 
+## Windows
+
+La misma app para el PC, con los tres estilos. Se empareja con el móvil por tu Wi-Fi y, desde entonces, **cada uno enseña qué suena
+en el otro y puede manejarlo**: pausar, cambiar de canción, de lista o de cola, el volumen, o pasarse la música por donde iba.
+[Cómo se instala y se conecta](docs/wiki/Windows.md).
+
 ## Formatos de audio
 
 | Formato | Archivos | Estado |
@@ -118,7 +124,7 @@ pérdida. Más detalle en [Sonido y formatos](docs/wiki/Sonido-y-formatos.md).
 
 ## Instalar
 
-Necesitas Android 8.0 o posterior. En [ignis-tube-versiones](https://github.com/jrc191/ignis-tube-versiones/releases), abre
+Para Windows, el archivo `-windows.msi` ([guía](docs/wiki/Windows.md)). En el móvil necesitas Android 8.0 o posterior. En [ignis-tube-versiones](https://github.com/jrc191/ignis-tube-versiones/releases), abre
 la beta (`v0.1.0-beta.1`) y descarga el APK que termina en `-arm64` para casi cualquier móvil, o el de `IgnisTubeTV` para la tele.
 Después, la app se actualiza desde Ajustes → Novedades. [Guía paso a paso](docs/wiki/Instalacion.md).
 
@@ -133,7 +139,7 @@ cd ignis-tube-android
 ```
 
 En Linux y macOS: `./gradlew :reproductor:assembleDebug` (móvil) y `./gradlew :tele:assembleDebug` (tele). Con
-`-PabiTodas` sale un APK universal; con `-PporAbi`, uno por arquitectura más el universal.
+`-PabiTodas` sale un APK universal; con `-PporAbi`, uno por arquitectura más el universal. La de Windows, con `compilar-windows.bat`.
 
 | Módulo | Qué lleva |
 |---|---|
@@ -142,6 +148,7 @@ En Linux y macOS: `./gradlew :reproductor:assembleDebug` (móvil) y `./gradlew :
 | `enlinea` | YouTube Music |
 | `reproductor` | App del móvil |
 | `tele` | App de Google TV: el mismo código con su manifiesto |
+| `escritorio` | App de Windows (Compose para escritorio y libmpv) |
 
 Ramas, commits y publicación: [CONTRIBUTING.md](CONTRIBUTING.md). Estructura y relación con Ignis Música:
 [Desarrollo](docs/wiki/Desarrollo.md).
@@ -151,7 +158,7 @@ Ramas, commits y publicación: [CONTRIBUTING.md](CONTRIBUTING.md). Estructura y 
 [GPL-3.0](LICENSE) © José Ramos Contioso. Basado en
 [Ignis Música](https://github.com/jrc191/ignis-music-android) (GPL-3.0). Usa
 [InnerTubeX](https://github.com/MetrolistGroup/innertubex) y
-[NextLib](https://github.com/anilbeesetti/nextlib) (GPL-3.0), FFmpeg, y Media3 y AndroidX (Apache-2.0). Las fuentes
+[NextLib](https://github.com/anilbeesetti/nextlib) (GPL-3.0), FFmpeg, [mpv](https://mpv.io) (GPL-2.0 o posterior, en Windows), y Media3 y AndroidX (Apache-2.0). Las fuentes
 [Inter](https://rsms.me/inter/) y [Manrope](https://github.com/sharanda/manrope) llevan la SIL Open Font License 1.1.
 
 <sub>Las capturas salen del código de la app con artistas, canciones, portadas y vídeo inventados.</sub>

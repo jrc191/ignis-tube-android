@@ -14,6 +14,8 @@
   | `docs/…`, `chore/…`, `ci/…`, `build/…` | Documentación, mantenimiento, CI o compilación |
   | `release/vX` | Una versión (la crea `scripts/nueva-version.sh`) |
 
+- Si el cambio toca la app de Windows, el workflow **Windows** la prueba en un Windows de verdad y deja su instalador en
+  `windows-prueba`, en el mismo sitio que los APK. Se llama «Ignis Tube Prueba» y guarda sus datos aparte.
 - Cada push a cualquier rama compila un **APK de prueba** del móvil y otro de la tele, en las
   [versiones publicadas](https://github.com/jrc191/ignis-tube-versiones/releases) (`movil-prueba` y `tele-prueba`), que se instala junto a la app de siempre sin tocar sus datos. Se llama
   **«Tube Prueba»** y su icono va sobre fondo rojo con una insignia, para no confundirla con la de siempre. El pull
@@ -42,7 +44,7 @@ Qué se ha hecho y por qué: la descripción de la tarea, en las líneas que hag
 | `chore` | Mantenimiento que no encaja en lo anterior | — |
 
 - Ámbitos habituales: `motor`, `nucleo`, `mezcla`, `transiciones`, `analisis`, `descubrir`, `ui`, `widgets`, `tele`,
-  `copia`, `readme`, `release`.
+  `escritorio`, `copia`, `readme`, `release`.
 - Un cambio incompatible (base de datos sin migración, copia de seguridad o contrato con la tele que rompe) lleva `!`:
   `feat(tele)!: contrato de red v2`.
 - Asunto de 100 caracteres como mucho. Sin líneas `Co-Authored-By` de ningún tipo.
