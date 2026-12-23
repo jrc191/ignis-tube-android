@@ -75,8 +75,7 @@ jobs:
           Start-Sleep 25
           $p = Get-Process -Id $p[0].Id
           $c = $p.CPU; Start-Sleep 20; $p.Refresh()
-          $privada = (Get-Counter "\Process($($p.ProcessName))\Working Set - Private" -ErrorAction SilentlyContinue).CounterSamples[0].CookedValue
-          "Memoria: {0:n0} MB (propia: {1:n0} MB) · Procesador: {2:n1} % de un núcleo" -f ($p.WorkingSet64 / 1MB), ($privada / 1MB), (($p.CPU - $c) / 20 * 100) | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          "Memoria: {0:n0} MB · Procesador: {1:n1} % de un núcleo" -f ($p.WorkingSet64 / 1MB), (($p.CPU - $c) / 20 * 100) | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
