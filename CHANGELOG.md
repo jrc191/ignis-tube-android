@@ -15,6 +15,8 @@ lo anterior está en su CHANGELOG.
   panel de vidrio; en Material va en el sitio de la portada. En horizontal va a un lado o de fondo, como en Escena: se
   cambia con el botón que lleva el propio vídeo. Con la letra abierta se queda atenuado detrás. Se elige cuándo en
   Ajustes → YouTube Music.
+- **El videoclip también en Ignis Island**: detrás de los controles de su tarjeta, al compás de la canción, aunque Ignis Tube
+  esté cerrado. Con las mismas reglas que en el reproductor (Ajustes → YouTube Music); se quita desde los ajustes de la isla.
 - **En Escena, la letra también sobre el vídeo**, con los botones a la vista, además de en su hoja; en vertical y en
   horizontal. Se abre con el botón de la letra y se cambia de una a otra desde ella misma o en Ajustes → Letra.
 - **Versos en el reproductor (experimental)**: el verso que suena, con los de al lado, sobre el videoclip o la portada, y

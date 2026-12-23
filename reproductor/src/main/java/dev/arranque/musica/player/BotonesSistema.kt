@@ -45,9 +45,9 @@ class BotonesSistema(private val contenedor: ContenedorMusica, private val motor
         ambito.cancel()
     }
 
-    /** Las órdenes propias que se ofrecen a cada mando que se conecta (notificación, bloqueo, relojes…). */
-    fun alConectar(s: MediaSession): MediaSession.ConnectionResult {
-        val ordenes = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(FAVORITO).add(REPETIR).build()
+    /** Las órdenes propias que se ofrecen a cada mando que se conecta (notificación, bloqueo, relojes…), y las de `extra`. */
+    fun alConectar(s: MediaSession, extra: List<SessionCommand> = emptyList()): MediaSession.ConnectionResult {
+        val ordenes = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(FAVORITO).add(REPETIR).addSessionCommands(extra).build()
         return MediaSession.ConnectionResult.AcceptedResultBuilder(s)
             .setAvailableSessionCommands(ordenes)
             .setMediaButtonPreferences(botones(s.player))

@@ -11,6 +11,7 @@ import androidx.media3.session.MediaSessionService
 class ServicioMusica : MediaSessionService() {
     private var sesion: MediaSession? = null
     private var botones: BotonesSistema? = null
+    private var videoIsla: VideoParaIsla? = null
 
     // Al cambiar el estilo de los widgets en Ajustes, se vuelve a publicar en la sesión.
     private val alCambiarEstilo = SharedPreferences.OnSharedPreferenceChangeListener { _, clave ->
@@ -38,12 +39,16 @@ class ServicioMusica : MediaSessionService() {
         val boton = BotonAuriculares(MotorMusica.obtener(this))
         // Favorito y repetir en la notificación y la pantalla de bloqueo.
         val propios = BotonesSistema(dev.arranque.musica.presentation.ContenedorMusica.obtener(this), MotorMusica.obtener(this)).also { botones = it }
+        // El videoclip de fondo en la tarjeta de Ignis Island.
+        val video = VideoParaIsla(this, MotorMusica.obtener(this)).also { videoIsla = it }
         val alPulsar = object : MediaSession.Callback {
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
-                propios.alConectar(session)
+                propios.alConectar(session, video.ordenesPara(controller))
+            override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) = video.alDesconectar(controller)
             override fun onCustomCommand(
                 session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: androidx.media3.session.SessionCommand, args: android.os.Bundle,
-            ): com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.SessionResult> = propios.alOrden(customCommand)
+            ): com.google.common.util.concurrent.ListenableFuture<androidx.media3.session.SessionResult> =
+                if (customCommand.customAction == VideoParaIsla.ORDEN.customAction) video.alOrden(session, controller, args) else propios.alOrden(customCommand)
             override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean =
                 if (session.isMediaNotificationController(controllerInfo)) false else boton.alPulsar(intent)
         }
@@ -82,6 +87,8 @@ class ServicioMusica : MediaSessionService() {
         PlayerConLetra.actual = null
         botones?.soltar()
         botones = null
+        videoIsla?.soltar()
+        videoIsla = null
         sesion?.run { release() }
         sesion = null
         super.onDestroy()

@@ -35,6 +35,10 @@ En **Ajustes → YouTube Music**:
 - **Ajuste fino del vídeo**: lo adelanta o lo retrasa hasta un segundo, por ejemplo con auriculares Bluetooth que tardan en sonar.
 - Debajo de las opciones se lee qué ha pasado con el último vídeo y en qué momento suyo empieza la canción.
 
+Con [Ignis Island](https://github.com/jrc191/ignis-island-android), el mismo vídeo sale también **de fondo en la tarjeta de la isla**,
+con estas mismas opciones. Mientras suena la música y la isla lo tenga activado, el vídeo de la canción se encaja por adelantado
+aunque Ignis Tube esté cerrado.
+
 ## En horizontal
 
 En Material y Cristal, el botón que hay sobre el vídeo lo cambia entre **a un lado** y **de fondo**. En Escena va siempre de
