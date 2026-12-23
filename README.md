@@ -101,8 +101,8 @@ biblioteca del móvil se empareja con un código de 6 cifras y la reproduce por 
 
 ## Windows
 
-La misma app para el PC, con los tres estilos. Se empareja con el móvil por tu Wi-Fi y, desde entonces, **cada uno enseña qué suena
-en el otro y puede manejarlo**: pausar, cambiar de canción, de lista o de cola, el volumen, o pasarse la música por donde iba.
+La misma app para el PC, con los tres estilos. Se empareja con el móvil por tu Wi-Fi y, desde entonces, el móvil, el PC y la tele
+son **una sola sesión**: suena en uno y los demás lo enseñan y lo manejan, y la música pasa de uno a otro por donde iba.
 [Cómo se instala y se conecta](docs/wiki/Windows.md).
 
 ## Formatos de audio
