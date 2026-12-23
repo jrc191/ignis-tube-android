@@ -32,15 +32,22 @@ if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
 fi
 ANTERIOR=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
 
+# La app del móvil y la de la tele llevan la misma versión.
 GRADLE=reproductor/build.gradle.kts
-CODIGO_ACTUAL=$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' "$GRADLE")
+GRADLE_TELE=tele/build.gradle.kts
+# versionCode = (…codigoVersion…) ?: N: la CI numera los de prueba; N es el de las versiones publicadas.
+CODIGO_ACTUAL=$(sed -nE 's/^[[:space:]]*versionCode = .*\?: ([0-9]+)$/\1/p' "$GRADLE")
+if [ -z "$CODIGO_ACTUAL" ]; then
+  echo "No se encuentra el versionCode en $GRADLE." >&2
+  exit 1
+fi
 if [ "$CODIGO" -le "$CODIGO_ACTUAL" ]; then
   echo "versionCode $CODIGO no es mayor que el actual ($CODIGO_ACTUAL)." >&2
   exit 1
 fi
 sed -i -E \
   -e "s/^([[:space:]]*versionName = )\"[^\"]*\"/\1\"$VERSION\"/" \
-  -e "s/^([[:space:]]*versionCode = )[0-9]+/\1$CODIGO/" "$GRADLE"
+  -e "s/^([[:space:]]*versionCode = .*\?: )[0-9]+$/\1$CODIGO/" "$GRADLE" "$GRADLE_TELE"
 
 # Insignia de versión del README. Es fija porque shields.io no ve las releases de un repo privado.
 # En las insignias de shields.io un guion se escribe doble.
@@ -56,7 +63,7 @@ if [ -z "$pendiente" ]; then
   generado=$(bash scripts/notas-commits.sh "${ANTERIOR:+$ANTERIOR..}HEAD")
   if [ -z "$generado" ]; then
     echo "No hay nada que publicar: «Sin publicar» está vacía y no hay commits feat/fix/perf/refactor." >&2
-    git checkout -- "$GRADLE" README.md
+    git checkout -- "$GRADLE" "$GRADLE_TELE" README.md
     exit 1
   fi
 else

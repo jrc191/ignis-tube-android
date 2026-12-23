@@ -31,7 +31,7 @@ if ! bash scripts/preparar-version.sh "$VERSION"; then
   exit 1
 fi
 
-git add CHANGELOG.md README.md reproductor/build.gradle.kts
+git add CHANGELOG.md README.md reproductor/build.gradle.kts tele/build.gradle.kts
 git commit -q -m "chore(release): versión $VERSION" \
   -m "Sube versionName y versionCode, cierra «Sin publicar» del CHANGELOG y actualiza la insignia del README. Al fusionar, el workflow «Publicar versión» compila los APK firmados, crea la etiqueta v$VERSION y la release."
 git push -q -u origin "$RAMA"
