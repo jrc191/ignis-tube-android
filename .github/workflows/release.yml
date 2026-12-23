@@ -157,6 +157,7 @@ jobs:
             echo '| `x86_64` / `x86` | Emuladores, Chromebooks y tabletas con procesador Intel o AMD. |'
             echo '| `universal` | Funciona en todos, pero pesa unas tres veces más. |'
             echo '| `IgnisTubeTV` | Ignis Tube TV, para Google TV y Android TV. |'
+            echo '| `windows.msi` | Ignis Tube para Windows 10 y 11. |'
           } > "$RUNNER_TEMP/notas.md"
           cat "$RUNNER_TEMP/notas.md"
 
@@ -183,11 +184,43 @@ jobs:
         if: always()
         run: rm -f keystore.properties "$RUNNER_TEMP/publicacion.jks"
 
+  # El instalador de Windows se añade a la release ya creada. Si falla, los APK salen igual.
+  windows:
+    name: Instalador de Windows
+    needs: [comprobar, publicar]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.comprobar.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - run: bash scripts/libmpv.sh
+      - run: bash ./gradlew :escritorio:createDistributable :escritorio:packageMsi --stacktrace
+      - name: Comprobar y añadir a la release
+        run: |
+          "$(ls escritorio/build/compose/binaries/main/app/*/*.exe | head -n1)" --comprobar || true
+          grep -q '^BIEN' "$LOCALAPPDATA/Ignis Tube/comprobacion.txt" || { cat "$LOCALAPPDATA/Ignis Tube/comprobacion.txt"; exit 1; }
+          msi="IgnisTube-v$VERSION-windows.msi"
+          cp "$(ls escritorio/build/compose/binaries/main/msi/*.msi | head -n1)" "$msi"
+          sha256sum "$msi" | sed 's/ \*/  /' > "$msi.sha256"
+          gh release upload "v$VERSION" "$msi" "$msi.sha256" --clobber
+
   # La app se actualiza desde el repo público de versiones (el de este código es privado): la release se copia también allí.
   # Va aparte y parte de la release ya creada, para poder repetir solo la copia si falla. Si ya está allí, no hace nada.
   versiones:
     name: Copiar al repo de versiones
-    needs: [comprobar, publicar]
+    needs: [comprobar, publicar, windows]
     if: >-
       !cancelled() && needs.comprobar.result == 'success' && needs.publicar.result != 'failure'
       && !endsWith(needs.comprobar.outputs.version, '-dev')

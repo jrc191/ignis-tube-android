@@ -1,0 +1,118 @@
+# App de Windows: pruebas, instalador (.msi) y una comprobación con el programa ya empaquetado, en un Windows de verdad.
+# Cada push deja el instalador de prueba en la pre-release «windows-prueba» del repo de versiones; se instala junto a la app de
+# siempre, con otro nombre y sin tocar sus datos.
+name: Windows
+
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['**']
+    paths: ['escritorio/**', 'nucleo/**', 'enlinea/**', 'motor/src/main/java/dev/arranque/musica/data/**', 'reproductor/src/main/java/dev/arranque/musica/data/**',
+            'reproductor/src/main/java/dev/arranque/musica/tele/ClienteMovil.kt', 'scripts/libmpv.sh', '.github/workflows/windows.yml', '*.gradle.kts', 'gradle/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # pre-release de prueba en este repo si aún no hay repo de versiones
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  windows:
+    name: Pruebas e instalador
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
+      - uses: actions/cache@v5
+        with:
+          path: escritorio/recursos
+          key: libmpv-${{ hashFiles('scripts/libmpv.sh') }}
+      - run: bash scripts/libmpv.sh
+
+      # Las pruebas del motor usan la misma libmpv que va en el instalador.
+      - name: Pruebas
+        run: bash ./gradlew :nucleo:test :escritorio:test --stacktrace
+
+      - name: Informe de pruebas
+        if: failure()
+        run: find escritorio/build/test-results nucleo/build/test-results -name '*.xml' -exec grep -l '<failure' {} + | xargs -r cat | head -200
+
+      - name: Instalador
+        run: bash ./gradlew :escritorio:createDistributable :escritorio:packageMsi -Pprueba -PcodigoVersion=${{ github.run_number }} --stacktrace
+
+      - name: El programa empaquetado arranca y suena
+        run: |
+          app=$(ls -d escritorio/build/compose/binaries/main/app/*/ | head -n1)
+          exe=$(ls "$app"*.exe | head -n1)
+          du -sh "$app"; ls -la escritorio/build/compose/binaries/main/msi
+          "$exe" --comprobar || true
+          cat "$LOCALAPPDATA/Ignis Tube Prueba/comprobacion.txt"
+          grep -q '^BIEN' "$LOCALAPPDATA/Ignis Tube Prueba/comprobacion.txt"
+
+      # Cuánto gasta abierto y sin tocar, para notar si un cambio lo dispara. Y una foto, para ver que la ventana se pinta.
+      - name: Lo que gasta
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem escritorio/build/compose/binaries/main/app -Recurse -Filter *.exe -Depth 1 | Select-Object -First 1
+          $t = Get-Date
+          Start-Process $exe.FullName
+          do { Start-Sleep -Milliseconds 200; $p = Get-Process | Where-Object { $_.MainWindowTitle -like 'Ignis Tube*' } } until ($p -or ((Get-Date) - $t).TotalSeconds -gt 60)
+          if (-not $p) { throw 'La ventana no se abre' }
+          "Ventana a los {0:n1} s" -f ((Get-Date) - $t).TotalSeconds
+          Start-Sleep 25
+          $p = Get-Process -Id $p[0].Id
+          $c = $p.CPU; Start-Sleep 20; $p.Refresh()
+          $privada = (Get-Counter "\Process($($p.ProcessName))\Working Set - Private" -ErrorAction SilentlyContinue).CounterSamples[0].CookedValue
+          "Memoria: {0:n0} MB (propia: {1:n0} MB) · Procesador: {2:n1} % de un núcleo" -f ($p.WorkingSet64 / 1MB), ($privada / 1MB), (($p.CPU - $c) / 20 * 100) | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+          [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
+          $b.Save("$env:RUNNER_TEMP/foto.png")
+          Stop-Process -Id $p.Id
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: foto
+          path: ${{ runner.temp }}/foto.png
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: Publicar el instalador de prueba
+        env:
+          TOKEN_VERSIONES: ${{ secrets.TOKEN_VERSIONES }}
+          TOKEN_PROPIO: ${{ github.token }}
+          RAMA: ${{ github.ref_name }}
+          N: ${{ github.run_number }}
+        run: |
+          if [ -n "$TOKEN_VERSIONES" ]; then
+            export GH_TOKEN="$TOKEN_VERSIONES" GH_REPO="jrc191/ignis-tube-versiones"
+            destino="$(gh api "repos/$GH_REPO" --jq .default_branch)"
+          else
+            export GH_TOKEN="$TOKEN_PROPIO" GH_REPO="$GITHUB_REPOSITORY"
+            destino="$GITHUB_SHA"
+          fi
+          msi="$RUNNER_TEMP/IgnisTube-windows-prueba-$N.msi"
+          cp "$(ls escritorio/build/compose/binaries/main/msi/*.msi | head -n1)" "$msi"
+          notas="Instalador de prueba de Ignis Tube para Windows. Rama $RAMA, commit ${GITHUB_SHA::7}, ejecución $N. Se sustituye en cada push."
+          if gh release view windows-prueba >/dev/null 2>&1; then
+            for viejo in $(gh release view windows-prueba --json assets -q '.assets[].name'); do gh release delete-asset windows-prueba "$viejo" -y; done
+            gh release upload windows-prueba "$msi"
+            gh release edit windows-prueba --prerelease --notes "$notas"
+          else
+            gh release create windows-prueba "$msi" --prerelease --target "$destino" --title "Ignis Tube para Windows · prueba" --notes "$notas"
+          fi
