@@ -9,6 +9,11 @@ lo anterior está en su CHANGELOG.
 
 ## [Sin publicar]
 
+### Añadido
+
+- **Tutorial** la primera vez que se abre la app, después de la bienvenida: buscar, el mini reproductor, los gestos del
+  reproductor, la letra, Descubrir y el sonido, cada uno con su animación. Se puede saltar y volver a ver en Ajustes → Ayuda.
+
 ### Corregido
 
 - Cuando YouTube no manda el videoclip entero, Ajustes → YouTube Music dice hasta dónde ha llegado y qué se ve después según

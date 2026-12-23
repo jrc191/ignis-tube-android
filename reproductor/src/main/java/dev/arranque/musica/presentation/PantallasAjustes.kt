@@ -130,6 +130,7 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
                                 PantallaAjuste.ESTADISTICAS -> alEstadisticas()
                                 PantallaAjuste.TELE -> alTele()
                                 PantallaAjuste.YOUTUBE -> alYouTube?.invoke()
+                                PantallaAjuste.TUTORIAL -> dev.arranque.musica.intro.Tutorial.abrir()
                                 // Está en esta misma pantalla, al final.
                                 PantallaAjuste.NOVEDADES -> { consulta = ""; ambitoLista.launch { androidx.compose.runtime.withFrameNanos { }; lista.animateScrollToItem(lista.layoutInfo.totalItemsCount - 1) } }
                             }
@@ -162,6 +163,11 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
                 FilaAjuste(Iconos.Estadisticas, "Estadísticas de escucha", if (dev.arranque.musica.tele.Tele.activa) "Lo que más escuchas en esta tele" else "Lo que más escuchas, solo en este móvil", alEstadisticas)
                 if (!dev.arranque.musica.tele.Tele.activa) FilaAjuste(Iconos.Compartir, "Compartir con la tele", "Tu biblioteca en Google TV por la red de casa", alTele)
             }
+        }
+        // En la tele no hay gestos que enseñar.
+        if (!dev.arranque.musica.tele.Tele.activa) {
+            item { Seccion("Ayuda") }
+            item { Tarjeta { FilaAjuste(Iconos.Info, "Ver el tutorial", "Lo principal del reproductor y sus gestos") { dev.arranque.musica.intro.Tutorial.abrir() } } }
         }
         item { Seccion("Novedades") }
         item {

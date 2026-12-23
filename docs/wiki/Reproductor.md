@@ -20,6 +20,8 @@
 
 La cabecera se esconde sola a los pocos segundos.
 
+Los principales salen con animaciones en el **tutorial** de la primera vez. Para volver a verlo: **Ajustes → Ayuda → Ver el tutorial**.
+
 ## Videoclip
 
 Se pone el videoclip oficial de la canción, sin sonido. Si no lo hay, se queda la portada. En **Ajustes → YouTube Music → Vídeo

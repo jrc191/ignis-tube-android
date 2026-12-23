@@ -59,7 +59,7 @@ class MusicaActivity : ComponentActivity() {
                     window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(lienzo))
                     pedirNotificaciones()
                 }) { MusicaApp(bib, rep, alSalir = { finish() }) }
-                if (!Intro.visible) AvisoActualizacion()
+                if (!Intro.visible && !dev.arranque.musica.intro.Tutorial.visible) AvisoActualizacion()
             }
         }
     }
