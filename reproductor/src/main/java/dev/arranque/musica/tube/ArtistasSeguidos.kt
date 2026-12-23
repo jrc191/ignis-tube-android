@@ -157,8 +157,8 @@ object Aperturas {
     const val EXTRA_ARTISTA = "dev.arranque.musica.ARTISTA"
     val artista = MutableStateFlow<String?>(null)
 
-    /** Lo elegido en la bienvenida de la primera vez. */
-    enum class Pantalla { EXPLORAR, CARPETAS }
+    /** Lo elegido en la bienvenida o el tutorial de la primera vez. */
+    enum class Pantalla { EXPLORAR, CARPETAS, AJUSTES }
     val pantalla = MutableStateFlow<Pantalla?>(null)
 
     fun desde(intent: Intent?) {

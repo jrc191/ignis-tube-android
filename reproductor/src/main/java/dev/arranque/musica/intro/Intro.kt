@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 
 /**
  * La intro de la app. En la tele sale cada vez que arranca y acaba entrando en la app; en el móvil, solo la primera vez
- * que se abre, y acaba en la bienvenida.
+ * que se abre, y acaba en la bienvenida y el [Tutorial].
  */
 object Intro {
     /** Está en pantalla (o a punto de salir). */
@@ -110,15 +110,16 @@ object Intro {
 
 /**
  * La app con la intro encima mientras dure. La app no se compone hasta que el nombre está quieto en pantalla: montarla
- * es lo más pesado del arranque y ahí no se nota.
+ * es lo más pesado del arranque y ahí no se nota. `alTerminar`: ya se ha visto todo lo de la primera vez.
  */
 @Composable
 fun ConIntro(alTerminar: () -> Unit, app: @Composable () -> Unit) {
     var montada by remember { mutableStateOf(!Intro.visible) }
     Box(Modifier.fillMaxSize()) {
-        // Debajo de la intro, TalkBack no la lee.
-        if (montada) Box(if (Intro.visible) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) { app() }
-        if (Intro.visible) PantallaIntro({ montada = true }) { Intro.terminar(); alTerminar() }
+        // Debajo de la intro o del tutorial, TalkBack no la lee.
+        if (montada) Box(if (Intro.visible || Tutorial.visible) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) { app() }
+        if (Tutorial.visible) PantallaTutorial { Tutorial.cerrar(); if (Tutorial.primeraVez) alTerminar() }
+        if (Intro.visible) PantallaIntro({ montada = true }) { Intro.terminar(); if (!Tutorial.visible) alTerminar() }
     }
 }
 
@@ -182,6 +183,8 @@ private fun PantallaIntro(montar: () -> Unit, alTerminar: () -> Unit) {
     fun cerrar(a: Aperturas.Pantalla?) {
         if (opacidad.isRunning) return
         Aperturas.pantalla.value = a
+        // Queda debajo: la intro se funde con él.
+        Tutorial.abrir(primeraVez = true)
         ambito.launch { opacidad.animateTo(0f, tween(260)); alTerminar() }
     }
     BackHandler { if (tele || !bienvenida) Intro.saltar() else cerrar(null) }

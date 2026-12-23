@@ -37,13 +37,14 @@ import kotlinx.coroutines.delay
 enum class PantallaAjuste(val titulo: String) {
     APARIENCIA("Apariencia"), ANIMACIONES("Apariencia · Animaciones"), LIBRERIA("Librería local"), LETRA("Letra"), SONIDO("Sonido"),
     FLOTANTE("Mini controlador flotante"), ECUALIZADOR("Ecualizador"), ESTADISTICAS("Estadísticas de escucha"), TELE("Compartir con la tele"),
-    YOUTUBE("YouTube Music"), NOVEDADES("Novedades"),
+    YOUTUBE("YouTube Music"), NOVEDADES("Novedades"), TUTORIAL("Ayuda"),
 }
 
 /** Un ajuste para el buscador. `titulo` es el mismo que lleva en su pantalla: con él se encuentra al abrirla. */
 class AjusteBuscable(val pantalla: PantallaAjuste, val titulo: String, val detalle: String, val visible: () -> Boolean = { true }) {
     /** Al abrir su pantalla hay que ir hasta él (las que son un solo ajuste no lo necesitan). */
-    val enPantalla get() = pantalla != PantallaAjuste.ECUALIZADOR && pantalla != PantallaAjuste.ESTADISTICAS && pantalla != PantallaAjuste.NOVEDADES
+    val enPantalla get() = pantalla != PantallaAjuste.ECUALIZADOR && pantalla != PantallaAjuste.ESTADISTICAS && pantalla != PantallaAjuste.NOVEDADES &&
+        pantalla != PantallaAjuste.TUTORIAL
 }
 
 /** Todos los ajustes. Al añadir, quitar o renombrar uno en `PantallasAjustes.kt`, hay que hacerlo también aquí. */
@@ -110,6 +111,7 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.FLOTANTE, "Opacidad", "Lo transparente que es el mini controlador"),
     AjusteBuscable(PantallaAjuste.FLOTANTE, "Restablecer la posición", "Del mini controlador"),
     AjusteBuscable(PantallaAjuste.ECUALIZADOR, "Ecualizador", "Presets, ajuste por bandas, graves y balance"),
+    AjusteBuscable(PantallaAjuste.TUTORIAL, "Ver el tutorial", "Lo principal del reproductor y sus gestos. Ayuda, cómo se usa"),
     AjusteBuscable(PantallaAjuste.ESTADISTICAS, "Estadísticas de escucha", "Lo que más escuchas, solo en este móvil"),
     AjusteBuscable(PantallaAjuste.TELE, "Compartir con la tele", "La tele reproduce tu biblioteca desde este móvil"),
     AjusteBuscable(PantallaAjuste.TELE, "Teles emparejadas", "Ver y quitar las teles"),

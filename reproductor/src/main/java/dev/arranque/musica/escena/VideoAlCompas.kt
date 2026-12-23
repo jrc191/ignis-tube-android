@@ -117,8 +117,7 @@ internal class VideoAlCompas(contexto: Context, private val v: String) : Closeab
         } catch (e: Exception) {
             video.terminar(entero = false)
             val causa = (e.message ?: e.javaClass.simpleName).take(300)
-            EstadoVideo.texto = if (video.hastaMs > 0) "YouTube ha cortado el vídeo de «$titulo» a los ${video.hastaMs / 1000} s: se repite hasta ahí ($causa)"
-            else "YouTube no ha dado el vídeo de «$titulo»: queda la portada ($causa)"
+            EstadoVideo.cortado(titulo, video.hastaMs, causa)
         }
     }
 

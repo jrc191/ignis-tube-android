@@ -130,6 +130,7 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
                                 PantallaAjuste.ESTADISTICAS -> alEstadisticas()
                                 PantallaAjuste.TELE -> alTele()
                                 PantallaAjuste.YOUTUBE -> alYouTube?.invoke()
+                                PantallaAjuste.TUTORIAL -> dev.arranque.musica.intro.Tutorial.abrir()
                                 // Está en esta misma pantalla, al final.
                                 PantallaAjuste.NOVEDADES -> { consulta = ""; ambitoLista.launch { androidx.compose.runtime.withFrameNanos { }; lista.animateScrollToItem(lista.layoutInfo.totalItemsCount - 1) } }
                             }
@@ -162,6 +163,11 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
                 FilaAjuste(Iconos.Estadisticas, "Estadísticas de escucha", if (dev.arranque.musica.tele.Tele.activa) "Lo que más escuchas en esta tele" else "Lo que más escuchas, solo en este móvil", alEstadisticas)
                 if (!dev.arranque.musica.tele.Tele.activa) FilaAjuste(Iconos.Compartir, "Compartir con la tele", "Tu biblioteca en Google TV por la red de casa", alTele)
             }
+        }
+        // En la tele no hay gestos que enseñar.
+        if (!dev.arranque.musica.tele.Tele.activa) {
+            item { Seccion("Ayuda") }
+            item { Tarjeta { FilaAjuste(Iconos.Info, "Ver el tutorial", "Lo principal del reproductor y sus gestos") { dev.arranque.musica.intro.Tutorial.abrir() } } }
         }
         item { Seccion("Novedades") }
         item {
@@ -989,6 +995,10 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
                         else -> dev.arranque.musica.escena.EstadoVideo.texto
                     }
                     motivo?.let { Text(it, Modifier.padding(top = 10.dp), fontSize = 12.sp, color = Paleta.TextoSec) }
+                    // El motivo técnico, aparte y más discreto: sirve para buscar el fallo, no para entender qué pasa.
+                    dev.arranque.musica.escena.EstadoVideo.detalle?.takeIf { motivo != null && !t.ahorroDatos }?.let {
+                        Text("Detalle técnico: $it", Modifier.padding(top = 4.dp).alpha(0.7f), fontSize = 11.sp, color = Paleta.TextoSec)
+                    }
                 }
                 FilaInterruptorSimple(
                     "Solo si va al compás", "Si el vídeo no encaja con la canción, queda la portada. Desactivado, se ve igualmente por su cuenta",

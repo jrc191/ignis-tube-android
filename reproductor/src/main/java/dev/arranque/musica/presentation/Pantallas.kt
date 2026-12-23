@@ -416,7 +416,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
 
     // Atrás (botón o deslizar desde un lateral): cierra lo que hay encima, luego vuelve a Inicio y, desde Inicio, hace falta repetirlo para salir.
     var ultimoAtras by remember { mutableLongStateOf(0L) }
-    BackHandler(enabled = !dev.arranque.musica.intro.Intro.visible) {
+    BackHandler(enabled = !dev.arranque.musica.intro.Intro.visible && !dev.arranque.musica.intro.Tutorial.visible) {
         when {
             mostrar -> rep.abrirReproductor(false)
             seleccion.isNotEmpty() -> seleccion = emptySet()
@@ -442,12 +442,13 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     LaunchedEffect(artistaPedido) {
         artistaPedido?.let { irA(Destino.Artista(it)); dev.arranque.musica.tube.Aperturas.artista.value = null }
     }
-    // Lo elegido en la bienvenida de la intro.
+    // Lo elegido en la bienvenida de la intro o al acabar el tutorial.
     val pantallaPedida by dev.arranque.musica.tube.Aperturas.pantalla.collectAsState()
     LaunchedEffect(pantallaPedida) {
         when (pantallaPedida) {
             dev.arranque.musica.tube.Aperturas.Pantalla.EXPLORAR -> elegirPestana(PESTANA_EXPLORAR)
             dev.arranque.musica.tube.Aperturas.Pantalla.CARPETAS -> destino = Destino.Carpetas
+            dev.arranque.musica.tube.Aperturas.Pantalla.AJUSTES -> { elegirPestana(PESTANA_AJUSTES); destino = null; pila.clear() }
             null -> {}
         }
         dev.arranque.musica.tube.Aperturas.pantalla.value = null

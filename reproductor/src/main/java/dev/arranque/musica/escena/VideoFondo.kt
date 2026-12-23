@@ -69,8 +69,28 @@ internal class DatosVideo(private val video: VideoEnDisco) : BaseDataSource(fals
 
 /** Cómo fue el último intento de poner el vídeo, para enseñarlo en Ajustes → YouTube Music (null = aún ninguno). */
 object EstadoVideo {
-    var texto by mutableStateOf<String?>(null)
-        internal set
+    /** Se calcula al leerla: lo que pasa con un vídeo cortado depende de un ajuste que está en la misma pantalla. */
+    private var frase by mutableStateOf<(() -> String)?>(null)
+
+    var texto: String?
+        get() = frase?.invoke()
+        internal set(v) { frase = v?.let { { it } }; detalle = null }
+
+    /** El motivo técnico que ha dado YouTube, si lo hay. */
+    var detalle by mutableStateOf<String?>(null)
+        private set
+
+    /** YouTube no ha mandado el vídeo entero: solo los primeros `hastaMs` (0 = nada). */
+    internal fun cortado(titulo: String, hastaMs: Long, causa: String) {
+        frase = {
+            when {
+                hastaMs <= 0 -> "YouTube no ha dado el vídeo de «$titulo»: queda la portada"
+                AjustesTube.soloAlCompas -> "YouTube solo ha dado los primeros ${hastaMs / 1000} s del vídeo de «$titulo»: después queda la portada"
+                else -> "YouTube solo ha dado los primeros ${hastaMs / 1000} s del vídeo de «$titulo»: después se repiten"
+            }
+        }
+        detalle = causa
+    }
 }
 
 /** Si ahora se puede poner (y preparar) el videoclip: ajustes, red y que no se esté mandando a una tele. */

@@ -13,6 +13,8 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Tutorial** la primera vez que se abre la app, después de la bienvenida: buscar, el mini reproductor, los gestos del
+  reproductor, la letra, Descubrir y el sonido, cada uno con su animación. Se puede saltar y volver a ver en Ajustes → Ayuda.
 - **Videoclip en el reproductor también en Material y Cristal**. En Cristal llena la pantalla y los controles flotan en un
   panel de vidrio; en Material va en el sitio de la portada. En horizontal va a un lado o de fondo, como en Escena: se
   cambia con el botón que lleva el propio vídeo. Con la letra abierta se queda atenuado detrás. Se elige cuándo en
@@ -176,6 +178,8 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- Cuando YouTube no manda el videoclip entero, Ajustes → YouTube Music dice hasta dónde ha llegado y qué se ve después según
+  «Solo si va al compás» (antes decía siempre que se repetía). El motivo técnico va aparte.
 - Las canciones con más de cuatro artistas los enseñan todos, no solo los cuatro primeros.
 - «Mantener la pantalla encendida» funciona con el reproductor abierto en los tres estilos (portada, vídeo, versos y letra), y no
   deja de hacerlo al cambiar de canción.
