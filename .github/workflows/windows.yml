@@ -83,11 +83,12 @@ jobs:
           Get-Content "$dir/actualizacion/salida.txt" -ErrorAction Ignore
           if (-not $p) { Get-Content "$dir/actualizacion/registro.txt" -Tail 40 -ErrorAction Ignore; throw 'No se ha vuelto a abrir' }
           "Actualizada y abierta en {0:n0} s" -f ((Get-Date) - $t).TotalSeconds
-          $v = Get-Content "$dir/app/Ignis Tube Prueba.cfg" | Select-String "ignis.ejecucion=$env:GITHUB_RUN_NUMBER"
-          if (-not $v) { throw 'Sigue la versión anterior' }
           $orden = (Get-CimInstance Win32_Process -Filter "ProcessId=$($p[0].Id)").CommandLine
           "Abierta con: $orden"
-          if ($orden -like '*sin-actualizar*') { throw 'Windows no la ha podido instalar' }
+          $cfg = "$dir/app/Ignis Tube Prueba.cfg"
+          if ($orden -notlike '*--actualizada=*' -or -not (Select-String -SimpleMatch "ignis.ejecucion=$env:GITHUB_RUN_NUMBER" $cfg)) {
+            Get-Content $cfg; Get-Content "$dir/actualizacion/registro.txt" -Tail 60 -ErrorAction Ignore; throw 'Sigue la versión anterior'
+          }
           Start-Sleep 4
           Get-Process | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force
           # Lo que se publica es la nueva.

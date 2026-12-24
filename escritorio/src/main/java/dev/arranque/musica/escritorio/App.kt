@@ -82,7 +82,7 @@ internal class App {
             if (c.id != id) { id = c.id; letra = contenedor.letraLista(c)?.takeIf { it.sincronizada } }
             contenedor.reproductor.refrescarPosicion()
             val ms = contenedor.reproductor.estado.value.posicionMs + Ajustes.letraDesfaseMs
-            verso.value = letra?.lineas?.lastOrNull { it.ms <= ms }?.texto?.takeIf { it.isNotBlank() }
+            verso.value = letra?.lineas?.lastOrNull { it.ms <= ms }?.texto?.replace(Regex("\\s*\\n\\s*"), " / ")?.takeIf { it.isNotBlank() }
             delay(if (letra == null) 1_000 else 250)
         }
     }

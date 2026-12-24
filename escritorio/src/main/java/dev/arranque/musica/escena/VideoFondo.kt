@@ -114,6 +114,7 @@ internal class VideoAlCompas(contexto: Context, private val v: String) : Closeab
         var tardaSalto = 150L
         var haSaltado = false
         var enSitio = false
+        var intentando = 0L
         try {
             while (true) {
                 val t = tramos
@@ -141,6 +142,9 @@ internal class VideoAlCompas(contexto: Context, private val v: String) : Closeab
                     m.poner("speed", "1")
                     enSitio = true; corre = true
                 } else enSitio = false
+                // Un PC que no llega a mover el vídeo a esta calidad: los siguientes se piden más pequeños.
+                if (!corre || enSitio || !sonando()) intentando = 0L else if (intentando == 0L) intentando = System.currentTimeMillis()
+                else if (System.currentTimeMillis() - intentando > 15_000) YouTubeMusic.alturaVideo = 480
                 pantalla.mostrar = enSitio
                 _seVe.value = enSitio && imagen.value != null
                 visto.set((toca ?: aqui).coerceAtLeast(0))

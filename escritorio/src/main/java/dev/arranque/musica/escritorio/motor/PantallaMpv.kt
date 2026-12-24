@@ -116,10 +116,39 @@ class PantallaMpv(disco: VideoEnDisco) : java.io.Closeable {
         private const val ANCHO_FONDO = 16
         private const val ALTO_FONDO = 9
         private val abiertos = ConcurrentHashMap<String, VideoEnDisco>()
+        /** Lo que medirá un mp4 por trozos cuando esté entero, según el índice (`sidx`) de su principio; -1 si no lo lleva. */
+        internal fun tamanoMp4(d: VideoEnDisco): Long {
+            fun leer(pos: Long, n: Int): java.nio.ByteBuffer? {
+                val b = ByteArray(n); var hay = 0
+                while (hay < n) { val x = d.leer(pos + hay, b, hay, n - hay); if (x <= 0) return null; hay += x }
+                return java.nio.ByteBuffer.wrap(b)
+            }
+            var pos = 0L
+            repeat(8) {
+                val cabeza = leer(pos, 8) ?: return -1
+                val largo = cabeza.getInt(0).toLong() and 0xffffffffL
+                if (largo < 8 || largo > 4_000_000) return -1
+                when (String(cabeza.array(), 4, 4, Charsets.ISO_8859_1)) {
+                    "ftyp", "moov", "free", "styp" -> pos += largo
+                    "sidx" -> {
+                        val b = leer(pos + 8, (largo - 8).toInt()) ?: return -1
+                        val nueva = b.get(0).toInt() != 0
+                        val primero = if (nueva) b.getLong(20) else b.getInt(16).toLong() and 0xffffffffL
+                        val inicio = if (nueva) 28 else 20
+                        val trozos = b.getShort(inicio + 2).toInt() and 0xffff
+                        return pos + largo + primero + (0 until trozos).sumOf { b.getInt(inicio + 4 + it * 12).toLong() and 0x7fffffffL }
+                    }
+                    else -> return -1
+                }
+            }
+            return -1
+        }
+
         /** Lo que lee mpv de `ignis://video/<id>`. */
         fun flujo(id: String): Flujo? = abiertos[id]?.let { d ->
             object : Flujo {
-                override val tamano = -1L
+                /** Sin saber cuánto mide, mpv recorre el archivo entero antes de empezar, y lo que falta no se pide hasta que el vídeo avanza. */
+                override val tamano by lazy { tamanoMp4(d) }
                 override fun leer(posicion: Long, destino: ByteArray, n: Int) = d.leer(posicion, destino, 0, n)
                 override fun close() {}
             }

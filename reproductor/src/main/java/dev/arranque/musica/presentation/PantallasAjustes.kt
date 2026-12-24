@@ -1020,7 +1020,7 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
             Tarjeta {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        "El videoclip de la canción va sin sonido en el reproductor (hasta 480p): a pantalla completa en Escena y Cristal, y en el sitio de la portada en Material. Si no hay o YouTube no lo da, queda la portada. Con «Ahorro de datos» no se pone nunca.",
+                        "El videoclip de la canción va sin sonido en el reproductor (hasta ${if (dev.arranque.musica.tele.Tele.enPc) 1080 else 480}p): a pantalla completa en Escena y Cristal, y en el sitio de la portada en Material. Si no hay o YouTube no lo da, queda la portada. Con «Ahorro de datos» no se pone nunca.",
                         fontSize = 13.sp, color = Paleta.TextoSec,
                     )
                     Spacer(Modifier.height(12.dp))
