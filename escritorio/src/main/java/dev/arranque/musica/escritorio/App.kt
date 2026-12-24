@@ -34,11 +34,20 @@ import java.net.URI
 /** La versión de la app; la pone Gradle al empaquetar. Con `ejecucion` es la de prueba que hace la CI, que vive junto a la de siempre. */
 val DE_PRUEBA: Boolean = (System.getProperty("ignis.ejecucion")?.toIntOrNull() ?: 0) > 0
 
-/** Dónde guarda la app sus cosas: `%LOCALAPPDATA%\Ignis Tube` (o `~/.local/share` al desarrollar en Linux). La de prueba, aparte. */
-internal val CARPETA: File = run {
-    val nombre = if (DE_PRUEBA) "Ignis Tube Prueba" else "Ignis Tube"
-    File(System.getProperty("ignis.datos") ?: System.getenv("LOCALAPPDATA")?.let { "$it\\$nombre" } ?: "${System.getProperty("user.home")}/.local/share/ignis-tube")
-}
+/**
+ * Dónde guarda la app sus cosas: `%LOCALAPPDATA%\IgnisTube` (o `~/.local/share` al desarrollar en Linux). La de prueba, aparte. Nunca
+ * donde está instalada (`%LOCALAPPDATA%\Ignis Tube`): al actualizar, Windows vacía esa carpeta.
+ */
+internal val CARPETA: File = System.getProperty("ignis.datos")?.let(::File) ?: System.getenv("LOCALAPPDATA")?.let { local ->
+    val nueva = File(local, "IgnisTube/" + if (DE_PRUEBA) "prueba" else "datos")
+    val vieja = File(local, if (DE_PRUEBA) "Ignis Tube Prueba" else "Ignis Tube")
+    if (!nueva.exists()) try {
+        nueva.mkdirs()
+        // Lo que se guardaba junto al programa, si sigue ahí.
+        for (n in listOf("databases", "shared_prefs", "files", "ignis.db", "ignis-antigua.db")) File(vieja, n).takeIf { it.exists() }?.renameTo(File(nueva, n))
+    } catch (_: Exception) {}
+    nueva
+} ?: File(System.getProperty("user.home"), ".local/share/ignis-tube")
 
 /** Lo que en el móvil hacen el proceso y la actividad: enciende las piezas de la app en su orden y las apaga al salir. */
 internal class App {
