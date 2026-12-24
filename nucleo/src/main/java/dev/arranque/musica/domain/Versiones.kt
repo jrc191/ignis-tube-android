@@ -80,7 +80,7 @@ object Versiones {
 
     /** El número de compilación de un APK de prueba («IgnisTube-prueba-37.apk» → 37), o null si no lo lleva. */
     fun numeroPrueba(nombre: String): Int? =
-        Regex("""-prueba-(\d+)\.apk$""", RegexOption.IGNORE_CASE).find(nombre)?.groupValues?.get(1)?.toIntOrNull()
+        Regex("""-prueba-(\d+)\.(?:apk|msi)$""", RegexOption.IGNORE_CASE).find(nombre)?.groupValues?.get(1)?.toIntOrNull()
 
     /**
      * Canal de pruebas: en la publicación `etiqueta` («movil-prueba», «tele-prueba»), el APK de prueba de esta app (de la
@@ -108,6 +108,9 @@ object Versiones {
         }
         return apks.firstOrNull { it.nombre.contains("universal", ignoreCase = true) } ?: apks.firstOrNull()
     }
+
+    /** El instalador de Windows de una versión, si lo lleva. */
+    fun instalador(p: Publicacion): ArchivoPublicado? = p.archivos.firstOrNull { it.nombre.endsWith(".msi", ignoreCase = true) }
 
     private fun esDeTele(nombre: String) = nombre.contains("TV", ignoreCase = false)
 

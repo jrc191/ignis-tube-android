@@ -5,6 +5,7 @@ import android.media.AudioManager
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.EstadoReproductor
 import dev.arranque.musica.domain.ReproductorControl
+import dev.arranque.musica.presentation.ContenedorMusica
 import dev.arranque.musica.red.CancionMando
 import dev.arranque.musica.red.CentroSesion
 import dev.arranque.musica.red.EstadoTeleRed
@@ -35,7 +36,8 @@ class SesionPropia(
     private val resolver: (CancionMando) -> Cancion?,
     transferible: (CancionMando, String) -> Boolean,
 ) : Aparatos.Via {
-    private val audio = contexto.applicationContext.getSystemService(AudioManager::class.java)
+    private val app = contexto.applicationContext
+    private val audio = app.getSystemService(AudioManager::class.java)
     private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val centro = CentroSesion(yo, nombre, aparato, ::hacer, transferible) { Aparatos.publicar(this, it) }
 
@@ -45,6 +47,7 @@ class SesionPropia(
     /** Con `eraActivo`, en la sesión de antes se estaba escuchando en este aparato. */
     fun iniciar(eraActivo: Boolean = false) {
         contarme(eraActivo = eraActivo)
+        ambito.launch { ContenedorMusica.obtener(app).sincronia.rev.collect { centro.listas = it } }
         ambito.launch {
             var antes: EstadoReproductor? = null
             var hora = 0L

@@ -104,7 +104,7 @@ class ServidorMusica(
                 ruta == ContratoRed.Rutas.EMPAREJAR -> if (s.method == Method.POST) emparejar(s) else error(Response.Status.METHOD_NOT_ALLOWED, "Usa POST")
                 !autorizado(s) -> error(Response.Status.UNAUTHORIZED, "Hace falta emparejar con el código que muestra el móvil")
                 // Ignis Tube: la sesión que comparten todos los aparatos.
-                RutasCentro.es(ruta) -> RutasCentro.atender(ruta, s, sesion.centro, ::contado)
+                RutasCentro.es(ruta) -> RutasCentro.atender(ruta, s, sesion.centro, c.sincronia, ::contado)
                 s.method != Method.GET -> error(Response.Status.METHOD_NOT_ALLOWED, "Solo GET")
                 ruta == ContratoRed.Rutas.CANCIONES -> canciones(s.parameters["desde"]?.firstOrNull())
                 ruta == ContratoRed.Rutas.LISTAS -> ok(runBlocking { c.listas.listas.first() }.map(ListaRed::de), ListSerializer(ListaRed.serializer()))

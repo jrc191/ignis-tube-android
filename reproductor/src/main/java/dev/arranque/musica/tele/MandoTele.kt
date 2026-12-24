@@ -58,6 +58,7 @@ internal object MandoTele : Aparatos.Via {
         ambito.launch { contar() }
         // De una en una y en orden.
         ambito.launch { for ((para, o) in ordenes) entregar(para, o) }
+        ambito.launch(Dispatchers.Main) { ContenedorMusica.obtener(app).sincronia.seguir { movil.value?.let { cliente(it) to it.id } } }
         // Lo que se toca en la tele se cuenta enseguida: los demás aparatos lo están viendo.
         ambito.launch(Dispatchers.Main) {
             MotorMusica.obtener(app).estado.map { listOf(it.actual?.id, it.reproduciendo, it.cola.size, it.aleatorio, it.repetir) }.distinctUntilChanged().collect { contarYa.trySend(Unit) }

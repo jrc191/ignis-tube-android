@@ -91,15 +91,16 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
                 "FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id WHERE lc.lista_id=? AND c.id NOT IN (SELECT cancion_id FROM ocultas) ORDER BY lc.orden"
         return base.readableDatabase.rawQuery(sql, if (listaId == null) null else arrayOf(listaId.toString())).use { c ->
             buildList {
-                while (c.moveToNext()) add(
-                    Cancion(
-                        c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4),
-                        c.getLong(5), c.getInt(6), c.getString(7), c.getString(8), c.getString(9), c.getLong(10), c.getInt(11), c.getString(12),
-                    )
-                )
+                while (c.moveToNext()) add(deFila(c))
             }
         }
     }
+
+    /** La canción de una fila con [COLUMNAS]. */
+    private fun deFila(c: android.database.Cursor) = Cancion(
+        c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4),
+        c.getLong(5), c.getInt(6), c.getString(7), c.getString(8), c.getString(9), c.getLong(10), c.getInt(11), c.getString(12),
+    )
 
     override suspend fun anadirCarpeta(uri: String) = withContext(Dispatchers.IO) {
         base.writableDatabase.insertWithOnConflict("carpetas", null, ContentValues().apply { put("uri", uri) }, 4)
@@ -123,11 +124,11 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         _escaneando.value = true
         try {
             // Ignis Tube TV: la biblioteca es la del móvil emparejado, no carpetas del aparato.
-            FuenteRemota.actual?.let { return@withLock sincronizarRemota(it) }
+            val remoto = FuenteRemota.actual?.let { f -> sincronizarRemota(f).also { if (!f.conCarpetas) return@withLock it } }.orEmpty()
             withContext(Dispatchers.IO) {
                 val carpetas = base.readableDatabase.rawQuery("SELECT uri FROM carpetas ORDER BY uri", null)
                     .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
-                carpetas.map { sincronizarCarpeta(it) }.also {
+                (carpetas.map { sincronizarCarpeta(it) } + remoto).also {
                     val ahora = System.currentTimeMillis()
                     prefs.edit().putLong("ultimo_escaneo", ahora).apply()
                     _ultimoEscaneo.value = ahora
@@ -524,11 +525,65 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         avisar()
     }
 
+    // ---------- Listas compartidas entre aparatos (SincroniaListas) ----------
+
+    /** Una lista tal como está guardada: también las canciones que en este aparato no se pueden oír. */
+    class ListaGuardada(val id: Long, val nombre: String, val descripcion: String, val canciones: List<String>)
+
+    val hayCambios: Flow<Int> = cambios
+
+    fun leerListas(): List<ListaGuardada> = base.readableDatabase.let { db ->
+        val ids = HashMap<Long, MutableList<String>>()
+        db.rawQuery("SELECT lista_id,cancion_id FROM lista_canciones ORDER BY lista_id,orden", null).use { c -> while (c.moveToNext()) ids.getOrPut(c.getLong(0)) { ArrayList() } += c.getString(1) }
+        db.rawQuery("SELECT id,nombre,descripcion FROM listas ORDER BY id", null).use { c -> buildList { while (c.moveToNext()) add(ListaGuardada(c.getLong(0), c.getString(1), c.getString(2).orEmpty(), ids[c.getLong(0)].orEmpty())) } }
+    }
+    fun leerFavoritas(): List<String> = base.readableDatabase.rawQuery("SELECT cancion_id FROM favoritos ORDER BY fecha,cancion_id", null).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+
+    /** Los datos de las que están en este aparato (o guardadas de YouTube), por id. */
+    fun datosDe(ids: Set<String>): Map<String, Cancion> = HashMap<String, Cancion>().also { r ->
+        for (grupo in ids.chunked(500)) base.readableDatabase.rawQuery("SELECT $COLUMNAS FROM canciones c LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id WHERE c.id IN (${grupo.joinToString(",") { "?" }})", grupo.toTypedArray())
+            .use { c -> while (c.moveToNext()) deFila(c).let { r[it.id] = it } }
+    }
+
+    /**
+     * Deja las listas y las favoritas como diga la sincronización, de una vez. `id` null crea la lista; devuelve el id de cada una, en
+     * el mismo orden. Las canciones que no estén aquí se apuntan igual y salen en cuanto se tengan.
+     */
+    suspend fun ponerListas(listas: List<Pair<Long?, ListaGuardada>>, borradas: List<Long>, favoritas: List<Pair<String, Long>>, deYouTube: List<Cancion>): List<Long> {
+        guardarEnLinea(deYouTube)
+        borradas.forEach { eliminar(it) }
+        return withContext(Dispatchers.IO) {
+            val db = base.writableDatabase
+            db.beginTransaction()
+            try {
+                val hay = leerListas().associateBy { it.id }
+                val ids = listas.map { (id, l) ->
+                    val v = ContentValues().apply { put("nombre", l.nombre); put("descripcion", l.descripcion) }
+                    val antes = id?.let { hay[it] }
+                    val suya = if (antes == null) db.insert("listas", null, v) else id.also { if (antes.nombre != l.nombre || antes.descripcion != l.descripcion) db.update("listas", v, "id=?", arrayOf(id.toString())) }
+                    if (antes?.canciones != l.canciones) {
+                        db.delete("lista_canciones", "lista_id=?", arrayOf(suya.toString()))
+                        l.canciones.forEachIndexed { i, c -> db.insertWithOnConflict("lista_canciones", null, ContentValues().apply { put("lista_id", suya); put("cancion_id", c); put("orden", i) }, 4) }
+                    }
+                    suya
+                }
+                if (leerFavoritas().toSet() != favoritas.map { it.first }.toSet()) {
+                    db.delete("favoritos", null, null)
+                    for ((c, fecha) in favoritas) db.insertWithOnConflict("favoritos", null, ContentValues().apply { put("cancion_id", c); put("fecha", fecha) }, 4)
+                }
+                db.setTransactionSuccessful()
+                ids
+            } finally {
+                db.endTransaction()
+            }
+        }.also { avisar() }
+    }
+
     // ---------- Listas ----------
 
     override val listas: Flow<List<ListaReproduccion>> = cambios.map {
         base.readableDatabase.rawQuery(
-            "SELECT l.id,l.nombre,(SELECT COUNT(*) FROM lista_canciones lc WHERE lc.lista_id=l.id)," +
+            "SELECT l.id,l.nombre,(SELECT COUNT(*) FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id WHERE lc.lista_id=l.id)," +
                 "(SELECT COALESCE(SUM(c.duracion),0) FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id WHERE lc.lista_id=l.id)," +
                 "l.descripcion,l.portada," +
                 "COALESCE((SELECT c.uri FROM canciones c WHERE c.id=l.portada_cancion)," +
@@ -626,8 +681,11 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     override suspend fun mover(listaId: Long, desde: Int, hasta: Int) = withContext(Dispatchers.IO) {
         val ids = base.readableDatabase.rawQuery("SELECT cancion_id FROM lista_canciones WHERE lista_id=? ORDER BY orden", arrayOf(listaId.toString()))
             .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }.toMutableList()
-        if (desde !in ids.indices || hasta !in ids.indices || desde == hasta) return@withContext
-        ids.add(hasta, ids.removeAt(desde))
+        // Las posiciones son de las que se ven: puede haber otras que solo están en otro aparato.
+        val vistas = consultarCanciones(listaId).map { it.id }
+        if (desde !in vistas.indices || hasta !in vistas.indices || desde == hasta) return@withContext
+        ids.remove(vistas[desde])
+        ids.add(ids.indexOf(vistas[hasta]) + (if (hasta > desde) 1 else 0), vistas[desde])
         val db = base.writableDatabase
         db.beginTransaction()
         try {

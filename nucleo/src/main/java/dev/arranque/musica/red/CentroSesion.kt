@@ -29,7 +29,11 @@ class CentroSesion(
     @Volatile var relevo: RelevoRed? = null
         set(v) { if (field != v) { field = v; sesion.tocar(); avisar() } }
 
-    fun foto(): SesionRed = sesion.foto(ahora()).copy(relevo = relevo)
+    /** La revisión de las listas de este aparato. */
+    @Volatile var listas: String? = null
+        set(v) { if (field != v) { field = v; sesion.tocar(); avisar() } }
+
+    fun foto(): SesionRed = sesion.foto(ahora()).copy(relevo = relevo, listas = listas)
 
     /** Lo que suena en este aparato. */
     fun contarme(e: EstadoAparatoRed, eraActivo: Boolean = false) = contar(yo, nombre, aparato, e, eraActivo)

@@ -16,6 +16,9 @@ interface FuenteRemota {
     /** Carpeta con que se guardan sus canciones (no es una carpeta del aparato). */
     val carpeta: String get() = CARPETA
 
+    /** Si este aparato tiene además carpetas propias (el PC): se leen las dos cosas. */
+    val conCarpetas: Boolean get() = false
+
     /** La biblioteca entera si cambió; null si no cambió o el móvil no responde (se conserva la guardada). */
     suspend fun canciones(): List<Cancion>?
     /** Tras guardar las canciones: listas y transiciones del móvil. */

@@ -22,7 +22,7 @@ internal class ServidorRelevo(puerto: Int, private val clave: () -> String?, pri
         if (suya == null || llave == null || !java.security.MessageDigest.isEqual(llave.toByteArray(), suya.toByteArray())) return RutasCentro.error(Response.Status.UNAUTHORIZED, "Hace falta emparejar con el móvil")
         return try {
             val ruta = s.uri.trimEnd('/')
-            if (RutasCentro.es(ruta)) RutasCentro.atender(ruta, s, centro()) else RutasCentro.error(Response.Status.NOT_FOUND, "No existe")
+            if (RutasCentro.es(ruta)) RutasCentro.atender(ruta, s, centro(), dev.arranque.musica.presentation.ContenedorMusica.existente()?.sincronia) else RutasCentro.error(Response.Status.NOT_FOUND, "No existe")
         } catch (_: Exception) {
             RutasCentro.error(Response.Status.INTERNAL_ERROR, "Error en la tele")
         }

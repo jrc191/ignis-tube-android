@@ -46,6 +46,10 @@ object Tele : FuenteRemota {
     /** Si esta app es la de la tele. */
     @Volatile var activa = false
         private set
+    /** Si es la de Windows: la interfaz y los ajustes del móvil, con sus propias carpetas y, además, la biblioteca del móvil. */
+    @Volatile var enPc = false
+        private set
+    override val conCarpetas: Boolean get() = enPc
 
     private lateinit var prefs: SharedPreferences
     lateinit var buscador: BuscadorMoviles
@@ -62,16 +66,22 @@ object Tele : FuenteRemota {
      * Si lo del móvil se puede oír y ver ahora: en la tele, solo con el móvil conectado (si no, ni su audio ni sus
      * portadas llegan); en el móvil, siempre.
      */
-    fun movilAlAlcance(e: EstadoMovil = _estado.value): Boolean = !activa || e is EstadoMovil.Conectado
+    fun movilAlAlcance(e: EstadoMovil = _estado.value): Boolean = !(activa || enPc) || e is EstadoMovil.Conectado
 
     /** Las listas de la tele que son copia de las del móvil (las creadas en la tele no). */
     fun listasDelMovil(): Set<Long> =
-        if (!activa) emptySet() else prefs.all.filterKeys { it.startsWith("lista_") }.values.mapNotNull { it as? Long }.toSet()
+        if (!activa && !enPc || sincronia?.unidoCon(_emparejado.value?.id) == true) emptySet() else prefs.all.filterKeys { it.startsWith("lista_") }.values.mapNotNull { it as? Long }.toSet()
+
+    private val sincronia get() = dev.arranque.musica.presentation.ContenedorMusica.existente()?.sincronia
+    /** Las que ya se habían copiado: id en el móvil → id aquí. */
+    private fun copiadas(): Map<Long, Long> = prefs.all.entries.mapNotNull { (k, v) -> k.takeIf { it.startsWith("lista_") }?.removePrefix("lista_")?.toLongOrNull()?.let { it to (v as? Long ?: return@mapNotNull null) } }.toMap()
 
     /** Se llama al arrancar el proceso (AppMusica). En el APK del móvil solo comprueba el nombre del paquete. */
     fun iniciar(contexto: Context) {
-        if (activa || !contexto.packageName.startsWith(PAQUETE)) return
-        activa = true
+        if (activa || enPc) return
+        activa = contexto.packageName.startsWith(PAQUETE)
+        enPc = contexto.packageName.startsWith(PAQUETE_PC)
+        if (!activa && !enPc) return
         val app = contexto.applicationContext
         prefs = app.getSharedPreferences("tele_movil", Context.MODE_PRIVATE)
         buscador = BuscadorMoviles(app)
@@ -126,7 +136,7 @@ object Tele : FuenteRemota {
             throw IOException("No responde $host:$puerto. Comprueba que el móvil está en la misma red y compartiendo (${e.javaClass.simpleName}).", e)
         }
         if (!ClienteRed.compatible(info.version)) throw IOException("Este móvil usa otra versión de Ignis: actualiza las dos apps.")
-        val nombreTele = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Google TV"
+        val nombreTele = Build.MODEL?.takeIf { it.isNotBlank() } ?: if (enPc) "PC" else "Google TV"
         val token = ClienteMovil(base, null).emparejar(ClienteRed.limpiarCodigo(codigo), nombreTele)
         val e = Emparejado(info.id, info.nombre, host, puerto, token)
         // Otro móvil: su biblioteca se pedirá entera.
@@ -192,7 +202,9 @@ object Tele : FuenteRemota {
         try {
             withContext(Dispatchers.IO) {
                 for (t in c.transiciones()) t.aDominio()?.let { transiciones.guardar(t.de, t.a, it) }
-                copiarListas(c, listas)
+                // Las listas son las mismas en todos los aparatos; con un móvil sin actualizar, se copian las suyas.
+                val e = _emparejado.value ?: return@withContext
+                if (sincronia?.con(c, e.id, copiadas()) != true) copiarListas(c, listas)
             }
         } catch (_: IOException) {
             // Se intentará en la siguiente sincronización.
@@ -277,5 +289,9 @@ object Tele : FuenteRemota {
         _emparejado.value = e
     }
 
+    /** Quien sigue la sesión ha dejado de llegar al móvil: lo suyo ya no se puede oír hasta que vuelva. */
+    internal fun perdido() { if (_estado.value is EstadoMovil.Conectado) _estado.value = EstadoMovil.SinRespuesta("El móvil no está conectado") }
+
     private const val PAQUETE = "dev.arranque.tube.tele"
+    private const val PAQUETE_PC = "dev.arranque.tube.pc"
 }

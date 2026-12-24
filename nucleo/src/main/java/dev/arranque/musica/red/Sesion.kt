@@ -23,7 +23,10 @@ data class AparatoRed(val id: String, val nombre: String, val aparato: String, v
 
 /** Todos los aparatos conectados y en cuál se está escuchando (`activo`, también en pausa; null si en ninguno hace rato). */
 @Serializable
-data class SesionRed(val seq: Long, val activo: String? = null, val aparatos: List<AparatoRed> = emptyList(), val relevo: RelevoRed? = null) {
+data class SesionRed(val seq: Long, val activo: String? = null, val aparatos: List<AparatoRed> = emptyList(), val relevo: RelevoRed? = null,
+    /** La revisión de las listas y favoritas de quien la lleva ([DiarioListas.rev]): si no es la de este aparato, toca sincronizarlas. */
+    val listas: String? = null,
+) {
     fun de(id: String?): AparatoRed? = aparatos.firstOrNull { it.id == id }
 }
 

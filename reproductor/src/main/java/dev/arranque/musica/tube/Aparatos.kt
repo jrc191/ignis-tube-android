@@ -26,6 +26,8 @@ object Aparatos : EnlaceSesion {
         suspend fun pasar(a: String): Boolean
         /** Una canción de otro aparato que no está en la biblioteca de este. */
         fun ver(c: CancionMando): Cancion? = c.aDominio(null)
+        /** Quita las que solo se pueden oír en este aparato, avisando si hace falta. */
+        fun transferibles(canciones: List<Cancion>): List<Cancion> = canciones
     }
 
     private val _vista = MutableStateFlow<SesionVista?>(null)
@@ -53,6 +55,7 @@ object Aparatos : EnlaceSesion {
     fun desconectar() { empalme = null; _vista.value = null }
 
     override fun ordenar(para: String, orden: OrdenRed) { via?.ordenar(para, orden) }
+    override fun transferibles(canciones: List<Cancion>): List<Cancion> = via?.transferibles(canciones) ?: canciones
     suspend fun pasar(a: String): Boolean = via?.pasar(a) == true
 
     override fun ver(c: CancionMando): Cancion =

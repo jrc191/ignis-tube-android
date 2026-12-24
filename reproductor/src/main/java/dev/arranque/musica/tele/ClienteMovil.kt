@@ -3,6 +3,7 @@ package dev.arranque.musica.tele
 import dev.arranque.musica.red.AnalisisRed
 import dev.arranque.musica.red.BibliotecaRed
 import dev.arranque.musica.red.ContratoRed
+import dev.arranque.musica.red.DiarioListas
 import dev.arranque.musica.red.ErrorRed
 import dev.arranque.musica.red.InfoServidor
 import dev.arranque.musica.red.LetraRed
@@ -54,6 +55,9 @@ class ClienteMovil(val base: String, private val token: String?) {
     fun listas(): List<ListaRed> = pedir(ContratoRed.Rutas.LISTAS, ListSerializer(ListaRed.serializer()))
     fun lista(id: Long): ListaConCanciones = pedir(ContratoRed.Rutas.lista(id), ListaConCanciones.serializer())
     fun transiciones(): List<TransicionRed> = pedir(ContratoRed.Rutas.TRANSICIONES, ListSerializer(TransicionRed.serializer()))
+
+    /** Manda el diario de listas de este aparato y devuelve el de los dos, ya fundido. [ErrorMovil] 404 si aún no sabe hacerlo. */
+    fun sincronizarListas(d: DiarioListas): DiarioListas = pedir(DiarioListas.RUTA, DiarioListas.serializer(), cuerpo = json.encodeToString(DiarioListas.serializer(), d))
 
     /** Null si la canción no tiene letra (404). */
     fun letra(id: String): LetraRed? = siExiste { pedir(ContratoRed.Rutas.letra(codificar(id)), LetraRed.serializer()) }
