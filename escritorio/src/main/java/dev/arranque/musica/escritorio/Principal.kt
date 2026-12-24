@@ -95,9 +95,12 @@ private object UnaSola {
 }
 
 fun main(args: Array<String>) {
+    // Para la CI: cambiarse por ese instalador, como si se hubiera descargado.
+    args.firstOrNull { it.startsWith("--instalar=") }?.let { check(Actualizador.preparar(java.io.File(it.substringAfter('=')), false)); return }
     if ("--comprobar" in args) { Comprobacion.hacer(); return }
     if (!UnaSola.soyLaPrimera()) return
     val app = App()
+    alVolverDeActualizar(args, app)
     Intro.preparar(recreada = false, conDestino = false)
     val marco = Marco(app.contexto)
     application {
@@ -105,6 +108,7 @@ fun main(args: Array<String>) {
         val icono = painterResource("icono.svg")
         val bandeja = rememberTrayState()
         fun salir() { app.cerrar(); exitApplication() }
+        app.alSalir = ::salir
         LaunchedEffect(Unit) { UnaSola.mostrar.collect { visible = true } }
         val e by app.rep.estadoSinPosicion.collectAsState()
         val verso by app.verso.collectAsState()
@@ -165,6 +169,20 @@ private fun Interfaz(app: App, vista: View) = BoxWithConstraints(
             if (!Intro.visible && !Tutorial.visible) AvisoActualizacion()
             Avisos()
         }
+    }
+}
+
+/** Si acaba de actualizarse, lo dice y sigue sonando lo que sonaba; si Windows no pudo, ofrece el instalador. */
+private fun alVolverDeActualizar(args: Array<String>, app: App) {
+    val bien = args.firstOrNull { it.startsWith(Actualizador.BIEN) }
+    val mal = args.firstOrNull { it.startsWith(Actualizador.MAL) }
+    if (mal != null) Actualizador.abrirInstalador() else Actualizador.limpiar()
+    if (bien == null && mal == null) return
+    thread(isDaemon = true, name = "actualizada") {
+        if (bien?.endsWith("1") == true) app.contenedor.reproductor.alternar()
+        Thread.sleep(2_500)   // con la ventana ya a la vista
+        val texto = if (bien != null) "Ignis Tube se ha actualizado a la versión ${Actualizaciones.versionInstalada(app.contexto)}" else "No se ha podido actualizar sola (${mal!!.substringAfter('=')}). Sigue los pasos del instalador"
+        Toast.makeText(app.contexto, texto, Toast.LENGTH_LONG).show()
     }
 }
 

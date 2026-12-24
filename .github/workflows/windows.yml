@@ -61,6 +61,38 @@ jobs:
           cat "$LOCALAPPDATA/Ignis Tube Prueba/comprobacion.txt"
           grep -q '^BIEN' "$LOCALAPPDATA/Ignis Tube Prueba/comprobacion.txt"
 
+      # Como en el PC de cualquiera: la app instalada se cambia por la siguiente versión, sin enseñar el instalador, y se vuelve a abrir.
+      - name: Se actualiza sola
+        shell: pwsh
+        run: |
+          $dir = "$env:LOCALAPPDATA/Ignis Tube Prueba"
+          $msi = "escritorio/build/compose/binaries/main/msi"
+          $nueva = (Get-ChildItem $msi -Filter *.msi | Select-Object -First 1).FullName
+          Copy-Item $nueva "$env:RUNNER_TEMP/nueva.msi"
+          $anterior = $env:GITHUB_RUN_NUMBER - 1
+          bash ./gradlew :escritorio:packageMsi -Pprueba "-PcodigoVersion=$anterior"
+          $vieja = (Get-ChildItem $msi -Filter "*$anterior.msi" | Select-Object -First 1).FullName
+          Start-Process msiexec -Wait -ArgumentList '/i', "`"$vieja`"", '/qn', '/norestart'
+          $exe = "$dir/Ignis Tube Prueba.exe"
+          if (-not (Test-Path $exe)) { throw 'La versión anterior no se ha instalado' }
+          Copy-Item "$env:RUNNER_TEMP/nueva.msi" "$env:RUNNER_TEMP/actualizacion.msi"
+          Start-Process $exe -Wait -ArgumentList "--instalar=$env:RUNNER_TEMP\actualizacion.msi"
+          $t = Get-Date
+          do { Start-Sleep 1; $p = Get-Process | Where-Object { $_.MainWindowTitle -like 'Ignis Tube*' } } until ($p -or ((Get-Date) - $t).TotalSeconds -gt 120)
+          Get-Content "$dir/actualizacion/salida.txt" -ErrorAction Ignore
+          if (-not $p) { Get-Content "$dir/actualizacion/registro.txt" -Tail 40 -ErrorAction Ignore; throw 'No se ha vuelto a abrir' }
+          "Actualizada y abierta en {0:n0} s" -f ((Get-Date) - $t).TotalSeconds
+          $v = Get-Content "$dir/app/Ignis Tube Prueba.cfg" | Select-String "ignis.ejecucion=$env:GITHUB_RUN_NUMBER"
+          if (-not $v) { throw 'Sigue la versión anterior' }
+          $orden = (Get-CimInstance Win32_Process -Filter "ProcessId=$($p[0].Id)").CommandLine
+          "Abierta con: $orden"
+          if ($orden -like '*sin-actualizar*') { throw 'Windows no la ha podido instalar' }
+          Start-Sleep 4
+          Get-Process | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force
+          # Lo que se publica es la nueva.
+          Get-ChildItem $msi -Filter *.msi | Remove-Item
+          Copy-Item "$env:RUNNER_TEMP/nueva.msi" $nueva
+
       # Cuánto gasta abierto y sin tocar, para notar si un cambio lo dispara. Y una foto, para ver que la ventana se pinta.
       - name: Lo que gasta
         shell: pwsh

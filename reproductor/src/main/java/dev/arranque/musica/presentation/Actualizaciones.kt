@@ -141,7 +141,7 @@ object Actualizaciones {
                 val archivos = o.optJSONArray("assets")?.let { l ->
                     (0 until l.length()).mapNotNull { j ->
                         val f = l.optJSONObject(j) ?: return@mapNotNull null
-                        ArchivoPublicado(f.optString("name"), f.optString("browser_download_url"), f.optLong("size"))
+                        ArchivoPublicado(f.optString("name"), f.optString("browser_download_url"), f.optLong("size"), f.optString("digest").substringAfter("sha256:", "").ifEmpty { null })
                     }
                 }.orEmpty()
                 Publicacion(
@@ -183,15 +183,16 @@ fun AvisoActualizacion() {
                 Text(
                     buildString {
                         append("Tienes la ${Actualizaciones.versionInstalada(ctx)}")
-                        if (apk != null && apk.bytes > 0) append(if (Tele.enPc) " · instalador de " else " · APK de ").append(Versiones.tamano(apk.bytes))
+                        if (apk != null && apk.bytes > 0) append(if (Tele.enPc) " · " else " · APK de ").append(Versiones.tamano(apk.bytes))
                         if (p.previa) append(" · versión de prueba")
                     },
                     fontSize = 13.sp, color = Paleta.TextoSec,
                 )
                 if (progreso != null) {
                     LinearProgressIndicator(progress = { progreso }, Modifier.padding(top = 12.dp))
-                    Text("Descargando… ${(progreso * 100).toInt()} %", Modifier.padding(top = 6.dp), fontSize = 13.sp, color = Paleta.TextoSec)
+                    Text(if (Tele.enPc && progreso >= 1f) "Instalando…" else "Descargando… ${(progreso * 100).toInt()} %", Modifier.padding(top = 6.dp), fontSize = 13.sp, color = Paleta.TextoSec)
                 }
+                if (Tele.enPc && apk != null) Text("Ignis Tube se cierra unos segundos y se vuelve a abrir sola, ya actualizada.", Modifier.padding(top = 10.dp), fontSize = 13.sp, color = Paleta.TextoSec)
                 aviso?.let { Text(it, Modifier.padding(top = 10.dp), fontSize = 13.sp, color = Paleta.Primario) }
                 val notas = Versiones.notasLegibles(p.notas)
                 if (notas.isNotEmpty()) Text(notas, Modifier.padding(top = 12.dp), fontSize = 14.sp, color = Paleta.Texto)
@@ -205,7 +206,7 @@ fun AvisoActualizacion() {
                 },
                 enabled = progreso == null,
             ) {
-                Text(if (apk != null) "Descargar e instalar" else "Ver en GitHub", color = Paleta.Primario, fontWeight = FontWeight.SemiBold)
+                Text(if (apk != null && Tele.enPc) "Actualizar" else if (apk != null) "Descargar e instalar" else "Ver en GitHub", color = Paleta.Primario, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
@@ -266,6 +267,7 @@ object Instalador {
             if (c.responseCode != 200) error("HTTP ${c.responseCode}")
             val total = c.contentLengthLong.takeIf { it > 0 } ?: a.bytes
             var leidos = 0L
+            val huella = java.security.MessageDigest.getInstance("SHA-256")
             c.inputStream.use { entrada ->
                 destino.outputStream().use { salida ->
                     val buf = ByteArray(64 * 1024)
@@ -273,12 +275,16 @@ object Instalador {
                         val n = entrada.read(buf)
                         if (n < 0) break
                         salida.write(buf, 0, n)
+                        huella.update(buf, 0, n)
                         leidos += n
                         if (total > 0) progreso = (leidos.toFloat() / total).coerceIn(0f, 1f)
                     }
                 }
             }
             if (a.bytes > 0 && leidos != a.bytes) error("Descarga incompleta")
+            // GitHub publica la huella de cada archivo: si no es la misma, no se instala.
+            val leida = huella.digest().joinToString("") { "%02x".format(it) }
+            if (a.huella?.equals(leida, ignoreCase = true) == false) error("Descarga dañada")
             return destino
         } finally {
             c.disconnect()

@@ -44,6 +44,8 @@ internal val CARPETA: File = run {
 internal class App {
     val contexto = Context(CARPETA, "dev.arranque.tube.pc" + if (DE_PRUEBA) ".prueba" else "").apply { alAbrir = ::abrir }
     private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Cierra la app entera; lo pone la ventana. */
+    @Volatile var alSalir: () -> Unit = {}
     val bib: BibliotecaViewModel
     val rep: ReproductorViewModel
     val contenedor: ContenedorMusica
@@ -56,6 +58,7 @@ internal class App {
         Migracion.hacer(contexto)
         Ajustes.iniciar(contexto)
         FuentesEnLinea.resolutor = YouTubeMusic
+        YouTubeMusic.alturaVideo = 1080
         RedYouTube.iniciar(contexto)
         Tele.iniciar(contexto)
         contenedor = ContenedorMusica.obtener(contexto)
@@ -90,6 +93,8 @@ internal class App {
         val f = u?.archivo
         when {
             i.action == "abrir" -> { Aperturas.desde(i); if (i.getBooleanExtra(AvisoVersiones.EXTRA, false)) ambito.launch(Dispatchers.Main) { dev.arranque.musica.presentation.Actualizaciones.comprobar(contexto, aMano = true) } }
+            // Una versión nueva ya descargada: se instala sola y la app se vuelve a abrir.
+            f != null && f.extension == "msi" && Actualizador.preparar(f, contenedor.motor.estado.value.reproduciendo) -> alSalir()
             f != null -> try { Desktop.getDesktop().open(f) } catch (_: Exception) { throw ActivityNotFoundException() }
             u != null && u.scheme in setOf("https", "http", "mailto") -> try { Desktop.getDesktop().browse(URI(u.toString())) } catch (_: Exception) { throw ActivityNotFoundException() }
             i.action == "android.settings.panel.action.VOLUME" -> abrir(Intent("ms-settings:sound"))

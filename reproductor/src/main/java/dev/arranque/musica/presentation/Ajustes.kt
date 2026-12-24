@@ -100,7 +100,7 @@ object Ajustes {
             ?.let { sitios[k] = androidx.compose.ui.geometry.Offset(it[0], it[1]) }
         letraNetease = prefs.getBoolean("letra_netease", true)
         botonAuriculares = prefs.getBoolean("boton_auriculares", true)
-        avisarVersiones = prefs.getBoolean("avisar_versiones", false)
+        avisarVersiones = prefs.getBoolean("avisar_versiones", contexto.packageName.startsWith("dev.arranque.tube.pc"))   // en el PC no hay tienda que las traiga
         versionOmitida = prefs.getString("version_omitida", null)
         ultimaComprobacionVersiones = prefs.getLong("ultima_comprobacion_versiones", 0L)
         accionesAuriculares = (1..3).map { n ->

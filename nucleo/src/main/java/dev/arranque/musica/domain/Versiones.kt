@@ -41,7 +41,8 @@ data class VersionSemantica(val numeros: List<Int>, val previa: List<String>) : 
     }
 }
 
-data class ArchivoPublicado(val nombre: String, val url: String, val bytes: Long)
+/** `huella`: su SHA-256, si se sabe. */
+data class ArchivoPublicado(val nombre: String, val url: String, val bytes: Long, val huella: String? = null)
 
 /** Una versión publicada (p. ej. una release de GitHub). */
 data class Publicacion(
