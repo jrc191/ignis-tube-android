@@ -25,7 +25,7 @@ val compartido = tasks.register<Sync>("compartido") {
         val m = "dev/arranque/musica"
         exclude("$m/widget/**", "$m/overlay/**", "$m/player/**")
         exclude("$m/presentation/AppMusica.kt", "$m/presentation/MusicaActivity.kt", "$m/presentation/PreviewRecap.kt")
-        exclude("$m/compartir/Servi*.kt", "$m/compartir/RutasCentro.kt", "$m/compartir/SesionPropia.kt", "$m/compartir/VideoTarjeta.kt", "$m/compartir/EnviarCancion.kt")
+        exclude("$m/compartir/Servi*.kt", "$m/compartir/RutasCentro.kt", "$m/compartir/SesionPropia.kt", "$m/compartir/VideoTarjeta.kt", "$m/compartir/EnviarCancion.kt", "$m/compartir/AlmacenCopias.kt")
         exclude("$m/data/DecodificadorAudio.kt", "$m/data/EscanerSaf.kt", "$m/data/EtiquetasAudio.kt", "$m/data/EtiquetasAiff.kt", "$m/data/Id3Anio.kt")
         exclude("$m/escena/VideoFondo.kt", "$m/escena/VideoAlCompas.kt", "$m/intro/SonidoIntro.kt")
         exclude("$m/tele/BuscadorMoviles.kt", "$m/tele/Dictado.kt", "$m/tele/InformeFallo.kt", "$m/tele/MandoTele.kt", "$m/tele/ServidorRelevo.kt")

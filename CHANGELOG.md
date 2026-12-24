@@ -18,6 +18,10 @@ lo anterior está en su CHANGELOG.
 - **Las mismas listas y favoritas en el móvil, el PC y la tele**: lo que se crea, se cambia o se borra en uno pasa a los demás al
   momento por la Wi-Fi de casa. Lo que se cambia sin conexión se junta al volver. Las canciones que solo están en un aparato no se
   pierden de la lista.
+- **Las mismas canciones en el móvil y en el PC** (en el PC, Ajustes → Tu móvil): cada uno copia por la Wi-Fi los archivos que le
+  faltan del otro, para oírlos aunque no esté. Las que ya están en los dos no se repiten, y si se corta sigue donde lo dejó.
+- **La app de Windows se actualiza sola**: con «Actualizar» se descarga la versión nueva, se cierra unos segundos y vuelve a abrirse,
+  sin instaladores. El tutorial del PC enseña el ratón y los atajos, no los gestos del móvil.
 - **Una sola sesión en el móvil, el PC y la tele**, por la Wi-Fi de casa: suena en uno y los demás lo enseñan y lo manejan desde
   su reproductor de siempre (pausa, posición, canción, lista, cola y, en el PC y el móvil, volumen). También entre el PC y la tele.
   Al poner música en otro, el primero se calla.

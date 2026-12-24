@@ -18,6 +18,7 @@ class Handler(l: Looper = Looper.getMainLooper()) {
 }
 
 class ParcelFileDescriptor(private val f: java.io.RandomAccessFile) : java.io.Closeable {
+    val statSize: Long get() = f.length()
     val fileDescriptor: java.io.FileDescriptor get() = f.fd
     override fun close() = f.close()
 }

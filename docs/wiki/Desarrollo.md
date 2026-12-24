@@ -33,7 +33,8 @@ En el código compartido, `Tele.enPc` distingue el PC. Si una pantalla usa algo 
 La sesión la lleva el móvil y, si falta, la tele (`ServidorRelevo`), con las mismas rutas. El contrato está en `nucleo/red`:
 `Mando.kt` (órdenes y estado de cada aparato), `Sesion.kt` (quién suena y cómo pasa la música), `CentroSesion.kt` (lo que hace quien
 la lleva), `ReproductorConectado.kt` (el reproductor de las pantallas, que maneja el del aparato en el que se escucha) y
-`DiarioListas.kt` (las listas con la hora de cada cambio, para juntarlas sin perder nada).
+`DiarioListas.kt` (las listas con la hora de cada cambio, para juntarlas sin perder nada). `Copias.kt` es la copia de los archivos
+entre el móvil y el PC, que lleva el PC (`CopiaBiblioteca`).
 
 Para abrirla: `compilar-windows.bat` (con `instalador`, crea el `.msi`). En Linux: `./gradlew :escritorio:run`, con el paquete
 `libmpv2`. La versión de libmpv está fijada en `scripts/libmpv.sh`.

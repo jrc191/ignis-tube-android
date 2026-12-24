@@ -205,11 +205,21 @@ object Tele : FuenteRemota {
                 // Las listas son las mismas en todos los aparatos; con un móvil sin actualizar, se copian las suyas.
                 val e = _emparejado.value ?: return@withContext
                 if (sincronia?.con(c, e.id, copiadas()) != true) copiarListas(c, listas)
+                if (enPc) copiarMusica()
             }
         } catch (_: IOException) {
             // Se intentará en la siguiente sincronización.
         }
     }
+
+    /** Quita lo copiado del móvil: sus canciones vuelven a sonar desde él. */
+    suspend fun quitarCopias() {
+        prefs.edit().remove("rev").apply()   // para que las vuelva a mandar todas
+        dev.arranque.musica.presentation.ContenedorMusica.existente()?.copia?.quitar()
+    }
+
+    /** En el PC: se pone a copiar lo que falte en cada uno, si está activado (y si no, lo para). */
+    fun copiarMusica() { cliente()?.let { dev.arranque.musica.presentation.ContenedorMusica.existente()?.copia?.empezar(it) } }
 
     /**
      * Las listas del móvil, copiadas en la tele (cada una enlazada con la suya por su id del móvil). Solo se reescriben

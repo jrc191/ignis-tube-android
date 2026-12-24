@@ -120,6 +120,8 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.ESTADISTICAS, "Estadísticas de escucha", "Lo que más escuchas en este aparato"),
     AjusteBuscable(PantallaAjuste.TELE, "Compartir con la tele y el PC", "Tu biblioteca en la tele y el mando del PC, por tu Wi-Fi") { !Tele.enPc },
     AjusteBuscable(PantallaAjuste.TELE, "Tu móvil", "Emparejar, sincronizar y olvidar") { Tele.enPc },
+    AjusteBuscable(PantallaAjuste.TELE, "Las mismas canciones en los dos", "Copiar la música del móvil en el PC y al revés. Sincronizar biblioteca, sin conexión, descargar") { Tele.enPc },
+    AjusteBuscable(PantallaAjuste.TELE, "Guardar aquí la música del PC", "Copiar, sincronizar la biblioteca") { !Tele.enPc },
     AjusteBuscable(PantallaAjuste.TELE, "Conectar al abrir la app", "Sin tener que activarlo cada vez") { !Tele.enPc },
     AjusteBuscable(PantallaAjuste.TELE, "Aparatos emparejados", "Ver y quitar las teles y los PC") { !Tele.enPc },
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Artistas que sigues", "Seguidores y fans, con avisos de sus novedades"),

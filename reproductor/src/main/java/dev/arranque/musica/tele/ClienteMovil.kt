@@ -2,7 +2,9 @@ package dev.arranque.musica.tele
 
 import dev.arranque.musica.red.AnalisisRed
 import dev.arranque.musica.red.BibliotecaRed
+import dev.arranque.musica.red.CancionRed
 import dev.arranque.musica.red.ContratoRed
+import dev.arranque.musica.red.Copias
 import dev.arranque.musica.red.DiarioListas
 import dev.arranque.musica.red.ErrorRed
 import dev.arranque.musica.red.InfoServidor
@@ -16,6 +18,8 @@ import dev.arranque.musica.red.OrdenRed
 import dev.arranque.musica.red.RutasSesion
 import dev.arranque.musica.red.SesionRed
 import dev.arranque.musica.red.PeticionEmparejar
+import dev.arranque.musica.red.PlanCopias
+import dev.arranque.musica.red.RespuestaCopias
 import dev.arranque.musica.red.RespuestaEmparejar
 import dev.arranque.musica.red.TransicionRed
 import kotlinx.serialization.KSerializer
@@ -58,6 +62,36 @@ class ClienteMovil(val base: String, private val token: String?) {
 
     /** Manda el diario de listas de este aparato y devuelve el de los dos, ya fundido. [ErrorMovil] 404 si aún no sabe hacerlo. */
     fun sincronizarListas(d: DiarioListas): DiarioListas = pedir(DiarioListas.RUTA, DiarioListas.serializer(), cuerpo = json.encodeToString(DiarioListas.serializer(), d))
+
+    /** Le dice al móvil la música de este PC y devuelve lo que le falta. */
+    fun planCopias(c: List<CancionRed>): RespuestaCopias = pedir(Copias.PLAN, RespuestaCopias.serializer(), cuerpo = json.encodeToString(PlanCopias.serializer(), PlanCopias(c)), lectura = 60_000)
+
+    /** Baja el archivo entero de una canción y devuelve cuántos bytes. `alLeer` recibe cada trozo. */
+    fun bajarAudio(id: String, salida: java.io.OutputStream, alLeer: (Int) -> Unit): Long = conexion(ContratoRed.Rutas.audio(codificar(id)), 30_000, CONEXION_MS) { con ->
+        comprobar(con)
+        val esperados = con.contentLengthLong
+        val leidos = con.inputStream.use { copiar(it, salida, alLeer) }
+        if (esperados >= 0 && leidos != esperados) throw IOException("Se ha cortado")
+        leidos
+    }
+
+    /** Sube al móvil el archivo de una canción de este PC. */
+    fun subirAudio(c: CancionRed, entrada: java.io.InputStream, largo: Long, alLeer: (Int) -> Unit) = conexion(Copias.ruta(codificar(c.id)), 60_000, CONEXION_MS) { con ->
+        con.requestMethod = "PUT"
+        con.doOutput = true
+        con.setFixedLengthStreamingMode(largo)
+        con.setRequestProperty("Content-Type", "application/octet-stream")
+        con.setRequestProperty(Copias.CABECERA, java.util.Base64.getEncoder().encodeToString(json.encodeToString(CancionRed.serializer(), c).toByteArray(Charsets.UTF_8)))
+        con.outputStream.use { copiar(entrada, it, alLeer) }
+        comprobar(con)
+        con.inputStream.close()
+    }
+
+    private fun copiar(de: java.io.InputStream, a: java.io.OutputStream, alLeer: (Int) -> Unit): Long {
+        val bufer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) { val n = de.read(bufer); if (n < 0) return total; a.write(bufer, 0, n); total += n; alLeer(n) }
+    }
 
     /** Null si la canción no tiene letra (404). */
     fun letra(id: String): LetraRed? = siExiste { pedir(ContratoRed.Rutas.letra(codificar(id)), LetraRed.serializer()) }
@@ -114,32 +148,35 @@ class ClienteMovil(val base: String, private val token: String?) {
         }
     }
 
-    private fun abrir(ruta: String, cuerpo: String?, lectura: Int = 20_000, conexion: Int = CONEXION_MS): ByteArray {
+    private fun abrir(ruta: String, cuerpo: String?, lectura: Int = 20_000, conexion: Int = CONEXION_MS): ByteArray = conexion(ruta, lectura, conexion) { con ->
+        if (cuerpo != null) {
+            con.requestMethod = "POST"
+            con.doOutput = true
+            con.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            con.outputStream.use { it.write(cuerpo.toByteArray(Charsets.UTF_8)) }
+        }
+        comprobar(con)
+        con.inputStream.use { it.readBytes() }
+    }
+
+    private fun <T> conexion(ruta: String, lectura: Int, conexion: Int, hacer: (HttpURLConnection) -> T): T {
         val con = URL(base + ruta).openConnection() as HttpURLConnection
         con.connectTimeout = conexion
         con.readTimeout = lectura
         cabeceras().forEach { (k, v) -> con.setRequestProperty(k, v) }
-        try {
-            if (cuerpo != null) {
-                con.requestMethod = "POST"
-                con.doOutput = true
-                con.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                con.outputStream.use { it.write(cuerpo.toByteArray(Charsets.UTF_8)) }
-            }
-            val codigo = con.responseCode
-            if (codigo !in 200..299) {
-                val mensaje = try {
-                    con.errorStream?.use { String(it.readBytes(), Charsets.UTF_8) }
-                        ?.let { json.decodeFromString(ErrorRed.serializer(), it).error }
-                } catch (_: Exception) {
-                    null
-                }
-                throw ErrorMovil(codigo, mensaje ?: "El móvil respondió con un error ($codigo)")
-            }
-            return con.inputStream.use { it.readBytes() }
-        } finally {
-            con.disconnect()
+        try { return hacer(con) } finally { con.disconnect() }
+    }
+
+    /** [ErrorMovil] si la respuesta es un error, con lo que diga el móvil. */
+    private fun comprobar(con: HttpURLConnection) {
+        val codigo = con.responseCode
+        if (codigo in 200..299) return
+        val mensaje = try {
+            con.errorStream?.use { String(it.readBytes(), Charsets.UTF_8) }?.let { json.decodeFromString(ErrorRed.serializer(), it).error }
+        } catch (_: Exception) {
+            null
         }
+        throw ErrorMovil(codigo, mensaje ?: "El móvil respondió con un error ($codigo)")
     }
 
     private companion object {

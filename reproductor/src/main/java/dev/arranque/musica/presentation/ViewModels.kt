@@ -63,7 +63,7 @@ import kotlinx.coroutines.withContext
 
 /** Composición manual de dependencias (sin framework): el dominio solo ve interfaces. */
 class ContenedorMusica private constructor(private val contexto: Context) {
-    private val repo = RepositorioSqlite(contexto, BaseMusica(contexto))
+    internal val repo = RepositorioSqlite(contexto, BaseMusica(contexto))
     val biblioteca: BibliotecaRepositorio = repo
     val listas: ListasRepositorio = repo
     private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
@@ -95,6 +95,8 @@ class ContenedorMusica private constructor(private val contexto: Context) {
     }
     /** Las listas y favoritas, las mismas en todos los aparatos. */
     val sincronia = dev.arranque.musica.compartir.SincroniaListas(contexto, repo, ambito)
+    /** En el PC, la misma música que en el móvil, copiada en los dos. */
+    val copia = dev.arranque.musica.compartir.CopiaBiblioteca(contexto, repo, ambito)
     val reproducir = ReproducirCanciones(reproductor)
     val gestionarListas = GestionarListas(listas)
     val estadisticas: EstadisticasRepositorio = repo
@@ -154,7 +156,7 @@ class ContenedorMusica private constructor(private val contexto: Context) {
         motor.transiciones = repo
         motor.letras = ::letraLista
         // Lo que suena (cola, mini reproductor, notificación) refleja siempre las etiquetas actuales de la biblioteca.
-        ambito.launch { biblioteca.canciones.collect { dev.arranque.musica.tube.Aparatos.biblioteca = it.associateBy(Cancion::id); motor.actualizarCanciones(it) } }
+        ambito.launch { biblioteca.canciones.collect { dev.arranque.musica.tube.Aparatos.biblioteca = it.associateBy(Cancion::id) + repo.gemelas(); motor.actualizarCanciones(it) } }
         // Ignis Tube: las de YouTube que suenan se guardan (sin salir en la biblioteca) para que cuenten en las
         // estadísticas: más escuchados, recientes y las radios de Inicio.
         ambito.launch {

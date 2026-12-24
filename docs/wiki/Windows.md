@@ -9,6 +9,11 @@ Windows 10 u 11 de 64 bits. En [ignis-tube-versiones](https://github.com/jrc191/
 archivo que termina en `-windows.msi` y ábrelo. No pide permisos de administrador. Como no lleva firma de pago, Windows puede
 avisar de que no conoce al editor: **Más información → Ejecutar de todas formas**.
 
+## Actualizar
+
+Cuando hay una versión nueva, Ignis Tube te lo dice. Pulsa **Actualizar**: la descarga, se cierra unos segundos y se vuelve a abrir
+ya actualizada. También puedes mirar tú en **Ajustes → Comprobar ahora**, o apagar los avisos ahí mismo.
+
 ## Conectar el móvil
 
 1. En el móvil, activa **Ajustes → Tele y PC → Compartir con la tele y el PC**.
@@ -48,6 +53,17 @@ listas con el mismo nombre, se unen en una.
 
 Una canción que solo está en un aparato no suena en los demás, pero sigue en la lista. Los tres necesitan una versión de Ignis Tube
 con esta función.
+
+## Las mismas canciones en los dos
+
+De serie, el PC oye la música del móvil por la Wi-Fi. Para tenerla guardada, activa **Ajustes → Tu móvil → Las mismas canciones en
+los dos**:
+
+- Lo del móvil se copia en **Música → Ignis Tube (del móvil)**, y lo del PC, en **Música → Ignis Tube (del PC)** del móvil.
+- Las canciones que ya están en los dos no se copian, y lo que falte sigue donde lo dejó si se corta. Las nuevas se copian solas.
+- Borrar una canción en uno no la borra en el otro. Con **Quitarlas del PC** se borra todo lo copiado de una vez.
+- Si no quieres recibir música en el móvil, apágalo allí en **Ajustes → Tele y PC → Guardar aquí la música del PC**.
+- Solo se copian tus archivos: lo de YouTube Music no se descarga.
 
 ## Atajos
 

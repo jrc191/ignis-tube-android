@@ -13,6 +13,7 @@ import dev.arranque.musica.red.BibliotecaRed
 import dev.arranque.musica.red.CancionMando
 import dev.arranque.musica.red.CancionRed
 import dev.arranque.musica.red.ContratoRed
+import dev.arranque.musica.red.Copias
 import dev.arranque.musica.red.ErrorRed
 import dev.arranque.musica.red.EstadoTeleRed
 import dev.arranque.musica.red.InfoServidor
@@ -70,6 +71,8 @@ class ServidorMusica(
         return indice[id]
     }
 
+    private val copias by lazy { ServidorCopias(contexto, c.repo) }
+
     /** La sesión de todos los aparatos: empieza y acaba con el servidor. */
     val sesion = SesionPropia(
         contexto, emparejamiento.idServidor, nombre, EstadoTeleRed.APARATO_MOVIL, c.motor,
@@ -105,6 +108,7 @@ class ServidorMusica(
                 !autorizado(s) -> error(Response.Status.UNAUTHORIZED, "Hace falta emparejar con el código que muestra el móvil")
                 // Ignis Tube: la sesión que comparten todos los aparatos.
                 RutasCentro.es(ruta) -> RutasCentro.atender(ruta, s, sesion.centro, c.sincronia, ::contado)
+                ruta.startsWith(Copias.RAIZ) -> copias.atender(ruta, s)
                 s.method != Method.GET -> error(Response.Status.METHOD_NOT_ALLOWED, "Solo GET")
                 ruta == ContratoRed.Rutas.CANCIONES -> canciones(s.parameters["desde"]?.firstOrNull())
                 ruta == ContratoRed.Rutas.LISTAS -> ok(runBlocking { c.listas.listas.first() }.map(ListaRed::de), ListSerializer(ListaRed.serializer()))
@@ -146,7 +150,7 @@ class ServidorMusica(
 
     private fun canciones(desde: String?): Response {
         val todas = biblioteca()
-        val respuesta = if (desde != null && desde == rev) BibliotecaRed(rev, sinCambios = true) else BibliotecaRed(rev, canciones = todas.map(CancionRed::de))
+        val respuesta = if (desde != null && desde == rev) BibliotecaRed(rev, sinCambios = true) else BibliotecaRed(rev, canciones = c.repo.tamanos().let { t -> todas.map { CancionRed.de(it).copy(bytes = t[it.id] ?: 0) } })
         return ok(respuesta, BibliotecaRed.serializer())
     }
 

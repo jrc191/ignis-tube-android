@@ -58,6 +58,9 @@ object Ajustes {
                 if (!prefs.getBoolean("mixes_inicio", true)) add(SeccionInicio.MIXES)
             }
         escaneoAutomatico = prefs.getBoolean("escaneo_auto", true)
+        mismasCanciones = prefs.getBoolean("mismas_canciones", false)
+        copiarAlMovil = prefs.getBoolean("copiar_al_movil", true)
+        aceptarCopias = prefs.getBoolean("aceptar_copias", true)
         conectarSolo = prefs.getBoolean("conectar_solo", true)
         analisisAlCargar = prefs.getBoolean("analisis_al_cargar", true)
         letraTamano = prefs.getFloat("letra_tamano", 1f)
@@ -125,6 +128,11 @@ object Ajustes {
     var escaneoAutomatico by mutableStateOf(true); private set
     /** Compartir con la tele y el PC al abrir la app, si hay alguno emparejado. */
     var conectarSolo by mutableStateOf(true); private set
+    /** En el PC: copiar en él la música del móvil y, con `copiarAlMovil`, también la suya en el móvil. */
+    var mismasCanciones by mutableStateOf(false); private set
+    var copiarAlMovil by mutableStateOf(true); private set
+    /** En el móvil: guardar la música que le mande el PC. */
+    var aceptarCopias by mutableStateOf(true); private set
     /** Analiza la biblioteca (tempo, tonalidad, final del sonido) mientras el móvil carga. */
     var analisisAlCargar by mutableStateOf(true); private set
     var letraTamano by mutableStateOf(1f); private set
@@ -254,6 +262,9 @@ object Ajustes {
         inicioOcultas = if (visible) inicioOcultas - s else inicioOcultas + s
         prefs.edit().putStringSet("inicio_ocultas", inicioOcultas.mapTo(HashSet()) { it.name }).apply()
     }
+    fun fijarMismasCanciones(v: Boolean) { mismasCanciones = v; prefs.edit().putBoolean("mismas_canciones", v).apply() }
+    fun fijarCopiarAlMovil(v: Boolean) { copiarAlMovil = v; prefs.edit().putBoolean("copiar_al_movil", v).apply() }
+    fun fijarAceptarCopias(v: Boolean) { aceptarCopias = v; prefs.edit().putBoolean("aceptar_copias", v).apply() }
     fun fijarConectarSolo(v: Boolean) { conectarSolo = v; prefs.edit().putBoolean("conectar_solo", v).apply() }
     fun fijarEscaneoAutomatico(v: Boolean) { escaneoAutomatico = v; prefs.edit().putBoolean("escaneo_auto", v).apply() }
     fun fijarAnalisisAlCargar(contexto: Context, v: Boolean) {

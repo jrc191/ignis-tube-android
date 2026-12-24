@@ -59,7 +59,7 @@ private fun FilaAjuste(icono: ImageVector, titulo: String, detalle: String?, alP
 }
 
 @Composable
-private fun FilaInterruptor(icono: ImageVector, titulo: String, detalle: String?, valor: Boolean, alCambiar: (Boolean) -> Unit) {
+internal fun FilaInterruptor(icono: ImageVector, titulo: String, detalle: String?, valor: Boolean, alCambiar: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().then(separacion).resaltable(titulo).clickable { alCambiar(!valor) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icono, null, tint = tinteIcono)
         Spacer(Modifier.width(16.dp))
@@ -934,6 +934,23 @@ fun PantallaAjustesTele() {
                     Iconos.Refrescar, "Conectar al abrir la app",
                     "Si hay algún aparato emparejado, se activa solo cada vez que abres Ignis Tube",
                     Ajustes.conectarSolo, Ajustes::fijarConectarSolo,
+                )
+                FilaInterruptor(
+                    Iconos.Descargar, "Guardar aquí la música del PC",
+                    "Si en el PC activas «Las mismas canciones en los dos», las suyas se copian en Música → ${dev.arranque.musica.red.Copias.EN_MOVIL}",
+                    Ajustes.aceptarCopias, Ajustes::fijarAceptarCopias,
+                )
+                val copia = remember { ContenedorMusica.obtener(ctx) }
+                val biblioteca by copia.biblioteca.canciones.collectAsState(emptyList())
+                val copiadas = remember(biblioteca) { biblioteca.count { it.carpeta == dev.arranque.musica.red.Copias.CARPETA } }
+                val ambitoCopias = rememberCoroutineScope()
+                var quitar by remember { mutableStateOf(false) }
+                if (copiadas > 0) FilaAjuste(Iconos.Borrar, "Quitar la música copiada del PC", "$copiadas ${if (copiadas == 1) "canción" else "canciones"}. En el PC no cambia nada") { quitar = true }
+                if (quitar) Dialogo(
+                    onDismissRequest = { quitar = false }, title = { Text("¿Quitar la música copiada?", fontWeight = FontWeight.Bold) },
+                    text = { Text("Se borran de este móvil las $copiadas canciones que vinieron del PC y se dejan de recibir.") },
+                    confirmButton = { TextButton({ quitar = false; Ajustes.fijarAceptarCopias(false); ambitoCopias.launch { copia.copia.quitar() } }) { Text("Quitarlas", color = Paleta.Error, fontWeight = FontWeight.SemiBold) } },
+                    dismissButton = { TextButton({ quitar = false }) { Text("Cancelar", color = Paleta.TextoSec) } },
                 )
             }
             estado.error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 12.sp, color = Paleta.Error) }

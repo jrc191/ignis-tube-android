@@ -79,6 +79,8 @@ data class CancionRed(
     val anadida: Long = 0,
     val anio: Int = 0,
     val genero: String = "",
+    /** Lo que ocupa su archivo; 0 si no se sabe. */
+    val bytes: Long = 0,
 ) {
     /** Canción del dominio cuyo `uri` es la ruta del audio en `base` (p. ej. `http://192.168.1.20:47321`). */
     fun aDominio(base: String) = Cancion(

@@ -36,7 +36,8 @@ internal object MandoTele : Aparatos.Via {
     fun iniciar(contexto: Context) {
         if (::enlace.isInitialized) return
         val app = contexto.applicationContext
-        enlace = SincroniaMovil(ambito, app.getSharedPreferences("pc_sesion", Context.MODE_PRIVATE), Tele.emparejado, MotorMusica.obtener(app).pc, Build.MODEL, { e -> Tele.relocalizar(listOf(MovilVisto("", e.id, e.nombre, e.host, e.puerto, 1))) }, ::resolver)
+        enlace = SincroniaMovil(ambito, app.getSharedPreferences("pc_sesion", Context.MODE_PRIVATE), Tele.emparejado, MotorMusica.obtener(app).pc, Build.MODEL, { e -> Tele.relocalizar(listOf(MovilVisto("", e.id, e.nombre, e.host, e.puerto, 1))) }, ::resolver,
+            { c -> c.carpeta == dev.arranque.musica.red.Copias.CARPETA || ContenedorMusica.existente()?.copia?.enElMovil?.contains(c.id) == true })
         ambito.launch { enlace.vista.collect { v -> if (v == null) Aparatos.desconectar() else Aparatos.publicar(this@MandoTele, v.sesion) } }
         ambito.launch { enlace.avisos.collect { Toast.makeText(app, it, Toast.LENGTH_LONG).show() } }
         ambito.launch {

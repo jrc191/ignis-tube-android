@@ -60,6 +60,8 @@ class SincroniaMovil(
     private val alMoverse: (Emparejado) -> Unit,
     /** La canción que manda otro aparato, para oírla aquí; null si no se puede. */
     private val resolver: (CancionMando) -> Cancion?,
+    /** Si el móvil también tiene su archivo. */
+    private val enElMovil: (Cancion) -> Boolean = { false },
 ) : EnlaceSesion {
     private val json = ContratoRed.json
     override val yo = prefs.getString("id", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("id", it).apply() }
@@ -261,7 +263,7 @@ class SincroniaMovil(
 
     /** Los archivos de este PC no se pueden oír en los demás aparatos: se quitan y se avisa. */
     override fun transferibles(canciones: List<Cancion>): List<Cancion> {
-        val valen = canciones.filter { it.origen == Origen.YOUTUBE || it.uri.startsWith("http://") }
+        val valen = canciones.filter { it.origen == Origen.YOUTUBE || it.uri.startsWith("http://") || enElMovil(it) }
         val fuera = canciones.size - valen.size
         if (fuera > 0) _avisos.tryEmit(
             when {

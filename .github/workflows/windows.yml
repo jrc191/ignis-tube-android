@@ -76,7 +76,8 @@ jobs:
           $exe = "$dir/Ignis Tube Prueba.exe"
           if (-not (Test-Path $exe)) { throw 'La versión anterior no se ha instalado' }
           Copy-Item "$env:RUNNER_TEMP/nueva.msi" "$env:RUNNER_TEMP/actualizacion.msi"
-          Start-Process $exe -Wait -ArgumentList "--instalar=$env:RUNNER_TEMP\actualizacion.msi"
+          # Sin -Wait: esperaría también a la app que se abre al final.
+          Start-Process $exe -ArgumentList "--instalar=$env:RUNNER_TEMP\actualizacion.msi"
           $t = Get-Date
           do { Start-Sleep 1; $p = Get-Process | Where-Object { $_.MainWindowTitle -like 'Ignis Tube*' } } until ($p -or ((Get-Date) - $t).TotalSeconds -gt 120)
           Get-Content "$dir/actualizacion/salida.txt" -ErrorAction Ignore
