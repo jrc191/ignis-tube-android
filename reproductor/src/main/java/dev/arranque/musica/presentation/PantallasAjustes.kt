@@ -170,7 +170,7 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
         // En la tele no hay gestos que enseñar.
         if (!dev.arranque.musica.tele.Tele.activa) {
             item { Seccion("Ayuda") }
-            item { Tarjeta { FilaAjuste(Iconos.Info, "Ver el tutorial", "Lo principal del reproductor y sus gestos") { dev.arranque.musica.intro.Tutorial.abrir() } } }
+            item { Tarjeta { FilaAjuste(Iconos.Info, "Ver el tutorial", if (dev.arranque.musica.tele.Tele.enPc) "Lo principal, con el ratón y el teclado" else "Lo principal del reproductor y sus gestos") { dev.arranque.musica.intro.Tutorial.abrir() } } }
         }
         item { Seccion("Novedades") }
         item {

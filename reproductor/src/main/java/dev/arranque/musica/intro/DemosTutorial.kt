@@ -72,22 +72,22 @@ import kotlin.math.sin
 private val ANCHO = 236.dp
 private val ALTO = 420.dp
 
-private class CancionDemo(val titulo: String, val artista: String, val a: Color, val b: Color)
+internal class CancionDemo(val titulo: String, val artista: String, val a: Color, val b: Color)
 
 /** Canciones inventadas. */
-private val CANCIONES = listOf(
+internal val CANCIONES = listOf(
     CancionDemo("Luces de marzo", "Las Farolas", Color(0xFFFF7A59), Color(0xFF7A2E8E)),
     CancionDemo("Marea baja", "Nora Vidal", Color(0xFF2EC4B6), Color(0xFF16425B)),
     CancionDemo("Kilómetro 12", "Autovía Sur", Color(0xFFFFC145), Color(0xFFD1495B)),
     CancionDemo("Azotea", "Bruma", Color(0xFF7B8CFF), Color(0xFF2B1B5A)),
 )
 
-private val radioPieza: Dp get() = if (esEscena) 6.dp else if (esCristal) 18.dp else 12.dp
+internal val radioPieza: Dp get() = if (esEscena) 6.dp else if (esCristal) 18.dp else 12.dp
 private val radioPortada: Dp get() = if (esEscena) 4.dp else if (esCristal) 14.dp else 10.dp
 
 /** El reloj de una animación. Parado si no es la página que se ve; `reposo`, el momento que se enseña sin animaciones. */
 @Composable
-private fun reloj(activa: Boolean, duracion: Int, reposo: Float): State<Float> {
+internal fun reloj(activa: Boolean, duracion: Int, reposo: Float): State<Float> {
     val quieto = remember { !Ajustes.animaciones || !ValueAnimator.areAnimatorsEnabled() }
     if (quieto) return remember { mutableFloatStateOf(reposo) }
     if (!activa) return remember { mutableFloatStateOf(0f) }
@@ -95,10 +95,10 @@ private fun reloj(activa: Boolean, duracion: Int, reposo: Float): State<Float> {
 }
 
 /** Cuánto se ha hecho (0-1, con suavidad) de lo que pasa entre `a` y `b`. */
-private fun tramo(t: Float, a: Float, b: Float): Float = FastOutSlowInEasing.transform(((t - a) / (b - a)).coerceIn(0f, 1f))
-private fun mezcla(a: Float, b: Float, q: Float) = a + (b - a) * q
+internal fun avance(t: Float, a: Float, b: Float): Float = FastOutSlowInEasing.transform(((t - a) / (b - a)).coerceIn(0f, 1f))
+internal fun entre(a: Float, b: Float, q: Float) = a + (b - a) * q
 /** Aparece en `a`, se queda y se va en `b`. */
-private fun presencia(t: Float, a: Float, b: Float, borde: Float = 0.03f) = tramo(t, a, a + borde) * (1 - tramo(t, b - borde, b))
+internal fun presencia(t: Float, a: Float, b: Float, borde: Float = 0.03f) = avance(t, a, a + borde) * (1 - avance(t, b - borde, b))
 
 @Composable
 private fun Movil(contenido: @Composable BoxScope.() -> Unit) {
@@ -130,14 +130,14 @@ private fun Dedo(t: State<Float>, x: (Float) -> Float, y: (Float) -> Float, vist
         val c = Offset(x(v).dp.toPx(), y(v).dp.toPx())
         val p = pulsa(v)
         if (p > 0f) drawCircle(onda.copy(alpha = 0.45f * alfa * p), (14 + 12 * p).dp.toPx(), c)
-        val r = mezcla(14f, 11.5f, p).dp.toPx()
+        val r = entre(14f, 11.5f, p).dp.toPx()
         drawCircle(borde.copy(alpha = 0.25f * alfa), r + 2.dp.toPx(), c)
         drawCircle(relleno.copy(alpha = 0.88f * alfa), r, c)
     }
 }
 
 @Composable
-private fun PortadaDemo(c: CancionDemo, modifier: Modifier, radio: Dp = radioPortada) {
+internal fun PortadaDemo(c: CancionDemo, modifier: Modifier, radio: Dp = radioPortada) {
     Canvas(modifier.clip(RoundedCornerShape(radio))) {
         drawRect(Brush.linearGradient(listOf(c.a, c.b), Offset.Zero, Offset(size.width, size.height)))
         drawCircle(Color.White.copy(alpha = 0.22f), size.minDimension * 0.3f, Offset(size.width * 0.68f, size.height * 0.36f))
@@ -146,19 +146,19 @@ private fun PortadaDemo(c: CancionDemo, modifier: Modifier, radio: Dp = radioPor
 }
 
 @Composable
-private fun Barra(ancho: Dp, modifier: Modifier = Modifier, alto: Dp = 6.dp, color: Color = Paleta.Borde) =
+internal fun Barra(ancho: Dp, modifier: Modifier = Modifier, alto: Dp = 6.dp, color: Color = Paleta.Borde) =
     Box(modifier.size(ancho, alto).clip(CircleShape).background(color))
 
 @Composable
-private fun TextoDemo(texto: String, modifier: Modifier = Modifier, tam: Int = 12, color: Color = Paleta.Texto, peso: FontWeight = FontWeight.SemiBold) =
+internal fun TextoDemo(texto: String, modifier: Modifier = Modifier, tam: Int = 12, color: Color = Paleta.Texto, peso: FontWeight = FontWeight.SemiBold) =
     Text(texto, modifier, color = color, fontSize = tam.sp, lineHeight = (tam * 1.3f).sp, fontWeight = peso, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
-private fun TituloDemo(texto: String, modifier: Modifier = Modifier) =
+internal fun TituloDemo(texto: String, modifier: Modifier = Modifier) =
     Text(texto, modifier, color = Paleta.Texto, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope)
 
 @Composable
-private fun FilaDemo(c: CancionDemo, modifier: Modifier = Modifier, colorTitulo: Color = Paleta.Texto) {
+internal fun FilaDemo(c: CancionDemo, modifier: Modifier = Modifier, colorTitulo: Color = Paleta.Texto) {
     Row(modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
         PortadaDemo(c, Modifier.size(34.dp))
         Spacer(Modifier.width(9.dp))
@@ -226,7 +226,7 @@ private fun BoxScope.PestanasDemo(elegida: Int) {
 }
 
 @Composable
-private fun ControlesDemo(modifier: Modifier = Modifier, progreso: (() -> Float)? = null) {
+internal fun ControlesDemo(modifier: Modifier = Modifier, progreso: (() -> Float)? = null) {
     val via = Paleta.Borde
     val lleno = Paleta.Primario
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -269,7 +269,7 @@ private fun ReproductorDemo(c: CancionDemo, modifier: Modifier = Modifier) {
 
 /** El botón ⋮. */
 @Composable
-private fun Puntitos(color: Color) = Column(Modifier.size(20.dp), Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+internal fun Puntitos(color: Color) = Column(Modifier.size(20.dp), Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     repeat(3) { Box(Modifier.size(3.5.dp).clip(CircleShape).background(color)) }
 }
 
@@ -296,7 +296,7 @@ internal fun DemoExplorar(activa: Boolean) {
             CANCIONES.forEachIndexed { i, c ->
                 FilaDemo(
                     c, Modifier.graphicsLayer {
-                        val q = tramo(t.value, 0.32f + i * 0.03f, 0.4f + i * 0.03f) * (1 - tramo(t.value, 0.96f, 1f))
+                        val q = avance(t.value, 0.32f + i * 0.03f, 0.4f + i * 0.03f) * (1 - avance(t.value, 0.96f, 1f))
                         alpha = q
                         translationY = (1 - q) * 14.dp.toPx()
                     },
@@ -305,19 +305,19 @@ internal fun DemoExplorar(activa: Boolean) {
             }
         }
         MarcoMini(Modifier.graphicsLayer {
-            val q = tramo(t.value, 0.68f, 0.76f) * (1 - tramo(t.value, 0.96f, 1f))
+            val q = avance(t.value, 0.68f, 0.76f) * (1 - avance(t.value, 0.96f, 1f))
             alpha = q
             translationY = (1 - q) * 40.dp.toPx()
         }) { MiniDemo(CANCIONES[0]) }
         PestanasDemo(1)
         Dedo(
-            t, x = { mezcla(190f, 120f, tramo(it, 0.48f, 0.6f)) }, y = { mezcla(300f, 127f, tramo(it, 0.48f, 0.6f)) },
+            t, x = { entre(190f, 120f, avance(it, 0.48f, 0.6f)) }, y = { entre(300f, 127f, avance(it, 0.48f, 0.6f)) },
             visto = { presencia(it, 0.46f, 0.78f) }, pulsa = { presencia(it, 0.62f, 0.7f) },
         )
     }
 }
 
-private fun tramoLineal(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
+internal fun tramoLineal(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
 
 // ---------- 2. Mini reproductor ----------
 
@@ -326,30 +326,30 @@ internal fun DemoMini(activa: Boolean) {
     val t = reloj(activa, 7200, reposo = 0.17f)
     Movil {
         InicioDemo()
-        MarcoMini(Modifier.graphicsLayer { translationY = -14.dp.toPx() * tramo(t.value, 0.56f, 0.64f) * (1 - tramo(t.value, 0.9f, 0.91f)) }) {
+        MarcoMini(Modifier.graphicsLayer { translationY = -14.dp.toPx() * avance(t.value, 0.56f, 0.64f) * (1 - avance(t.value, 0.9f, 0.91f)) }) {
             // Hacia la izquierda: la que suena se va y entra la siguiente.
             MiniDemo(CANCIONES[0], Modifier.graphicsLayer {
                 val v = t.value
-                translationX = -size.width * tramo(v, 0.12f, 0.3f)
-                alpha = 1 - tramo(v, 0.18f, 0.28f)
+                translationX = -size.width * avance(v, 0.12f, 0.3f)
+                alpha = 1 - avance(v, 0.18f, 0.28f)
             })
             MiniDemo(CANCIONES[1], Modifier.graphicsLayer {
                 val v = t.value
-                translationX = size.width * (1 - tramo(v, 0.16f, 0.34f))
-                alpha = tramo(v, 0.2f, 0.3f)
+                translationX = size.width * (1 - avance(v, 0.16f, 0.34f))
+                alpha = avance(v, 0.2f, 0.3f)
             })
         }
         PestanasDemo(0)
         // Hacia arriba: se abre el reproductor.
         ReproductorDemo(CANCIONES[1], Modifier.graphicsLayer {
             val v = t.value
-            translationY = size.height * (1 - tramo(v, 0.6f, 0.74f))
-            alpha = if (v < 0.6f) 0f else 1 - tramo(v, 0.95f, 1f)
+            translationY = size.height * (1 - avance(v, 0.6f, 0.74f))
+            alpha = if (v < 0.6f) 0f else 1 - avance(v, 0.95f, 1f)
         })
         Dedo(
             t,
-            x = { if (it < 0.45f) mezcla(178f, 62f, tramo(it, 0.12f, 0.28f)) else 118f },
-            y = { if (it < 0.45f) 347f else mezcla(347f, 190f, tramo(it, 0.56f, 0.7f)) },
+            x = { if (it < 0.45f) entre(178f, 62f, avance(it, 0.12f, 0.28f)) else 118f },
+            y = { if (it < 0.45f) 347f else entre(347f, 190f, avance(it, 0.56f, 0.7f)) },
             visto = { presencia(it, 0.05f, 0.34f) + presencia(it, 0.48f, 0.76f) },
             pulsa = { presencia(it, 0.09f, 0.3f) + presencia(it, 0.52f, 0.72f) },
         )
@@ -367,8 +367,8 @@ internal fun DemoReproductor(activa: Boolean) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             val v = t.value
             // Se cierra hacia abajo y, al empezar otra vez, ya está puesto.
-            translationY = size.height * tramo(v, 0.7f, 0.86f) * (1 - tramo(v, 0.96f, 1f))
-            val q = tramo(v, 0.68f, 0.8f) * (1 - tramo(v, 0.96f, 1f))
+            translationY = size.height * avance(v, 0.7f, 0.86f) * (1 - avance(v, 0.96f, 1f))
+            val q = avance(v, 0.68f, 0.8f) * (1 - avance(v, 0.96f, 1f))
             shape = RoundedCornerShape((26 * q).dp)
             clip = true
         }.background(Paleta.Lienzo)) {
@@ -376,7 +376,7 @@ internal fun DemoReproductor(activa: Boolean) {
             Column(
                 Modifier.fillMaxWidth().align(Alignment.TopCenter).sinLimiteDeAlto().graphicsLayer {
                     val v = t.value
-                    translationY = -270.dp.toPx() * tramo(v, 0.12f, 0.28f) * (1 - tramo(v, 0.46f, 0.6f))
+                    translationY = -270.dp.toPx() * avance(v, 0.12f, 0.28f) * (1 - avance(v, 0.46f, 0.6f))
                 },
             ) {
                 ReproductorDemo(CANCIONES[2], Modifier.height(ALTO - 8.dp))
@@ -397,7 +397,7 @@ internal fun DemoReproductor(activa: Boolean) {
         }
         Dedo(
             t, x = { 118f },
-            y = { if (it < 0.42f) mezcla(330f, 130f, tramo(it, 0.12f, 0.26f)) else if (it < 0.64f) mezcla(140f, 320f, tramo(it, 0.46f, 0.58f)) else mezcla(110f, 340f, tramo(it, 0.7f, 0.84f)) },
+            y = { if (it < 0.42f) entre(330f, 130f, avance(it, 0.12f, 0.26f)) else if (it < 0.64f) entre(140f, 320f, avance(it, 0.46f, 0.58f)) else entre(110f, 340f, avance(it, 0.7f, 0.84f)) },
             visto = { presencia(it, 0.05f, 0.33f) + presencia(it, 0.4f, 0.625f) + presencia(it, 0.645f, 0.9f) },
             pulsa = { presencia(it, 0.09f, 0.29f) + presencia(it, 0.43f, 0.6f) + presencia(it, 0.67f, 0.86f) },
         )
@@ -405,13 +405,13 @@ internal fun DemoReproductor(activa: Boolean) {
 }
 
 /** Deja que el contenido mida lo que necesite aunque no quepa, pegado arriba. */
-private fun Modifier.sinLimiteDeAlto() = layout { m, r ->
+internal fun Modifier.sinLimiteDeAlto() = layout { m, r ->
     val p = m.measure(r.copy(minHeight = 0, maxHeight = Constraints.Infinity))
     layout(p.width, r.maxHeight) { p.place(0, 0) }
 }
 
 @Composable
-private fun TarjetaDemo(titulo: String, color: Color, contenido: @Composable () -> Unit) {
+internal fun TarjetaDemo(titulo: String, color: Color, contenido: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(radioPieza)).background(color).padding(11.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -422,7 +422,7 @@ private fun TarjetaDemo(titulo: String, color: Color, contenido: @Composable () 
 
 // ---------- 4. Letra ----------
 
-private val VERSOS = listOf("Se encienden las luces", "y la calle respira", "marzo llega sin prisa", "a dormir en tu esquina", "si la noche se alarga", "que nos lleve la brisa")
+internal val VERSOS = listOf("Se encienden las luces", "y la calle respira", "marzo llega sin prisa", "a dormir en tu esquina", "si la noche se alarga", "que nos lleve la brisa")
 
 @Composable
 internal fun DemoLetra(activa: Boolean) {
@@ -451,12 +451,12 @@ internal fun DemoLetra(activa: Boolean) {
             Spacer(Modifier.weight(1f))
             ControlesDemo(Modifier.padding(bottom = 18.dp)) {
                 val v = t.value
-                if (v < 0.6f) mezcla(0.12f, 0.3f, v / 0.6f) else mezcla(0.58f, 0.7f, (v - 0.6f) / 0.4f)
+                if (v < 0.6f) entre(0.12f, 0.3f, v / 0.6f) else entre(0.58f, 0.7f, (v - 0.6f) / 0.4f)
             }
         }
         // El quinto verso: 72 de cabecera y 38 por verso.
         Dedo(
-            t, x = { mezcla(190f, 110f, tramo(it, 0.44f, 0.55f)) }, y = { mezcla(320f, 236f, tramo(it, 0.44f, 0.55f)) },
+            t, x = { entre(190f, 110f, avance(it, 0.44f, 0.55f)) }, y = { entre(320f, 236f, avance(it, 0.44f, 0.55f)) },
             visto = { presencia(it, 0.42f, 0.72f) }, pulsa = { presencia(it, 0.57f, 0.65f) },
         )
     }
@@ -471,7 +471,7 @@ internal fun DemoListas(activa: Boolean) {
     /** Cuándo empieza a arrastrarse cada tarjeta: la primera a la derecha, la segunda a la izquierda y la tercera hacia arriba. */
     val inicios = floatArrayOf(0.08f, 0.38f, 0.68f)
     /** Lo que ha salido (0-1): sigue al dedo un trozo, da tiempo a leer el sello y, al soltarla, vuela. */
-    fun fuera(i: Int, v: Float) = 0.3f * tramo(v, inicios[i], inicios[i] + 0.1f) + 0.7f * tramo(v, inicios[i] + 0.15f, inicios[i] + 0.22f)
+    fun fuera(i: Int, v: Float) = 0.3f * avance(v, inicios[i], inicios[i] + 0.1f) + 0.7f * avance(v, inicios[i] + 0.15f, inicios[i] + 0.22f)
     Movil {
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -498,7 +498,7 @@ internal fun DemoListas(activa: Boolean) {
                         }
                         // Las de detrás, algo más pequeñas hasta que les toca.
                         val delante = if (i == 0) 1f else fuera(i - 1, v)
-                        val e = mezcla(0.92f, 1f, delante)
+                        val e = entre(0.92f, 1f, delante)
                         scaleX = e; scaleY = e
                         alpha = if (i > 1 && fuera(i - 2, v) < 1f) 0f else 1f
                     }.clip(RoundedCornerShape(if (esEscena) 10.dp else 22.dp)).background(Paleta.Elevada)) {
@@ -526,8 +526,8 @@ internal fun DemoListas(activa: Boolean) {
         }
         Dedo(
             t,
-            x = { v -> if (v < 0.33f) mezcla(90f, 171f, tramo(v, 0.08f, 0.18f)) else if (v < 0.63f) mezcla(146f, 65f, tramo(v, 0.38f, 0.48f)) else 118f },
-            y = { v -> if (v < 0.63f) 220f else mezcla(260f, 150f, tramo(v, 0.68f, 0.78f)) },
+            x = { v -> if (v < 0.33f) entre(90f, 171f, avance(v, 0.08f, 0.18f)) else if (v < 0.63f) entre(146f, 65f, avance(v, 0.38f, 0.48f)) else 118f },
+            y = { v -> if (v < 0.63f) 220f else entre(260f, 150f, avance(v, 0.68f, 0.78f)) },
             visto = { presencia(it, 0.02f, 0.28f) + presencia(it, 0.33f, 0.58f) + presencia(it, 0.63f, 0.88f) },
             pulsa = { presencia(it, 0.05f, 0.24f) + presencia(it, 0.35f, 0.54f) + presencia(it, 0.65f, 0.84f) },
         )
@@ -535,7 +535,7 @@ internal fun DemoListas(activa: Boolean) {
 }
 
 @Composable
-private fun Sello(texto: String, color: Color, modifier: Modifier) =
+internal fun Sello(texto: String, color: Color, modifier: Modifier) =
     Box(modifier.clip(RoundedCornerShape(8.dp)).background(color).padding(horizontal = 10.dp, vertical = 5.dp)) {
         TextoDemo(texto, color = if (color == Paleta.Primario) Paleta.SobrePrimario else Color.White, peso = FontWeight.Bold)
     }
@@ -548,10 +548,10 @@ internal fun DemoSonido(activa: Boolean) {
     val pulsada by remember(t) { derivedStateOf { t.value in 0.44f..0.56f } }
     Movil {
         ReproductorDemo(CANCIONES[3])
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.55f * tramo(t.value, 0.17f, 0.25f) * (1 - tramo(t.value, 0.93f, 0.99f)) }.background(Color.Black))
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0.55f * avance(t.value, 0.17f, 0.25f) * (1 - avance(t.value, 0.93f, 0.99f)) }.background(Color.Black))
         Hoja(Modifier.graphicsLayer {
             val v = t.value
-            translationY = size.height * (1 - tramo(v, 0.17f, 0.28f) * (1 - tramo(v, 0.5f, 0.58f)))
+            translationY = size.height * (1 - avance(v, 0.17f, 0.28f) * (1 - avance(v, 0.5f, 0.58f)))
         }) {
             FilaMenu(Iconos.Ecualizador, "Ecualizador", pulsada)
             FilaMenu(Iconos.Reloj, "Temporizador de apagado")
@@ -559,13 +559,13 @@ internal fun DemoSonido(activa: Boolean) {
         }
         Hoja(Modifier.graphicsLayer {
             val v = t.value
-            translationY = size.height * (1 - tramo(v, 0.56f, 0.66f) * (1 - tramo(v, 0.93f, 0.99f)))
+            translationY = size.height * (1 - avance(v, 0.56f, 0.66f) * (1 - avance(v, 0.93f, 0.99f)))
         }) {
             TextoDemo("Ecualizador", tam = 14, peso = FontWeight.Bold)
             Bandas(t)
         }
         Dedo(
-            t, x = { mezcla(207f, 92f, tramo(it, 0.3f, 0.42f)) }, y = { mezcla(32f, 289f, tramo(it, 0.3f, 0.42f)) },
+            t, x = { entre(207f, 92f, avance(it, 0.3f, 0.42f)) }, y = { entre(32f, 289f, avance(it, 0.3f, 0.42f)) },
             visto = { presencia(it, 0.05f, 0.56f) }, pulsa = { presencia(it, 0.11f, 0.19f) + presencia(it, 0.44f, 0.52f) },
         )
     }
@@ -585,7 +585,7 @@ private fun BoxScope.Hoja(modifier: Modifier, contenido: @Composable () -> Unit)
 }
 
 @Composable
-private fun FilaMenu(icono: ImageVector, texto: String, pulsada: Boolean = false) {
+internal fun FilaMenu(icono: ImageVector, texto: String, pulsada: Boolean = false) {
     Row(
         Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(radioPieza)).background(if (pulsada) Paleta.Primario.copy(alpha = 0.18f) else Color.Transparent).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -598,7 +598,7 @@ private fun FilaMenu(icono: ImageVector, texto: String, pulsada: Boolean = false
 
 /** Las bandas del ecualizador, que suben y bajan hasta quedarse en su sitio. */
 @Composable
-private fun Bandas(t: State<Float>) {
+internal fun Bandas(t: State<Float>) {
     val via = Paleta.Borde
     val lleno = Paleta.Primario
     Canvas(Modifier.fillMaxWidth().padding(top = 12.dp).height(96.dp)) {
@@ -606,8 +606,8 @@ private fun Bandas(t: State<Float>) {
         val paso = size.width / final.size
         val g = 4.dp.toPx()
         final.forEachIndexed { i, f ->
-            val q = tramo(t.value, 0.64f + i * 0.02f, 0.78f + i * 0.02f)
-            val alto = mezcla(0.5f, f, q) + 0.05f * sin(t.value * 14 * PI.toFloat() + i) * q
+            val q = avance(t.value, 0.64f + i * 0.02f, 0.78f + i * 0.02f)
+            val alto = entre(0.5f, f, q) + 0.05f * sin(t.value * 14 * PI.toFloat() + i) * q
             val x = paso * (i + 0.5f)
             drawRoundRect(via, Offset(x - g / 2, 0f), Size(g, size.height), CornerRadius(g))
             drawRoundRect(lleno, Offset(x - g / 2, size.height * (1 - alto)), Size(g, size.height * alto), CornerRadius(g))
@@ -659,8 +659,8 @@ internal fun DemoAjustes(activa: Boolean) {
         // De chip en chip y, al final, al interruptor de la vibración.
         Dedo(
             t,
-            x = { v -> mezcla(mezcla(mezcla(170f, 118f, tramo(v, 0.1f, 0.2f)), 190f, tramo(v, 0.36f, 0.46f)), 206f, tramo(v, 0.58f, 0.7f)) },
-            y = { v -> mezcla(mezcla(250f, 96f, tramo(v, 0.1f, 0.2f)), 227f, tramo(v, 0.58f, 0.7f)) },
+            x = { v -> entre(entre(entre(170f, 118f, avance(v, 0.1f, 0.2f)), 190f, avance(v, 0.36f, 0.46f)), 206f, avance(v, 0.58f, 0.7f)) },
+            y = { v -> entre(entre(250f, 96f, avance(v, 0.1f, 0.2f)), 227f, avance(v, 0.58f, 0.7f)) },
             visto = { presencia(it, 0.08f, 0.86f) },
             pulsa = { presencia(it, 0.21f, 0.28f) + presencia(it, 0.47f, 0.54f) + presencia(it, 0.71f, 0.78f) },
         )
@@ -668,7 +668,7 @@ internal fun DemoAjustes(activa: Boolean) {
 }
 
 @Composable
-private fun FilaAjusteDemo(icono: ImageVector, texto: String, encendido: Boolean) {
+internal fun FilaAjusteDemo(icono: ImageVector, texto: String, encendido: Boolean) {
     val q by androidx.compose.animation.core.animateFloatAsState(if (encendido) 1f else 0f, label = "interruptor")
     val apagado = Paleta.Borde
     val lleno = Paleta.Primario
@@ -678,7 +678,7 @@ private fun FilaAjusteDemo(icono: ImageVector, texto: String, encendido: Boolean
         TextoDemo(texto, Modifier.weight(1f))
         Canvas(Modifier.size(34.dp, 19.dp)) {
             drawRoundRect(lerp(apagado, lleno, q), cornerRadius = CornerRadius(size.height / 2))
-            drawCircle(Color.White, size.height * 0.36f, Offset(mezcla(size.height / 2, size.width - size.height / 2, q), center.y))
+            drawCircle(Color.White, size.height * 0.36f, Offset(entre(size.height / 2, size.width - size.height / 2, q), center.y))
         }
     }
 }
