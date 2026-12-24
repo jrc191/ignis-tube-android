@@ -218,10 +218,16 @@ private fun atajo(e: KeyEvent, app: App): Boolean {
 private class Marco(contexto: android.content.Context) {
     private val prefs = contexto.getSharedPreferences("ventana", android.content.Context.MODE_PRIVATE)
     fun estado(): WindowState {
-        val w = prefs.getInt("ancho", 1200); val h = prefs.getInt("alto", 780)
         val x = prefs.getInt("x", -1); val y = prefs.getInt("y", -1)
-        // Si la pantalla en la que estaba ya no está, en el centro.
-        val cabe = x >= 0 && java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.any { it.defaultConfiguration.bounds.contains(x + 40, y + 20) }
+        val entorno = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+        val suya = entorno.screenDevices.map { it.defaultConfiguration }.firstOrNull { x >= 0 && it.bounds.contains(x + 40, y + 20) }
+        // Lo que deja libre la barra de tareas: en un portátil con la escala alta, el tamaño de siempre no cabe.
+        val pantalla = suya ?: entorno.defaultScreenDevice.defaultConfiguration
+        val borde = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(pantalla)
+        val w = minOf(prefs.getInt("ancho", 1200), pantalla.bounds.width - borde.left - borde.right)
+        val h = minOf(prefs.getInt("alto", 780), pantalla.bounds.height - borde.top - borde.bottom)
+        // Si la pantalla en la que estaba ya no está o se saldría por abajo, en el centro.
+        val cabe = suya != null && y + h <= suya.bounds.y + suya.bounds.height - borde.bottom
         return WindowState(if (prefs.getBoolean("maximizada", false)) WindowPlacement.Maximized else WindowPlacement.Floating, position = if (cabe) WindowPosition(x.dp, y.dp) else WindowPosition(Alignment.Center), size = DpSize(w.dp, h.dp))
     }
     fun guardar(e: WindowState) {
