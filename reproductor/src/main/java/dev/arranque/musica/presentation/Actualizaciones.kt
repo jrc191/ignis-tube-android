@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.arranque.musica.tele.Tele
 import dev.arranque.musica.domain.ArchivoPublicado
 import dev.arranque.musica.domain.Publicacion
 import dev.arranque.musica.domain.Versiones
@@ -61,6 +62,8 @@ object Actualizaciones {
 
     private fun deTele(ctx: Context) = ctx.packageName.startsWith("dev.arranque.tube.tele")
 
+    private fun dePc(ctx: Context) = ctx.packageName.startsWith("dev.arranque.tube.pc")
+
     private fun dePrueba(ctx: Context) = ctx.packageName.endsWith(".prueba")
 
     /** Cada compilación de prueba cuenta como una versión; por eso se mira más a menudo. */
@@ -87,10 +90,10 @@ object Actualizaciones {
         val publicadas = withContext(Dispatchers.IO) { descargar() }
         val tele = deTele(ctx)
         // Canal de pruebas: lo último que compiló la CI para este aparato.
-        if (dePrueba(ctx)) return Versiones.pruebaNueva(codigoInstalado(ctx), publicadas, if (tele) "tele-prueba" else "movil-prueba", tele)
+        if (dePrueba(ctx)) return Versiones.pruebaNueva(codigoInstalado(ctx), publicadas, if (tele) "tele-prueba" else if (dePc(ctx)) "windows-prueba" else "movil-prueba", tele)
             ?.let { (p, a) -> Nueva(p, a, a.nombre, "Hay una versión de prueba nueva (${Versiones.numeroPrueba(a.nombre)})") }
         return Versiones.novedad(versionInstalada(ctx), publicadas)
-            ?.let { Nueva(it, Versiones.apkPara(it, tele, android.os.Build.SUPPORTED_ABIS.toList()), it.etiqueta, "Hay una versión nueva: ${it.etiqueta}") }
+            ?.let { Nueva(it, if (dePc(ctx)) Versiones.instalador(it) else Versiones.apkPara(it, tele, android.os.Build.SUPPORTED_ABIS.toList()), it.etiqueta, "Hay una versión nueva: ${it.etiqueta}") }
     }
 
     suspend fun comprobar(ctx: Context, aMano: Boolean) {
@@ -166,7 +169,7 @@ fun AvisoActualizacion() {
     val p = Actualizaciones.disponible ?: return
     val ctx = LocalContext.current
     val ambito = androidx.compose.runtime.rememberCoroutineScope()
-    val apk = Actualizaciones.apk ?: Versiones.apk(p)
+    val apk = Actualizaciones.apk ?: if (Tele.enPc) Versiones.instalador(p) else Versiones.apk(p)
     val progreso = Instalador.progreso
     var aviso by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
     fun abrir(url: String) {
@@ -180,7 +183,7 @@ fun AvisoActualizacion() {
                 Text(
                     buildString {
                         append("Tienes la ${Actualizaciones.versionInstalada(ctx)}")
-                        if (apk != null && apk.bytes > 0) append(" · APK de ${Versiones.tamano(apk.bytes)}")
+                        if (apk != null && apk.bytes > 0) append(if (Tele.enPc) " · instalador de " else " · APK de ").append(Versiones.tamano(apk.bytes))
                         if (p.previa) append(" · versión de prueba")
                     },
                     fontSize = 13.sp, color = Paleta.TextoSec,
@@ -253,7 +256,7 @@ object Instalador {
     /** En la carpeta «compartir» de la caché: la única que el FileProvider deja abrir al instalador. */
     private fun descargar(ctx: Context, a: ArchivoPublicado): java.io.File {
         val dir = java.io.File(ctx.cacheDir, "compartir").apply { mkdirs() }
-        val destino = java.io.File(dir, "actualizacion.apk")
+        val destino = java.io.File(dir, if (Tele.enPc) "actualizacion.msi" else "actualizacion.apk")
         val c = URL(a.url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 15_000

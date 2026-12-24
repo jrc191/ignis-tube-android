@@ -67,14 +67,14 @@ fun Modifier.zonaSeguraCentrada(): Modifier {
 
 /**
  * Diálogo con campos de texto. En vertical es un cuadro normal; en horizontal (donde el teclado ocupa casi toda la altura)
- * pasa a pantalla completa con «Cancelar» y «Guardar» arriba, siempre a la vista, y el contenido se ajusta al hueco que deja el teclado.
+ * y la pantalla es baja, pasa a pantalla completa con «Cancelar» y «Guardar» arriba, siempre a la vista, y el contenido se ajusta al hueco que deja el teclado.
  */
 @Composable
 fun DialogoFormulario(
     titulo: String, alCerrar: () -> Unit, alGuardar: () -> Unit, guardarHabilitado: Boolean = true, textoGuardar: String = "Guardar",
     contenido: @Composable ColumnScope.(horizontal: Boolean) -> Unit,
 ) {
-    val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val horizontal = androidx.compose.ui.platform.LocalConfiguration.current.let { it.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && it.screenHeightDp < 480 }
     if (!horizontal) {
         Dialogo(
             onDismissRequest = alCerrar, containerColor = Paleta.Elevada, title = { Text(titulo) },

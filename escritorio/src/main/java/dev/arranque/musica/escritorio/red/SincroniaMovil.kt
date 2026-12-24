@@ -1,12 +1,9 @@
 package dev.arranque.musica.escritorio.red
 
+import android.content.SharedPreferences
 import dev.arranque.musica.domain.Cancion
-import dev.arranque.musica.domain.Letra
-import dev.arranque.musica.domain.ListaReproduccion
 import dev.arranque.musica.domain.Origen
-import dev.arranque.musica.escritorio.datos.Biblioteca
 import dev.arranque.musica.escritorio.motor.MotorEscritorio
-import dev.arranque.musica.red.BibliotecaRed
 import dev.arranque.musica.red.CambiosReproductor
 import dev.arranque.musica.red.CancionMando
 import dev.arranque.musica.red.ClienteRed
@@ -20,6 +17,7 @@ import dev.arranque.musica.red.OrdenRed
 import dev.arranque.musica.red.RelevoRed
 import dev.arranque.musica.red.SesionVista
 import dev.arranque.musica.tele.ClienteMovil
+import dev.arranque.musica.tele.Emparejado
 import dev.arranque.musica.tele.ErrorMovil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,16 +35,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.Serializable
-import java.io.File
 import java.io.IOException
 import java.util.UUID
-
-/** El móvil emparejado y la llave que dio. */
-@Serializable
-data class Emparejado(val id: String, val nombre: String, val host: String, val puerto: Int, val token: String) {
-    val base: String get() = ClienteRed.base(host, puerto)
-}
 
 /** Quién lleva la sesión: el móvil o, si no está, la tele. */
 class Centro(val nombre: String, base: String, token: String, val esMovil: Boolean) {
@@ -55,31 +45,26 @@ class Centro(val nombre: String, base: String, token: String, val esMovil: Boole
 
 enum class Conexion { SIN_EMPAREJAR, BUSCANDO, CONECTADO, SIN_PERMISO }
 
-/** Una lista del móvil con sus canciones. */
-@Serializable
-private data class ListaMovil(val id: Long, val nombre: String, val descripcion: String, val canciones: List<CancionMando>)
-
-@Serializable
-private data class CopiaMovil(val biblioteca: BibliotecaRed, val listas: List<ListaMovil>)
-
 /**
  * La unión con el móvil por la red de casa. El móvil es el servidor (el mismo que usa la tele) y este PC, su cliente:
  *  - pregunta sin parar qué le ordenan y lo hace en [motor] ([escuchar]);
  *  - le cuenta qué suena aquí ([contar]);
  *  - sigue la sesión de todos los aparatos, que lleva el móvil ([seguir]), y les manda órdenes ([ordenar], [pasar]);
- *  - copia su biblioteca y sus listas ([copiar]).
  * Si el móvil no está, la sesión la lleva la tele y el PC va a ella solo, con la llave que le dejó el móvil ([relevo]). De buscar
  * quién la lleva en cada momento ([centro]) se encarga [vigilar].
- * Nada sale de la red de casa.
+ * Su biblioteca la trae `Tele`, como en la tele. Nada sale de la red de casa.
  */
-class SincroniaMovil(private val ambito: CoroutineScope, private val b: Biblioteca, private val motor: MotorEscritorio, carpeta: File, private val nombrePc: String) : EnlaceSesion {
+class SincroniaMovil(
+    private val ambito: CoroutineScope, private val prefs: SharedPreferences, private val emparejado: StateFlow<Emparejado?>, private val motor: MotorEscritorio, private val nombrePc: String,
+    /** El móvil ha aparecido en otra dirección. */
+    private val alMoverse: (Emparejado) -> Unit,
+    /** La canción que manda otro aparato, para oírla aquí; null si no se puede. */
+    private val resolver: (CancionMando) -> Cancion?,
+) : EnlaceSesion {
     private val json = ContratoRed.json
-    private val copia = File(carpeta, "movil.json")
-    override val yo = b.ajuste("pcId") ?: UUID.randomUUID().toString().also { b.fijarAjuste("pcId", it) }
+    override val yo = prefs.getString("id", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("id", it).apply() }
 
-    private val _emparejado = MutableStateFlow(b.ajuste("emparejado")?.takeIf { it.isNotEmpty() }?.let { try { json.decodeFromString(Emparejado.serializer(), it) } catch (_: Exception) { null } })
-    val emparejado: StateFlow<Emparejado?> = _emparejado.asStateFlow()
-    private val _conexion = MutableStateFlow(if (_emparejado.value == null) Conexion.SIN_EMPAREJAR else Conexion.BUSCANDO)
+    private val _conexion = MutableStateFlow(if (emparejado.value == null) Conexion.SIN_EMPAREJAR else Conexion.BUSCANDO)
     val conexion: StateFlow<Conexion> = _conexion.asStateFlow()
     private val _vista = MutableStateFlow<SesionVista?>(null)
     /** Los aparatos conectados y lo que suena en ellos; null sin móvil o si su app no la conoce todavía. */
@@ -89,14 +74,13 @@ class SincroniaMovil(private val ambito: CoroutineScope, private val b: Bibliote
     private val _sinActualizar = MutableStateFlow(false)
     /** El móvil está conectado, pero su app es anterior a esta función. */
     val sinActualizar: StateFlow<Boolean> = _sinActualizar.asStateFlow()
-    private val _canciones = MutableStateFlow<List<Cancion>>(emptyList())
-    val canciones: StateFlow<List<Cancion>> = _canciones.asStateFlow()
-    private val _listas = MutableStateFlow<List<ListaReproduccion>>(emptyList())
-    val listas: StateFlow<List<ListaReproduccion>> = _listas.asStateFlow()
-    private var deLista: Map<Long, List<Cancion>> = emptyMap()
-
     fun iniciar() {
-        ambito.launch(Dispatchers.IO) { leerCopia() }
+        ambito.launch {
+            emparejado.collect { e ->
+                if (e == null) { relevo = null; _centro.value = null; _vista.value = null; _conexion.value = Conexion.SIN_EMPAREJAR }
+                else { if (_centro.value?.esMovil != false) _centro.value = null; _conexion.value = Conexion.BUSCANDO }
+            }
+        }
         ambito.launch(Dispatchers.IO) { vigilar() }
         ambito.launch(Dispatchers.IO) { contar() }
         // Mientras se busca quién la lleva se sigue viendo lo de antes. Si no aparece nadie, el PC va por su cuenta.
@@ -108,70 +92,25 @@ class SincroniaMovil(private val ambito: CoroutineScope, private val b: Bibliote
                 _vista.value = null
             }
         }
-        ambito.launch(Dispatchers.IO) { while (true) { esperarConexion(); copiar(); withTimeoutOrNull(CADA_COPIA_MS) { copiarYa.receive() } } }
-    }
-
-    private fun cliente(): ClienteMovil? = _emparejado.value?.let { ClienteMovil(it.base, it.token) }
-
-    /** Dirección y cabeceras del audio de una canción del móvil. */
-    fun audio(id: String): Pair<String, Map<String, String>>? {
-        val e = _emparejado.value ?: return null
-        return (e.base + ContratoRed.Rutas.audio(id)) to ClienteMovil(e.base, e.token).cabeceras()
-    }
-    fun portada(id: String, lado: Int): Pair<String, Map<String, String>>? = cliente()?.takeIf { _conexion.value == Conexion.CONECTADO }?.let { it.urlPortada(id, lado) to it.cabeceras() }
-    suspend fun letra(c: Cancion): Letra? = withContext(Dispatchers.IO) { cliente()?.letra(c.uri.removePrefix(Biblioteca.ESQUEMA_MOVIL))?.aDominio() }
-    fun cancionesDe(lista: Long): List<Cancion> = deLista[lista].orEmpty()
-
-    // ---------- Emparejar ----------
-
-    /** Empareja con el código que enseña el móvil. Lanza [IOException] con el mensaje para enseñar. */
-    suspend fun emparejar(host: String, puerto: Int, codigo: String) = withContext(Dispatchers.IO) {
-        val c = ClienteMovil(ClienteRed.base(host, puerto), null)
-        val info = try { c.info() } catch (e: ErrorMovil) { throw e } catch (e: IOException) {
-            throw IOException("No responde $host. Comprueba que el móvil está en la misma Wi-Fi y con «Compartir» activado.", e)
-        }
-        if (!ClienteRed.compatible(info.version)) throw IOException("Ese móvil usa otra versión de Ignis: actualiza las dos apps.")
-        val e = Emparejado(info.id, info.nombre, host, puerto, c.emparejar(ClienteRed.limpiarCodigo(codigo), nombrePc))
-        relevo = null   // la da el móvil nuevo
-        guardar(e)
-        _conexion.value = Conexion.BUSCANDO
-        _centro.value = null
-        copiarYa.trySend(Unit); contarYa.trySend(Unit)
-    }
-
-    private fun guardar(e: Emparejado?) {
-        b.fijarAjuste("emparejado", e?.let { json.encodeToString(Emparejado.serializer(), it) }.orEmpty())
-        _emparejado.value = e
-    }
-
-    fun olvidar() {
-        guardar(null)
-        _conexion.value = Conexion.SIN_EMPAREJAR
-        relevo = null; _centro.value = null
-        _vista.value = null
-        _canciones.value = emptyList(); _listas.value = emptyList(); deLista = emptyMap()
-        copia.delete()
     }
 
     // ---------- Conexión ----------
 
-    private suspend fun esperarConexion() { _conexion.first { it == Conexion.CONECTADO } }
-
     private val _centro = MutableStateFlow<Centro?>(null)
     val centro: StateFlow<Centro?> = _centro.asStateFlow()
     /** La tele que lleva la sesión si falta el móvil; la da el móvil. */
-    private var relevo: RelevoRed? = b.ajuste("relevo")?.takeIf { it.isNotEmpty() }?.let { try { json.decodeFromString(RelevoRed.serializer(), it) } catch (_: Exception) { null } }
-        set(v) { if (field != v) { field = v; b.fijarAjuste("relevo", v?.let { json.encodeToString(RelevoRed.serializer(), it) }.orEmpty()) } }
+    private var relevo: RelevoRed? = prefs.getString("relevo", null)?.let { try { json.decodeFromString(RelevoRed.serializer(), it) } catch (_: Exception) { null } }
+        set(v) { if (field != v) { field = v; prefs.edit().putString("relevo", v?.let { json.encodeToString(RelevoRed.serializer(), it) }).apply() } }
     /** Se escuchaba aquí en la sesión que se acaba de dejar: hay que decirlo en la nueva. */
     @Volatile private var eraActivo = false
     @Volatile private var empalme: Empalme? = null
 
     private suspend fun vigilar() {
         while (true) {
-            val e = _emparejado.first { it != null } ?: continue
+            val e = emparejado.first { it != null } ?: continue
             _centro.first { it == null }
             if (entrar(Centro(e.nombre, e.base, e.token, true))) {
-                if (_emparejado.value !== e) _centro.value?.let(::perder)   // se ha emparejado otro mientras tanto
+                if (emparejado.value !== e) _centro.value?.let(::perder)   // se ha emparejado otro mientras tanto
                 continue
             }
             val r = relevo
@@ -188,7 +127,7 @@ class SincroniaMovil(private val ambito: CoroutineScope, private val b: Bibliote
             }
             return false
         }
-        if (_emparejado.value == null) return false
+        if (emparejado.value == null) return false
         eraActivo = _vista.value?.sesion?.activo == yo
         empalme = Empalme(_vista.value?.sesion, System.currentTimeMillis())
         _centro.value = c
@@ -207,10 +146,10 @@ class SincroniaMovil(private val ambito: CoroutineScope, private val b: Bibliote
 
     /** Mira si el móvil o la tele han cambiado de dirección. */
     private suspend fun buscar() = coroutineScope {
-        val e = _emparejado.value ?: return@coroutineScope
+        val e = emparejado.value ?: return@coroutineScope
         val m = async { BuscadorRed.buscar().firstOrNull { it.id == e.id } }
         val t = relevo?.let { r -> async { BuscadorRed.buscar(tipo = RelevoRed.TIPO_SERVICIO).firstOrNull { it.id == r.id } } }
-        m.await()?.let { v -> if ((v.host != e.host || v.puerto != e.puerto) && _emparejado.value === e) guardar(e.copy(host = v.host, puerto = v.puerto, nombre = v.nombre)) }
+        m.await()?.let { v -> if ((v.host != e.host || v.puerto != e.puerto) && emparejado.value === e) alMoverse(e.copy(host = v.host, puerto = v.puerto, nombre = v.nombre)) }
         t?.await()?.let { v -> relevo = relevo?.copy(host = v.host, puerto = v.puerto) }
         delay(500)
     }
@@ -233,14 +172,8 @@ class SincroniaMovil(private val ambito: CoroutineScope, private val b: Bibliote
     }
 
     private suspend fun hacer(o: OrdenRed) {
-        // Las que no son de YouTube pueden ser de este PC (el móvil devuelve su propia cola) o del móvil.
-        val propias = b.porIds(o.canciones.filter { it.videoId == null }.map { it.id }).associateBy { it.id }
-        val suyas = _canciones.value.associateBy { it.id }
-        MandoReproductor.aplicar(o, motor, { m -> if (m.videoId != null) m.aDominio(null) else propias[m.id] ?: suyas[m.id] ?: delMovil(m) }, motor::fijarVolumen)
+        MandoReproductor.aplicar(o, motor, resolver, motor::fijarVolumen)
     }
-
-    /** Una canción de las que manda el móvil, para oírla aquí. */
-    private fun delMovil(m: CancionMando): Cancion? = if (m.videoId != null) m.aDominio(null) else m.aDominio("http://movil")?.copy(uri = Biblioteca.ESQUEMA_MOVIL + m.id)
 
     // ---------- Contarle qué suena aquí ----------
 
@@ -275,7 +208,7 @@ class SincroniaMovil(private val ambito: CoroutineScope, private val b: Bibliote
                         aleatorio = e.aleatorio, repetir = e.repetir.name, volumen = motor.volumen.value, aparato = EstadoTeleRed.APARATO_PC, activo = era,
                     ),
                 )
-                if (era) eraActivo = false
+                if (era && _centro.value === c) eraActivo = false
                 if (conCola) { firmaEnviada = firma; enviadaMs = ahora }
             } catch (_: IOException) {
                 perder(c)   // si no contesta, se nota aquí antes que en las esperas largas
@@ -324,13 +257,11 @@ class SincroniaMovil(private val ambito: CoroutineScope, private val b: Bibliote
     /** Pasa lo que suena al aparato `a`, por donde va. false si allí no se puede oír. */
     suspend fun pasar(a: String): Boolean = withContext(Dispatchers.IO) { (_centro.value ?: throw IOException("Sin conexión")).cliente.pasar(a) }
 
-    override fun ver(c: CancionMando): Cancion =
-        (if (c.videoId == null) _canciones.value.firstOrNull { it.id == c.id } else null) ?: delMovil(c)
-            ?: Cancion(c.id, "remota:${c.id}", c.titulo, c.artista, c.album, c.duracionMs, 0, "", "", null)
+    override fun ver(c: CancionMando): Cancion = resolver(c) ?: Cancion(c.id, "remota:${c.id}", c.titulo, c.artista, c.album, c.duracionMs, 0, "", "", null)
 
     /** Los archivos de este PC no se pueden oír en los demás aparatos: se quitan y se avisa. */
     override fun transferibles(canciones: List<Cancion>): List<Cancion> {
-        val valen = canciones.filter { it.origen == Origen.YOUTUBE || it.uri.startsWith(Biblioteca.ESQUEMA_MOVIL) }
+        val valen = canciones.filter { it.origen == Origen.YOUTUBE || it.uri.startsWith("http://") }
         val fuera = canciones.size - valen.size
         if (fuera > 0) _avisos.tryEmit(
             when {
@@ -342,53 +273,9 @@ class SincroniaMovil(private val ambito: CoroutineScope, private val b: Bibliote
         return valen
     }
 
-    // ---------- Su biblioteca ----------
-
-    private val copiarYa = Channel<Unit>(Channel.CONFLATED)
-    private var biblioteca: BibliotecaRed? = null
-
-    fun refrescar() { copiarYa.trySend(Unit) }
-
-    private fun leerCopia() {
-        if (_emparejado.value == null || !copia.isFile) return
-        try { copia.readText().let { json.decodeFromString(CopiaMovil.serializer(), it) }.let(::poner) } catch (_: Exception) {}
-    }
-
-    private fun poner(c: CopiaMovil) {
-        biblioteca = c.biblioteca
-        val canciones = c.biblioteca.canciones.map { it.aDominio("http://movil").copy(uri = Biblioteca.ESQUEMA_MOVIL + it.id, carpeta = Biblioteca.CARPETA_MOVIL) }
-        val porId = canciones.associateBy { it.id }
-        deLista = c.listas.associate { l -> l.id to l.canciones.mapNotNull { m -> porId[m.id] ?: delMovil(m) } }
-        _canciones.value = canciones
-        _listas.value = c.listas.map { l -> deLista.getValue(l.id).let { s -> ListaReproduccion(l.id, l.nombre, s.size, s.sumOf { it.duracionMs }, l.descripcion, portadaUri = s.firstOrNull()?.uri) } }
-    }
-
-    private suspend fun copiar() {
-        val c = cliente() ?: return
-        try {
-            val nueva = ClienteRed.aplicar(biblioteca, c.canciones(ClienteRed.desde(biblioteca)))
-            val porId = nueva.canciones.associateBy { it.id }
-            val listas = c.listas().map { l ->
-                val d = c.lista(l.id)
-                val yt = d.deYouTube.associateBy { it.id }
-                ListaMovil(l.id, l.nombre, l.descripcion, d.canciones.mapNotNull { i -> yt[i] ?: porId[i]?.let { CancionMando(it.id, it.titulo, it.artista, it.album, it.duracionMs) } })
-            }
-            val todo = CopiaMovil(nueva, listas)
-            if (todo.biblioteca.rev != biblioteca?.rev || listas.map { it.canciones.size to it.nombre } != _listas.value.map { it.canciones to it.nombre }) {
-                val tmp = File(copia.path + ".tmp")
-                tmp.writeText(json.encodeToString(CopiaMovil.serializer(), todo))
-                java.nio.file.Files.move(tmp.toPath(), copia.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-            }
-            poner(todo)
-        } catch (_: IOException) {
-            // Se reintenta en la próxima copia; mientras, vale la de antes.
-        }
-    }
-
     private companion object {
         const val ESPERA_MS = 20_000L
         const val CORTE_MS = 20_000L
         const val REINTENTO_MS = 10_000L
-        const val CADA_COPIA_MS = 10 * 60_000L
     }
 }

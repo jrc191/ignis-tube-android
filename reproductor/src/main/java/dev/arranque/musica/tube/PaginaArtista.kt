@@ -1,5 +1,7 @@
 package dev.arranque.musica.tube
 
+import dev.arranque.musica.presentation.FilaDeslizante
+import dev.arranque.musica.presentation.arrastrarConRaton
 import dev.arranque.musica.domain.albumConocido
 import android.content.Intent
 import android.graphics.Bitmap
@@ -23,7 +25,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -295,7 +296,7 @@ fun PaginaArtista(
                             Titulo(if (enlace == null) "${s.titulo} (${s.albumes.size})" else s.titulo, flecha = enlace != null) {
                                 enlace?.let { abrirMas(s.titulo, it) }
                             }
-                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 items(s.albumes, key = { it.id }, contentType = { "disco" }) { d -> TarjetaDisco(d) { abrirDisco(d) } }
                             }
                         }
@@ -304,7 +305,7 @@ fun PaginaArtista(
                 if (a.similares.isNotEmpty()) item(key = "similares") {
                     Column {
                         Titulo("Artistas parecidos")
-                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             items(a.similares, key = { it.id }, contentType = { "artista" }) { r -> TarjetaArtista(r) { abrirArtista(r.nombre) } }
                         }
                     }
@@ -485,7 +486,7 @@ private fun <T> Paginado(
     val paginas = remember(elementos) { Discografia.paginas(elementos) }
     val estado = rememberPagerState { paginas.size }
     Column {
-        HorizontalPager(estado, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) { p ->
+        HorizontalPager(estado, Modifier.fillMaxWidth().arrastrarConRaton(estado) { estado.animateScrollToPage(estado.currentPage) }, verticalAlignment = Alignment.Top) { p ->
             Column {
                 paginas[p].forEachIndexed { i, e ->
                     val c = cancion(e)

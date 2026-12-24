@@ -3,7 +3,6 @@ package dev.arranque.musica.presentation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -98,6 +97,9 @@ private fun FilaResultado(a: AjusteBuscable, alPulsar: () -> Unit) {
     }
 }
 
+/** Desde qué Android funciona; en el PC no viene a cuento. */
+internal fun notaAndroid(v: String) = if (dev.arranque.musica.tele.Tele.enPc) "" else " ($v)"
+
 /** Menú principal de Ajustes. */
 @Composable
 fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: () -> Unit, alEstadisticas: () -> Unit, alEcualizador: () -> Unit, alSonido: () -> Unit, alTele: () -> Unit, alOverlay: (() -> Unit)? = null, alYouTube: (() -> Unit)? = null, alAnimaciones: (() -> Unit)? = null, cabecera: (@Composable () -> Unit)? = null) {
@@ -108,7 +110,7 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
     val ambitoLista = rememberCoroutineScope()
     val resultados = if (consulta.isBlank()) emptyList() else buscarAjustes(consulta, conFlotante = alOverlay != null)
     androidx.activity.compose.BackHandler(consulta.isNotEmpty()) { consulta = "" }
-    LazyColumn(Modifier.fillMaxSize(), state = lista, contentPadding = conInferior(PaddingValues(16.dp))) {
+    LazyColumn(Modifier.fillMaxSize(), state = lista, contentPadding = conInferior(margenAjustes())) {
         if (cabecera != null) item(key = "cabecera") { cabecera() }
         if (conBuscador) item(key = "buscador") { CampoBuscarAjustes(consulta) { consulta = it } }
         if (consulta.isNotBlank()) {
@@ -160,8 +162,9 @@ fun PantallaAjustes(alApariencia: () -> Unit, alLibreria: () -> Unit, alLetra: (
                 FilaAjuste(Iconos.Altavoz, "Sonido", "Normalización, fundido, silencios, velocidad y salida USB", alSonido)
                 if (alOverlay != null) FilaAjuste(Iconos.Siguiente, "Mini controlador flotante", "Anterior, pausa y siguiente sobre Waze, Google Maps…", alOverlay)
                 FilaAjuste(Iconos.Ecualizador, "Ecualizador", "Presets y ajuste por bandas", alEcualizador)
-                FilaAjuste(Iconos.Estadisticas, "Estadísticas de escucha", if (dev.arranque.musica.tele.Tele.activa) "Lo que más escuchas en esta tele" else "Lo que más escuchas, solo en este móvil", alEstadisticas)
-                if (!dev.arranque.musica.tele.Tele.activa) FilaAjuste(Iconos.Compartir, "Tele y PC", "Oír tu biblioteca en Google TV y manejar la música del PC, y al revés", alTele)
+                FilaAjuste(Iconos.Estadisticas, "Estadísticas de escucha", when { dev.arranque.musica.tele.Tele.activa -> "Lo que más escuchas en esta tele"; dev.arranque.musica.tele.Tele.enPc -> "Lo que más escuchas en este PC"; else -> "Lo que más escuchas, solo en este móvil" }, alEstadisticas)
+                if (dev.arranque.musica.tele.Tele.enPc) FilaAjuste(Iconos.Compartir, "Tu móvil", "Su música, sus listas y manejar uno desde el otro", alTele)
+                else if (!dev.arranque.musica.tele.Tele.activa) FilaAjuste(Iconos.Compartir, "Tele y PC", "Oír tu biblioteca en Google TV y manejar la música del PC, y al revés", alTele)
             }
         }
         // En la tele no hay gestos que enseñar.
@@ -234,14 +237,14 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                 if (!esCristal) FilaInterruptor(Iconos.Luna, "Oscuro AMOLED", "Fondo negro puro (en tema oscuro)", Ajustes.amoled, Ajustes::fijarAmoled)
                 FilaInterruptor(Iconos.Paleta, "Color según la canción", "El color de acento sigue la portada de lo que suena", Ajustes.colorSegunCancion, Ajustes::fijarColorSegunCancion)
                 if (!esCristal && android.os.Build.VERSION.SDK_INT >= 31)
-                    FilaInterruptor(Iconos.Paleta, "Color dinámico", "Usar los colores de tu fondo de pantalla", Ajustes.colorDinamico, Ajustes::fijarColorDinamico)
+                    FilaInterruptor(Iconos.Paleta, "Color dinámico", if (dev.arranque.musica.tele.Tele.enPc) "Usar el color de acento de Windows" else "Usar los colores de tu fondo de pantalla", Ajustes.colorDinamico, Ajustes::fijarColorDinamico)
             }
         }
         item { Seccion("Color de acento") }
         item {
             Tarjeta {
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 14.dp),
+                    Modifier.fillMaxWidth().deslizableEnFila().padding(horizontal = 12.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     CirculoAcento(Acentos.delEstilo, "Predeterminado", Ajustes.acento !in Acentos.lista.indices) { Ajustes.fijarAcento(-1) }
@@ -262,17 +265,17 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                         { Ajustes.fijarTransparenciaVidrio((it * 10).roundToInt() / 10f) }, { Ajustes.fijarTransparenciaVidrio(0.6f) },
                     )
                     Text(
-                        "Cuánto se ve lo que pasa por detrás de la barra de pestañas. El desenfoque necesita Android 12 o posterior.",
+                        "Cuánto se ve lo que pasa por detrás de la barra de pestañas. ${if (dev.arranque.musica.tele.Tele.enPc) "" else "El desenfoque necesita Android 12 o posterior."}",
                         Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), fontSize = 12.sp, color = Paleta.TextoSec,
                     )
                     FilaInterruptor(
                         Iconos.Desenfoque, "Borde superior desenfocado",
-                        "Las listas se difuminan poco a poco al pasar bajo la barra de arriba (Android 12+)",
+                        "Las listas se difuminan poco a poco al pasar bajo la barra de arriba${notaAndroid("Android 12+")}",
                         Ajustes.desenfoqueArriba, Ajustes::fijarDesenfoqueArriba,
                     )
                     FilaInterruptor(
                         Iconos.Desenfoque, "Borde inferior desenfocado",
-                        "Las listas se difuminan poco a poco al pasar bajo la barra de pestañas (Android 12+)",
+                        "Las listas se difuminan poco a poco al pasar bajo la barra de pestañas${notaAndroid("Android 12+")}",
                         Ajustes.desenfoqueAbajo, Ajustes::fijarDesenfoqueAbajo,
                     )
                 }
@@ -282,16 +285,16 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
         item {
             Tarjeta {
                 FilaInterruptor(Iconos.Texto, "Usar la fuente del sistema", "En vez de Manrope e Inter", Ajustes.fuenteSistema, Ajustes::fijarFuenteSistema)
-                FilaInterruptor(Iconos.Desenfoque, "Fondo desenfocado en el reproductor", "Difumina la portada detrás de los controles (Android 12+)", Ajustes.desenfoque, Ajustes::fijarDesenfoque)
+                FilaInterruptor(Iconos.Desenfoque, "Fondo desenfocado en el reproductor", "Difumina la portada detrás de los controles${notaAndroid("Android 12+")}", Ajustes.desenfoque, Ajustes::fijarDesenfoque)
                 FilaDeslizador("Tamaño de la interfaz", "${(Ajustes.tamanoUi * 100).roundToInt()} %", Ajustes.tamanoUi, 0.8f..1.3f, 9, { Ajustes.fijarTamanoUi((it * 20).roundToInt() / 20f) }, { Ajustes.fijarTamanoUi(1f) })
             }
         }
-        item { Seccion("Widgets") }
-        item {
+        if (!dev.arranque.musica.tele.Tele.enPc) item { Seccion("Widgets") }
+        if (!dev.arranque.musica.tele.Tele.enPc) item {
             val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
             var estilo by remember(Ajustes.estilo) { mutableStateOf(dev.arranque.musica.widget.ActualizadorWidgets.estilo(ctx)) }
             Tarjeta {
-                Row(Modifier.padding(12.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(12.dp).deslizableEnFila(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     dev.arranque.musica.widget.EstiloWidget.entries.forEach { e ->
                         ChipFiltro(e.etiqueta, estilo == e) { estilo = e; dev.arranque.musica.widget.ActualizadorWidgets.fijarEstilo(ctx, e) }
                     }
@@ -317,7 +320,7 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                     "Los botones del reproductor y los versos van sin panel, sin fondo y sin oscurecer la imagen, para que se vea mejor el vídeo",
                     Ajustes.controlesTransparentes, Ajustes::fijarControlesTransparentes,
                 )
-                FilaInterruptor(
+                if (!dev.arranque.musica.tele.Tele.enPc) FilaInterruptor(
                     Iconos.Vibracion, "Vibración",
                     "Un toque suave al pasar el punto de un gesto, al reordenar la cola y al recorrer el índice",
                     Ajustes.vibracion, Ajustes::fijarVibracion,
@@ -511,7 +514,7 @@ fun PantallaAjustesLibreria(bib: BibliotecaViewModel, alCarpetas: () -> Unit, al
             Tarjeta {
                 FilaInterruptor(
                     Iconos.Orden, "Analizar para mezclar",
-                    "Calcula tempo, tonalidad y final del sonido de las canciones nuevas al añadirlas, y del resto con el móvil cargando, para que «Mezclar» no espere. ${analizadas.coerceAtMost(todas.size)} de ${todas.size} analizadas",
+                    "Calcula tempo, tonalidad y final del sonido de las canciones nuevas al añadirlas, y del resto ${if (dev.arranque.musica.tele.Tele.enPc) "poco a poco" else "con el móvil cargando"}, para que «Mezclar» no espere. ${analizadas.coerceAtMost(todas.size)} de ${todas.size} analizadas",
                     Ajustes.analisisAlCargar,
                 ) { v -> Ajustes.fijarAnalisisAlCargar(ctx, v) }
                 FilaAjuste(Iconos.Refrescar, "Analizar ahora", "Empieza ya, sin esperar a cargar (unos minutos cada vez; no se repite lo ya hecho)") {
@@ -600,7 +603,8 @@ fun PantallaAjustesLetra() {
                 FilaInterruptor(Iconos.Buscar, "Buscar también en NetEase", "Si LRCLIB no tiene la letra con tiempos, se prueba en NetEase Cloud Music, que tiene mucha música latina y urbana sincronizada (se envían título y artista)", Ajustes.letraNetease, Ajustes::fijarLetraNetease)
                 FilaInterruptor(Iconos.Sol, "Mantener la pantalla encendida", "Con el reproductor abierto mientras suena, y con la letra entera aunque esté en pausa", Ajustes.pantallaEncendidaLetra, Ajustes::fijarPantallaEncendidaLetra)
                 FilaInterruptor(Iconos.Letra, "Palabra a palabra", "Si la letra trae el tiempo de cada palabra (LRC mejorado), se iluminan una a una mientras se cantan", Ajustes.letraPorPalabras, Ajustes::fijarLetraPorPalabras)
-                FilaInterruptor(Iconos.ColaMusica, "Letra en la notificación y el widget", "El verso que suena sale en la notificación (y en los controles de la pantalla de bloqueo) y en el widget grande, en lugar del álbum", Ajustes.letraFuera, Ajustes::fijarLetraFuera)
+                if (dev.arranque.musica.tele.Tele.enPc) FilaInterruptor(Iconos.ColaMusica, "Letra en el título de la ventana", "El verso que suena sale en la barra de título y en la barra de tareas, en lugar de la canción", Ajustes.letraFuera, Ajustes::fijarLetraFuera)
+                else FilaInterruptor(Iconos.ColaMusica, "Letra en la notificación y el widget", "El verso que suena sale en la notificación (y en los controles de la pantalla de bloqueo) y en el widget grande, en lugar del álbum", Ajustes.letraFuera, Ajustes::fijarLetraFuera)
                 Column(Modifier.fillMaxWidth().resaltable("Alineación de la letra").padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text("Alineación de la letra", fontSize = 16.sp)
                     Text(
@@ -608,7 +612,7 @@ fun PantallaAjustesLetra() {
                         else "Justificada solo se nota en los versos de varias líneas. Para cambiarla de sitio, mantenla pulsada en el reproductor y arrástrala",
                         fontSize = 13.sp, color = Paleta.TextoSec,
                     )
-                    Row(Modifier.padding(top = 10.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.padding(top = 10.dp).deslizableEnFila(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AlineacionLetra.entries.forEach { a -> ChipFiltro(a.etiqueta, Ajustes.letraAlineacion == a) { Ajustes.fijarLetraAlineacion(a) } }
                     }
                 }
@@ -694,7 +698,10 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
                 FilaInterruptor(Iconos.Repetir, "Bucle A-B", "Muestra «Bucle A-B» en el menú del reproductor para repetir un pasaje", Ajustes.mostrarBucle) { v ->
                     Ajustes.fijarMostrarBucle(v); if (!v) rep.quitarBucle()
                 }
-                FilaInterruptor(
+                if (dev.arranque.musica.tele.Tele.enPc) FilaInterruptor(
+                    Iconos.Cerrar, "Parar al cerrar la ventana", "Al cerrar la ventana, la app se cierra. Apagado, la música sigue y la app se queda junto al reloj", Ajustes.pararAlQuitar,
+                ) { v -> Ajustes.fijarPararAlQuitar(v) }
+                else FilaInterruptor(
                     Iconos.Cerrar, "Parar al quitar la app de recientes",
                     "Al deslizar Ignis fuera de la lista de apps recientes, la música se para. Apagado, sigue sonando con la notificación",
                     Ajustes.pararAlQuitar,
@@ -725,9 +732,19 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
             Tarjeta {
                 FilaInterruptor(
                     Iconos.Orden, "Alta resolución",
-                    "Los archivos de 24 bits suenan sin bajarlos a 16, también con el ecualizador, y luego depende de tu móvil y tus auriculares (el Bluetooth comprime). Se nota al cambiar de canción. No se usa con USB bit-perfect",
+                    if (dev.arranque.musica.tele.Tele.enPc) "Los archivos de 24 bits suenan sin bajarlos a 16, también con el ecualizador, y luego depende de tu tarjeta de sonido y tus auriculares (el Bluetooth comprime)"
+                    else "Los archivos de 24 bits suenan sin bajarlos a 16, también con el ecualizador, y luego depende de tu móvil y tus auriculares (el Bluetooth comprime). Se nota al cambiar de canción. No se usa con USB bit-perfect",
                     a.altaResolucion,
                 ) { v -> rep.cambiarAudio { it.copy(altaResolucion = v) } }
+            }
+        }
+        if (dev.arranque.musica.tele.Tele.enPc) item {
+            Tarjeta {
+                FilaInterruptor(
+                    Iconos.Altavoz, "Salida exclusiva (bit-perfect)",
+                    "El audio va directo a la tarjeta de sonido o al DAC, sin pasar por el mezclador de Windows y a su frecuencia original. Mientras suena, las demás apps se quedan sin sonido",
+                    a.bitPerfectUsb,
+                ) { v -> rep.cambiarAudio { it.copy(bitPerfectUsb = v) } }
             }
         }
         if (android.os.Build.VERSION.SDK_INT >= 34) {

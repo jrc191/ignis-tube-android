@@ -17,3 +17,14 @@ internal object BarraWindows {
         try { dwm.DwmSetWindowAttribute(Native.getComponentPointer(w), MODO_OSCURO, IntByReference(if (oscura) 1 else 0), 4) } catch (_: Throwable) {}
     }
 }
+
+/** «Mantener la pantalla encendida»: mientras se pida, Windows no apaga la pantalla. */
+internal object PantallaDespierta {
+    @Suppress("FunctionName")
+    private interface Kernel : Library { fun SetThreadExecutionState(estado: Int): Int }
+    private val kernel by lazy { Native.load("kernel32", Kernel::class.java) }
+    private const val CONTINUO = 0x80000000.toInt()
+    private const val PANTALLA = 0x2
+
+    fun pedir(si: Boolean) { if (dev.arranque.musica.escritorio.motor.MotorEscritorio.esWindows) try { kernel.SetThreadExecutionState(if (si) CONTINUO or PANTALLA else CONTINUO) } catch (_: Throwable) {} }
+}

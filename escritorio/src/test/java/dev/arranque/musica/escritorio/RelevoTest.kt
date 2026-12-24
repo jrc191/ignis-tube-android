@@ -5,8 +5,6 @@ import dev.arranque.musica.domain.AjustesAudio
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.EstadoReproductor
 import dev.arranque.musica.domain.cancionEnLinea
-import dev.arranque.musica.escritorio.datos.Base
-import dev.arranque.musica.escritorio.datos.Biblioteca
 import dev.arranque.musica.escritorio.motor.EntornoMotor
 import dev.arranque.musica.escritorio.motor.LibMpv
 import dev.arranque.musica.escritorio.motor.MotorEscritorio
@@ -24,6 +22,7 @@ import dev.arranque.musica.red.RespuestaEmparejar
 import dev.arranque.musica.red.RutasMando
 import dev.arranque.musica.red.RutasSesion
 import dev.arranque.musica.red.SesionRed
+import dev.arranque.musica.tele.Emparejado
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +31,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.KSerializer
@@ -45,7 +45,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
@@ -73,9 +72,7 @@ class RelevoTest {
                         fun <T : Any> ok(v: T?, s: KSerializer<T>) = if (v == null) x.sendResponseHeaders(503, -1) else json.encodeToString(s, v).toByteArray().let { x.sendResponseHeaders(200, it.size.toLong()); x.responseBody.write(it) }
                         val c = centro
                         when (x.requestURI.path) {
-                            ContratoRed.Rutas.INFO -> ok(InfoServidor("Pixel", "abc", 1, 0, "r"), InfoServidor.serializer())
-                            ContratoRed.Rutas.EMPAREJAR -> ok(RespuestaEmparejar(llave), RespuestaEmparejar.serializer())
-                            else -> when {
+                                                            else -> when {
                                 x.requestHeaders.getFirst("Authorization") != "Bearer $llave" -> x.sendResponseHeaders(401, -1)
                                 c == null -> x.sendResponseHeaders(503, -1)
                                 x.requestURI.path == RutasMando.MANDO -> ok(c.ordenesPara(q["tele"]!!, q["desde"]!!.toLong(), q["espera"]!!.toLong()), MandoRed.serializer())
@@ -101,7 +98,8 @@ class RelevoTest {
     private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var motor: MotorEscritorio
     private lateinit var sync: SincroniaMovil
-    private lateinit var mando: Mando
+    private lateinit var mando: MandoDePrueba
+    private val emparejado = MutableStateFlow<Emparejado?>(null)
     private val vistas = CopyOnWriteArrayList<String?>()
 
     private fun suena(i: Int, si: Boolean = true) = MandoReproductor.estado(EstadoReproductor(yt, i, reproduciendo = si, posicionMs = 20_000, duracionMs = 200_000), null)
@@ -117,7 +115,6 @@ class RelevoTest {
 
     @Before fun preparar() = runBlocking {
         Assume.assumeTrue(try { LibMpv.lib; true } catch (_: Throwable) { false })
-        val b = Biblioteca(Base(File(tmp.root, "b.db"))).also { it.cargar() }
         motor = MotorEscritorio(object : EntornoMotor {
             override fun leer(clave: String): String? = null
             override fun guardar(clave: String, valor: String) {}
@@ -126,9 +123,9 @@ class RelevoTest {
             override fun escuchado(c: Cancion, ms: Long, nueva: Boolean) {}
         }, AjustesAudio(), { "" }, mapOf("ao" to "null"))
         tele.abrir(); llegaElMovil()
-        sync = SincroniaMovil(ambito, b, motor, tmp.root, "Mi PC").also { it.iniciar() }
-        mando = Mando(ambito, motor, sync)
-        sync.emparejar("127.0.0.1", movil.puerto, "123456")
+        sync = SincroniaMovil(ambito, android.content.Context(tmp.root, "prueba").getSharedPreferences("s", 0), emparejado, motor, "Mi PC", { emparejado.value = it }, { m -> m.aDominio(emparejado.value?.base) }).also { it.iniciar() }
+        mando = MandoDePrueba(ambito, motor, sync)
+        emparejado.value = Emparejado("abc", "Pixel", "127.0.0.1", movil.puerto, "m")
         hasta("entra") { sync.vista.value?.sesion?.de(sync.yo) != null && sync.centro.value?.esMovil == true }
     }
 
@@ -142,7 +139,7 @@ class RelevoTest {
         ambito.launch { mando.otro.map { it?.id }.distinctUntilChanged().collect { vistas += it } }
         movil.apagar()
         hasta("lo nota") { sync.centro.value == null }
-        mando.siguiente()   // justo en el hueco
+        mando.rep.siguiente()   // justo en el hueco
         delay(1_500); laLlevaLaTele(1, true, activo = true)
         hasta("va a la tele") { sync.centro.value?.esMovil == false }
         hasta("la orden no se pierde") { aLaTele.any { it.tipo == "SIGUIENTE" } }
@@ -161,10 +158,11 @@ class RelevoTest {
     @Test fun enPausaTambienSeRecuerdaDondeSeEscuchaba() = runBlocking {
         motor.reproducir(yt, 2); hasta("activo") { movil.centro!!.foto().activo == sync.yo }
         motor.alternar(); hasta("en pausa") { movil.centro!!.foto().de(sync.yo)!!.estado.reproduciendo.not() }
+        hasta("lo sabe el PC") { sync.vista.value?.sesion?.activo == sync.yo }
         movil.apagar(); laLlevaLaTele(0, false, activo = false)
         hasta("sigue siendo el PC") { tele.centro!!.foto().activo == sync.yo }
         // Y una segunda vez, de vuelta.
-        delay(300); llegaElMovil(); tele.centro!!.cerrar(); tele.centro = null
+        hasta("lo sabe el PC") { sync.centro.value?.esMovil == false && sync.vista.value?.sesion?.activo == sync.yo }; delay(300); llegaElMovil(); tele.centro!!.cerrar(); tele.centro = null
         hasta("y en el móvil también") { movil.centro!!.foto().activo == sync.yo }
         assertNull(mando.otro.value)
     }

@@ -75,6 +75,8 @@ class ColaReproduccion private constructor(
     /** Las mismas posiciones con otros datos (se corrigió una etiqueta o se supo la duración). */
     fun conDatos(cambio: (Cancion) -> Cancion) = ColaReproduccion(canciones.map(cambio), indice, aleatorio, orden)
 
+    fun cambiarActual(c: Cancion) = ColaReproduccion(canciones.toMutableList().also { it[indice] = c }, indice, aleatorio, orden)
+
     companion object {
         val VACIA = ColaReproduccion(emptyList(), -1, false, emptyList())
 

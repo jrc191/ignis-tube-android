@@ -1,26 +1,76 @@
 package dev.arranque.musica.escritorio
 
+import android.content.res.Configuration
+import android.view.View
+import android.widget.Toast
+import androidx.activity.compose.Atras
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
-import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.window.rememberTrayState
 import dev.arranque.musica.escritorio.motor.MotorEscritorio
-import dev.arranque.musica.escritorio.ui.AppIgnis
-import dev.arranque.musica.escritorio.ui.Navegador
-import dev.arranque.musica.escritorio.ui.Paleta
-import dev.arranque.musica.escritorio.ui.atajo
+import dev.arranque.musica.intro.ConIntro
+import dev.arranque.musica.intro.Intro
+import dev.arranque.musica.intro.Tutorial
+import dev.arranque.musica.presentation.Actualizaciones
+import dev.arranque.musica.presentation.Ajustes
+import dev.arranque.musica.presentation.AvisoActualizacion
+import dev.arranque.musica.presentation.ColorPortada
+import dev.arranque.musica.presentation.EstiloApp
+import dev.arranque.musica.presentation.MusicaApp
+import dev.arranque.musica.presentation.Paleta
+import dev.arranque.musica.presentation.TemaMusica
+import dev.arranque.musica.tube.Aperturas
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import java.awt.Dimension
@@ -47,36 +97,136 @@ private object UnaSola {
 fun main(args: Array<String>) {
     if ("--comprobar" in args) { Comprobacion.hacer(); return }
     if (!UnaSola.soyLaPrimera()) return
-    val app = Contenedor()
-    val nav = Navegador()
+    val app = App()
+    Intro.preparar(recreada = false, conDestino = false)
+    val marco = Marco(app.contexto)
     application {
         var visible by remember { mutableStateOf(true) }
         val icono = painterResource("icono.svg")
+        val bandeja = rememberTrayState()
         fun salir() { app.cerrar(); exitApplication() }
         LaunchedEffect(Unit) { UnaSola.mostrar.collect { visible = true } }
-        LaunchedEffect(Unit) { while (true) { if (app.ajustes.buscarVersiones && Actualizaciones.comprobar()) app.avisar("Hay una versión nueva en Ajustes"); delay(12 * 3_600_000L) } }
-        val e by app.mando.estado.collectAsState()
-        Tray(icono, tooltip = e.actual?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube", onAction = { visible = true }) {
+        val e by app.rep.estadoSinPosicion.collectAsState()
+        val verso by app.verso.collectAsState()
+        val rep = app.contenedor.reproductor
+        var alPulsarAviso by remember { mutableStateOf<android.content.Intent?>(null) }
+        LaunchedEffect(Unit) { App.alNotificar { t, x, i -> alPulsarAviso = i; bandeja.sendNotification(Notification(t, x)) } }
+        Tray(icono, bandeja, e.actual?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube", onAction = { visible = true; alPulsarAviso?.let(app.contexto::startActivity); alPulsarAviso = null }) {
             Item("Abrir Ignis Tube") { visible = true }
             Separator()
-            Item(if (e.reproduciendo) "Pausa" else "Reproducir", enabled = e.actual != null) { app.mando.alternar() }
-            Item("Siguiente", enabled = e.actual != null) { app.mando.siguiente() }
-            Item("Anterior", enabled = e.actual != null) { app.mando.anterior() }
+            Item(if (e.reproduciendo) "Pausa" else "Reproducir", enabled = e.actual != null) { rep.alternar() }
+            Item("Siguiente", enabled = e.actual != null) { rep.siguiente() }
+            Item("Anterior", enabled = e.actual != null) { rep.anterior() }
             Separator()
             Item("Salir") { salir() }
         }
         // Escondida no se compone nada: junto al reloj solo queda el motor.
         if (visible) {
-            val estado = rememberWindowState(position = WindowPosition(androidx.compose.ui.Alignment.Center), size = DpSize(1280.dp, 820.dp))
+            val estado = remember { marco.estado() }
             Window(
-                onCloseRequest = { if (app.ajustes.cerrarABandeja && isTraySupported) visible = false else salir() }, state = estado, title = e.actual?.takeIf { e.reproduciendo }?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube", icon = icono,
-                onPreviewKeyEvent = { atajo(it, app, nav) },
+                onCloseRequest = { marco.guardar(estado); if (!Ajustes.pararAlQuitar && isTraySupported) visible = false else salir() }, state = estado,
+                title = verso ?: e.actual?.takeIf { e.reproduciendo }?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube", icon = icono,
+                onPreviewKeyEvent = { teclaSiempre(it, estado) }, onKeyEvent = { atajo(it, app) },
             ) {
-                LaunchedEffect(Unit) { window.minimumSize = Dimension(980, 640); UnaSola.mostrar.collect { estado.isMinimized = false; window.toFront(); window.requestFocus() } }
-                LaunchedEffect(nav.pantallaCompleta) { estado.placement = if (nav.pantallaCompleta) WindowPlacement.Fullscreen else if (estado.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else estado.placement }
-                LaunchedEffect(Paleta.Oscuro) { if (MotorEscritorio.esWindows) BarraWindows.oscura(window, Paleta.Oscuro) }
-                AppIgnis(app, nav)
+                LaunchedEffect(Unit) { window.minimumSize = Dimension(360, 480); UnaSola.mostrar.collect { estado.isMinimized = false; window.toFront(); window.requestFocus() } }
+                LaunchedEffect(Paleta.datos.oscuro) { if (MotorEscritorio.esWindows) BarraWindows.oscura(window, Paleta.datos.oscuro) }
+                val vista = remember { View(app.contexto).apply { alEncender = PantallaDespierta::pedir } }
+                Interfaz(app, vista)
             }
         }
+    }
+}
+
+/** La app del móvil dentro de la ventana, del tamaño que tenga: por debajo de cierta anchura es un móvil en vertical. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun Interfaz(app: App, vista: View) = BoxWithConstraints(
+    Modifier.fillMaxSize().background(Color.Black).onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { if (it.button == PointerButton.Back) Atras.pulsar() },
+) {
+    val oscuro = isSystemInDarkTheme()
+    val ancho = maxWidth; val alto = maxHeight
+    val c = remember(ancho, alto, oscuro) {
+        Configuration(
+            if (ancho > alto && ancho >= 600.dp) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT, ancho.value.toInt(), alto.value.toInt(),
+            if (oscuro) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO,
+        ).also { app.contexto.resources.configuration = it }
+    }
+    CompositionLocalProvider(LocalContext provides app.contexto, LocalConfiguration provides c, LocalView provides vista) {
+        val uri by app.rep.uriActual.collectAsState()
+        var acento by remember { mutableStateOf<Color?>(null) }
+        LaunchedEffect(uri, Ajustes.colorSegunCancion) { acento = if (!Ajustes.colorSegunCancion) null else uri?.let { ColorPortada.deUri(app.contexto, it) } ?: acento.takeIf { uri != null } }
+        LaunchedEffect(Unit) { Actualizaciones.enPantalla = true; try { while (true) { Actualizaciones.alVolver(app.contexto); delay(3_600_000) } } finally { Actualizaciones.enPantalla = false } }
+        TemaMusica(acento) {
+            // En Cristal, lo que hay detrás de un diálogo o una hoja se ve a través de ellos.
+            val radio by animateDpAsState(if (android.view.Window.detras > 0 && Ajustes.estilo == EstiloApp.CRISTAL) 22.dp else 0.dp, label = "detras")
+            Box(Modifier.fillMaxSize().background(Paleta.Lienzo).blur(radio)) {
+                ConIntro(alTerminar = {}) { MusicaApp(app.bib, app.rep, alSalir = {}) }
+            }
+            if (!Intro.visible && !Tutorial.visible) AvisoActualizacion()
+            Avisos()
+        }
+    }
+}
+
+/** Los avisos cortos del móvil (Toast), abajo en la ventana. */
+@Composable
+private fun Avisos() {
+    var texto by remember { mutableStateOf("") }
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { Toast.avisos.collect { texto = it; visible = true; delay(if (it.length > 60) 4_500 else 2_600); visible = false } }
+    Box(Modifier.fillMaxSize().padding(bottom = 110.dp), contentAlignment = Alignment.BottomCenter) {
+        AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
+            Text(texto, Modifier.padding(horizontal = 24.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xF0303034)).padding(horizontal = 20.dp, vertical = 12.dp), color = Color.White, fontSize = 14.sp)
+        }
+    }
+}
+
+/** Las que valen también mientras se escribe. */
+private fun teclaSiempre(e: KeyEvent, estado: WindowState): Boolean {
+    if (e.type != KeyEventType.KeyDown) return false
+    return when {
+        e.key == Key.F11 -> { estado.placement = if (estado.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen; true }
+        e.isAltPressed && e.key == Key.DirectionLeft -> Atras.pulsar()
+        e.key == Key.Escape && estado.placement == WindowPlacement.Fullscreen -> { estado.placement = WindowPlacement.Floating; true }
+        else -> false
+    }
+}
+
+/** Las demás, solo si nadie las ha usado antes. */
+private fun atajo(e: KeyEvent, app: App): Boolean {
+    val r = app.contenedor.reproductor
+    // Como letra escrita y no como tecla: es la que se quedan los campos de texto, y ahí el espacio es un espacio.
+    if (e.type == KeyEventType.Unknown && e.utf16CodePoint == ' '.code && !e.isCtrlPressed) { r.alternar(); return true }
+    if (e.type != KeyEventType.KeyDown) return false
+    fun volumen(paso: Int): Boolean {
+        val otro = r.otro?.estado?.volumen
+        if (otro != null) r.volumenDelOtro(otro + paso) else app.contenedor.motor.pc.let { it.fijarVolumen(it.volumen.value + paso) }
+        return true
+    }
+    return when {
+        e.key == Key.Escape -> Atras.pulsar()
+        e.isCtrlPressed && (e.key == Key.F || e.key == Key.K) -> { Aperturas.pantalla.value = Aperturas.Pantalla.EXPLORAR; true }
+        e.isCtrlPressed && e.key == Key.DirectionRight -> { r.siguiente(); true }
+        e.isCtrlPressed && e.key == Key.DirectionLeft -> { r.anterior(); true }
+        e.isCtrlPressed && e.key == Key.DirectionUp -> volumen(5)
+        e.isCtrlPressed && e.key == Key.DirectionDown -> volumen(-5)
+        else -> false
+    }
+}
+
+/** El tamaño y el sitio de la ventana, de una vez para otra. */
+private class Marco(contexto: android.content.Context) {
+    private val prefs = contexto.getSharedPreferences("ventana", android.content.Context.MODE_PRIVATE)
+    fun estado(): WindowState {
+        val w = prefs.getInt("ancho", 1200); val h = prefs.getInt("alto", 780)
+        val x = prefs.getInt("x", -1); val y = prefs.getInt("y", -1)
+        // Si la pantalla en la que estaba ya no está, en el centro.
+        val cabe = x >= 0 && java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.any { it.defaultConfiguration.bounds.contains(x + 40, y + 20) }
+        return WindowState(if (prefs.getBoolean("maximizada", false)) WindowPlacement.Maximized else WindowPlacement.Floating, position = if (cabe) WindowPosition(x.dp, y.dp) else WindowPosition(Alignment.Center), size = DpSize(w.dp, h.dp))
+    }
+    fun guardar(e: WindowState) {
+        val ed = prefs.edit().putBoolean("maximizada", e.placement == WindowPlacement.Maximized)
+        if (e.placement == WindowPlacement.Floating) ed.putInt("ancho", e.size.width.value.toInt()).putInt("alto", e.size.height.value.toInt()).apply { if (e.position.isSpecified) { putInt("x", e.position.x.value.toInt()); putInt("y", e.position.y.value.toInt()) } }
+        ed.apply()
     }
 }

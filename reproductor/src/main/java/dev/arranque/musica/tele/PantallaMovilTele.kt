@@ -99,8 +99,8 @@ fun PantallaMovilTele(bib: BibliotecaViewModel) {
             }
             item {
                 Text(
-                    "La tele usa la música, las listas, las letras y las mezclas del móvil. Lo que cambie en el móvil aparece solo; " +
-                        "para eso, Ignis Tube del móvil tiene que estar compartiendo (Ajustes → Tele y PC).",
+                    "${if (Tele.enPc) "El PC" else "La tele"} usa la música, las letras y las mezclas del móvil. Las listas y las favoritas son las mismas en todos los aparatos: " +
+                        "lo que cambies en uno aparece en los demás. Para eso, Ignis Tube del móvil tiene que estar compartiendo (Ajustes → Tele y PC).",
                     Modifier.padding(16.dp), color = Paleta.TextoSec, fontSize = 13.sp,
                 )
             }
@@ -112,7 +112,7 @@ private fun textoEstado(e: EstadoMovil): String = when (e) {
     is EstadoMovil.Conectado -> "Conectado · sincronizado a las " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(e.sincronizadoMs))
     EstadoMovil.Conectando -> "Conectando…"
     is EstadoMovil.SinRespuesta -> e.mensaje
-    EstadoMovil.SinPermiso -> "El móvil ya no reconoce esta tele: vuelve a emparejar."
+    EstadoMovil.SinPermiso -> "El móvil ya no reconoce ${if (Tele.enPc) "este PC" else "esta tele"}: vuelve a emparejar."
     EstadoMovil.SinEmparejar -> ""
 }
 
@@ -150,8 +150,8 @@ private fun Emparejar(vistos: List<Destino>, volverAEmparejar: Boolean, alEmpare
         Text(if (volverAEmparejar) "Vuelve a emparejar con tu móvil" else "Conecta con tu móvil", fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Text(
-            if (volverAEmparejar) "El móvil ya no reconoce esta tele. Empareja otra vez con el código que enseña."
-            else "En el móvil, abre Ignis Tube → Ajustes → Tele y PC. El móvil y la tele tienen que estar en la misma red Wi-Fi.",
+            if (volverAEmparejar) "El móvil ya no reconoce ${if (Tele.enPc) "este PC" else "esta tele"}. Empareja otra vez con el código que enseña."
+            else "En el móvil, abre Ignis Tube → Ajustes → Tele y PC. El móvil y ${if (Tele.enPc) "el PC" else "la tele"} tienen que estar en la misma red Wi-Fi.",
             color = Paleta.TextoSec, fontSize = 15.sp,
         )
         Spacer(Modifier.height(18.dp))

@@ -103,7 +103,7 @@ private fun DesenfocarDetras(radio: Int = 60) {
             ventana.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
             ventana.attributes = ventana.attributes.also { it.blurBehindRadius = radio }
         }
-        onDispose {}
+        onDispose { ventana?.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND) }
     }
 }
 

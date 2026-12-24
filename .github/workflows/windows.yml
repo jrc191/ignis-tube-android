@@ -7,8 +7,7 @@ on:
   push:
     branches: ['**']
     tags-ignore: ['**']
-    paths: ['escritorio/**', 'nucleo/**', 'enlinea/**', 'motor/src/main/java/dev/arranque/musica/data/**', 'reproductor/src/main/java/dev/arranque/musica/data/**',
-            'reproductor/src/main/java/dev/arranque/musica/tele/ClienteMovil.kt', 'scripts/libmpv.sh', '.github/workflows/windows.yml', '*.gradle.kts', 'gradle/**']
+    paths: ['escritorio/**', 'nucleo/**', 'enlinea/**', 'motor/src/main/java/dev/arranque/musica/data/**', 'reproductor/src/main/**', 'scripts/libmpv.sh', '.github/workflows/windows.yml', '*.gradle.kts', 'gradle/**']
   workflow_dispatch:
 
 permissions:

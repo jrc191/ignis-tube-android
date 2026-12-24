@@ -13,7 +13,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -67,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
+import dev.arranque.musica.presentation.deslizableEnFila
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.ReglasVideo
 import dev.arranque.musica.domain.TrozoVideo
@@ -206,14 +206,14 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
             }
             HorizontalDivider(Modifier.padding(top = 18.dp), color = Paleta.Borde.copy(alpha = 0.6f))
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 16.dp),
+                Modifier.fillMaxWidth().deslizableEnFila().padding(horizontal = 12.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 DestinoEnvio("Copiar enlace", Iconos.Enlace) { envio.copiar(enlace); if (Build.VERSION.SDK_INT < 33) aviso("Enlace copiado"); alCerrar() }
                 envio.instagram?.let { p ->
                     DestinoEnvio("Stories", null, p) { mandar { f -> envio.copiar(enlace); envio.aStories(f).also { if (it) aviso(if (f.extension == "mp4") "Enlace copiado. Añade la canción con el sticker de música" else "Enlace copiado: pégalo con el sticker de enlace") } } }
                 }
-                envio.whatsapp?.let { p -> DestinoEnvio("WhatsApp", null, p) { mandar { envio.aWhatsApp(it, envio.texto(c, enlace)) } } }
+                envio.whatsapp?.let { p -> DestinoEnvio("WhatsApp", Iconos.Mensaje, p) { mandar { envio.aWhatsApp(it, envio.texto(c, enlace)) } } }
                 DestinoEnvio("SMS", Iconos.Mensaje) { if (envio.porSms(envio.texto(c, enlace))) alCerrar() else aviso("No hay app de mensajes") }
                 if (Build.VERSION.SDK_INT >= 29) DestinoEnvio(if (esVideo) "Guardar vídeo" else "Guardar imagen", Iconos.Descargar) {
                     val b = tarjeta ?: return@DestinoEnvio

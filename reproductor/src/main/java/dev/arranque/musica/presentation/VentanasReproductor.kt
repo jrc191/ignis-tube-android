@@ -149,7 +149,7 @@ fun FilaEleccion(titulo: String, detalle: String?, elegida: Boolean, icono: Imag
 data class SalidaAudio(val id: Int?, val nombre: String, val tipo: Int, val externa: Boolean)
 
 private val TIPOS_SALIDA: Map<Int, String> = buildMap {
-    put(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Altavoz del móvil")
+    put(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, if (dev.arranque.musica.tele.Tele.enPc) "Altavoces" else "Altavoz del móvil")
     put(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, "Auriculares con cable"); put(AudioDeviceInfo.TYPE_WIRED_HEADSET, "Auriculares con cable")
     put(AudioDeviceInfo.TYPE_USB_DEVICE, "Dispositivo USB"); put(AudioDeviceInfo.TYPE_USB_HEADSET, "Auriculares USB")
     put(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Bluetooth"); put(AudioDeviceInfo.TYPE_HDMI, "HDMI")
@@ -239,12 +239,12 @@ internal fun HojaSalida(seleccion: Int?, alElegir: (Int?) -> Unit, alCerrar: () 
                 }
             }
             GrupoEleccion {
-                FilaEleccion("Automático", "Como decida Android al conectar algo", seleccion == null, Iconos.Altavoz) { alElegir(null); alCerrar() }
+                FilaEleccion("Automático", if (dev.arranque.musica.tele.Tele.enPc) "La que tenga elegida Windows" else "Como decida Android al conectar algo", seleccion == null, Iconos.Altavoz) { alElegir(null); alCerrar() }
                 dispositivos.forEach { d ->
                     val nombre = d.nombreVisible()
                     FilaEleccion(nombre, TIPOS_SALIDA[d.type]?.takeIf { it != nombre }, seleccion == d.id, iconoSalida(d.type)) { alElegir(d.id); alCerrar() }
                 }
-                FilaEleccion("Más opciones del sistema", "Bluetooth, Cast y otros altavoces", false, Iconos.Ajustes, ultima = true) { masOpciones() }
+                FilaEleccion("Más opciones del sistema", if (dev.arranque.musica.tele.Tele.enPc) "Los ajustes de sonido de Windows" else "Bluetooth, Cast y otros altavoces", false, Iconos.Ajustes, ultima = true) { masOpciones() }
             }
             ControlVolumen(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp))
             Spacer(Modifier.height(24.dp))

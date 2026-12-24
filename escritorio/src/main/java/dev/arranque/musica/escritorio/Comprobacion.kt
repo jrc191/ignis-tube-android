@@ -3,6 +3,7 @@ package dev.arranque.musica.escritorio
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.escritorio.motor.LibMpv
 import dev.arranque.musica.escritorio.motor.Mpv
+import dev.arranque.musica.player.MotorMusica
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -15,15 +16,18 @@ import kotlin.system.exitProcess
  */
 internal object Comprobacion {
     fun hacer() {
-        val salida = File(Carpetas.raiz, "comprobacion.txt").apply { parentFile.mkdirs(); writeText("") }
+        val salida = File(CARPETA, "comprobacion.txt").apply { parentFile.mkdirs(); writeText("") }
         fun apuntar(t: String) { println(t); salida.appendText(t + "\n") }
         val codigo = try {
             LibMpv.lib
             Mpv(emptyMap()) {}.use { apuntar("mpv: ${it.leer("mpv-version")} · FFmpeg ${it.leer("ffmpeg-version")}") }
-            val app = Contenedor(mapOf("ao" to "null"))
-            app.motor.reproducir(listOf(Cancion("prueba", "av://lavfi:sine=d=20", "Prueba", "Ignis", "", 20_000, 0, "wav", "", null)), 0)
-            runBlocking { withTimeout(20_000) { app.motor.estado.first { it.reproduciendo && it.infoAudio?.contains("kHz") == true } } }
-            apuntar("Suena: ${app.motor.estado.value.infoAudio}")
+            MotorMusica.opcionesMpv = mapOf("ao" to "null")
+            val app = App()
+            val motor = app.contenedor.motor
+            motor.reproducir(listOf(Cancion("prueba", "av://lavfi:sine=d=20", "Prueba", "Ignis", "", 20_000, 0, "wav", "", null)), 0)
+            runBlocking { withTimeout(20_000) { motor.estado.first { it.reproduciendo && it.infoAudio?.contains("kHz") == true } } }
+            apuntar("Suena: ${motor.estado.value.infoAudio}")
+            runBlocking { apuntar("Biblioteca: ${app.contenedor.biblioteca.canciones.first().size} canciones") }
             app.cerrar()
             apuntar("BIEN")
             0

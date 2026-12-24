@@ -3,13 +3,18 @@ package dev.arranque.musica.escritorio
 import dev.arranque.musica.domain.AjustesAudio
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.EstadoReproductor
+import dev.arranque.musica.domain.EstiloTransicion
 import dev.arranque.musica.domain.PresetsEq
 import dev.arranque.musica.domain.Repetir
+import dev.arranque.musica.domain.Transicion
+import dev.arranque.musica.domain.TransicionesRepositorio
 import dev.arranque.musica.escritorio.motor.CacheAudio
 import dev.arranque.musica.escritorio.motor.EntornoMotor
+import dev.arranque.musica.escritorio.motor.FiltrosMpv
 import dev.arranque.musica.escritorio.motor.Flujos
 import dev.arranque.musica.escritorio.motor.LibMpv
 import dev.arranque.musica.escritorio.motor.MotorEscritorio
+import dev.arranque.musica.escritorio.motor.Mpv
 import dev.arranque.musica.escritorio.motor.OrigenRemoto
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -119,6 +124,54 @@ class MotorEscritorioTest {
         esperar { it.indice == 2 && it.reproduciendo }
         esperar { !it.reproduciendo }
         Unit
+    }
+
+    private class Fijas(private val t: Map<String, Transicion>) : TransicionesRepositorio {
+        override suspend fun entre(deId: String, aId: String) = t[deId]
+        override suspend fun guardar(deId: String, aId: String, transicion: Transicion?) {}
+        override suspend fun todas() = emptyMap<Pair<String, String>, Transicion>()
+    }
+
+    @Test fun laTransicionElegidaEmpiezaYEntraEnSuPunto() = runBlocking {
+        val m = crear()
+        m.transiciones = Fijas(mapOf("t0" to Transicion(EstiloTransicion.GRAVES, 1, salidaMs = 1_500, entradaMs = 10_000, duracionMs = 1_000), "t1" to Transicion(EstiloTransicion.CORTE, 0, salidaMs = 13_000, entradaMs = 5_000)))
+        m.reproducir(listOf(tono(0, 20.0), tono(1, 30.0), tono(2, 20.0)), 0)
+        esperar { it.reproduciendo && it.duracionMs == 20_000L }
+        val t = System.currentTimeMillis()
+        esperar { it.indice == 1 }
+        assertTrue("tardó ${System.currentTimeMillis() - t}", System.currentTimeMillis() - t in 900..2_600)
+        delay(300); m.refrescarPosicion(); delay(50)
+        assertTrue("va por ${motor.estado.value.posicionMs}", motor.estado.value.posicionMs in 10_100..11_500)
+        esperar { it.indice == 2 }
+        delay(300); m.refrescarPosicion(); delay(50)
+        assertTrue("va por ${motor.estado.value.posicionMs}", motor.estado.value.posicionMs in 5_100..6_500)
+    }
+
+    @Test fun losCarrilesDeLaMezclaSeOyen() = runBlocking {
+        // Un tono grave y uno agudo, medidos después de los filtros mientras se mueven.
+        suspend fun medir(hz: Int, carril: String, valor: Double): Pair<Double, Double> = Mpv(mapOf("ao" to "null", "af" to FiltrosMpv.CARRILES + ",@nivel:lavfi=[astats=metadata=1:reset=10]")) {}.use { mpv ->
+            mpv.orden("loadfile", "av://lavfi:sine=frequency=$hz:duration=60", "replace")
+            fun db() = Regex("Overall\\.RMS_level\":\"(-?[0-9.]+)").find(mpv.leer("af-metadata/nivel").orEmpty())?.groupValues?.get(1)?.toDouble()
+            withTimeout(8_000) { while (db() == null) delay(50) }; delay(600)
+            val antes = db()!!
+            assertTrue(carril, FiltrosMpv.mover(mpv, carril, valor))
+            delay(1_200); antes to db()!!
+        }
+        val (a, b) = medir(50, "graves", -30.0); assertTrue("graves $a -> $b", a - b > 15)
+        val (c, d) = medir(8_000, "bajo", 300.0); assertTrue("bajo $c -> $d", c - d > 20)
+        val (e, f) = medir(100, "alto", 2000.0); assertTrue("alto $e -> $f", e - f > 20)
+        val (g, h) = medir(1_000, "graves", -30.0); assertTrue("los medios no se tocan: $g -> $h", g - h < 2)
+    }
+
+    @Test fun laPreescuchaPausaLoQueSuenaYLoDevuelve() = runBlocking {
+        val m = crear()
+        m.reproducir(listOf(tono(0, 30.0), tono(1, 30.0)), 0)
+        esperar { it.reproduciendo && it.duracionMs == 30_000L }
+        m.preescuchar(tono(2, 20.0), tono(3, 20.0), Transicion(EstiloTransicion.SUBIDA, 1, salidaMs = 500))
+        esperar { !it.reproduciendo }
+        withTimeout(5_000) { m.preescucha.first { it != null && it > 0.2f } }
+        withTimeout(12_000) { m.preescucha.first { it == null } }
+        assertEquals(0, esperar { it.reproduciendo }.indice)
     }
 
     @Test fun loQueNoSeAbreSeSaltaConAviso() = runBlocking {

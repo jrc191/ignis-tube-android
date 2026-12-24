@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -55,7 +54,7 @@ fun PantallaEstadisticas(
     x: dev.arranque.musica.domain.Recap? = null, alHistorial: () -> Unit = {}, alRecap: (dev.arranque.musica.domain.Rango) -> Unit = {},
 ) {
     if (r.reproducciones == 0 && periodo == dev.arranque.musica.domain.Periodo.TODO) {
-        EstadoVacio(Iconos.Estadisticas, "Aún no hay estadísticas", "Se irán llenando según escuches música. Los datos no salen de tu móvil.")
+        EstadoVacio(Iconos.Estadisticas, "Aún no hay estadísticas", "Se irán llenando según escuches música. Los datos no salen de tus aparatos.")
         return
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -64,7 +63,7 @@ fun PantallaEstadisticas(
     var confirmar by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilaDeslizante(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(dev.arranque.musica.domain.Periodo.entries.size) { i ->
                     val p = dev.arranque.musica.domain.Periodo.entries[i]
                     ChipFiltro(p.etiqueta, p == periodo) { alPeriodo(p) }
@@ -279,7 +278,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.estadisticasAmpliadas
         item { TituloSeccion("Descubrimientos") }
         item { Text("Artistas que escuchaste por primera vez en este periodo.", color = Paleta.TextoSec, fontSize = 13.sp) }
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilaDeslizante(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(x.descubrimientos.size) { i ->
                     val (a, _) = x.descubrimientos[i]
                     Column(

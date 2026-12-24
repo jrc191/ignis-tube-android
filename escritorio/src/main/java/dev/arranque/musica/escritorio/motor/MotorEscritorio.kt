@@ -2,13 +2,23 @@ package dev.arranque.musica.escritorio.motor
 
 import dev.arranque.musica.domain.AjustesAudio
 import dev.arranque.musica.domain.Cancion
-import dev.arranque.musica.domain.CurvaFundido
 import dev.arranque.musica.domain.EstadoReproductor
 import dev.arranque.musica.domain.Origen
 import dev.arranque.musica.domain.RadioAutomatica
 import dev.arranque.musica.domain.Repetir
 import dev.arranque.musica.domain.ReproductorControl
 import dev.arranque.musica.domain.Transicion
+import dev.arranque.musica.domain.AnalisisRepositorio
+import dev.arranque.musica.domain.CurvasMezcla
+import dev.arranque.musica.domain.EstiloTransicion
+import dev.arranque.musica.domain.IgualarTempo
+import dev.arranque.musica.domain.Letra
+import dev.arranque.musica.domain.MezclaSinPisar
+import dev.arranque.musica.domain.ReglasRed
+import dev.arranque.musica.domain.TipoSalida
+import dev.arranque.musica.domain.TransicionAutomatica
+import dev.arranque.musica.domain.TransicionesRepositorio
+import dev.arranque.musica.domain.Voces
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +36,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlin.concurrent.thread
+import kotlin.math.abs
 
 /** Una salida de audio de Windows, como la nombra mpv. */
 data class SalidaAudio(val id: String, val nombre: String)
@@ -38,6 +50,12 @@ interface EntornoMotor {
     fun direccion(c: Cancion): String
     /** Canciones parecidas para cuando se acaba la cola; vacía si la radio está apagada. */
     suspend fun radio(semilla: Cancion): List<Cancion>
+    /** La misma canción en YouTube Music, para cuando su archivo no se puede oír; null si no se encuentra. */
+    suspend fun respaldo(c: Cancion): Cancion? = null
+    /** Se sabe ya que su archivo no va a llegar (el móvil no está): no se espera a que falle. */
+    fun inalcanzable(c: Cancion): Boolean = false
+    /** Con «Ahorro de datos» no se preescucha nada de YouTube. */
+    fun ahorro(): Boolean = false
     /** `ms` más escuchados de la canción; `nueva` cuenta una reproducción. */
     fun escuchado(c: Cancion, ms: Long, nueva: Boolean)
 }
@@ -73,6 +91,13 @@ class MotorEscritorio(
     private val _salidas = MutableStateFlow<List<SalidaAudio>>(emptyList())
     val salidas: StateFlow<List<SalidaAudio>> = _salidas.asStateFlow()
 
+    /** Lo que hace el botón de reproducir del teclado o de los auriculares; null = alternar. */
+    @Volatile var alBoton: (() -> Unit)? = null
+    // Los pone la app: con ellos las mezclas salen como en el móvil.
+    @Volatile var analisis: AnalisisRepositorio? = null
+    @Volatile var transiciones: TransicionesRepositorio? = null
+    @Volatile var letras: (suspend (Cancion) -> Letra?)? = null
+
     private var cola = ColaReproduccion.VACIA.conAleatorio(entorno.leer("aleatorio") == "true")
     private var repetir = Repetir.entries.firstOrNull { it.name == entorno.leer("repetir") } ?: Repetir.NO
     private var salida = entorno.leer("salida")
@@ -81,8 +106,12 @@ class MotorEscritorio(
     private var puntoB = -1L
 
     /** Un mpv y lo que tiene cargado. */
-    private inner class Platina {
-        val mpv = Mpv(OPCIONES + opcionesExtra + inicial(), listOf("pause", "duration", "audio-params/samplerate", "audio-device-list", "paused-for-cache")) { e -> ambito.launch { alEvento(this@Platina, e) } }
+    private inner class Platina(private val deMuestra: Boolean = false) {
+        val mpv = Mpv(OPCIONES + opcionesExtra + inicial() + if (deMuestra) mapOf("media-controls" to "no", "input-media-keys" to "no") else emptyMap(), listOf("pause", "duration", "audio-params/samplerate", "audio-device-list", "paused-for-cache")) { e -> ambito.launch { alEvento(this@Platina, e) } }
+        init {
+            // Teclas de medios, tarjeta de Windows y botón de los auriculares: mpv los recibe y los devuelve como mensajes.
+            if (!deMuestra) mapOf("NEXT" to "siguiente", "PREV" to "anterior", "PLAYPAUSE" to "boton", "PLAYONLY" to "tocar", "PAUSEONLY" to "pausar").forEach { (tecla, m) -> mpv.orden("keybind", tecla, "script-message $m") }
+        }
         /** Id de lo que suena o está cargado, y de lo que va detrás en la lista de mpv. */
         var cargada: String? = null
         var encadenada: String? = null
@@ -91,9 +120,19 @@ class MotorEscritorio(
         var saltoMs = -1L
         /** 0 a 1: el fundido de esta platina. */
         var nivel = 1.0
+        val esMuestra get() = deMuestra
+        /** No se pudo abrir lo que se le pidió. */
+        var fallo = false
+        /** Llegó al final. */
+        var acabada = false
+        /** Lleva puestos los filtros de la mezcla (graves y filtro), que se mueven sin volver a montar la cadena. */
+        private var conCarriles = false
+        private var gravesDb = 0f
+        private var corte = 0.5f
+        private var ritmo = 1f
 
         fun cargar(c: Cancion, desdeMs: Long, pausa: Boolean) {
-            cargada = c.id; encadenada = null; listo = false; saltoMs = -1
+            cargada = c.id; encadenada = null; listo = false; fallo = false; acabada = false; saltoMs = -1
             mpv.poner("pause", if (pausa) "yes" else "no")
             mpv.poner("force-media-title", titulo(c))
             mpv.poner("start", if (desdeMs > 0) "%.3f".format(java.util.Locale.ROOT, desdeMs / 1000.0) else "none")
@@ -101,6 +140,32 @@ class MotorEscritorio(
         }
         fun saltar(ms: Long) { if (listo) mpv.orden("seek", "%.3f".format(java.util.Locale.ROOT, ms / 1000.0), "absolute") else saltoMs = ms }
         fun parar() { mpv.orden("stop"); cargada = null; encadenada = null; listo = false }
+
+        /** Antes de que haga falta: montar la cadena da un corte mínimo que en silencio no se oye. */
+        fun ponerCarriles(si: Boolean) {
+            if (si == conCarriles) return
+            conCarriles = si; gravesDb = 0f; corte = 0.5f
+            mpv.poner("af", filtros())
+        }
+        fun filtros(): String = FiltrosMpv.cadena(_audio.value).let { if (!conCarriles) it else listOf(it, FiltrosMpv.CARRILES).filter(String::isNotEmpty).joinToString(",") }
+
+        /** Graves y filtro en el punto `t` de la mezcla. */
+        fun carriles(c: CurvasMezcla, t: Float, sale: Boolean) {
+            if (!conCarriles) return
+            if (c.graves.usado) CurvasMezcla.gravesDb(if (sale) c.graves.saleEn(t) else c.graves.entraEn(t)).let { if (abs(it - gravesDb) > 0.05f) { gravesDb = it; FiltrosMpv.mover(mpv, "graves", it.toDouble()) } }
+            if (c.filtro.usado) (if (sale) c.filtro.saleEn(t) else c.filtro.entraEn(t)).let { v ->
+                if (abs(v - corte) < 0.002f) return@let
+                corte = v
+                val (bajo, alto) = FiltrosMpv.cortes(v)
+                FiltrosMpv.mover(mpv, "bajo", bajo); FiltrosMpv.mover(mpv, "alto", alto)
+            }
+        }
+        /** Su velocidad respecto a la elegida, para igualar el tempo. */
+        fun ritmo(v: Float) {
+            if (v != 1f && abs(v - ritmo) < 0.002f || v == ritmo) return
+            ritmo = v
+            mpv.poner("speed", (velocidad * v).toString())
+        }
         fun volumen() = mpv.poner("volume", FiltrosMpv.volumen(Math.pow(_volumen.value / 100.0, 3.0) * nivel * factorTemporizador))
     }
 
@@ -112,6 +177,7 @@ class MotorEscritorio(
         FiltrosMpv.cadena(a).takeIf { it.isNotEmpty() }?.let { put("af", it) }
         put("replaygain", FiltrosMpv.replayGain(a.normalizacion))
         if (a.bitPerfectUsb) put("audio-exclusive", "yes")
+        if (!a.altaResolucion) put("audio-format", "s16")
         salida?.let { put("audio-device", it) }
         if (velocidad != 1f) put("speed", velocidad.toString())
     }
@@ -125,8 +191,6 @@ class MotorEscritorio(
 
     private fun platina(): Platina = activa ?: Platina().also {
         activa = it
-        // Teclas de medios y tarjeta de Windows: mpv las recibe y las devuelve como mensajes.
-        it.mpv.orden("keybind", "NEXT", "script-message siguiente"); it.mpv.orden("keybind", "PREV", "script-message anterior")
         ambito.launch { leerSalidas(it) }
     }
 
@@ -183,10 +247,15 @@ class MotorEscritorio(
                 if (p.saltoMs >= 0) { p.saltar(p.saltoMs); p.saltoMs = -1 }
                 if (p === activa) { saltosSeguidos = 0; encadenar(); publicar(); quizaRadio() }
             }
+            is EventoMpv.Fin if p.esMuestra -> { if (e.error != null) p.fallo = true else p.acabada = true }
             // Un final que llega cuando ya se ha pedido otra canción es de la anterior.
             is EventoMpv.Fin -> if (p === activa) { if (e.error != null || p.listo) alAcabar(p, e.error) } else if (e.error != null) { p.cargada = null; preparada = null; sinFundirPara = cola.actual?.id }
             is EventoMpv.Cambio -> if (p === activa) { if (e.propiedad == "audio-device-list") leerSalidas(p) else publicar() }
-            is EventoMpv.Mensaje -> when (e.texto) { "siguiente" -> pasar(false); "anterior" -> irAnterior() }
+            is EventoMpv.Mensaje -> when (e.texto) { "siguiente" -> pasar(false); "anterior" -> irAnterior()
+                "boton" -> alBoton?.invoke() ?: alternar()
+                "tocar" -> if (!_estado.value.reproduciendo) alternar()
+                "pausar" -> if (_estado.value.reproduciendo) alternar()
+            }
         }
     }
 
@@ -198,6 +267,7 @@ class MotorEscritorio(
             // Si lo que falló es la encadenada, mpv ya había pasado a ella.
             // En pausa (la cola de la última vez, recién abierta la app) no se salta: al darle a reproducir se vuelve a intentar.
             if (p.mpv.leer("pause") == "yes") { p.parar(); publicar(); return }
+            if (c != null && buscarRespaldo(c)) return
             saltosSeguidos++
             val sig = cola.siguiente(if (repetir == Repetir.UNA) Repetir.NO else repetir)
             if (sig == null || sig == cola.indice || saltosSeguidos > MAX_SALTOS) {
@@ -215,13 +285,33 @@ class MotorEscritorio(
         val sig = cola.siguiente(repetir)
         if (sig == null) { p.parar(); publicar(); return }
         val c = cola.canciones[sig]
-        if (p.encadenada == c.id) {
-            // mpv ya la está abriendo: solo hay que apuntarlo.
-            cola = cola.en(sig)
-            p.cargada = c.id; p.encadenada = null; p.listo = false
-            p.mpv.poner("force-media-title", titulo(c))
-            limpiarBucle(); publicar()
-        } else irA(sig)
+        // mpv ya la está abriendo: solo hay que apuntarlo.
+        if (p.encadenada == c.id) apuntarEncadenada(p, sig) else irA(sig)
+    }
+
+    private fun apuntarEncadenada(p: Platina, sig: Int) {
+        val c = cola.canciones[sig]
+        cola = cola.en(sig)
+        p.cargada = c.id; p.encadenada = null; p.listo = false
+        p.mpv.poner("force-media-title", titulo(c))
+        limpiarBucle(); publicar()
+    }
+
+    private val conRespaldo = HashSet<String>()
+
+    /** La canción actual no se puede oír: se busca la misma en YouTube Music y se pone en su sitio. false si ya se intentó. */
+    private fun buscarRespaldo(c: Cancion): Boolean {
+        if (c.origen == Origen.YOUTUBE || !conRespaldo.add(c.id)) return false
+        ambito.launch {
+            val yt = try { withContext(Dispatchers.IO) { entorno.respaldo(c) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            // Mientras se buscaba pudo cambiar la cola o la canción.
+            if (cola.actual?.id != c.id) return@launch
+            if (yt == null) { alAcabar(platina(), "sin respaldo"); return@launch }
+            cola = cola.cambiarActual(yt)
+            _avisos.tryEmit("«${c.titulo}» no llega: suena desde YouTube Music")
+            irA(cola.indice); guardarCola()
+        }
+        return true
     }
 
     private fun prepararSiguienteEnPausa() {
@@ -232,7 +322,7 @@ class MotorEscritorio(
     private fun encadenar() {
         val p = activa ?: return
         if (!p.listo) return
-        val sig = cola.siguiente(repetir)?.takeIf { repetir != Repetir.UNA && _audio.value.fundidoSeg == 0 && !finPista }?.let { cola.canciones[it] }
+        val sig = cola.siguiente(repetir)?.takeIf { repetir != Repetir.UNA && !finPista && (solapeMs(transicionConSiguiente()) == 0L || !mezclable()) }?.let { cola.canciones[it] }
         if (sig?.id == p.encadenada) return
         p.mpv.orden("playlist-clear")
         p.encadenada = sig?.id
@@ -246,6 +336,7 @@ class MotorEscritorio(
         cola = cola.en(indice)
         val c = cola.actual ?: return
         limpiarBucle()
+        if (!pausa && entorno.inalcanzable(c) && buscarRespaldo(c)) { activa?.parar(); publicar(); return }
         val p = platina()
         p.nivel = 1.0; p.volumen()
         val guardada = if (desdeMs == 0L && _audio.value.recordarPosicion) entorno.leer("pos_${c.id}")?.toLongOrNull() ?: 0L else desdeMs
@@ -268,6 +359,8 @@ class MotorEscritorio(
 
     override fun reproducir(canciones: List<Cancion>, indice: Int) = hacer {
         if (canciones.isEmpty()) return@hacer
+        mezclaAutomatica = false; recargar()
+        conRespaldo.clear()
         cola = ColaReproduccion.de(canciones.take(MAX_COLA), indice, cola.aleatorio)
         radioPara = null; saltosSeguidos = 0
         irA(cola.indice)
@@ -336,70 +429,184 @@ class MotorEscritorio(
         activa?.volumen(); otra?.volumen()
     }
 
-    // ---------- Fundido entre canciones ----------
+    // ---------- Mezcla entre canciones ----------
 
     private var sinFundirPara: String? = null
 
-    /** Un paso: prepara la siguiente o empieza el fundido. Devuelve cuánto esperar al próximo (ms). */
+    /** Lo que se solapan la que suena y la siguiente: la transición elegida para las dos o, si no hay, el fundido de Ajustes. */
+    private fun solapeMs(tr: Transicion?): Long = when {
+        tr == null -> _audio.value.fundidoSeg * 1_000L
+        // Un corte con puntos elegidos es una mezcla cortísima: así salta justo en el punto y entra donde toca.
+        tr.estilo == EstiloTransicion.CORTE && tr.conPuntos -> CORTE_CON_PUNTOS_MS
+        else -> tr.solapeMs
+    }
+    private fun mezclable() = repetir != Repetir.UNA && !finPista && puntoB < 0 && cola.actual?.id != sinFundirPara
+
+    /** Un paso: prepara la siguiente o empieza la mezcla. Devuelve cuánto esperar al próximo (ms). */
     private fun paso(): Long {
         val p = activa ?: return 1_000
-        val seg = _audio.value.fundidoSeg
         val quieto = 1_000L
-        if (seg <= 0 || fundido?.isActive == true || !_estado.value.reproduciendo || !p.listo || repetir == Repetir.UNA || finPista || puntoB >= 0) return quieto
-        if (cola.actual?.id == sinFundirPara) return quieto
-        val sig = cola.siguiente(repetir) ?: return quieto
-        val dur = duracion()
-        val n = seg * 1_000L
-        if (dur <= 2 * n) return quieto
-        val queda = ((dur - posicion()) / velocidad).toLong()
+        if (fundido?.isActive == true || !_estado.value.reproduciendo || !p.listo) return quieto
+        val sig = cola.siguiente(repetir)
+        if (sig == null && !_audio.value.quitarSilencioFinal) return quieto
+        val tr = transicionConSiguiente()
+        val n = solapeMs(tr)
+        val durReal = duracion()
+        val dur = finEfectivo(durReal)
+        val pos = posicion()
+        if (dur < durReal && pos >= dur && (n <= 0 || !mezclable())) { saltarSilencioFinal(durReal); return 100 }
+        if (sig == null || !mezclable() || n <= 0 || dur <= 2 * n) return if (dur < durReal) ((dur - pos) / velocidad).toLong().coerceIn(20, 500) else 500
         val c = cola.canciones[sig]
-        if (queda in 1 until n + ANTES_MS && preparada != c.id) {
+        // Con un punto de salida elegido, la mezcla empieza ahí (nunca tan tarde que quede a medias).
+        val inicio = if (tr != null && tr.conPuntos) minOf(tr.inicioEn(dur), dur - n) else dur - n
+        val falta = ((inicio - pos) / velocidad).toLong()
+        if (falta < ANTES_MS && pos < inicio + 300 && preparada != c.id) {
             val o = otra ?: Platina().also { otra = it }
+            val curvas = tr?.curvasEfectivas() ?: EstiloTransicion.FUNDIDO.curvas()
+            val usa = curvas.graves.usado || curvas.filtro.usado
+            p.ponerCarriles(usa); o.ponerCarriles(usa)
             o.nivel = 0.0; o.volumen()
             o.mpv.poner("loop-file", "no")
-            o.cargar(c, 0, pausa = true)
+            o.cargar(c, tr?.entradaEn(c.duracionMs) ?: 0, pausa = true)
             preparada = c.id
+            preparadaCon = tr
         }
-        if (queda in 1..n && preparada == c.id && otra?.listo == true) { fundir(sig, queda); return quieto }
-        return if (queda < n + 2_000) 50 else (queda - n - ANTES_MS + 100).coerceIn(50, quieto)
+        if (falta <= 0 && preparada == c.id && otra?.listo == true) {
+            if (pos < inicio + 1_500) mezclar(sig, inicio, n, preparadaCon) else sinFundirPara = cola.actual?.id
+            return 100
+        }
+        return if (falta < ANTES_MS) 10L.coerceAtLeast(minOf(falta, 100)) else (falta - ANTES_MS).coerceIn(50, quieto)
     }
+    private var preparadaCon: Transicion? = null
 
-    private fun fundir(indice: Int, duracionMs: Long) {
+    private fun mezclar(indice: Int, inicio: Long, n: Long, tr: Transicion?) {
         val sale = activa ?: return
         val entra = otra ?: return
+        val curvas = tr?.curvasEfectivas() ?: EstiloTransicion.FUNDIDO.curvas()
+        // El tempo se iguala en las transiciones que empiezan en un compás, no en el fundido simple de Ajustes.
+        val factor = factorTempoPar.takeIf { tr != null && tr.estilo != EstiloTransicion.CORTE && n >= 2_000 }
         contarCancionTemporizador()
         activa = entra; otra = sale
         preparada = null
         cola = cola.en(indice)
         limpiarBucle()
+        fun poner(t: Float) {
+            entra.nivel = curvas.volumen.entraEn(t).toDouble(); sale.nivel = curvas.volumen.saleEn(t).toDouble()
+            entra.volumen(); sale.volumen()
+            entra.carriles(curvas, t, false); sale.carriles(curvas, t, true)
+            factor?.let { val (vs, ve) = IgualarTempo.velocidades(it, t); sale.ritmo(vs); entra.ritmo(ve) }
+        }
+        poner(0f)
         entra.mpv.poner("pause", "no")
         publicar(); guardarCola(); quizaRadio()
         fundido = ambito.launch {
-            var t = 0f
             try {
-                while (t < 1f) {
-                    entra.nivel = CurvaFundido.entrada(t).toDouble(); sale.nivel = CurvaFundido.salida(t).toDouble()
-                    entra.volumen(); sale.volumen()
+                while (true) {
+                    // Manda por dónde va la que se va; si se acaba antes, aquí se termina.
+                    val t = if (sale.listo && !sale.acabada && sale.cargada != null) ((sale.mpv.ms("time-pos") ?: break) - inicio) / n.toFloat() else break
+                    if (t >= 1f) break
+                    poner(t.coerceAtLeast(0f))
                     delay(PASO_FUNDIDO_MS)
-                    if (_estado.value.reproduciendo) t += PASO_FUNDIDO_MS / duracionMs.toFloat()
                 }
             } finally {
-                entra.nivel = 1.0; entra.volumen()
-                sale.parar()
+                entra.nivel = 1.0; entra.volumen(); entra.ritmo(1f)
+                sale.parar(); sale.ritmo(1f); sale.ponerCarriles(false); entra.ponerCarriles(false)
             }
+            encadenar()
         }
     }
 
     private fun cortarFundido() {
         fundido?.cancel(); fundido = null
-        olvidarPreparada()
-        otra?.parar()
-        activa?.let { it.nivel = 1.0; it.volumen() }
+        preparada = null
+        otra?.let { it.parar(); it.ritmo(1f) }
+        activa?.let { it.nivel = 1.0; it.volumen(); it.ritmo(1f); it.ponerCarriles(false) }
     }
 
     private fun olvidarPreparada() {
         val sig = cola.siguiente(repetir)?.let { cola.canciones[it].id }
         if (preparada != null && preparada != sig) { preparada = null; if (fundido?.isActive != true) otra?.parar() }
+    }
+
+    // ---------- Qué transición toca ----------
+
+    private var parPedido: String? = null
+    private var parListo: String? = null
+    private var transicionPar: Transicion? = null
+    private var factorTempoPar: Double? = null
+    /** En una cola mezclada, la transición automática por tempo y tonalidad donde no se eligió otra. */
+    private var mezclaAutomatica = false
+
+    override fun fijarMezclaAutomatica(activa: Boolean) = hacer { if (activa != mezclaAutomatica) { mezclaAutomatica = activa; recargar(); encadenar() } }
+    override fun recargarTransiciones() = hacer { recargar(); encadenar() }
+    private fun recargar() { parPedido = null; parListo = null }
+
+    /** La de la canción actual a la siguiente (null = la de Ajustes). Si aún no se ha leído, se pide. */
+    private fun transicionConSiguiente(): Transicion? {
+        val repo = transiciones ?: return null
+        val de = cola.actual ?: return null
+        val a = cola.siguiente(repetir)?.let { cola.canciones[it] } ?: return null
+        val seg = _audio.value.fundidoSeg
+        val clave = "${de.id}|${a.id}|$seg|${_audio.value.igualarTempo}"
+        if (clave == parListo) return transicionPar
+        if (clave == parPedido) return null
+        parPedido = clave
+        ambito.launch {
+            suspend fun <T> probar(f: suspend () -> T?): T? = try { f() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            val elegida = probar { repo.entre(de.id, a.id) }
+            val auto = if (elegida == null) probar { automatica(de, a, null, null) } else null
+            val factor = if (_audio.value.igualarTempo) probar { IgualarTempo.factor(analisis?.guardado(de.id)?.bpm, analisis?.guardado(a.id)?.bpm) } else null
+            if (parPedido != clave) return@launch
+            parListo = clave; transicionPar = elegida ?: auto; factorTempoPar = factor
+            encadenar()
+            // La elegida a mano se respeta; las demás se colocan para que no canten las dos a la vez.
+            if (elegida != null || auto == null && seg <= 0) return@launch
+            val sinPisar = probar { sinPisarVoces(de, a, seg, auto != null) } ?: return@launch
+            if (parPedido == clave && preparada == null && fundido?.isActive != true) { transicionPar = sinPisar; if (auto == null) factorTempoPar = null }
+        }
+        return null
+    }
+
+    private suspend fun automatica(de: Cancion, a: Cancion, vozDe: Voces?, vozA: Voces?): Transicion? {
+        if (!mezclaAutomatica) return null
+        val repo = analisis ?: return null
+        return TransicionAutomatica.elegir(repo.guardado(de.id), repo.guardado(a.id), de.duracionMs, _audio.value.igualarTempo, vozDe, vozA)?.transicion
+    }
+
+    private suspend fun sinPisarVoces(de: Cancion, a: Cancion, seg: Int, esAutomatica: Boolean): Transicion? {
+        val pedir = letras ?: return null
+        val vozA = Voces.de(pedir(a), a.duracionMs) ?: return null
+        val vozDe = Voces.de(pedir(de), de.duracionMs) ?: return null
+        if (esAutomatica) return automatica(de, a, vozDe, vozA)
+        val r = MezclaSinPisar.ajustar(Transicion(EstiloTransicion.FUNDIDO, seg, duracionMs = seg * 1_000L), vozDe, vozA, finEfectivo(duracion().takeIf { it > 0 } ?: de.duracionMs))
+        return r.transicion.takeIf { r.cambio != MezclaSinPisar.Cambio.NINGUNO }
+    }
+
+    // ---------- Quitar el silencio del final ----------
+
+    private val finesSonido = HashMap<String, Long>()
+
+    /** Donde deja de sonar la canción actual, si se quita el silencio y ya se sabe; si no, su final. */
+    private fun finEfectivo(dur: Long): Long {
+        if (!_audio.value.quitarSilencioFinal) return dur
+        val c = cola.actual ?: return dur
+        for (x in listOfNotNull(c, cola.siguiente(repetir)?.let { cola.canciones[it] })) if (x.id !in finesSonido) {
+            finesSonido[x.id] = -1
+            ambito.launch { try { analisis?.analizar(x)?.finSonidoMs?.let { finesSonido[x.id] = it } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {} }
+        }
+        val fin = finesSonido.getValue(c.id)
+        // Solo si sobra al menos un segundo, y nunca antes de la mitad: una pista oculta tras un silencio largo se respeta.
+        return if (fin > dur / 2 && dur - fin >= 1_000) fin else dur
+    }
+
+    private fun saltarSilencioFinal(durReal: Long) {
+        val p = activa ?: return
+        if (finPista) return   // el temporizador espera al final de verdad
+        if (repetir == Repetir.UNA) { p.saltar(0); return }
+        val sig = cola.siguiente(repetir)
+        if (sig == null) { p.saltar(durReal); return }
+        contarCancionTemporizador()
+        if (p.encadenada == cola.canciones[sig].id) { p.mpv.orden("playlist-next", "force"); apuntarEncadenada(p, sig) } else irA(sig)
     }
 
     // ---------- Radio al acabar la cola ----------
@@ -433,7 +640,8 @@ class MotorEscritorio(
             val a = _audio.value
             entorno.guardar("audio", escribirAudio(a))
             for (p in listOfNotNull(activa, otra)) {
-                p.mpv.poner("af", FiltrosMpv.cadena(a))
+                p.mpv.poner("af", p.filtros())
+                p.mpv.poner("audio-format", if (a.altaResolucion) "no" else "s16")
                 p.mpv.poner("replaygain", FiltrosMpv.replayGain(a.normalizacion))
                 p.mpv.poner("audio-exclusive", if (a.bitPerfectUsb) "yes" else "no")
             }
@@ -447,6 +655,7 @@ class MotorEscritorio(
             val id = p.mpv.leer("audio-device-list/$i/name") ?: return@mapNotNull null
             SalidaAudio(id, p.mpv.leer("audio-device-list/$i/description") ?: id)
         }.filter { it.id == "auto" || !esWindows || it.id.startsWith("wasapi/") }
+        revisarSalida()
     }
 
     /** Pide a mpv las salidas que hay, aunque aún no haya sonado nada. */
@@ -456,7 +665,15 @@ class MotorEscritorio(
         salida = id?.takeIf { it != "auto" }
         entorno.guardar("salida", salida.orEmpty())
         for (p in listOfNotNull(activa, otra)) p.mpv.poner("audio-device", salida ?: "auto")
+        revisarSalida()
         publicar()
+    }
+
+    /** El ecualizador de cada salida se pone solo al cambiar de una a otra. */
+    private fun revisarSalida() {
+        val id = salida ?: activa?.mpv?.leer("audio-out-params/device") ?: "auto"
+        val nueva = tipoDe(_salidas.value.firstOrNull { it.id == id }?.nombre.orEmpty())
+        if (nueva != _audio.value.salidaActual) actualizarAudio { it.cambiarSalida(nueva) }
     }
 
     override fun fijarSalida(id: Int?) = fijarSalidaDe(_salidas.value.firstOrNull { it.id.hashCode() == id }?.id)
@@ -555,15 +772,103 @@ class MotorEscritorio(
         }
     }
 
-    // ---------- Mezcla y preescucha: aún no están en Windows ----------
+    // ---------- Preescucha de una transición y trozos de «Descubrir» ----------
 
-    override fun recargarTransiciones() {}
-    override fun fijarMezclaAutomatica(activa: Boolean) {}
-    override val preescucha: StateFlow<Float?> = MutableStateFlow(null)
-    override fun preescuchar(de: Cancion, a: Cancion, t: Transicion) {}
-    override fun detenerPreescucha() {}
-    override fun escucharFragmento(cancion: Cancion, desdeMs: Long, duracionMs: Long) {}
-    override fun pausarFragmento(pausa: Boolean) {}
+    /*
+     * Otras dos platinas tocan el final de una canción y la entrada de la otra con las mismas curvas que la mezcla de verdad. La
+     * cola no se toca: lo que sonaba se queda en pausa y sigue al acabar.
+     */
+    private val _preescucha = MutableStateFlow<Float?>(null)
+    override val preescucha: StateFlow<Float?> = _preescucha.asStateFlow()
+    private var preA: Platina? = null
+    private var preB: Platina? = null
+    private var tareaPreescucha: Job? = null
+    private var seguirTrasPreescucha = false
+
+    private fun pausarPorPreescucha() {
+        tareaPreescucha?.cancel(); tareaPreescucha = null
+        cortarFundido()
+        if (_estado.value.reproduciendo) { seguirTrasPreescucha = true; activa?.mpv?.poner("pause", "yes"); publicar() }
+    }
+    private fun Platina.suena(c: Cancion, desdeMs: Long) { nivel = 0.0; volumen(); mpv.poner("loop-file", "no"); cargar(c, desdeMs, pausa = true) }
+    private suspend fun esperar(vararg p: Platina): Boolean {
+        var ms = 0
+        while (p.any { !it.listo && !it.fallo } && ms < 8_000) { delay(20); ms += 20 }
+        return p.all { it.listo && !it.fallo }
+    }
+
+    override fun preescuchar(de: Cancion, a: Cancion, t: Transicion) = hacer {
+        if (!ReglasRed.preescuchaPermitida(entorno.ahorro(), listOf(de, a))) return@hacer
+        pausarPorPreescucha()
+        val n = if (t.estilo == EstiloTransicion.CORTE) CORTE_CON_PUNTOS_MS else t.solapeMs
+        val durA = de.duracionMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+        val inicio = minOf(t.inicioEn(durA), durA - n).coerceAtLeast(0)
+        val antes = minOf(PREESCUCHA_MS, inicio)
+        val total = (antes + n + PREESCUCHA_MS).toFloat()
+        val curvas = t.curvasEfectivas()
+        val pa = preA ?: Platina(true).also { preA = it }
+        val pb = preB ?: Platina(true).also { preB = it }
+        pa.ponerCarriles(curvas.graves.usado || curvas.filtro.usado); pb.ponerCarriles(curvas.graves.usado || curvas.filtro.usado)
+        pa.suena(de, inicio - antes); pb.suena(a, t.entradaEn(a.duracionMs))
+        _preescucha.value = 0f
+        tareaPreescucha = ambito.launch {
+            val factor = if (_audio.value.igualarTempo && t.estilo != EstiloTransicion.CORTE && n >= 2_000) IgualarTempo.factor(analisis?.guardado(de.id)?.bpm, analisis?.guardado(a.id)?.bpm) else null
+            if (!esperar(pa, pb)) { acabarPreescucha(true); return@launch }
+            fun poner(x: Float) {
+                pa.nivel = curvas.volumen.saleEn(x).toDouble(); pb.nivel = curvas.volumen.entraEn(x).toDouble(); pa.volumen(); pb.volumen()
+                pa.carriles(curvas, x, true); pb.carriles(curvas, x, false)
+                factor?.let { val (vs, ve) = IgualarTempo.velocidades(it, x); pa.ritmo(vs); pb.ritmo(ve) }
+            }
+            poner(0f)
+            pa.mpv.poner("pause", "no")
+            val desde = System.nanoTime()
+            fun progreso() { _preescucha.value = ((System.nanoTime() - desde) / 1_000_000 / total).coerceIn(0f, 1f) }
+            fun pos() = if (pa.acabada) Long.MAX_VALUE else pa.mpv.ms("time-pos") ?: 0
+            while (pos() < inicio) { progreso(); delay(20) }
+            pb.mpv.poner("pause", "no")
+            while (true) { val x = (pos() - inicio) / n.toFloat(); if (x >= 1f) break; poner(x.coerceAtLeast(0f)); progreso(); delay(20) }
+            pa.parar(); pb.ritmo(1f); pb.ponerCarriles(false)
+            var queda = PREESCUCHA_MS
+            while (queda > 0 && !pb.acabada) { pb.nivel = minOf(1.0, queda / 600.0); pb.volumen(); progreso(); delay(20); queda -= 20 }
+            acabarPreescucha(true)
+        }
+    }
+
+    override fun detenerPreescucha() = hacer { tareaPreescucha?.cancel(); acabarPreescucha(true) }
+
+    private fun acabarPreescucha(seguir: Boolean) {
+        tareaPreescucha = null
+        // Se sueltan: solo hacen falta con el editor o «Descubrir» delante.
+        listOfNotNull(preA, preB).forEach { p -> p.parar(); thread(isDaemon = true) { p.mpv.close() } }
+        preA = null; preB = null
+        _preescucha.value = null
+        if (seguir && seguirTrasPreescucha) { activa?.mpv?.poner("pause", "no"); publicar() }
+        seguirTrasPreescucha = false
+    }
+
+    override fun escucharFragmento(cancion: Cancion, desdeMs: Long, duracionMs: Long) = hacer {
+        if (!ReglasRed.preescuchaPermitida(entorno.ahorro(), listOf(cancion))) return@hacer
+        pausarPorPreescucha()
+        val p = preA ?: Platina(true).also { preA = it }
+        val dur = cancion.duracionMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+        val desde = desdeMs.coerceIn(0, (dur - 5_000).coerceAtLeast(0))
+        val largo = (minOf(desde + duracionMs, dur) - desde).coerceAtLeast(1_000).toFloat()
+        p.suena(cancion, desde)
+        _preescucha.value = 0f
+        tareaPreescucha = ambito.launch {
+            if (!esperar(p)) { _preescucha.value = null; return@launch }
+            p.mpv.poner("pause", "no")
+            // Entra y sale suave y, al acabar, vuelve a empezar mientras la tarjeta siga a la vista.
+            while (true) {
+                val pos = ((p.mpv.ms("time-pos") ?: desde) - desde).toFloat()
+                if (p.acabada) p.suena(cancion, desde).also { esperar(p); p.mpv.poner("pause", "no") }
+                else if (pos >= largo) p.saltar(desde)
+                else { p.nivel = minOf(pos / 400f, (largo - pos) / 1_500f).coerceIn(0f, 1f).toDouble(); p.volumen(); _preescucha.value = (pos / largo).coerceIn(0f, 1f) }
+                delay(30)
+            }
+        }
+    }
+    override fun pausarFragmento(pausa: Boolean) = hacer { preA?.mpv?.poner("pause", if (pausa) "yes" else "no") }
 
     /** Se corrigieron datos de canciones: la cola los toma sin cortar lo que suena. */
     fun actualizarCanciones(porId: Map<String, Cancion>) = hacer { cola = cola.conDatos { porId[it.id] ?: it }; publicar() }
@@ -571,15 +876,26 @@ class MotorEscritorio(
     fun cerrar() {
         runBlocking { withContext(hilo) { fundido?.cancel() } }
         ambito.cancel()
-        activa?.mpv?.close(); otra?.mpv?.close()
+        listOfNotNull(activa, otra, preA, preB).forEach { it.mpv.close() }
     }
 
     companion object {
+        /** Por el nombre que le da Windows. */
+        fun tipoDe(nombre: String): TipoSalida = nombre.lowercase().let { n ->
+            when {
+                "bluetooth" in n || "buds" in n || "airpods" in n || "hands-free" in n -> TipoSalida.BLUETOOTH
+                "usb" in n || "dac" in n -> TipoSalida.USB
+                "auricular" in n || "headphone" in n || "headset" in n || "cascos" in n -> TipoSalida.CABLE
+                else -> TipoSalida.ALTAVOZ
+            }
+        }
         val esWindows = System.getProperty("os.name").orEmpty().startsWith("Windows")
         private const val MAX_COLA = 5_000
         private const val MAX_SALTOS = 5
         private const val ANTES_MS = 8_000L
         private const val PASO_FUNDIDO_MS = 30L
+        private const val CORTE_CON_PUNTOS_MS = 120L
+        private const val PREESCUCHA_MS = 5_000L
         private const val CUENTA_MS = 5_000L
         private const val LARGA_MS = 20 * 60_000L
 

@@ -3,7 +3,6 @@ package dev.arranque.musica.tube
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -37,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.arranque.musica.presentation.deslizableEnFila
 import dev.arranque.musica.presentation.Deslizador
 import dev.arranque.musica.presentation.Dialogo
 import dev.arranque.musica.presentation.FilaEleccion
@@ -67,6 +66,7 @@ private fun pasar(contexto: android.content.Context, a: AparatoRed) {
 private fun nombreDe(a: AparatoRed) = when {
     a.id != Aparatos.yo -> a.nombre
     a.aparato == EstadoTeleRed.APARATO_TELE -> "Esta tele"
+    Tele.enPc -> "Este PC"
     else -> "Este móvil"
 }
 
@@ -130,7 +130,7 @@ fun BarraAparatos(hayCola: Boolean) {
     val otro = Aparatos.otro(vista)
     val demas = Aparatos.demas(vista)
     if (otro == null && (demas.isEmpty() || !hayCola)) return
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().deslizableEnFila().padding(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (otro != null) Pastilla(iconoAparato(otro.aparato), "Sonando en ${otro.nombre}", true) { abierta = true }
         else demas.forEach { a -> Pastilla(iconoAparato(a.aparato), "Reproducir en ${a.nombre}", false) { pasar(ctx, a) } }
     }
@@ -159,7 +159,7 @@ internal fun DialogoAparatosTele(alCerrar: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (s == null || s.aparatos.size < 2) Text(
-                    if (Tele.emparejado.value == null) "Empareja la tele con tu móvil para pasar la música de un aparato a otro" else "No hay más aparatos conectados. Abre Ignis Tube en el móvil o en el PC",
+                    if (Tele.emparejado.value == null) "Empareja ${if (Tele.enPc) "el PC" else "la tele"} con tu móvil para pasar la música de un aparato a otro" else "No hay más aparatos conectados. Abre Ignis Tube en el móvil o en el PC",
                     color = Paleta.TextoSec,
                 ) else s.aparatos.sortedByDescending { it.id == Aparatos.yo }.forEach { a ->
                     val activo = a.id == (s.activo ?: Aparatos.yo)

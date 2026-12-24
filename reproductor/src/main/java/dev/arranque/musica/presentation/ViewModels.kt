@@ -93,6 +93,8 @@ class ContenedorMusica private constructor(private val contexto: Context) {
             }
         }
     }
+    /** Las listas y favoritas, las mismas en todos los aparatos. */
+    val sincronia = dev.arranque.musica.compartir.SincroniaListas(contexto, repo, ambito)
     val reproducir = ReproducirCanciones(reproductor)
     val gestionarListas = GestionarListas(listas)
     val estadisticas: EstadisticasRepositorio = repo

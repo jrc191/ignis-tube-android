@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -671,7 +670,7 @@ private fun PrincipalSobreVideo(
     val presencia by androidx.compose.animation.core.animateFloatAsState(if (controles) 1f else 0f, tween(ms(260)), label = "controles")
     Box(
         Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = veloArriba), 0.3f to Color.Transparent))
-            .pointerInput(Unit) { detectTapGestures { tocar() } },
+            .alMoverRaton { controles = true; alBarra(true) }.pointerInput(Unit) { detectTapGestures { tocar() } },
     ) {
         if (!esCristal && !libres) Box(Modifier.fillMaxSize().graphicsLayer { alpha = presencia }.background(Brush.verticalGradient(0.35f to Color.Transparent, 0.68f to Paleta.Lienzo.copy(alpha = 0.82f), 1f to Paleta.Lienzo)))
         Column(Modifier.fillMaxSize().zonaSeguraCentrada().padding(horizontal = 12.dp).padding(bottom = 4.dp)) {
@@ -958,14 +957,15 @@ internal fun ControlVolumen(modifier: Modifier = Modifier.fillMaxWidth()) {
     var vol by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()) }
     // Si se cambia con los botones del móvil, el deslizador lo sigue.
     LaunchedEffect(Unit) { while (true) { vol = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat(); delay(500) } }
-    Row(modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    // En una ventana estrecha del PC no queda sitio para arrastrarlo: allí se cambia desde la salida de audio o con Ctrl y las flechas.
+    BoxWithConstraints(modifier) { if (maxWidth >= 120.dp) Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Iconos.VolBajo, null, Modifier.size(22.dp), tint = LocalControlesTransparentes.current ?: Paleta.TextoSec)
         Deslizador(
             vol, { vol = it; audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.roundToInt(), 0) }, Modifier.weight(1f).semantics { contentDescription = "Volumen" },
             valueRange = 0f..max.toFloat(), colors = coloresTransporte(),
         )
         Icon(Iconos.VolAlto, null, Modifier.size(22.dp), tint = LocalControlesTransparentes.current ?: Paleta.TextoSec)
-    }
+    } }
 }
 
 @Composable
@@ -1311,7 +1311,7 @@ private fun SelectorColas(e: EstadoReproductor, rep: ReproductorViewModel) {
     val v = Colas.estado
     var menu by remember { mutableStateOf(false) }
     var renombrando by remember { mutableStateOf(false) }
-    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FilaDeslizante(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(v.colas, key = { it.id }) { cola ->
             val activa = cola.id == v.activa
             val n = if (activa) e.cola.size else cola.ids.size
@@ -1475,7 +1475,7 @@ private fun DialogoVelocidad(velocidad: Float, alCambiar: (Float) -> Unit, alCer
                     velocidad, alCambiar, valueRange = 0.5f..2f,
                     colors = SliderDefaults.colors(thumbColor = Paleta.Primario, activeTrackColor = Paleta.Primario, inactiveTrackColor = Paleta.Borde),
                 )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilaDeslizante(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(listOf(0.75f, 1f, 1.25f, 1.5f, 2f).size) { i ->
                         val v = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)[i]
                         ChipFiltro("${v}×".replace(".0×", "×"), kotlin.math.abs(velocidad - v) < 0.01f) { alCambiar(v) }

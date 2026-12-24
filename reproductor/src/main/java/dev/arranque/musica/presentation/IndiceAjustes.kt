@@ -26,11 +26,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.arranque.musica.domain.BuscadorAjustes
 import dev.arranque.musica.domain.SeccionInicio
+import dev.arranque.musica.tele.Tele
 import kotlinx.coroutines.delay
 
 /** Dónde está cada ajuste. */
@@ -62,8 +64,8 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Usar la fuente del sistema", "En vez de Manrope e Inter"),
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Fondo desenfocado en el reproductor", "Difumina la portada detrás de los controles"),
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Tamaño de la interfaz", "Más grande o más pequeña: textos y botones"),
-    AjusteBuscable(PantallaAjuste.APARIENCIA, "Widgets", "El estilo de los widgets de la pantalla de inicio"),
-    AjusteBuscable(PantallaAjuste.APARIENCIA, "Vibración", "Un toque suave al pasar el punto de un gesto, al reordenar la cola y al recorrer el índice"),
+    AjusteBuscable(PantallaAjuste.APARIENCIA, "Widgets", "El estilo de los widgets de la pantalla de inicio") { !Tele.enPc },
+    AjusteBuscable(PantallaAjuste.APARIENCIA, "Vibración", "Un toque suave al pasar el punto de un gesto, al reordenar la cola y al recorrer el índice") { !Tele.enPc },
     AjusteBuscable(PantallaAjuste.ANIMACIONES, "Animaciones", "Activarlas o apagarlas todas, una a una o por apartados"),
     AjusteBuscable(PantallaAjuste.ANIMACIONES, "Velocidad", "Lo rápido que van las animaciones") { Ajustes.animaciones },
     AjusteBuscable(PantallaAjuste.LIBRERIA, "Carpetas de la biblioteca", "Añadir, quitar y ver su estado"),
@@ -87,7 +89,8 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.LETRA, "Buscar también en NetEase", "Si LRCLIB no tiene la letra con tiempos"),
     AjusteBuscable(PantallaAjuste.LETRA, "Mantener la pantalla encendida", "Con el reproductor abierto mientras suena, y con la letra entera aunque esté en pausa"),
     AjusteBuscable(PantallaAjuste.LETRA, "Palabra a palabra", "Se iluminan una a una mientras se cantan"),
-    AjusteBuscable(PantallaAjuste.LETRA, "Letra en la notificación y el widget", "El verso que suena, también en la pantalla de bloqueo"),
+    AjusteBuscable(PantallaAjuste.LETRA, "Letra en la notificación y el widget", "El verso que suena, también en la pantalla de bloqueo") { !Tele.enPc },
+    AjusteBuscable(PantallaAjuste.LETRA, "Letra en el título de la ventana", "El verso que suena, en la barra de título y en la de tareas") { Tele.enPc },
     AjusteBuscable(PantallaAjuste.LETRA, "Alineación de la letra", "Izquierda, centrada, derecha o justificada. Justificado, posición"),
     AjusteBuscable(PantallaAjuste.LETRA, "Letra sobre el vídeo", "Encima del videoclip o la portada, en vez de en una hoja aparte"),
     AjusteBuscable(PantallaAjuste.LETRA, "Versos en el reproductor (experimental)", "El verso que suena sobre el videoclip o la portada"),
@@ -100,10 +103,12 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.SONIDO, "Recordar la posición en pistas largas", "Audiolibros y sesiones continúan por donde los dejaste"),
     AjusteBuscable(PantallaAjuste.SONIDO, "Velocidad de reproducción", "Muestra «Velocidad» en el menú del reproductor (0,5× a 2×)"),
     AjusteBuscable(PantallaAjuste.SONIDO, "Bucle A-B", "Para repetir un pasaje"),
-    AjusteBuscable(PantallaAjuste.SONIDO, "Parar al quitar la app de recientes", "Al deslizar Ignis fuera de la lista de apps recientes, la música se para"),
+    AjusteBuscable(PantallaAjuste.SONIDO, "Parar al quitar la app de recientes", "Al deslizar Ignis fuera de la lista de apps recientes, la música se para") { !Tele.enPc },
+    AjusteBuscable(PantallaAjuste.SONIDO, "Parar al cerrar la ventana", "O seguir sonando junto al reloj. Bandeja, segundo plano") { Tele.enPc },
     AjusteBuscable(PantallaAjuste.SONIDO, "Varias pulsaciones", "Qué hace el botón de los auriculares al pulsarlo una, dos o tres veces"),
     AjusteBuscable(PantallaAjuste.SONIDO, "Alta resolución", "Los archivos de 24 bits suenan sin bajarlos a 16. Hi-res, sin pérdida, FLAC, ALAC"),
     AjusteBuscable(PantallaAjuste.SONIDO, "USB bit-perfect (experimental)", "Manda el audio sin tocar a un DAC USB") { Build.VERSION.SDK_INT >= 34 },
+    AjusteBuscable(PantallaAjuste.SONIDO, "Salida exclusiva (bit-perfect)", "Directo a la tarjeta de sonido, sin el mezclador de Windows. WASAPI, DAC, USB") { Tele.enPc },
     AjusteBuscable(PantallaAjuste.FLOTANTE, "Mostrar el mini controlador", "Anterior, pausa y siguiente sobre Waze, Google Maps…"),
     AjusteBuscable(PantallaAjuste.FLOTANTE, "Mostrar sobre otras apps", "Permiso de Android"),
     AjusteBuscable(PantallaAjuste.FLOTANTE, "Acceso al uso", "Permiso de Android"),
@@ -112,10 +117,11 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.FLOTANTE, "Restablecer la posición", "Del mini controlador"),
     AjusteBuscable(PantallaAjuste.ECUALIZADOR, "Ecualizador", "Presets, ajuste por bandas, graves y balance"),
     AjusteBuscable(PantallaAjuste.TUTORIAL, "Ver el tutorial", "Lo principal del reproductor y sus gestos. Ayuda, cómo se usa"),
-    AjusteBuscable(PantallaAjuste.ESTADISTICAS, "Estadísticas de escucha", "Lo que más escuchas, solo en este móvil"),
-    AjusteBuscable(PantallaAjuste.TELE, "Compartir con la tele y el PC", "Tu biblioteca en la tele y el mando del PC, por tu Wi-Fi"),
-    AjusteBuscable(PantallaAjuste.TELE, "Conectar al abrir la app", "Sin tener que activarlo cada vez"),
-    AjusteBuscable(PantallaAjuste.TELE, "Aparatos emparejados", "Ver y quitar las teles y los PC"),
+    AjusteBuscable(PantallaAjuste.ESTADISTICAS, "Estadísticas de escucha", "Lo que más escuchas en este aparato"),
+    AjusteBuscable(PantallaAjuste.TELE, "Compartir con la tele y el PC", "Tu biblioteca en la tele y el mando del PC, por tu Wi-Fi") { !Tele.enPc },
+    AjusteBuscable(PantallaAjuste.TELE, "Tu móvil", "Emparejar, sincronizar y olvidar") { Tele.enPc },
+    AjusteBuscable(PantallaAjuste.TELE, "Conectar al abrir la app", "Sin tener que activarlo cada vez") { !Tele.enPc },
+    AjusteBuscable(PantallaAjuste.TELE, "Aparatos emparejados", "Ver y quitar las teles y los PC") { !Tele.enPc },
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Artistas que sigues", "Seguidores y fans, con avisos de sus novedades"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Ahorro de datos", "Audio de menor calidad y miniaturas pequeñas"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Solo con Wi-Fi", "Con datos móviles no se busca ni suena nada de YouTube Music"),
@@ -154,9 +160,18 @@ internal fun ListaAjustes(contenido: LazyListScope.() -> Unit) {
         }
     }
     CompositionLocalProvider(LocalBusqueda provides busqueda) {
-        LazyColumn(Modifier.fillMaxSize(), state = estado, contentPadding = conInferior(PaddingValues(16.dp)), content = contenido)
+        LazyColumn(Modifier.fillMaxSize(), state = estado, contentPadding = conInferior(margenAjustes()), content = contenido)
     }
 }
+
+/** En una ventana muy ancha, los ajustes van en una columna centrada: si no, cada interruptor quedaba lejísimos de su nombre. */
+@Composable
+internal fun margenAjustes(): PaddingValues {
+    val sobra = LocalConfiguration.current.screenWidthDp - RIEL - ANCHO_AJUSTES
+    return PaddingValues(horizontal = maxOf(16, sobra / 2).dp, vertical = 16.dp)
+}
+private const val RIEL = 100
+private const val ANCHO_AJUSTES = 900
 
 /** Si es el ajuste que se buscaba, se coloca a la vista y se ilumina un momento. */
 @Composable

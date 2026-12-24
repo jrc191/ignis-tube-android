@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.arranque.musica.presentation.FilaDeslizante
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.presentation.CampoTexto
 import dev.arranque.musica.presentation.EstadoVacio
@@ -225,7 +226,7 @@ fun PantallaExplorar(
         LazyColumn(Modifier.fillMaxSize().then(if (tele) Modifier.focusRequester(focoResultados).focusGroup() else Modifier), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (tele) 28.dp else altoCampo - 4.dp, bottom = 16.dp))) {
             // En la tele, las sugerencias en una línea y sin el lápiz: un solo botón por cada una.
             if (tele && sugerencias.isNotEmpty()) item(key = "sugerencias-tele") {
-                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(sugerencias, key = { it }) { q -> dev.arranque.musica.tele.PildoraTele(q, icono = Iconos.Buscar) { elegirEnTele(q) } }
                 }
             }
@@ -364,7 +365,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tusArtistas(
         Text("TUS ARTISTAS", Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
     item(key = "seguidos") {
-        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(seguidos, key = { it.id }, contentType = { "seguido" }) { s ->
                 Column(Modifier.width(88.dp).clickable { abrirArtista(s.nombre) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     val f = s.foto
@@ -383,7 +384,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tusArtistas(
             Text("NOVEDADES DE TUS ARTISTAS", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 8.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         item(key = "novedades") {
-            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(novedades, key = { it.second.id }, contentType = { "novedad" }) { (quienes, a) ->
                     // Todos los artistas del disco en cuanto llega su ficha (la tarjeta la pide); mientras, los que sigues.
                     val artistas = DiscosEnLinea.vistos[a.id]?.artista?.takeIf { it.isNotBlank() }

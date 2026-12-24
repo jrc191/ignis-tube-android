@@ -53,7 +53,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -435,7 +434,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     }
 
     // El mini controlador flotante solo se ofrece en la versión por APK (no si la app viene de Google Play).
-    val alOverlay: (() -> Unit)? = if (!dev.arranque.musica.tele.Tele.activa && dev.arranque.musica.overlay.Distribucion.overlayPermitido(ctx)) ({ abrir(Destino.AjustesOverlay) }) else null
+    val alOverlay: (() -> Unit)? = if (!dev.arranque.musica.tele.Tele.activa && !dev.arranque.musica.tele.Tele.enPc && dev.arranque.musica.overlay.Distribucion.overlayPermitido(ctx)) ({ abrir(Destino.AjustesOverlay) }) else null
     fun irA(d: Destino) { rep.abrirReproductor(false); buscando = false; bib.busqueda.value = ""; abrir(d) }
     // Ignis Tube: la notificación de novedades de un artista (modo fan) abre su página.
     val artistaPedido by dev.arranque.musica.tube.Aperturas.artista.collectAsState()
@@ -596,7 +595,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 is Destino.Carpeta -> d.ruta.nombre
                                 Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"; Destino.Historial -> "Historial"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
-                                Destino.AjustesLibreria -> if (dev.arranque.musica.tele.Tele.activa) "Tu móvil" else "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.AjustesTele -> "Tele y PC"; Destino.AjustesYouTube -> "YouTube Music"; Destino.Duplicados -> "Duplicados"
+                                Destino.AjustesLibreria -> if (dev.arranque.musica.tele.Tele.activa) "Tu móvil" else "Librería local"; Destino.AjustesLetra -> "Letra"; Destino.AjustesSonido -> "Sonido"; Destino.AjustesOverlay -> "Mini controlador"; Destino.AjustesAnimaciones -> "Animaciones"; Destino.AjustesTele -> if (dev.arranque.musica.tele.Tele.enPc) "Tu móvil" else "Tele y PC"; Destino.AjustesYouTube -> "YouTube Music"; Destino.Duplicados -> "Duplicados"
                                 else -> if (dev.arranque.musica.tele.Tele.activa) "Tu móvil" else "Carpetas de música"
                             },
                             alAtras = { volverDestino() },
@@ -790,7 +789,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             Destino.AjustesLetra -> PantallaAjustesLetra()
                             Destino.AjustesSonido -> PantallaAjustesSonido(rep)
                             Destino.AjustesOverlay -> PantallaAjustesOverlay()
-                            Destino.AjustesTele -> PantallaAjustesTele()
+                            Destino.AjustesTele -> if (dev.arranque.musica.tele.Tele.enPc) dev.arranque.musica.tele.PantallaMovilTele(bib) else PantallaAjustesTele()
                             Destino.AjustesYouTube -> PantallaAjustesYouTube { abrir(Destino.Artista(it)) }
                             Destino.AjustesAnimaciones -> PantallaAjustesAnimaciones()
                             is Destino.Mix -> {
@@ -938,7 +937,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 )
                             } }
                             if (tele) key(pestana) { Box(Modifier.fillMaxSize()) { pagina(pestana) } }
-                            else HorizontalPager(paginas, Modifier.fillMaxSize(), userScrollEnabled = !enSeleccion, key = { it }) { pag -> pagina(pag) }
+                            else HorizontalPager(paginas, Modifier.fillMaxSize(), userScrollEnabled = !enSeleccion && !dev.arranque.musica.tele.Tele.enPc, key = { it }) { pag -> pagina(pag) }
                             }
                         }
                     } }
@@ -1070,7 +1069,9 @@ private fun PestanaBiblioteca(
 ) {
     var seccion by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Cristal: la franja que se difumina bajo la barra superior tapaba los chips.
+        if (esCristal) Spacer(Modifier.height(22.dp))
+        FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Álbumes" to Iconos.Disco, "Artistas" to Iconos.Persona, "Listas" to Iconos.ColaMusica, "Carpetas" to Iconos.Carpeta).forEachIndexed { i, (t, ic) ->
                 item { ChipFiltro(t, seccion == i, ic) { seccion = i } }
             }
@@ -1108,7 +1109,7 @@ private fun PestanaAlbumes(todas: List<Cancion>, bib: BibliotecaViewModel, alAbr
     Column(Modifier.fillMaxSize()) {
         Text("${grupos.size} álbumes", Modifier.padding(horizontal = 20.dp), color = Paleta.TextoSec, fontSize = 14.sp)
         Spacer(Modifier.height(10.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(FiltroFormato.TODOS to "Todos", FiltroFormato.SIN_PERDIDA to "Sin pérdida", FiltroFormato.CON_PERDIDA to "Con pérdida", FiltroFormato.DSD to "DSD").forEach { (fi, t) ->
                 item { ChipFiltro(t, f == fi) { f = fi } }
             }
@@ -1793,8 +1794,15 @@ private fun DialogoListas(
 @Composable
 fun DialogoTexto(titulo: String, etiqueta: String, inicial: String, alCerrar: () -> Unit, alAceptar: (String) -> Unit) {
     var texto by remember { mutableStateOf(inicial) }
+    // Con teclado de verdad se escribe sin tocar antes el campo, y con Intro se acepta.
+    val foco = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (dev.arranque.musica.tele.Tele.enPc) LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; runCatching { foco.requestFocus() } }
     DialogoFormulario(titulo, alCerrar, { alAceptar(texto) }, texto.isNotBlank(), "Aceptar") {
-        CampoTexto(texto, { texto = it.take(80) }, label = { Text(etiqueta) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        CampoTexto(
+            texto, { texto = it.take(80) }, label = { Text(etiqueta) }, singleLine = true, modifier = Modifier.fillMaxWidth().focusRequester(foco),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions { if (texto.isNotBlank()) alAceptar(texto) },
+        )
     }
 }
 
@@ -1845,7 +1853,7 @@ private fun PantallaBusqueda(
     val fila = if (anim.activa) Modifier else null
     val actual by rep.actualId.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Todo", "Canciones (${canciones.size})", "Artistas (${artistas.size})", "Álbumes (${albumes.size})", "YouTube").forEachIndexed { i, t ->
                 item { ChipFiltro(t, tipo == i) { tipo = i } }
             }

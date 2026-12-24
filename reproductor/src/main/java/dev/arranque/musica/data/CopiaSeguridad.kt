@@ -242,7 +242,7 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
             append("Copia restaurada")
             append(": $nListas listas nuevas, $nFav favoritas nuevas, $nStats canciones con estadísticas")
             if (nMezclas > 0 || nTransiciones > 0) append(", $nMezclas mezclas y $nTransiciones transiciones")
-            if (perdidas > 0) append(". $perdidas referencias a canciones que no están en este móvil se han omitido")
+            if (perdidas > 0) append(". $perdidas referencias a canciones que no están en este aparato se han omitido")
         }
     }
 

@@ -42,6 +42,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.runtime.CompositionLocalProvider
 import dev.arranque.musica.domain.Repetir
+import dev.arranque.musica.presentation.alMoverRaton
 import dev.arranque.musica.presentation.BotonSobreImagen
 import dev.arranque.musica.presentation.Marcadores
 import androidx.compose.runtime.Composable
@@ -105,11 +106,11 @@ fun ReproductorEscena(
     val apaisado = pantalla.apaisado
     val aUnLado = apaisado && !Ajustes.videoDeFondo
     var controles by rememberSaveable { mutableStateOf(true) }
-    Principal(
+    Box(Modifier.fillMaxSize().alMoverRaton { controles = true; alBarra(true) }) { Principal(
         c, e, rep, pantalla, aUnLado, alCerrar, alMenu, alArtista, alSalida, alTemporizador, alCola, alLetra, barraVisible || aUnLado, controles || aUnLado,
         // En horizontal y con el vídeo de fondo, un toque esconde o devuelve también los controles.
         { if (apaisado && !aUnLado) { controles = !controles; alBarra(controles) } else alBarra(!barraVisible) }, letra,
-    )
+    ) }
 }
 
 @Composable

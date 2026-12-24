@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -329,7 +328,7 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
 
         // Estilos (los «presets» de Spotify).
         Text("Estilos", Modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp), fontSize = 13.sp, color = Paleta.TextoSec)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.deslizableEnFila().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ChipFiltro("Automática", auto) { auto = true; editando = null; salida = null; entrada = null; duracionMs = porDefectoMs; curvas = EstiloTransicion.FUNDIDO.curvas() }
             EstiloTransicion.entries.filter { it.esPreset }.forEach { st ->
                 ChipFiltro(st.etiqueta, !auto && estilo == st) { tocar(); estilo = st; curvas = st.curvas(); if (st == EstiloTransicion.CORTE) editando = null }

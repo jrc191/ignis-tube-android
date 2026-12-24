@@ -15,19 +15,26 @@ java {
     targetCompatibility = JavaVersion.VERSION_21
 }
 
-// Lo que en la app del móvil no depende de Android se compila aquí tal cual, sin copiarlo: el cliente del contrato de red, las
-// fuentes de letras, el formato de los ajustes de sonido y las fuentes.
+// La interfaz, los ajustes y los datos son los de la app del móvil: se compila su código tal cual, sin copiarlo, sobre una capa que
+// sustituye a Android (src/android). Solo se deja fuera lo que no existe en un PC (servicios, widgets, notificaciones, el servidor
+// del móvil) o se hace de otra forma: eso está en src/main con el mismo nombre.
 val compartido = tasks.register<Sync>("compartido") {
     from("../enlinea/src/main/java")
-    from("../reproductor/src/main/java") {
-        include("dev/arranque/musica/tele/ClienteMovil.kt")
-        include("dev/arranque/musica/data/LrcLib.kt", "dev/arranque/musica/data/NetEase.kt", "dev/arranque/musica/data/LetrasEnCadena.kt", "dev/arranque/musica/data/LecturaCompat.kt")
-    }
     from("../motor/src/main/java") { include("dev/arranque/musica/data/AudioJson.kt") }
+    from("../reproductor/src/main/java") {
+        val m = "dev/arranque/musica"
+        exclude("$m/widget/**", "$m/overlay/**", "$m/player/**")
+        exclude("$m/presentation/AppMusica.kt", "$m/presentation/MusicaActivity.kt", "$m/presentation/PreviewRecap.kt")
+        exclude("$m/compartir/Servi*.kt", "$m/compartir/RutasCentro.kt", "$m/compartir/SesionPropia.kt", "$m/compartir/VideoTarjeta.kt", "$m/compartir/EnviarCancion.kt")
+        exclude("$m/data/DecodificadorAudio.kt", "$m/data/EscanerSaf.kt", "$m/data/EtiquetasAudio.kt", "$m/data/EtiquetasAiff.kt", "$m/data/Id3Anio.kt")
+        exclude("$m/escena/VideoFondo.kt", "$m/escena/VideoAlCompas.kt", "$m/intro/SonidoIntro.kt")
+        exclude("$m/tele/BuscadorMoviles.kt", "$m/tele/Dictado.kt", "$m/tele/InformeFallo.kt", "$m/tele/MandoTele.kt", "$m/tele/ServidorRelevo.kt")
+    }
     into(layout.buildDirectory.dir("compartido"))
 }
 val fuentes = tasks.register<Sync>("fuentes") {
     from("../reproductor/src/main/res/font") { into("fuentes") }
+    from("../reproductor/src/main/res/raw") { into("sonidos") }
     from("../docs/icono.svg")
     into(layout.buildDirectory.dir("fuentes"))
 }
@@ -35,6 +42,7 @@ val fuentes = tasks.register<Sync>("fuentes") {
 kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
     sourceSets["main"].kotlin.srcDir(compartido)
+    sourceSets["main"].kotlin.srcDir("src/android/kotlin")
 }
 sourceSets["main"].resources.srcDir(fuentes)
 
@@ -52,7 +60,12 @@ val ktor = "3.6.2"
 dependencies {
     implementation(project(":nucleo"))
     implementation(compose.desktop.currentOs)   // con el Skia del sistema en que se compila
-    implementation(compose.material3)
+    implementation("org.jetbrains.compose.material3:material3:1.12.0-alpha03")   // con las formas expresivas, como en el móvil
+    // Lo mismo que usa la app del móvil, en su versión para escritorio.
+    implementation("dev.chrisbanes.haze:haze-blur:2.2.0")
+    implementation("org.jetbrains.compose.material:material-icons-core:1.7.3")
+    implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
+    implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
     implementation("com.github.MetrolistGroup.innertubex:innertubex:$innerTubeX")
     implementation("io.ktor:ktor-client-okhttp:$ktor")

@@ -40,7 +40,7 @@ internal fun PantallaHistorial(bib: BibliotecaViewModel, rep: ReproductorViewMod
     val grupos by bib.historialAgrupado.collectAsState()
     val actual by rep.actualId.collectAsState()
     if (grupos.isEmpty()) {
-        EstadoVacio(Iconos.Historial, "Aún no hay historial", "Aquí verás lo que escuchas, día a día. Los datos no salen de tu móvil.")
+        EstadoVacio(Iconos.Historial, "Aún no hay historial", "Aquí verás lo que escuchas, día a día. Los datos no salen de tus aparatos.")
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(bottom = 8.dp))) {

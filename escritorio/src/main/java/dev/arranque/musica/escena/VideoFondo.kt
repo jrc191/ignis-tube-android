@@ -1,0 +1,173 @@
+package dev.arranque.musica.escena
+
+import android.content.Context
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.Franjas
+import dev.arranque.musica.domain.SincroniaVideo
+import dev.arranque.musica.domain.TramoVideo
+import dev.arranque.musica.domain.VideoEnDisco
+import dev.arranque.musica.enlinea.YouTubeMusic
+import dev.arranque.musica.escritorio.motor.PantallaMpv
+import dev.arranque.musica.tube.AjustesTube
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.Closeable
+import java.io.File
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
+
+/** El videoclip de la canción detrás del reproductor, como en el móvil; aquí lo decodifica mpv y lo pinta Compose. */
+@Composable
+fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, velocidad: Float, posicion: () -> Long, modifier: Modifier = Modifier, franjas: Franjas = Franjas.NINGUNA, alVerse: (Boolean) -> Unit = {}) {
+    val ctx = LocalContext.current
+    val clip = remember(v) { VideoAlCompas(ctx, v) }
+    val avisar by rememberUpdatedState(alVerse)
+    val seVe by clip.seVe.collectAsState()
+    LaunchedEffect(seVe) { avisar(seVe) }
+    DisposableEffect(v) { onDispose { avisar(false); clip.close() } }
+    LaunchedEffect(v) { clip.descargar(c.titulo) }
+    // Con la ventana minimizada no se decodifica nada.
+    var delante by remember { mutableStateOf(true) }
+    val ciclo = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(ciclo) {
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) delante = false; if (e == Lifecycle.Event.ON_START) delante = true }
+        ciclo.addObserver(o)
+        onDispose { ciclo.removeObserver(o) }
+    }
+    val sonando by rememberUpdatedState(reproduciendo && delante)
+    val ritmo by rememberUpdatedState(velocidad)
+    val donde by rememberUpdatedState(posicion)
+    LaunchedEffect(clip, c.id) { clip.acompasar(c, { sonando }, { ritmo }, { donde() }) }
+    val alfa by animateFloatAsState(if (seVe) 1f else 0f, tween(if (seVe) 500 else 150), label = "video-fondo")
+    Fotograma(clip.imagen, modifier.graphicsLayer { alpha = alfa }, franjas)
+}
+
+/** Lo que se ve de un vídeo, recortado para llenar su sitio; las franjas negras que traiga grabadas quedan fuera. */
+@Composable
+internal fun Fotograma(imagen: StateFlow<ImageBitmap?>, modifier: Modifier, franjas: Franjas = Franjas.NINGUNA) {
+    val actual by imagen.collectAsState()
+    Canvas(modifier.fillMaxSize().clipToBounds()) {
+        val b = actual ?: return@Canvas
+        val x0 = b.width * franjas.ancho; val y0 = b.height * franjas.alto
+        val w = b.width - 2 * x0; val h = b.height - 2 * y0
+        val e = maxOf(size.width / w, size.height / h)
+        val cw = size.width / e; val ch = size.height / e
+        drawImage(
+            b, IntOffset((x0 + (w - cw) / 2).toInt(), (y0 + (h - ch) / 2).toInt()), IntSize(cw.toInt().coerceAtLeast(1), ch.toInt().coerceAtLeast(1)),
+            dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Low,
+        )
+    }
+}
+
+/**
+ * El videoclip `v` sin sonido y al compás de la canción: se descarga según se ve y, comparando los dos audios ([EncajeVideo]), se
+ * sabe qué escena toca. Mientras se calcula, o donde no encaja, no se ve; sin «Solo si va al compás» va en bucle por su cuenta.
+ */
+internal class VideoAlCompas(contexto: Context, private val v: String) : Closeable {
+    private val app = contexto.applicationContext
+    private val video = VideoEnDisco(File.createTempFile("videoclip", null, app.cacheDir))
+    private val visto = AtomicLong()
+    private val pantalla = PantallaMpv(video)
+    val imagen: StateFlow<ImageBitmap?> get() = pantalla.imagen
+    private val _seVe = MutableStateFlow(false)
+    val seVe: StateFlow<Boolean> = _seVe.asStateFlow()
+
+    suspend fun acompasar(c: Cancion, sonando: () -> Boolean, velocidad: () -> Float, posicion: () -> Long) = coroutineScope {
+        var tramos: List<TramoVideo>? = EncajeVideo.guardado(app, c, v)
+        launch(Dispatchers.Default) { pantalla.pintar() }
+        if (tramos == null) launch {
+            tramos = try { EncajeVideo.obtener(app, c, v) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                EstadoVideo.texto = "No se ha podido comparar el audio del vídeo de «${c.titulo}» (${e.message})"
+                emptyList()
+            }
+            if (tramos?.isEmpty() == true) EstadoVideo.texto = "El vídeo de «${c.titulo}» lleva otra versión de la canción: ${if (AjustesTube.soloAlCompas) "queda la portada" else "va por su cuenta"}"
+        }
+        val m = pantalla.mpv
+        var tardaSalto = 150L
+        var haSaltado = false
+        var enSitio = false
+        try {
+            while (true) {
+                val t = tramos
+                val dur = m.ms("duration") ?: 0
+                val aqui = m.ms("time-pos") ?: 0
+                val fin = video.cortadoEnMs
+                val toca = t?.takeIf { it.isNotEmpty() && pantalla.cargado }?.let { SincroniaVideo.posicion(it, posicion() + AjustesTube.ajusteVideoMs, dur) }?.takeIf { it >= 0 && (fin == null || it < fin - 1_500) }
+                var corre = false
+                if (toca != null && (toca + 1_000 < video.hastaMs || video.entero)) {
+                    corre = true
+                    val falta = toca - aqui
+                    val ritmo = SincroniaVideo.velocidad(falta)
+                    if (ritmo == null) {
+                        enSitio = false
+                        if (!haSaltado) m.orden("seek", "%.3f".format(java.util.Locale.ROOT, (toca + tardaSalto) / 1000.0), "absolute+exact")
+                        haSaltado = !haSaltado   // se le da una vuelta para que llegue antes de volver a saltar
+                    } else {
+                        if (haSaltado) { tardaSalto = (tardaSalto + falta).coerceIn(0, 1_000); haSaltado = false }
+                        m.poner("speed", "%.3f".format(java.util.Locale.ROOT, velocidad() * ritmo))
+                        if (abs(falta) < 120) { if (!enSitio) EstadoVideo.texto = "Vídeo de «${c.titulo}» al compás de la canción"; enSitio = true }
+                    }
+                } else if (t != null && !AjustesTube.soloAlCompas && pantalla.cargado) {
+                    // Por su cuenta, en bucle.
+                    if (dur > 0 && aqui >= (fin ?: dur) - 500) m.orden("seek", "0", "absolute")
+                    m.poner("speed", "1")
+                    enSitio = true; corre = true
+                } else enSitio = false
+                pantalla.mostrar = enSitio
+                _seVe.value = enSitio && imagen.value != null
+                visto.set((toca ?: aqui).coerceAtLeast(0))
+                m.poner("pause", if (sonando() && corre) "no" else "yes")
+                delay(if (enSitio) 250 else 200)
+            }
+        } finally { _seVe.value = false }
+    }
+
+    /** Lo descarga hasta el final; si YouTube lo corta, lo que haya llegado sigue valiendo. */
+    suspend fun descargar(titulo: String) {
+        EstadoVideo.texto = "Cargando el vídeo de «$titulo»…"
+        try {
+            withContext(Dispatchers.IO) {
+                val viejo = System.currentTimeMillis() - 3_600_000
+                app.cacheDir.listFiles { f -> f.name.startsWith("videoclip") && f.lastModified() < viejo }?.forEach { it.delete() }
+                YouTubeMusic.descargarVideo(v, video, visto::get)
+            }
+            video.terminar(entero = true)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            video.terminar(entero = false)
+            EstadoVideo.cortado(titulo, video.hastaMs, (e.message ?: e.javaClass.simpleName).take(300))
+        }
+    }
+
+    override fun close() { video.close(); pantalla.close() }   // primero el vídeo: suelta a mpv si estaba esperando datos
+}

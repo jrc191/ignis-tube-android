@@ -44,7 +44,7 @@ internal fun Bienvenida(alExplorar: () -> Unit, alCarpetas: () -> Unit) {
             Text("Ir a Explorar")
         }
         Spacer(Modifier.height(8.dp))
-        val texto = if (dev.arranque.musica.tele.Tele.activa) "Ver la música de mi móvil: conectar" else "Tengo música en el móvil: elegir carpeta"
+        val texto = if (dev.arranque.musica.tele.Tele.activa) "Ver la música de mi móvil: conectar" else if (dev.arranque.musica.tele.Tele.enPc) "Tengo música en el PC: elegir carpeta" else "Tengo música en el móvil: elegir carpeta"
         TextButton(alCarpetas) { Text(texto, color = Paleta.Secundario, textAlign = TextAlign.Center) }
     }
 }
