@@ -19,13 +19,13 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
-/** La tarjeta en vídeo se monta con la libmpv del instalador, con rutas de Windows y con espacios. */
+/** La tarjeta en vídeo se monta con la libmpv del instalador, también en carpetas con espacios, comillas o tildes. */
 class VideoTarjetaTest {
     @get:Rule val tmp = TemporaryFolder()
 
     @Test fun elTrozoQuedaDentroDeLaTarjeta() = runBlocking {
         Assume.assumeTrue(try { LibMpv.lib; true } catch (_: Throwable) { false })
-        val dir = tmp.newFolder("con espacios")
+        val dir = tmp.newFolder("José's [mús] y espacios" + if (File.separatorChar == '/') " C:x" else "")
         val bruto = File(dir, "bruto.mp4"); val salida = File(dir, "cancion.mp4")
         val hecho = CompletableDeferred<String?>()
         Mpv(mapOf("o" to bruto.path, "of" to "mp4", "ovc" to "libx264", "aid" to "no", "idle" to "yes")) { if (it is EventoMpv.Fin) hecho.complete(it.error) }.use {

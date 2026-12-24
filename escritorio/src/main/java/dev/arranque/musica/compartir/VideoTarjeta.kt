@@ -64,9 +64,10 @@ object VideoTarjeta {
         fun par(x: Float) = x.toInt() / 2 * 2
         val w = par(h.width()); val a = par(h.height())
         val png = File(dir, "marco.png").apply { outputStream().use { marco.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-        // Dentro de un filtro, «:» y «\» de una ruta de Windows van escapados.
-        val ruta = png.path.replace("\\", "/").replace(":", "\\\\:")
-        val filtro = "lavfi=[scale=$w:$a:force_original_aspect_ratio=increase,crop=$w:$a,pad=${TarjetaCancion.ANCHO}:${TarjetaCancion.ALTO}:${par(h.left)}:${par(h.top)},setsar=1[v];movie='$ruta'[m];[v][m]overlay=0:0,format=yuv420p]"
+        // Va entre comillas simples: dentro, «:» y «'» llevan una barra y la comilla, además, sale y vuelve a entrar.
+        val ruta = png.path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'\\''")
+        val grafo = "scale=$w:$a:force_original_aspect_ratio=increase,crop=$w:$a,pad=${TarjetaCancion.ANCHO}:${TarjetaCancion.ALTO}:${par(h.left)}:${par(h.top)},setsar=1[v];movie='$ruta'[m];[v][m]overlay=0:0,format=yuv420p"
+        val filtro = "lavfi=graph=%${grafo.toByteArray().size}%$grafo"
         val acabado = CompletableDeferred<String?>()
         fun s(ms: Long) = "%.3f".format(java.util.Locale.ROOT, ms / 1000.0)
         Mpv(
