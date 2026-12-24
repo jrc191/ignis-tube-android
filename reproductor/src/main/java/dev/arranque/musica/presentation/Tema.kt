@@ -533,7 +533,8 @@ fun PortadaLlena(uri: String?, modifier: Modifier = Modifier, lado: Int = 900, f
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         androidx.compose.animation.Crossfade(bmp, animationSpec = Animacion.CAMBIO_CANCION.specFinita(androidx.compose.animation.core.tween(ms(fundidoMs))), label = "portada") { b ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (b != null && dev.arranque.musica.tele.Tele.enPc) dev.arranque.musica.escena.ImagenEncajada(b, Modifier.fillMaxSize())
+                else if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 else if (listo) Text("♪", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.displayLarge)
             }
         }

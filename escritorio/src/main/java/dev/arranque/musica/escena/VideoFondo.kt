@@ -16,12 +16,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
@@ -47,6 +44,9 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
+/** Las franjas ya medidas de cada vídeo, para acertar desde el principio si se vuelve a poner. */
+private val franjasVistas = java.util.concurrent.ConcurrentHashMap<String, Franjas>()
+
 /** El videoclip de la canción detrás del reproductor, como en el móvil; aquí lo decodifica mpv y lo pinta Compose. */
 @Composable
 fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, velocidad: Float, posicion: () -> Long, modifier: Modifier = Modifier, franjas: Franjas = Franjas.NINGUNA, alVerse: (Boolean) -> Unit = {}) {
@@ -69,25 +69,20 @@ fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, 
     val ritmo by rememberUpdatedState(velocidad)
     val donde by rememberUpdatedState(posicion)
     LaunchedEffect(clip, c.id) { clip.acompasar(c, { sonando }, { ritmo }, { donde() }) }
+    // Las que dan las miniaturas de YouTube faltan o fallan en algunos vídeos: mandan las del propio vídeo.
+    val medidas by clip.franjas.collectAsState()
+    LaunchedEffect(medidas) { medidas?.let { franjasVistas[v] = it } }
     val alfa by animateFloatAsState(if (seVe) 1f else 0f, tween(if (seVe) 500 else 150), label = "video-fondo")
-    Fotograma(clip.imagen, modifier.graphicsLayer { alpha = alfa }, franjas)
+    Fotograma(clip.imagen, modifier.graphicsLayer { alpha = alfa }, medidas ?: franjasVistas[v] ?: franjas, clip.fondo)
 }
 
-/** Lo que se ve de un vídeo, recortado para llenar su sitio; las franjas negras que traiga grabadas quedan fuera. */
+/** Lo que se ve de un vídeo en su sitio, sin las franjas negras que traiga grabadas; con `fondo`, sin recortarlo de más ([encajar]). */
 @Composable
-internal fun Fotograma(imagen: StateFlow<ImageBitmap?>, modifier: Modifier, franjas: Franjas = Franjas.NINGUNA) {
+internal fun Fotograma(imagen: StateFlow<ImageBitmap?>, modifier: Modifier, franjas: Franjas = Franjas.NINGUNA, fondo: StateFlow<ImageBitmap?> = imagen) {
     val actual by imagen.collectAsState()
-    Canvas(modifier.fillMaxSize().clipToBounds()) {
-        val b = actual ?: return@Canvas
-        val x0 = b.width * franjas.ancho; val y0 = b.height * franjas.alto
-        val w = b.width - 2 * x0; val h = b.height - 2 * y0
-        val e = maxOf(size.width / w, size.height / h)
-        val cw = size.width / e; val ch = size.height / e
-        drawImage(
-            b, IntOffset((x0 + (w - cw) / 2).toInt(), (y0 + (h - ch) / 2).toInt()), IntSize(cw.toInt().coerceAtLeast(1), ch.toInt().coerceAtLeast(1)),
-            dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Low,
-        )
-    }
+    val alto by animateFloatAsState(franjas.alto, tween(400), label = "franjas-alto")
+    val ancho by animateFloatAsState(franjas.ancho, tween(400), label = "franjas-ancho")
+    Canvas(modifier.fillMaxSize().clipToBounds()) { actual?.let { encajar(it, fondo.value, Franjas(alto, ancho)) } }
 }
 
 /**
@@ -100,6 +95,8 @@ internal class VideoAlCompas(contexto: Context, private val v: String) : Closeab
     private val visto = AtomicLong()
     private val pantalla = PantallaMpv(video)
     val imagen: StateFlow<ImageBitmap?> get() = pantalla.imagen
+    val fondo: StateFlow<ImageBitmap?> get() = pantalla.fondo
+    val franjas: StateFlow<Franjas?> get() = pantalla.franjas
     private val _seVe = MutableStateFlow(false)
     val seVe: StateFlow<Boolean> = _seVe.asStateFlow()
 

@@ -23,6 +23,8 @@ import dev.arranque.musica.domain.VideosEnLinea
 object YouTubeMusic : CatalogoEnLinea, ResolutorAudio, VideosEnLinea {
     /** La pone la app al arrancar: «Solo con Wi-Fi» y «Ahorro de datos». Sin ella, todo permitido y calidad normal. */
     @Volatile var politica: PoliticaRed? = null
+    /** Lo más alto que se pide un vídeo: en la pantalla de un móvil no se nota más; la app de Windows lo sube. */
+    @Volatile var alturaVideo = 480
     private val cliente by lazy { ClienteYouTube { politica } }
 
     override suspend fun buscar(consulta: String): ResultadosEnLinea = cliente.buscar(consulta)

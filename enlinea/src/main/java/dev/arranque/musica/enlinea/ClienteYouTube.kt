@@ -110,10 +110,10 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
     )
 
     /**
-     * Para el vídeo del reproductor, como mucho a 480p. YouTube ya solo lo da por SABR (su protocolo de trozos), que
+     * Para el vídeo del reproductor, como mucho a [YouTubeMusic.alturaVideo]. YouTube ya solo lo da por SABR (su protocolo de trozos), que
      * InnerTubeX sabe leer; por enlaces normales no hay ninguno que valga sin token.
      */
-    private val pistasVideo = ContentHints(wantVideo = true, maxVideoHeight = 480).withStreamCapabilities(
+    private val pistasVideo get() = ContentHints(wantVideo = true, maxVideoHeight = YouTubeMusic.alturaVideo).withStreamCapabilities(
         allowHls = false,
         allowSabr = true,
         allowBoundedRange = false,

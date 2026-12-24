@@ -198,9 +198,7 @@ class LienzoMpv(mpv: Mpv, alHaberImagen: () -> Unit) : java.io.Closeable {
     private val lib = LibMpv.lib
     private val aviso = LibMpv.AvisoImagen { alHaberImagen() }
     private val contexto: Pointer
-    private var memoria: Memory? = null
-    private var ancho = 0
-    private var alto = 0
+    private var cerrado = false
     private val formato = texto("rgb0")
     private val talla = Memory(8)
     private val paso = Memory(8)
@@ -216,23 +214,21 @@ class LienzoMpv(mpv: Mpv, alHaberImagen: () -> Unit) : java.io.Closeable {
         lib.mpv_render_context_set_update_callback(contexto, aviso, null)
     }
 
-    /** Si hay un fotograma nuevo, lo dibuja a ese tamaño y lo deja en `destino` (ancho × alto × 4 bytes). */
+    /** Si hay un fotograma nuevo, lo dibuja a ese tamaño en `destino`, con `fila` bytes por línea. */
     @Synchronized
-    fun dibujar(w: Int, h: Int, destino: ByteArray): Boolean {
-        if (lib.mpv_render_context_update(contexto) and 1L == 0L) return false
-        if (w != ancho || h != alto || memoria == null) { ancho = w; alto = h; memoria = Memory(w * h * 4L + 64) }
-        val m = memoria!!
-        talla.setInt(0, w); talla.setInt(4, h); paso.setLong(0, w * 4L)
+    fun dibujar(w: Int, h: Int, fila: Int, destino: Pointer): Boolean {
+        if (cerrado || lib.mpv_render_context_update(contexto) and 1L == 0L) return false
+        talla.setInt(0, w); talla.setInt(4, h); paso.setLong(0, fila.toLong())
         params.clear()
         fun par(i: Int, tipo: Int, dato: Pointer) { params.setInt(i * 16L, tipo); params.setPointer(i * 16L + 8, dato) }
-        par(0, 17, talla); par(1, 18, formato); par(2, 19, paso); par(3, 20, m)
-        if (lib.mpv_render_context_render(contexto, params) < 0) return false
-        m.read(0, destino, 0, w * h * 4)
-        return true
+        par(0, 17, talla); par(1, 18, formato); par(2, 19, paso); par(3, 20, destino)
+        return lib.mpv_render_context_render(contexto, params) >= 0
     }
 
     @Synchronized
     override fun close() {
+        if (cerrado) return
+        cerrado = true
         lib.mpv_render_context_set_update_callback(contexto, null, null)
         lib.mpv_render_context_free(contexto)
     }
