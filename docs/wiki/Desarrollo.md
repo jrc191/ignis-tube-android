@@ -13,24 +13,27 @@ Kotlin, Jetpack Compose y Media3. Compilar está explicado en el
 | `enlinea` | YouTube Music con InnerTubeX | `nucleo` |
 | `reproductor` | App del móvil: pantallas, datos, widgets y compartir | Todos |
 | `tele` | App de Google TV: compila el código de `reproductor` con su manifiesto | Todos |
-| `escritorio` | App de Windows: Compose para escritorio y libmpv | `nucleo`, y el código de `enlinea` |
+| `escritorio` | App de Windows: compila el código de `reproductor` con Compose para escritorio y libmpv | `nucleo`, y el código de `reproductor` y `enlinea` |
 
 ## La app de Windows
 
-`escritorio` es Kotlin para la JVM. Compila tal cual el código de `enlinea` y unos pocos archivos del móvil que no usan Android (la
-tarea `compartido` de su `build.gradle.kts` dice cuáles), así que un arreglo de YouTube o del contrato de red vale para todas. El
-sonido y el vídeo los pone libmpv, por JNA: por la JVM no pasa ninguna muestra de audio.
+`escritorio` es Kotlin para la JVM y compila **las mismas pantallas que el móvil**: la tarea `compartido` de su `build.gradle.kts`
+copia el código de `reproductor` y `enlinea`, menos los archivos que ahí se excluyen. Un cambio en una pantalla sale en las dos apps.
+El sonido y el vídeo los pone libmpv, por JNA: por la JVM no pasa ninguna muestra de audio.
 
-| Paquete | Qué lleva |
+| Carpeta | Qué lleva |
 |---|---|
-| `motor` | `MotorEscritorio` (el `ReproductorControl` de Windows), libmpv, cola, filtros, caché de audio y videoclip |
-| `red` | Encontrar el móvil (mDNS), sincronizar con él y las fuentes de audio |
-| `datos` | SQLite, escáner de carpetas, letras y ajustes |
-| `ui` | Pantallas. Las diferencias entre estilos salen de `Paleta` y `Formas` |
+| `src/android` | Lo justo de Android que usa el código compartido (`Context`, `SharedPreferences`, SQLite, `Bitmap`…), sobre la JVM |
+| `src/main/…/musica/{player,data,compartir…}` | Lo que en el PC es distinto: mismo paquete y mismo nombre que el archivo excluido del móvil |
+| `src/main/…/escritorio/motor` | `MotorEscritorio` (el `ReproductorControl` de Windows), libmpv, cola, filtros y caché de audio |
+| `src/main/…/escritorio/red` | Encontrar el móvil (mDNS), la sesión con él y las fuentes de audio |
 
-`Mando` es lo que usan las pantallas para reproducir: manda en este PC o en el aparato en el que se escucha. El servidor es
-el móvil y, si falta, la tele (`ServidorRelevo`), con las mismas rutas; `nucleo/red` tiene el contrato (`Mando.kt`: órdenes y estado de cada aparato; `Sesion.kt`: la sesión, quién suena y cómo pasa la música; `CentroSesion.kt`: lo que hace quien la lleva; `ReproductorConectado.kt`: el reproductor
-de las pantallas, que enseña y maneja el del aparato en el que se escucha).
+En el código compartido, `Tele.enPc` distingue el PC. Si una pantalla usa algo de Android que falta, se añade a `src/android`.
+
+La sesión la lleva el móvil y, si falta, la tele (`ServidorRelevo`), con las mismas rutas. El contrato está en `nucleo/red`:
+`Mando.kt` (órdenes y estado de cada aparato), `Sesion.kt` (quién suena y cómo pasa la música), `CentroSesion.kt` (lo que hace quien
+la lleva), `ReproductorConectado.kt` (el reproductor de las pantallas, que maneja el del aparato en el que se escucha) y
+`DiarioListas.kt` (las listas con la hora de cada cambio, para juntarlas sin perder nada).
 
 Para abrirla: `compilar-windows.bat` (con `instalador`, crea el `.msi`). En Linux: `./gradlew :escritorio:run`, con el paquete
 `libmpv2`. La versión de libmpv está fijada en `scripts/libmpv.sh`.

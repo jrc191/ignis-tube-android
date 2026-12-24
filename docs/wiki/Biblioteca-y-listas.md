@@ -19,6 +19,8 @@ Se puede ver por álbumes, artistas, listas y carpetas, y filtrar por formato.
 - **Mezclar** ordena una lista por tempo y tonalidad. El editor deja elegir cada transición.
 - **Mixes** automáticos por artista y género en Inicio.
 
+Con la tele o el PC conectados, las listas y las favoritas [son las mismas en todos](Windows#las-mismas-listas-en-todos).
+
 ## Historial y estadísticas
 
 El historial enseña lo escuchado por días, de tu biblioteca y de YouTube Music. Las estadísticas suman artistas, canciones, horas

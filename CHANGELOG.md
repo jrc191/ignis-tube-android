@@ -11,16 +11,20 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
-- **Ignis Tube para Windows**: YouTube Music y tu música local en el PC, con Explorar, artistas, discos, radios, listas,
-  favoritas, letra sincronizada, videoclip al compás, ecualizador, fundido, historial y estadísticas, y los tres estilos. Suena
-  también APE, WavPack, DSD y WMA. Al cerrar la ventana sigue junto al reloj.
+- **Ignis Tube para Windows**: la misma app que la del móvil, con las mismas pantallas, los tres estilos (también el cristal
+  desenfocado) y los mismos ajustes: Explorar, Descubrir, listas y mezclas, editor de transiciones, letra, videoclip al compás,
+  ecualizador, historial, tu año en música y copia de seguridad. Se adapta al tamaño de la ventana. Suena también APE, WavPack, DSD
+  y WMA. Al cerrar la ventana sigue junto al reloj.
+- **Las mismas listas y favoritas en el móvil, el PC y la tele**: lo que se crea, se cambia o se borra en uno pasa a los demás al
+  momento por la Wi-Fi de casa. Lo que se cambia sin conexión se junta al volver. Las canciones que solo están en un aparato no se
+  pierden de la lista.
 - **Una sola sesión en el móvil, el PC y la tele**, por la Wi-Fi de casa: suena en uno y los demás lo enseñan y lo manejan desde
   su reproductor de siempre (pausa, posición, canción, lista, cola y, en el PC y el móvil, volumen). También entre el PC y la tele.
   Al poner música en otro, el primero se calla.
 - **También sin el móvil**: si se apaga, sale de casa o deja de compartir, la tele pasa a conectar los aparatos y el PC se va a ella
   solo. Cuando el móvil vuelve, recupera su sitio. Ni la música ni lo que se ve en pantalla se cortan, y no hay que emparejar la
   tele con el PC: los presenta el móvil.
-- **Dónde suena**: el botón de salida del móvil, **Aparatos** en el PC y un botón nuevo en el reproductor de la tele pasan la
+- **Dónde suena**: el botón de salida del móvil, el del PC y un botón nuevo en el reproductor de la tele pasan la
   música de un aparato a otro por donde iba. Con la música en el PC, los botones de volumen del móvil cambian el de allí.
 - **Conectar al abrir la app** (Ajustes → Tele y PC): si hay algún aparato emparejado, no hace falta activar «Compartir» cada vez.
   Se puede apagar.
@@ -28,6 +32,10 @@ lo anterior está en su CHANGELOG.
 ### Cambiado
 
 - «Compartir con la tele» pasa a llamarse **«Tele y PC»** en Ajustes.
+
+### Corregido
+
+- En Cristal, el difuminado de la cabecera ya no tapa los filtros de Biblioteca.
 
 ## [0.1.0-beta.1] - 2026-12-23
 
