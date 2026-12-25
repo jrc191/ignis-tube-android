@@ -6,7 +6,7 @@ La app no pide cuenta ni lleva publicidad ni analíticas. Las estadísticas y el
 
 | Servicio | Para qué | Qué se envía | Se puede apagar |
 |---|---|---|---|
-| YouTube Music | Buscar, reproducir, imágenes y videoclips | Lo que buscas y lo que suena | No usándolo, o con «Solo con Wi-Fi» |
+| YouTube Music | Buscar, reproducir, imágenes y videoclips | Lo que buscas, lo que suena y, para las radios y los mixes, el nombre de tus artistas más escuchados y seguidos | No usándolo, o con «Solo con Wi-Fi» |
 | LRCLIB, NetEase, lyrics.ovh | Letras | Título y artista (LRCLIB, también álbum y duración) | Sí, en Ajustes → Letra |
 | Deezer | Fotos de artistas en las estadísticas | El nombre del artista | Sí, en Ajustes → Librería local |
 | GitHub | Avisar de versiones nuevas | Nada tuyo | Sí, en Ajustes → Novedades |

@@ -8,6 +8,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.arranque.musica.domain.AlbumEnLinea
+import dev.arranque.musica.domain.Animo
 import dev.arranque.musica.domain.ArtistaEnLinea
 import dev.arranque.musica.domain.ArtistaResumen
 import dev.arranque.musica.domain.Cancion
@@ -119,7 +120,7 @@ internal fun filasInicio(
         SeccionInicio.RECIENTES -> p.recientes.let { rec ->
             rec.mapIndexed { i, c -> Tarjeta("rec-${c.id}", c.titulo, c.artista, Imagen.DeCancion(c.uri), s.titulo, alMantener = { a.menuCancion(c) }) { rep.reproducir(rec, i) } }
         }
-        SeccionInicio.MIXES -> p.mixes.filterNot { it.clave in enAccesos }.map { m ->
+        SeccionInicio.MIXES, SeccionInicio.ANIMOS -> p.mixes.filter { it.clave !in enAccesos && it.clave.startsWith(Animo.PREFIJO) == (s == SeccionInicio.ANIMOS) }.map { m ->
             Tarjeta("mix-${m.clave}", m.titulo, m.subtitulo, Imagen.DeCancion(m.portadaUri), s.titulo, icono = Iconos.Aleatorio) { a.abrirMix(m) }
         }
         SeccionInicio.NOVEDADES -> yt.novedades.map { (quienes, d) ->

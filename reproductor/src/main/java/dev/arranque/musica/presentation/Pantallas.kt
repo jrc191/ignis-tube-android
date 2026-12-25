@@ -310,6 +310,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     // La que filtra (llega un momento después de dejar de escribir): así los resultados y sus recuentos van a la par.
     val busquedaAplicada by bib.busquedaAplicada.collectAsState()
     val mixes by bib.mixes.collectAsState()
+    dev.arranque.musica.tube.PonerAlDiaMixes(bib.artistasDeMixes.collectAsState().value)
     val automaticas by bib.automaticas.collectAsState()
     val resumen by bib.resumen.collectAsState()
     val favoritos by bib.favoritos.collectAsState()

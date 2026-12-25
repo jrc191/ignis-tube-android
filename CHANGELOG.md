@@ -9,6 +9,20 @@ lo anterior está en su CHANGELOG.
 
 ## [Sin publicar]
 
+### Añadido
+
+- **Mixes según tu ánimo**, en su propia fila de Inicio, en el móvil y en la tele: con energía, de fiesta, de buen humor, para
+  relajarte, para concentrarte, romántico y para días grises. Mezclan lo tuyo (por género y, si está analizado, tempo y
+  tonalidad) con listas de YouTube Music que pegan con tus artistas. Se puede quitar en Ajustes → Apariencia → Inicio.
+
+### Cambiado
+
+- **Los mixes se adaptan a lo que escuchas**: sale más y antes lo que más pones, con más peso para las últimas semanas, tus
+  favoritas y los artistas que sigues; lo que sueles quitar a medias sale menos. Siguen igual todo el día y cambian al siguiente.
+- **Mixes de tus artistas**: son los de quienes más escuchas, no los de más canciones en el móvil, y suman artistas parecidos.
+- **También con música de YouTube**: los mixes, «Más escuchadas», «Tus favoritas», «Redescubre» y la lista de cada hora cuentan
+  lo que suena de YouTube Music, así que salen aunque no tengas archivos. Con ahorro de datos no se pide nada nuevo para ellos.
+
 ## [0.1.0-beta.1] - 2026-12-23
 
 ### Añadido

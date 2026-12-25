@@ -17,7 +17,10 @@ Se puede ver por álbumes, artistas, listas y carpetas, y filtrar por formato.
 
 - Una lista admite archivos tuyos y canciones de YouTube Music.
 - **Mezclar** ordena una lista por tempo y tonalidad. El editor deja elegir cada transición.
-- **Mixes** automáticos por artista y género en Inicio.
+- **Mixes** automáticos en Inicio: el tuyo, de los artistas que más escuchas, por género y **según tu ánimo** (con energía, de
+  fiesta, de buen humor, para relajarte, para concentrarte, romántico y para días grises). Dan prioridad a lo que más pones
+  últimamente, tus favoritas y los artistas que sigues, y cambian cada día. Con YouTube Music suman artistas parecidos y listas
+  que pegan contigo; los primeros días van afinando cuáles.
 
 ## Historial y estadísticas
 

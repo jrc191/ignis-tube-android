@@ -340,6 +340,7 @@ private fun iconoDe(s: dev.arranque.musica.domain.SeccionInicio): ImageVector = 
     dev.arranque.musica.domain.SeccionInicio.SEGUIR -> Iconos.Reproducir
     dev.arranque.musica.domain.SeccionInicio.RECIENTES -> Iconos.Historial
     dev.arranque.musica.domain.SeccionInicio.MIXES -> Iconos.Aleatorio
+    dev.arranque.musica.domain.SeccionInicio.ANIMOS -> Iconos.Corazon
     dev.arranque.musica.domain.SeccionInicio.NOVEDADES -> Iconos.Disco
     dev.arranque.musica.domain.SeccionInicio.RADIOS -> dev.arranque.musica.tube.IconosTube.Radio
     dev.arranque.musica.domain.SeccionInicio.LISTAS -> Iconos.ColaMusica

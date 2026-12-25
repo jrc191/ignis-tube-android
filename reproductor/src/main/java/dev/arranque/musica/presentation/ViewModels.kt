@@ -204,13 +204,34 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     val ignorarCortas: StateFlow<Boolean> = c.biblioteca.ignorarCortas
     val ultimoEscaneo: StateFlow<Long> = c.biblioteca.ultimoEscaneo
     val resumen: StateFlow<ResumenEscucha> = c.estadisticas.resumen.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ResumenEscucha())
-    /** Mixes locales; salen igual durante todo el día. */
-    val mixes: StateFlow<List<Mix>> = combine(canciones, c.estadisticas.escuchas, c.biblioteca.favoritos) { lista, esc, favs ->
-        val dia = java.time.LocalDate.now().toEpochDay()
-        val base = GeneradorMixes.generar(lista, dia)
-        // «Tu mix» primero, luego las listas que se arman con lo que escuchas, luego los mixes por artista y género.
-        val autos = dev.arranque.musica.domain.ListasAutomaticas.generar(lista, esc, favs, java.time.LocalTime.now().hour, System.currentTimeMillis(), dia)
-        base.take(1) + autos + base.drop(1)
+
+    /** Historial por días compartido por los mixes, el recap y las estadísticas ampliadas. */
+    private val historial = c.estadisticas.historial.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
+    // Con las de YouTube Music, que no son de la biblioteca: sin ellas, lo escuchado de YouTube no salía.
+    private val porId = c.estadisticas.escuchables.map { l -> l.associateBy { it.id } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
+
+    private val gustos = combine(historial, porId, c.biblioteca.favoritos, dev.arranque.musica.tube.ArtistasSeguidos.lista) { filas, ids, favs, seguidos ->
+        dev.arranque.musica.domain.GustosMusicales.calcular(filas, ids, favs, seguidos, java.time.LocalDate.now().toEpochDay())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
+    /** Los artistas que más escuchas últimamente (y los que sigues), para pedir a YouTube la música de los mixes; null hasta saberlo. */
+    val artistasDeMixes: StateFlow<List<String>?> = gustos.map { it.topArtistas.take(dev.arranque.musica.tube.MixesEnLinea.MAX_ENTORNO) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val deYouTube = porId.map { ids -> ids.values.filter { it.origen == dev.arranque.musica.domain.Origen.YOUTUBE } }.distinctUntilChanged()
+    private val automaticos = combine(canciones, deYouTube, c.estadisticas.escuchas, c.biblioteca.favoritos) { lista, yt, esc, favs ->
+        dev.arranque.musica.domain.ListasAutomaticas.generar(
+            lista, esc, favs, java.time.LocalTime.now().hour, System.currentTimeMillis(), java.time.LocalDate.now().toEpochDay(), yt,
+        )
+    }
+    private val generados = combine(canciones, deYouTube, gustos, dev.arranque.musica.tube.MixesEnLinea.catalogo) { lista, yt, g, catalogo ->
+        GeneradorMixes.generar(lista + yt, java.time.LocalDate.now().toEpochDay(), g, c.analisis.todosGuardados(), catalogo)
+    }
+    /** Los mixes de Inicio, según lo que más escuchas; salen igual durante todo el día. */
+    val mixes: StateFlow<List<Mix>> = combine(generados, automaticos) { base, autos ->
+        // «Tu mix» y los de tus artistas primero, luego las listas que se arman con lo que escuchas y los demás.
+        val (delante, detras) = base.partition { it.clave == "todo" || it.clave.startsWith("artista:") }
+        delante + autos + detras
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     /** Solo las listas automáticas (favoritas, más escuchadas…), para mostrarlas en Listas. */
     val automaticas: StateFlow<List<Mix>> = mixes.map { l -> l.filter { it.clave.startsWith("auto:") } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -227,11 +248,6 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     @OptIn(ExperimentalCoroutinesApi::class)
     val resumenPeriodo: StateFlow<ResumenEscucha> = periodo.flatMapLatest { c.estadisticas.resumenDe(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ResumenEscucha())
-
-    /** Historial por días compartido por el recap y las estadísticas ampliadas; solo se lee con esas pantallas abiertas. */
-    private val historial = c.estadisticas.historial.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
-    // Con las de YouTube Music, que no son de la biblioteca: sin ellas, lo escuchado de YouTube no salía.
-    private val porId = c.estadisticas.escuchables.map { l -> l.associateBy { it.id } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     /** Estadísticas ampliadas (géneros, horas, meses…) del periodo elegido en Estadísticas. */
     val recapPeriodo: StateFlow<dev.arranque.musica.domain.Recap?> = combine(historial, porId, periodo) { f, ids, p ->

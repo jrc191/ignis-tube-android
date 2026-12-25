@@ -127,6 +127,7 @@ object RedYouTube {
     fun iniciar(contexto: Context) {
         AjustesTube.iniciar(contexto)
         ArtistasSeguidos.iniciar(contexto)
+        MixesEnLinea.iniciar(contexto)
         RedDelMovil.iniciar(contexto)
         dev.arranque.musica.enlinea.YouTubeMusic.politica = politica
         dev.arranque.musica.player.FuentesEnLinea.politica = politica
