@@ -27,6 +27,8 @@ lo anterior está en su CHANGELOG.
 
 - **«Reproduciendo desde…» va centrado de verdad**, en los tres estilos, en vertical y en horizontal, tenga los botones que
   tenga cada lado. En Material y Cristal, y en Escena en horizontal, el temporizador pasa a la izquierda para dejarle sitio.
+- **Videoclips que no salían porque la canción «dura demasiado»**, aunque fuera corta: pasaba con las que YouTube da sin duración,
+  como las populares de la página de un artista. Ahora se mira cuánto dura su audio.
 
 ## [0.1.0-beta.1] - 2026-12-23
 
