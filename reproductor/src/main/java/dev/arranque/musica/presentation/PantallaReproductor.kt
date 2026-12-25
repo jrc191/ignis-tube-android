@@ -72,6 +72,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.escena.BotonTemporizador
+import dev.arranque.musica.escena.CabeceraCentrada
 import dev.arranque.musica.escena.MarcoReproductor
 import dev.arranque.musica.escena.PrimeraPantalla
 import dev.arranque.musica.escena.RotuloOrigen
@@ -532,13 +533,17 @@ private fun Principal(
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
                 // Los iconos, arriba; el título, debajo: entre ellos no cabía y se cortaba.
                 Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
-                    RotuloOrigen(e, rep, Modifier.weight(1f))
-                    BotonTemporizador(e, alTemporizador)
-                    IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
-                    IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
-                }
+                CabeceraCentrada(
+                    Modifier.fillMaxWidth().height(48.dp),
+                    izquierda = {
+                        IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
+                        BotonTemporizador(e, alTemporizador)
+                    },
+                    derecha = {
+                        IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
+                        IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
+                    },
+                ) { RotuloOrigen(e, rep) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 BotonCompartir(LocalContentColor.current, alCompartir)
                 Column(Modifier.weight(1f)) {
@@ -606,18 +611,19 @@ private fun Principal(
             // Cabecera con velo oscuro detrás: se lee bien sobre cualquier portada o letra, también las claras.
             androidx.compose.animation.AnimatedVisibility(barraVisible, enter = fadeIn(tween(ms(180))) + slideInVertically(tween(ms(220))) { -it }, exit = fadeOut(tween(ms(160))) + slideOutVertically(tween(ms(200))) { -it }) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
-            Row(
+            CabeceraCentrada(
                 Modifier.fillMaxWidth()
                     .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.7f), 0.65f to Color.Black.copy(alpha = 0.5f), 1f to Color.Transparent))
                     .statusBarsPadding().height(72.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
-                RotuloOrigen(e, rep, Modifier.weight(1f))
-                BotonTemporizador(e, alTemporizador)
-                IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
-                IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
-            }
+                izquierda = {
+                    IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
+                    BotonTemporizador(e, alTemporizador)
+                },
+                derecha = {
+                    IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
+                    IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
+                },
+            ) { RotuloOrigen(e, rep) }
             }
             }
         }
@@ -679,15 +685,19 @@ private fun PrincipalSobreVideo(
                 // Se esconde sola, como en vertical, y vuelve deslizando hacia abajo desde arriba o tocando el vídeo.
                 Box(Modifier.fillMaxWidth().height(48.dp)) {
                 androidx.compose.animation.AnimatedVisibility(barraVisible, enter = fadeIn(tween(ms(180))) + slideInVertically(tween(ms(220))) { -it }, exit = fadeOut(tween(ms(160))) + slideOutVertically(tween(ms(200))) { -it }) {
-                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
-                    RotuloOrigen(e, rep, Modifier.weight(1f))
-                    IconButton(onClick = { Ajustes.fijarVideoDeFondo(false) }) { Icon(Iconos.Reducir, "Poner el vídeo a un lado") }
-                    BotonFavorito(c.id in favs, Color.White) { rep.alternarFavorito(c.id) }
-                    BotonTemporizador(e, alTemporizador)
-                    IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
-                    IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
-                }
+                CabeceraCentrada(
+                    Modifier.fillMaxSize(),
+                    izquierda = {
+                        IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
+                        BotonTemporizador(e, alTemporizador)
+                    },
+                    derecha = {
+                        IconButton(onClick = { Ajustes.fijarVideoDeFondo(false) }) { Icon(Iconos.Reducir, "Poner el vídeo a un lado") }
+                        BotonFavorito(c.id in favs, Color.White) { rep.alternarFavorito(c.id) }
+                        IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
+                        IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
+                    },
+                ) { RotuloOrigen(e, rep) }
                 }
                 }
             }

@@ -176,21 +176,25 @@ private fun Principal(
             // El sitio se guarda aunque no se vea: lo demás no se mueve.
             Box(Modifier.fillMaxWidth().height(if (apaisado) 52.dp else 60.dp)) {
             androidx.compose.animation.AnimatedVisibility(barraVisible, enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it }, exit = fadeOut(tween(160)) + slideOutVertically(tween(200)) { -it }) {
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor", Modifier.size(30.dp), tint = Color.White) }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            CabeceraCentrada(
+                Modifier.fillMaxSize(),
+                izquierda = {
+                    IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor", Modifier.size(30.dp), tint = Color.White) }
+                    // En una sola fila los botones de abajo no caben todos: el temporizador va aquí.
+                    if (enFila) CompositionLocalProvider(LocalContentColor provides Color.White) { BotonTemporizador(e, alTemporizador) }
+                },
+                derecha = {
+                    if (enFila) IconButton(onClick = { Ajustes.fijarVideoDeFondo(false) }) { Icon(Iconos.Reducir, "Poner el vídeo a un lado", tint = Color.White) }
+                    IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones", tint = Color.White) }
+                },
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val origen = OrigenCola.de(e.cola, e.indice, Colas.estado.actual.nombre, rep.origenElegido)
                     // En horizontal con la letra, el título sube aquí y su fila deja el sitio a los versos.
                     val conTitulo = enFila && letraEncima
                     Text(if (conTitulo) c.artista else origen.tipo.rotulo, fontSize = 12.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (conTitulo) c.titulo else origen.nombre, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
-                // En una sola fila los botones de abajo no caben todos: el temporizador va aquí.
-                if (enFila) {
-                    IconButton(onClick = { Ajustes.fijarVideoDeFondo(false) }) { Icon(Iconos.Reducir, "Poner el vídeo a un lado", tint = Color.White) }
-                    CompositionLocalProvider(LocalContentColor provides Color.White) { BotonTemporizador(e, alTemporizador) }
-                }
-                IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones", tint = Color.White) }
             }
             }
             }

@@ -23,6 +23,11 @@ lo anterior está en su CHANGELOG.
 - **También con música de YouTube**: los mixes, «Más escuchadas», «Tus favoritas», «Redescubre» y la lista de cada hora cuentan
   lo que suena de YouTube Music, así que salen aunque no tengas archivos. Con ahorro de datos no se pide nada nuevo para ellos.
 
+### Corregido
+
+- **«Reproduciendo desde…» va centrado de verdad**, en los tres estilos, en vertical y en horizontal, tenga los botones que
+  tenga cada lado. En Material y Cristal, y en Escena en horizontal, el temporizador pasa a la izquierda para dejarle sitio.
+
 ## [0.1.0-beta.1] - 2026-12-23
 
 ### Añadido
