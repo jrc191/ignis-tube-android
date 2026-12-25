@@ -27,6 +27,9 @@ Los principales salen con animaciones en el **tutorial** de la primera vez. Para
 Se pone el videoclip oficial de la canción, sin sonido. Si no lo hay, se queda la portada. En **Ajustes → YouTube Music → Vídeo
 en el reproductor** se elige nunca, solo con Wi-Fi o siempre. Con «Ahorro de datos» no se pone nunca.
 
+La **resolución** se elige ahí mismo: automática, 480p, 720p o 1080p. La automática llega a 1080p con Wi-Fi si la pantalla lo
+aprovecha, se queda en 480p con datos móviles y baja un escalón si la red o el móvil no pueden. A 1080p gasta de 3 a 5 veces más.
+
 El vídeo va **al compás de la canción** aunque tenga introducción, diálogos o partes quitadas. Para eso la app compara el audio de
 los dos: lo hace por adelantado con la canción que suena y las dos siguientes de la cola, gasta unos MB la primera vez y lo
 recuerda. Mientras el vídeo no está en su sitio, se ve la portada.

@@ -7,6 +7,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VideoMusicalTest {
+    @Test fun laResolucionAutomaticaMiraLaRedYLaPantalla() {
+        val wifi = EstadoRed(conectada = true, dePago = false); val datos = EstadoRed(conectada = true, dePago = true)
+        val auto = CalidadVideo.AUTOMATICA
+        assertEquals(1080, auto.altura(wifi, 80_000, 1079))
+        assertEquals(1080, auto.altura(wifi, 0, 1440))
+        assertEquals(720, auto.altura(wifi, 80_000, 720))
+        assertEquals(720, auto.altura(wifi, 8_000, 1080))
+        assertEquals(480, auto.altura(wifi, 2_000, 1080))
+        assertEquals(480, auto.altura(datos, 80_000, 1080))
+        assertEquals(720, auto.altura(wifi, 80_000, 1080, tope = 720))
+        // Elegida a mano, manda siempre.
+        assertEquals(1080, CalidadVideo.P1080.altura(datos, 2_000, 720, tope = 480))
+        assertEquals(listOf(720, 480, null), listOf(CalidadVideo.menor(1080), CalidadVideo.menor(720), CalidadVideo.menor(480)))
+    }
+
+    @Test fun bajaDeResolucionSoloSiLaDescargaVaParaLargo() {
+        assertFalse(CalidadVideo.noLlega(esperaMs = 5_000, llegadoMs = 0, faltanMs = 60_000))
+        assertTrue(CalidadVideo.noLlega(esperaMs = 10_000, llegadoMs = 0, faltanMs = 1_000))
+        // En 10 s han llegado 60 s y faltan 30: en 5 s está. Si faltaran 120, aún quedan 20 s.
+        assertFalse(CalidadVideo.noLlega(esperaMs = 10_000, llegadoMs = 60_000, faltanMs = 30_000))
+        assertTrue(CalidadVideo.noLlega(esperaMs = 10_000, llegadoMs = 60_000, faltanMs = 120_000))
+    }
+
     private val wifi = EstadoRed(conectada = true, dePago = false)
     private val datos = EstadoRed(conectada = true, dePago = true)
     private val sinRed = EstadoRed(conectada = false, dePago = false)

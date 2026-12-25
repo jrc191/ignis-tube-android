@@ -119,6 +119,7 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Ahorro de datos", "Audio de menor calidad y miniaturas pequeñas"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Solo con Wi-Fi", "Con datos móviles no se busca ni suena nada de YouTube Music"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Vídeo en el reproductor", "El videoclip de la canción, sin sonido: nunca, solo con Wi-Fi o siempre"),
+    AjusteBuscable(PantallaAjuste.YOUTUBE, "Resolución del vídeo", "Calidad del videoclip: automática, 480p, 720p o 1080p"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Solo si va al compás", "El videoclip solo se ve sincronizado con la canción; si no encaja, queda la portada"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Ajuste fino del vídeo", "Adelantar o retrasar el videoclip: sincronizar, desfase, labios, auriculares Bluetooth"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Radio al acabar la cola", "Cuando suena la última canción, se añaden otras parecidas"),

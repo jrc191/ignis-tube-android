@@ -32,6 +32,7 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSpec
+import dev.arranque.musica.domain.CalidadVideo
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.EstadoRed
 import dev.arranque.musica.domain.Franjas
@@ -132,13 +133,19 @@ internal suspend fun buscarVideoclip(c: Cancion): String? = try {
 @Composable
 fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, velocidad: Float, posicion: () -> Long, modifier: Modifier = Modifier, franjas: Franjas = Franjas.NINGUNA, alVerse: (Boolean) -> Unit = {}) {
     val ctx = LocalContext.current
-    val clip = remember(v) { VideoAlCompas(ctx, v) }
+    // Otra resolución es otra descarga: al cambiarla en Ajustes, o si en automático no puede con ella, se empieza de nuevo.
+    val calidad = AjustesTube.calidadVideo
+    val tope = if (calidad == CalidadVideo.AUTOMATICA) AjustesTube.topeVideo else CalidadVideo.MAXIMA
+    val clip = remember(v, calidad, tope) {
+        val altura = calidad.altura(RedDelMovil.actual(), RedDelMovil.kbps(), ctx.resources.run { configuration.smallestScreenWidthDp * displayMetrics.density }.toInt(), tope)
+        VideoAlCompas(ctx, v, altura) { if (calidad == CalidadVideo.AUTOMATICA) CalidadVideo.menor(altura)?.let { AjustesTube.topeVideo = it } }
+    }
     val avisar by rememberUpdatedState(alVerse)
     val seVe by clip.seVe.collectAsState()
     val aspecto by clip.aspecto.collectAsState()
     LaunchedEffect(seVe) { avisar(seVe) }
-    DisposableEffect(v) { onDispose { avisar(false); clip.close() } }
-    LaunchedEffect(v) { clip.descargar(c.titulo) }
+    DisposableEffect(clip) { onDispose { avisar(false); clip.close() } }
+    LaunchedEffect(clip) { clip.descargar(c.titulo) }
     // Fuera de la app (o con la pantalla apagada) no se decodifica nada.
     var enPrimerPlano by remember { mutableStateOf(true) }
     val ciclo = LocalLifecycleOwner.current.lifecycle

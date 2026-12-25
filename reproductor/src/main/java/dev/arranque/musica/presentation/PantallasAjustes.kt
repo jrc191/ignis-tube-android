@@ -982,7 +982,7 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
             Tarjeta {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        "El videoclip de la canción va sin sonido en el reproductor (hasta 480p): a pantalla completa en Escena y Cristal, y en el sitio de la portada en Material. Si no hay o YouTube no lo da, queda la portada. Con «Ahorro de datos» no se pone nunca.",
+                        "El videoclip de la canción va sin sonido en el reproductor: a pantalla completa en Escena y Cristal, y en el sitio de la portada en Material. Si no hay o YouTube no lo da, queda la portada. Con «Ahorro de datos» no se pone nunca.",
                         fontSize = 13.sp, color = Paleta.TextoSec,
                     )
                     Spacer(Modifier.height(12.dp))
@@ -999,6 +999,17 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
                     // El motivo técnico, aparte y más discreto: sirve para buscar el fallo, no para entender qué pasa.
                     dev.arranque.musica.escena.EstadoVideo.detalle?.takeIf { motivo != null && !t.ahorroDatos }?.let {
                         Text("Detalle técnico: $it", Modifier.padding(top = 4.dp).alpha(0.7f), fontSize = 11.sp, color = Paleta.TextoSec)
+                    }
+                }
+                if (t.modoVideo != dev.arranque.musica.domain.ModoVideo.NUNCA) Column(Modifier.fillMaxWidth().resaltable("Resolución del vídeo").padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text("Resolución del vídeo", fontSize = 15.sp)
+                    Text(
+                        "La automática llega a 1080p con Wi-Fi si el móvil puede, y se queda en 480p con datos móviles. A 1080p gasta de 3 a 5 veces más que a 480p. Si YouTube no la tiene, va la mayor que haya",
+                        fontSize = 12.sp, color = Paleta.TextoSec,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dev.arranque.musica.domain.CalidadVideo.entries.forEach { q -> ChipFiltro(q.etiqueta, t.calidadVideo == q) { t.fijarCalidadVideo(q) } }
                     }
                 }
                 FilaInterruptorSimple(

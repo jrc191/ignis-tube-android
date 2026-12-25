@@ -14,6 +14,8 @@ lo anterior está en su CHANGELOG.
 - **Mixes según tu ánimo**, en su propia fila de Inicio, en el móvil y en la tele: con energía, de fiesta, de buen humor, para
   relajarte, para concentrarte, romántico y para días grises. Mezclan lo tuyo (por género y, si está analizado, tempo y
   tonalidad) con listas de YouTube Music que pegan con tus artistas. Se puede quitar en Ajustes → Apariencia → Inicio.
+- **Resolución del videoclip, hasta 1080p** (Ajustes → YouTube Music): automática, 480p, 720p o 1080p. La automática pide 1080p con
+  Wi-Fi si la pantalla lo aprovecha, se queda en 480p con datos móviles y baja un escalón si la red o el móvil no pueden.
 
 ### Cambiado
 

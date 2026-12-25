@@ -110,10 +110,10 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
     )
 
     /**
-     * Para el vídeo del reproductor, como mucho a 480p. YouTube ya solo lo da por SABR (su protocolo de trozos), que
+     * Para el vídeo del reproductor, como mucho de `altura` puntos. YouTube ya solo lo da por SABR (su protocolo de trozos), que
      * InnerTubeX sabe leer; por enlaces normales no hay ninguno que valga sin token.
      */
-    private val pistasVideo = ContentHints(wantVideo = true, maxVideoHeight = 480).withStreamCapabilities(
+    private fun pistasVideo(altura: Int) = ContentHints(wantVideo = true, maxVideoHeight = altura).withStreamCapabilities(
         allowHls = false,
         allowSabr = true,
         allowBoundedRange = false,
@@ -364,10 +364,10 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
     }
 
     @OptIn(ExperimentalSabrApi::class)
-    override suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, posicion: () -> Long) {
+    override suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, altura: Int, posicion: () -> Long) {
         comprobarRed()
         val s = try {
-            extractor.extract(videoId, pistasVideo, audioQuality = AudioQuality.LOW)
+            extractor.extract(videoId, pistasVideo(altura), audioQuality = AudioQuality.LOW)
         } catch (e: StreamResolveException) {
             // Qué ha respondido cada cliente: sin eso no se sabe por qué falla.
             val intentos = e.diagnostics?.attempts.orEmpty().filterNot { it.outcome.startsWith("selection:") }.joinToString { "${it.clientName} ${it.outcome}" }

@@ -69,6 +69,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import dev.arranque.musica.domain.CalidadVideo
 import dev.arranque.musica.domain.TrozoVideo
 import dev.arranque.musica.domain.VideoEnDisco
 import dev.arranque.musica.domain.formatearTiempo
@@ -117,7 +118,7 @@ class DescargaTarjeta(ctx: Context, private val videoclip: String) : Closeable {
     suspend fun descargar() = withContext(Dispatchers.IO) {
         try {
             // Mientras falte lo pedido, como si se fuera viendo justo por detrás de lo que llega; luego, parado: no se baja de más.
-            YouTubeMusic.descargarVideo(videoclip, video) {
+            YouTubeMusic.descargarVideo(videoclip, video, CalidadVideo.BASE) {
                 (if (video.hastaMs < meta.get()) video.hastaMs - 5_000 else meta.get() - TrozoVideo.DURACION_MS).coerceAtLeast(0)
             }
             video.terminar(entero = true)

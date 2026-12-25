@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.arranque.musica.domain.EstadoRed
@@ -36,6 +37,11 @@ object AjustesTube {
     /** Estilo Escena: cuándo va el videoclip detrás del reproductor del móvil (nunca con ahorro de datos). */
     var modoVideo by mutableStateOf(dev.arranque.musica.domain.ModoVideo.CON_WIFI); private set
 
+    /** A qué resolución se pide el videoclip. */
+    var calidadVideo by mutableStateOf(dev.arranque.musica.domain.CalidadVideo.AUTOMATICA); private set
+    /** En automático, lo más con lo que han podido el móvil y la red desde que se abrió la app. */
+    var topeVideo by mutableIntStateOf(dev.arranque.musica.domain.CalidadVideo.MAXIMA)
+
     /** El videoclip solo se enseña si va al compás de la canción; si no se puede encajar, queda la portada. */
     var soloAlCompas by mutableStateOf(true); private set
     /** Cuánto se adelanta (positivo) o se retrasa el vídeo respecto a lo que suena: hay auriculares que tardan en sonar. */
@@ -55,6 +61,8 @@ object AjustesTube {
         radioAutomatica = prefs.getBoolean("radio_automatica", true)
         modoVideo = dev.arranque.musica.domain.ModoVideo.entries.firstOrNull { it.name == prefs.getString("modo_video", null) }
             ?: dev.arranque.musica.domain.ModoVideo.CON_WIFI
+        calidadVideo = dev.arranque.musica.domain.CalidadVideo.entries.firstOrNull { it.name == prefs.getString("calidad_video", null) }
+            ?: dev.arranque.musica.domain.CalidadVideo.AUTOMATICA
         soloAlCompas = prefs.getBoolean("video_al_compas", true)
         ajusteVideoMs = prefs.getInt("ajuste_video", 0)
     }
@@ -62,6 +70,12 @@ object AjustesTube {
     fun fijarAhorroDatos(v: Boolean) { if (enTele) return; ahorroDatos = v; prefs.edit().putBoolean("ahorro_datos", v).apply() }
     fun fijarSoloWifi(v: Boolean) { if (enTele) return; soloWifi = v; prefs.edit().putBoolean("solo_wifi", v).apply() }
     fun fijarModoVideo(v: dev.arranque.musica.domain.ModoVideo) { modoVideo = v; prefs.edit().putString("modo_video", v.name).apply() }
+    fun fijarCalidadVideo(v: dev.arranque.musica.domain.CalidadVideo) {
+        calidadVideo = v
+        // Volver a «Automática» es darle otra oportunidad.
+        topeVideo = dev.arranque.musica.domain.CalidadVideo.MAXIMA
+        prefs.edit().putString("calidad_video", v.name).apply()
+    }
     fun fijarSoloAlCompas(v: Boolean) { soloAlCompas = v; prefs.edit().putBoolean("video_al_compas", v).apply() }
     fun fijarAjusteVideo(ms: Int) { ajusteVideoMs = ms.coerceIn(-1_000, 1_000); prefs.edit().putInt("ajuste_video", ajusteVideoMs).apply() }
     fun fijarRadioAutomatica(v: Boolean) { radioAutomatica = v; prefs.edit().putBoolean("radio_automatica", v).apply() }
@@ -101,6 +115,11 @@ object RedDelMovil {
      * bloqueada, porque Android puede decir que no hay red activa aunque la haya (y se saltaban las canciones de YouTube).
      */
     fun actual(): EstadoRed = if (conAvisos) _estado.value else preguntar()
+
+    /** La velocidad de bajada que calcula el sistema, en kbps; 0 si no la da. */
+    fun kbps(): Int = try {
+        cm?.run { getNetworkCapabilities(activeNetwork)?.linkDownstreamBandwidthKbps } ?: 0
+    } catch (_: RuntimeException) { 0 }
 
     private fun preguntar(): EstadoRed {
         val c = cm ?: return _estado.value
