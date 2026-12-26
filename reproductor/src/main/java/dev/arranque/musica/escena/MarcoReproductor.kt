@@ -221,6 +221,15 @@ internal fun BotonTemporizador(e: EstadoReproductor, alPulsar: () -> Unit) {
     }
 }
 
+/** En horizontal, con el vídeo de fondo: verlo entero o recortado para llenar la pantalla. */
+@Composable
+internal fun BotonVideoEntero() {
+    val entero = Ajustes.videoEntero
+    IconButton(onClick = { Ajustes.fijarVideoEntero(!entero) }) {
+        Icon(Iconos.VideoEntero, if (entero) "Llenar la pantalla con el vídeo" else "Ver el vídeo entero", tint = if (entero) Paleta.Primario else LocalContentColor.current)
+    }
+}
+
 /**
  * La letra a pantalla completa, en una hoja aparte. Sube desde abajo y se quita deslizándola hacia abajo, desde
  * la cabecera o desde los propios versos cuando se está al principio.

@@ -354,6 +354,7 @@ object Iconos {
     val Cola = v("queue", "M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z")
     val ColaMusica = v("queue_music", "M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z")
     val Ampliar = v("fullscreen", "M7 14H5v5h5v-2H7v-3zM5 10h2V7h3V5H5v5zM17 17h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z")
+    val VideoEntero = v("aspect_ratio", "M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9zm14-6H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16.01H3V4.99h18v14.02z")
     val Reducir = v("fullscreen_exit", "M5 16h3v3h2v-5H5v2zM8 8H5v2h5V5H8v3zM14 19h2v-3h3v-2h-5v5zM16 8V5h-2v5h5V8h-3z")
     val Letra = v("lyrics", "M4 4h16v2H4zM4 8h16v2H4zM4 12h10v2H4zM4 16h16v2H4z")
     val Ecualizador = v("tune", "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z")

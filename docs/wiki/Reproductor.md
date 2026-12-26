@@ -49,6 +49,9 @@ aunque Ignis Tube esté cerrado.
 El vídeo va **a un lado** o **de fondo**: se cambia con el botón que hay sobre él y, de vuelta, con el de la cabecera. Escena empieza
 con el vídeo de fondo; Material y Cristal, a un lado. Se recuerda aparte en Escena y en los otros dos.
 
+Con el vídeo de fondo, el botón junto al temporizador cambia entre **llenar la pantalla** (recorta arriba y abajo) y ver el
+**vídeo entero**, con la portada desenfocada a los lados.
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/horizontal-lado-cristal.webp" width="400" alt="Vídeo a un lado">
   <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/horizontal-transparente-escena.webp" width="400" alt="Controles transparentes">

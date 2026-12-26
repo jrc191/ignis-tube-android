@@ -16,6 +16,8 @@ lo anterior está en su CHANGELOG.
   tonalidad) con listas de YouTube Music que pegan con tus artistas. Se puede quitar en Ajustes → Apariencia → Inicio.
 - **Resolución del videoclip, hasta 1080p** (Ajustes → YouTube Music): automática, 480p, 720p o 1080p. La automática pide 1080p con
   Wi-Fi si la pantalla lo aprovecha, se queda en 480p con datos móviles y baja un escalón si la red o el móvil no pueden.
+- **Ver el videoclip entero en horizontal**: un botón junto al temporizador, en los tres estilos, cambia entre llenar la pantalla
+  (recorta arriba y abajo) y verlo sin recortar, con la portada desenfocada a los lados. Se recuerda.
 
 ### Cambiado
 

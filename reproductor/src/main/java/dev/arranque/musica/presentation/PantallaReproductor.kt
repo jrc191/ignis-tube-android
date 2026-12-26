@@ -72,6 +72,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.escena.BotonTemporizador
+import dev.arranque.musica.escena.BotonVideoEntero
 import dev.arranque.musica.escena.CabeceraCentrada
 import dev.arranque.musica.escena.MarcoReproductor
 import dev.arranque.musica.escena.PrimeraPantalla
@@ -497,7 +498,7 @@ private fun Principal(
         Box(m) {
             // Sin videoclip, lo que llena la pantalla es la portada.
             if (aFondo) PortadaLlena(c.uri, Modifier.fillMaxSize())
-            dev.arranque.musica.escena.CapaVideoclip(c, e, rep, videoclip) { conVideo = it }
+            dev.arranque.musica.escena.CapaVideoclip(c, e, rep, videoclip, entero = aFondo && Ajustes.videoEntero) { conVideo = it }
             Box(Modifier.fillMaxSize().drawBehind { if (conVideo || aFondo) drawRect(Paleta.Lienzo, alpha = velo) })
         }
     }
@@ -514,7 +515,7 @@ private fun Principal(
             else Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp).aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(20.dp)))
                 .then(fuenteVidrio),
         )
-        if (aFondo) PrincipalSobreVideo(c, e, rep, letraVisible, barraVisible, alBarra, conVidrio, alCerrar, alCola, alArtista, alMenu, alTemporizador, alCompartir, alLetra, alSalida) { LetraConHoja { letra(true, 44.dp) } }
+        if (aFondo) PrincipalSobreVideo(c, e, rep, videoclip != null, letraVisible, barraVisible, alBarra, conVidrio, alCerrar, alCola, alArtista, alMenu, alTemporizador, alCompartir, alLetra, alSalida) { LetraConHoja { letra(true, 44.dp) } }
         // Apaisado: portada (o letra) a la izquierda y todos los controles a la derecha, sin que nada se salga de la pantalla.
         else Row(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -662,7 +663,7 @@ internal fun BotonSobreImagen(icono: androidx.compose.ui.graphics.vector.ImageVe
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PrincipalSobreVideo(
-    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, barraVisible: Boolean, alBarra: (Boolean) -> Unit, conVidrio: @Composable (@Composable () -> Unit) -> Unit,
+    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, hayVideoclip: Boolean, letraVisible: Boolean, barraVisible: Boolean, alBarra: (Boolean) -> Unit, conVidrio: @Composable (@Composable () -> Unit) -> Unit,
     alCerrar: () -> Unit, alCola: () -> Unit, alArtista: () -> Unit, alMenu: () -> Unit, alTemporizador: () -> Unit, alCompartir: () -> Unit,
     alLetra: (PasoLetra) -> Unit, alSalida: () -> Unit, letra: @Composable () -> Unit,
 ) {
@@ -690,6 +691,7 @@ private fun PrincipalSobreVideo(
                     izquierda = {
                         IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
                         BotonTemporizador(e, alTemporizador)
+                        if (hayVideoclip) BotonVideoEntero()
                     },
                     derecha = {
                         IconButton(onClick = { Ajustes.fijarVideoDeFondo(false) }) { Icon(Iconos.Reducir, "Poner el vídeo a un lado") }

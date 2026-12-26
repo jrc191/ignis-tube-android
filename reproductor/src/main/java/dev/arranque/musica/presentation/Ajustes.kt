@@ -91,6 +91,7 @@ object Ajustes {
         letraSobreVideoOtros = prefs.getBoolean("letra_sobre_video_otros", true)
         videoDeFondoEscena = prefs.getBoolean("video_de_fondo_escena", true)
         videoDeFondoOtros = prefs.getBoolean("video_de_fondo", false)
+        videoEntero = prefs.getBoolean("video_entero", false)
         controlesTransparentes = prefs.getBoolean("controles_transparentes", false)
         letraAlineacion = AlineacionLetra.entries.firstOrNull { it.name == prefs.getString("letra_alineacion", null) } ?: AlineacionLetra.ESTILO
         pistasMover = prefs.getInt("pistas_mover", 0)
@@ -202,6 +203,9 @@ object Ajustes {
     val videoDeFondo: Boolean get() = if (esEscena) videoDeFondoEscena else videoDeFondoOtros
     private var videoDeFondoEscena by mutableStateOf(true)
     private var videoDeFondoOtros by mutableStateOf(false)
+    /** En horizontal con el vídeo de fondo: entero, con la portada desenfocada a los lados, o recortado para llenar la pantalla. */
+    var videoEntero by mutableStateOf(false); private set
+    fun fijarVideoEntero(v: Boolean) { videoEntero = v; prefs.edit().putBoolean("video_entero", v).apply() }
     fun fijarVideoDeFondo(v: Boolean) {
         if (esEscena) videoDeFondoEscena = v else videoDeFondoOtros = v
         prefs.edit().putBoolean(if (esEscena) "video_de_fondo_escena" else "video_de_fondo", v).apply()

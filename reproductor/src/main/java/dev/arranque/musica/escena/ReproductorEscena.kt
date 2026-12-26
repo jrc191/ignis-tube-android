@@ -153,7 +153,7 @@ private fun Principal(
     Box(Modifier.fillMaxSize().then(if (aUnLado) Modifier.background(Brush.verticalGradient(listOf(pantalla.tinte, Paleta.Lienzo))) else Modifier).pointerInput(Unit) { detectTapGestures { tocar() } }) {
         // Siempre en el mismo sitio del árbol: al pasar de un lado a la pantalla entera sigue el mismo vídeo, sin volver a cargar.
         Box(if (aUnLado) Modifier.zonaSeguraCentrada().padding(horizontal = 16.dp, vertical = 8.dp).size(cuadro).clip(RoundedCornerShape(8.dp)) else Modifier.fillMaxSize()) {
-            FondoReproductor(c, e, rep, pantalla.videoclip)
+            FondoReproductor(c, e, rep, pantalla.videoclip, entero = enFila && Ajustes.videoEntero)
             if (aUnLado) {
                 if (apagado > 0f) Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = apagado) })
                 versos(Modifier.fillMaxSize().padding(12.dp))
@@ -181,7 +181,10 @@ private fun Principal(
                 izquierda = {
                     IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor", Modifier.size(30.dp), tint = Color.White) }
                     // En una sola fila los botones de abajo no caben todos: el temporizador va aquí.
-                    if (enFila) CompositionLocalProvider(LocalContentColor provides Color.White) { BotonTemporizador(e, alTemporizador) }
+                    if (enFila) CompositionLocalProvider(LocalContentColor provides Color.White) {
+                        BotonTemporizador(e, alTemporizador)
+                        if (pantalla.videoclip != null) BotonVideoEntero()
+                    }
                 },
                 derecha = {
                     if (enFila) IconButton(onClick = { Ajustes.fijarVideoDeFondo(false) }) { Icon(Iconos.Reducir, "Poner el vídeo a un lado", tint = Color.White) }
