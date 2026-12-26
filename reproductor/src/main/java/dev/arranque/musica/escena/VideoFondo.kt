@@ -24,11 +24,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -129,6 +135,23 @@ internal suspend fun buscarVideoclip(c: Cancion): String? = try {
     null
 }
 
+/** Lo que ocupa el fundido de cada borde, respecto al lado del vídeo. */
+private const val FUNDIDO = 0.09f
+
+/**
+ * Funde con lo de detrás los bordes que no llegan al del `sitio`: los de los lados o, en un vídeo más alargado que la
+ * pantalla, los de arriba y abajo. La curva es suave en los dos extremos, para que no se note dónde empieza.
+ */
+private fun Modifier.fundirBordes(sitio: () -> IntSize): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent()
+    val s = sitio()
+    val pasos = 8
+    val curva = (0..pasos).map { i -> (i / pasos.toFloat()).let { it * FUNDIDO to Color.Black.copy(alpha = it * it * (3 - 2 * it)) } }
+    val tonos = (curva + curva.reversed().map { (x, c) -> 1f - x to c }).toTypedArray()
+    if (s.width - size.width > 2f) drawRect(Brush.horizontalGradient(*tonos), blendMode = BlendMode.DstIn)
+    if (s.height - size.height > 2f) drawRect(Brush.verticalGradient(*tonos), blendMode = BlendMode.DstIn)
+}
+
 /**
  * El videoclip de la canción en el reproductor, sin sonido y recortado para llenar su sitio o, con `entero`, sin recortar y con
  * la portada desenfocada en lo que sobra.
@@ -174,14 +197,15 @@ fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, 
     val alfa by animateFloatAsState(if (seVe) 1f else 0f, tween(if (seVe) 500 else 150), label = "video-fondo")
     // La proporción de la imagen de verdad, sin las franjas negras que traiga grabadas.
     val util = aspecto * (1f - 2 * franjas.ancho) / (1f - 2 * franjas.alto)
-    Box(modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = alfa }, contentAlignment = Alignment.Center) {
+    var sitio by remember { mutableStateOf(IntSize.Zero) }
+    Box(modifier.fillMaxSize().onSizeChanged { sitio = it }.clipToBounds().graphicsLayer { alpha = alfa }, contentAlignment = Alignment.Center) {
         if (entero) {
             // Antes de Android 12 no hay desenfoque: negro, que una portada nítida a los lados distrae.
             if (Build.VERSION.SDK_INT >= 31) PortadaLlena(c.uri, Modifier.fillMaxSize().blur(48.dp), lado = 160)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (Build.VERSION.SDK_INT >= 31) 0.45f else 1f)))
         }
         // La caja toma la forma del vídeo o la de todo el sitio, y el vídeo siempre la llena: es el mismo reproductor en los dos casos.
-        Box((if (entero) Modifier.aspectRatio(util) else Modifier.fillMaxSize()).clipToBounds()) { AndroidView(
+        Box((if (entero) Modifier.aspectRatio(util).fundirBordes { sitio } else Modifier.fillMaxSize()).clipToBounds()) { AndroidView(
             factory = { TextureView(it).also(clip.jugador::setVideoTextureView) },
             modifier = Modifier.align(Alignment.Center).layout { m, r ->
                 // Recorta para llenar la caja (como ContentScale.Crop) manteniendo la proporción del vídeo. Lo que la llena es la
