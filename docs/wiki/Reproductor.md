@@ -69,3 +69,6 @@ Con el vídeo de fondo, el botón junto al temporizador cambia entre **llenar la
 El botón de compartir está en el reproductor de los tres estilos y en el menú de cada canción. La canción se comparte como
 **tarjeta para historias**: su portada o 15 segundos de su videoclip, con el fondo que elijas. En
 «Vídeo musical», la barra elige qué 15 segundos salen. En Instagram, la música se añade con su sticker, porque el vídeo va sin sonido.
+
+- **Verla de cerca**: toca la tarjeta. Se amplía pellizcando, y con dos toques va al vídeo y vuelve. No cambia lo que se comparte.
+- **Qué lleva abajo**: el logo y el nombre de la app, solo el logo o nada, y con o sin el texto «Vídeo musical».

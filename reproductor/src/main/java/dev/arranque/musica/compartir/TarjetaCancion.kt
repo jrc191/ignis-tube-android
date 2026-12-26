@@ -27,6 +27,16 @@ enum class FondoTarjeta(val etiqueta: String) {
     PROPIA("Foto tuya"),
 }
 
+/** Qué sale de la app al pie de la tarjeta. */
+enum class MarcaTarjeta(val etiqueta: String) {
+    COMPLETA("Logo y nombre"),
+    LOGO("Solo el logo"),
+    NINGUNA("Sin logo"),
+}
+
+/** El pie de la tarjeta: la marca de la app y, en la del vídeo, el texto «Vídeo musical». Sin nada, la tarjeta se recoge. */
+data class PieTarjeta(val marca: MarcaTarjeta = MarcaTarjeta.COMPLETA, val rotulo: Boolean = true)
+
 /** Lo que se pinta en la tarjeta. `imagen` es la miniatura del videoclip; `propia`, la elegida de la galería. */
 class DatosTarjeta(
     val titulo: String, val artista: String, val portada: Bitmap?, val imagen: Bitmap?, val propia: Bitmap?, val color: Int, val marca: String, val logo: Drawable?,
@@ -40,13 +50,21 @@ class DatosTarjeta(
 object TarjetaCancion {
     const val ANCHO = 1080
     const val ALTO = 1920
+    /** Lo que se acorta la tarjeta de la canción sin la fila del logo. */
+    private const val SIN_PIE_CANCION = 130f
     /** Dónde va el videoclip en su tarjeta (16:9). */
     val HUECO_VIDEO = RectF(124f, 604f, 956f, 1072f)
 
-    fun cancion(ctx: Context, d: DatosTarjeta, fondo: FondoTarjeta): Bitmap = lienzo { c ->
+    /** La parte que interesa ver de cerca de cada una: el videoclip o la tarjeta entera. */
+    val CAJA_CANCION = RectF(130f, 395f, ANCHO - 130f, 1505f)
+
+    fun cancion(ctx: Context, d: DatosTarjeta, fondo: FondoTarjeta, pie: PieTarjeta): Bitmap = lienzo { c ->
         pintarFondo(c, d, fondo)
+        val conPie = pie.marca != MarcaTarjeta.NINGUNA
+        // Sin pie es más baja: se centra donde estaba.
+        if (!conPie) c.translate(0f, SIN_PIE_CANCION / 2)
         // La tarjeta: portada grande, título y artista sobre un velo oscuro.
-        val caja = RectF(130f, 395f, ANCHO - 130f, 1505f)
+        val caja = RectF(CAJA_CANCION).apply { if (!conPie) bottom -= SIN_PIE_CANCION }
         c.drawRoundRect(caja, 44f, 44f, relleno(Color.argb(if (fondo == FondoTarjeta.COLOR || fondo == FondoTarjeta.DEGRADADO) 90 else 165, 0, 0, 0)))
         val m = 48f
         val p = RectF(caja.left + m, caja.top + m, caja.right - m, caja.top + m + (caja.width() - 2 * m))
@@ -54,21 +72,22 @@ object TarjetaCancion {
         val ancho = p.width()
         c.texto(d.titulo, p.left, p.bottom + 92f, letra(ctx, 62f, true, Color.WHITE), ancho)
         c.texto(d.artista, p.left, p.bottom + 158f, letra(ctx, 44f, false, Color.argb(205, 255, 255, 255)), ancho)
-        c.marca(ctx, d, p.left, caja.bottom - 78f)
+        c.marca(ctx, d, pie.marca, p.left, caja.bottom - 78f)
     }
 
     /** La del videoclip: su fotograma apaisado arriba, sobre el color de la portada. */
-    fun video(ctx: Context, d: DatosTarjeta): Bitmap = lienzo { c -> pintarVideo(ctx, c, d); c.imagen(d.imagen, HUECO_VIDEO, 22f) }
+    fun video(ctx: Context, d: DatosTarjeta, pie: PieTarjeta): Bitmap = lienzo { c -> pintarVideo(ctx, c, d, pie); c.imagen(d.imagen, HUECO_VIDEO, 22f) }
 
     /** La misma con el sitio del vídeo transparente: va encima de él al montarlo ([VideoTarjeta]). */
-    fun marcoVideo(ctx: Context, d: DatosTarjeta): Bitmap = lienzo { c ->
-        pintarVideo(ctx, c, d)
+    fun marcoVideo(ctx: Context, d: DatosTarjeta, pie: PieTarjeta): Bitmap = lienzo { c ->
+        pintarVideo(ctx, c, d, pie)
         c.drawRoundRect(HUECO_VIDEO, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) })
     }
 
-    private fun pintarVideo(ctx: Context, c: Canvas, d: DatosTarjeta) {
+    private fun pintarVideo(ctx: Context, c: Canvas, d: DatosTarjeta, pie: PieTarjeta) {
         pintarFondo(c, d, FondoTarjeta.DEGRADADO)
-        val caja = RectF(80f, 560f, ANCHO - 80f, 1350f)
+        // El hueco del vídeo no se mueve: solo se recoge por abajo.
+        val caja = RectF(80f, 560f, ANCHO - 80f, if (pie.marca != MarcaTarjeta.NINGUNA || pie.rotulo) 1350f else 1264f)
         c.drawRoundRect(caja, 52f, 52f, relleno(mezcla(d.color, Color.BLACK, 0.25f)))
         val v = HUECO_VIDEO
         val p = RectF(v.left, v.bottom + 28f, v.left + 120f, v.bottom + 148f)
@@ -76,7 +95,8 @@ object TarjetaCancion {
         val x = p.right + 30f
         c.texto(d.titulo, x, p.top + 52f, letra(ctx, 48f, true, Color.WHITE), v.right - x)
         c.texto(d.artista, x, p.top + 106f, letra(ctx, 38f, false, Color.argb(215, 255, 255, 255)), v.right - x)
-        c.marca(ctx, d, v.left, caja.bottom - 62f)
+        c.marca(ctx, d, pie.marca, v.left, caja.bottom - 62f)
+        if (!pie.rotulo) return
         val t = letra(ctx, 34f, true, Color.WHITE).apply { textAlign = Paint.Align.RIGHT }
         c.drawText("Vídeo musical", v.right, caja.bottom - 50f, t)
         val xi = v.right - t.measureText("Vídeo musical") - 26f
@@ -140,7 +160,8 @@ object TarjetaCancion {
         restore()
     }
 
-    private fun Canvas.marca(ctx: Context, d: DatosTarjeta, x: Float, cy: Float) {
+    private fun Canvas.marca(ctx: Context, d: DatosTarjeta, marca: MarcaTarjeta, x: Float, cy: Float) {
+        if (marca == MarcaTarjeta.NINGUNA) return
         val lado = 54
         d.logo?.let {
             save()
@@ -148,6 +169,6 @@ object TarjetaCancion {
             it.setBounds(x.toInt(), (cy - lado / 2f).toInt(), x.toInt() + lado, (cy + lado / 2f).toInt()); it.draw(this)
             restore()
         }
-        drawText(d.marca, x + (if (d.logo != null) lado + 16f else 0f), cy + 12f, letra(ctx, 34f, true, Color.WHITE))
+        if (marca == MarcaTarjeta.COMPLETA) drawText(d.marca, x + (if (d.logo != null) lado + 16f else 0f), cy + 12f, letra(ctx, 34f, true, Color.WHITE))
     }
 }

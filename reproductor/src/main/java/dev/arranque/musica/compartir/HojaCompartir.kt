@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -70,7 +71,10 @@ import androidx.core.graphics.drawable.toBitmap
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.ReglasVideo
 import dev.arranque.musica.domain.TrozoVideo
+import dev.arranque.musica.presentation.Ajustes
 import dev.arranque.musica.presentation.BarraProgreso
+import dev.arranque.musica.presentation.BotonSobreImagen
+import dev.arranque.musica.presentation.ChipFiltro
 import dev.arranque.musica.presentation.CachePortadas
 import dev.arranque.musica.presentation.ColorPortada
 import dev.arranque.musica.presentation.Hoja
@@ -114,9 +118,10 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
         if (value == null) value = con(null)
         value = con(videoclip?.let { imagenApaisada(ReglasVideo.miniatura(it)) } ?: value?.imagen)
     }
-    val tarjeta by produceState<Bitmap?>(null, datos, fondo, esVideo) {
+    val pie = Ajustes.pieTarjeta
+    val tarjeta by produceState<Bitmap?>(null, datos, fondo, esVideo, pie) {
         val d = datos ?: return@produceState
-        value = withContext(Dispatchers.Default) { if (esVideo) TarjetaCancion.video(ctx, d) else TarjetaCancion.cancion(ctx, d, fondo) }
+        value = withContext(Dispatchers.Default) { if (esVideo) TarjetaCancion.video(ctx, d, pie) else TarjetaCancion.cancion(ctx, d, fondo, pie) }
     }
     // El vídeo se prepara al elegir «Vídeo musical», para que al pulsar un destino ya esté; al cerrar la hoja se deja.
     var pedido by remember { mutableStateOf(false) }
@@ -130,13 +135,13 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
     var total by remember(videoclip) { mutableLongStateOf(0L) }
     val desde = TrozoVideo.inicio(inicio, total)
     // Se monta al dejar quieta la barra un momento: así al pulsar un destino suele estar ya.
-    val clip by produceState(EstadoVideoTarjeta(), c.id, descarga, hayDatos, desde) {
+    val clip by produceState(EstadoVideoTarjeta(), c.id, descarga, hayDatos, desde, pie) {
         value = EstadoVideoTarjeta()
         val d = datos
         if (descarga == null || d == null) return@produceState
         delay(900)
         value = try {
-            val marco = withContext(Dispatchers.Default) { TarjetaCancion.marcoVideo(ctx, d) }
+            val marco = withContext(Dispatchers.Default) { TarjetaCancion.marcoVideo(ctx, d, pie) }
             EstadoVideoTarjeta(1f, VideoTarjeta.crear(ctx, descarga, desde, marco) { value = EstadoVideoTarjeta(it) })
         } catch (e: CancellationException) {
             throw e
@@ -164,20 +169,29 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
         }
     }
 
+    var ampliada by remember { mutableStateOf(false) }
+    /** La tarjeta tal como saldrá, con el vídeo en marcha en su hueco. */
+    val vista: @Composable () -> Unit = {
+        val b = tarjeta
+        if (b == null) BarraProgreso(Modifier.width(90.dp))
+        else Crossfade(b, label = "tarjeta") { Image(it.asImageBitmap(), "Así se verá al compartir", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        if (esVideo && descarga != null && b != null) BoxWithConstraints(Modifier.fillMaxSize()) {
+            // En el mismo sitio en el que irá al montarlo.
+            val h = TarjetaCancion.HUECO_VIDEO; val e = maxWidth / TarjetaCancion.ANCHO
+            VistaTrozo(descarga, desde, Modifier.offset(e * h.left, e * h.top).size(e * h.width(), e * h.height()).clip(RoundedCornerShape(e * 22f))) { total = it }
+        }
+    }
+    if (ampliada) TarjetaAmpliada(if (esVideo) TarjetaCancion.HUECO_VIDEO else TarjetaCancion.CAJA_CANCION, { ampliada = false }, vista)
+
     Hoja(onDismissRequest = alCerrar, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             TituloHoja("Compartir")
             val alto = (LocalConfiguration.current.screenHeightDp * 0.46f).dp
             Box(Modifier.fillMaxWidth().height(alto), contentAlignment = Alignment.Center) {
-                Box(Modifier.height(alto).aspectRatio(9f / 16f).clip(RoundedCornerShape(16.dp)).background(Paleta.Tonal), contentAlignment = Alignment.Center) {
-                    val b = tarjeta
-                    if (b == null) BarraProgreso(Modifier.width(90.dp))
-                    else Crossfade(b, label = "tarjeta") { Image(it.asImageBitmap(), "Así se verá al compartir", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-                    if (esVideo && descarga != null && b != null) BoxWithConstraints(Modifier.fillMaxSize()) {
-                        // En el mismo sitio en el que irá al montarlo.
-                        val h = TarjetaCancion.HUECO_VIDEO; val e = maxWidth / TarjetaCancion.ANCHO
-                        VistaTrozo(descarga, desde, Modifier.offset(e * h.left, e * h.top).size(e * h.width(), e * h.height()).clip(RoundedCornerShape(e * 22f))) { total = it }
-                    }
+                Box(Modifier.height(alto).aspectRatio(9f / 16f).clip(RoundedCornerShape(16.dp)).background(Paleta.Tonal).clickable(onClickLabel = "Ampliar") { ampliada = true }, contentAlignment = Alignment.Center) {
+                    // Ampliada, el vídeo solo se decodifica una vez.
+                    if (!ampliada) vista()
+                    BotonSobreImagen(Iconos.Ampliar, "Ampliar", Modifier.align(Alignment.TopEnd).padding(8.dp)) { ampliada = true }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -203,6 +217,13 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
                     if (propia == null || fondo == FondoTarjeta.PROPIA) galeria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     else fondo = it
                 }
+            }
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MarcaTarjeta.entries.forEach { m -> ChipFiltro(m.etiqueta, pie.marca == m) { Ajustes.fijarPieTarjeta(pie.copy(marca = m)) } }
+                if (esVideo) ChipFiltro("Texto «Vídeo musical»", pie.rotulo) { Ajustes.fijarPieTarjeta(pie.copy(rotulo = !pie.rotulo)) }
             }
             HorizontalDivider(Modifier.padding(top = 18.dp), color = Paleta.Borde.copy(alpha = 0.6f))
             Row(

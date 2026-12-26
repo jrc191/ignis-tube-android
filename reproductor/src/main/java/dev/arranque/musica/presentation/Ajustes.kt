@@ -91,6 +91,10 @@ object Ajustes {
         letraSobreVideoOtros = prefs.getBoolean("letra_sobre_video_otros", true)
         videoDeFondoEscena = prefs.getBoolean("video_de_fondo_escena", true)
         videoDeFondoOtros = prefs.getBoolean("video_de_fondo", false)
+        pieTarjeta = dev.arranque.musica.compartir.PieTarjeta(
+            dev.arranque.musica.compartir.MarcaTarjeta.entries.firstOrNull { it.name == prefs.getString("tarjeta_marca", null) } ?: dev.arranque.musica.compartir.MarcaTarjeta.COMPLETA,
+            prefs.getBoolean("tarjeta_rotulo", true),
+        )
         videoEntero = prefs.getBoolean("video_entero", false)
         controlesTransparentes = prefs.getBoolean("controles_transparentes", false)
         letraAlineacion = AlineacionLetra.entries.firstOrNull { it.name == prefs.getString("letra_alineacion", null) } ?: AlineacionLetra.ESTILO
@@ -206,6 +210,12 @@ object Ajustes {
     /** En horizontal con el vídeo de fondo: entero, con la portada desenfocada a los lados, o recortado para llenar la pantalla. */
     var videoEntero by mutableStateOf(false); private set
     fun fijarVideoEntero(v: Boolean) { videoEntero = v; prefs.edit().putBoolean("video_entero", v).apply() }
+    /** Qué lleva abajo la tarjeta de compartir: el logo, el nombre de la app y el texto «Vídeo musical». */
+    var pieTarjeta by mutableStateOf(dev.arranque.musica.compartir.PieTarjeta()); private set
+    fun fijarPieTarjeta(v: dev.arranque.musica.compartir.PieTarjeta) {
+        pieTarjeta = v
+        prefs.edit().putString("tarjeta_marca", v.marca.name).putBoolean("tarjeta_rotulo", v.rotulo).apply()
+    }
     fun fijarVideoDeFondo(v: Boolean) {
         if (esEscena) videoDeFondoEscena = v else videoDeFondoOtros = v
         prefs.edit().putBoolean(if (esEscena) "video_de_fondo_escena" else "video_de_fondo", v).apply()

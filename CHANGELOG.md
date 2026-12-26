@@ -18,6 +18,9 @@ lo anterior está en su CHANGELOG.
   Wi-Fi si la pantalla lo aprovecha, se queda en 480p con datos móviles y baja un escalón si la red o el móvil no pueden.
 - **Ver el videoclip entero en horizontal**: un botón junto al temporizador, en los tres estilos, cambia entre llenar la pantalla
   (recorta arriba y abajo) y verlo sin recortar, con los bordes fundidos con la portada desenfocada. Se recuerda.
+- **Ampliar la tarjeta antes de compartir**: se toca y se ve a pantalla completa, con el vídeo en marcha. Se amplía pellizcando y
+  con dos toques va al vídeo y vuelve. No cambia lo que se comparte.
+- **Elegir qué lleva la tarjeta**: logo y nombre de la app, solo el logo o ninguno, y con o sin el texto «Vídeo musical». Se recuerda.
 
 ### Cambiado
 
