@@ -25,7 +25,7 @@ dependencies {
     api(project(":nucleo"))
     // La app usa el ExoPlayer del motor para su sesión multimedia y sus widgets.
     api("androidx.media3:media3-exoplayer:1.11.1")
-    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core-ktx:1.20.0")
     // Decodificadores FFmpeg para formatos que Android no abre (APE, WavPack, DSD, WMA...).
     implementation("io.github.anilbeesetti:nextlib-media3ext:1.11.1-0.19.0")
 }
