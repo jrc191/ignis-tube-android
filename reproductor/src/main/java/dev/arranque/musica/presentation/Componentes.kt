@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -310,6 +309,7 @@ fun letraIndice(titulo: String): Char {
 /**
  * Mini reproductor: toque abre, deslizar a los lados cambia de canción, deslizar hacia arriba abre.
  * Con los gestos animados, portada y título siguen al dedo y la canción nueva entra desde el lado contrario.
+ * La tarjeta se estira un poco hacia donde se arrastra y rebota al soltar ([estirar]).
  * `abierto` = el reproductor completo está a la vista (la portada «viaja» hasta él).
  */
 @Composable
@@ -321,6 +321,10 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
     var dy by remember { mutableFloatStateOf(0f) }
     val desX = remember { androidx.compose.animation.core.Animatable(0f) }
     val desY = remember { androidx.compose.animation.core.Animatable(0f) }
+    val estiron = remember { androidx.compose.animation.core.Animatable(0f) }
+    var dedoX by remember { mutableFloatStateOf(0f) }
+    val suelto = with(densidad) { 90.dp.toPx() }
+    fun soltar() = ambito.launch { estiron.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.42f, stiffness = 420f)) }
     var anchoInfoPx by remember { mutableFloatStateOf(1f) }
     var dirPendiente by remember { mutableIntStateOf(0) }
     val tiron = with(densidad) { 22.dp.toPx() }
@@ -347,9 +351,11 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
         if (esEscena) Color(tonoEscena.red * 0.42f, tonoEscena.green * 0.42f, tonoEscena.blue * 0.42f) else Color.Transparent,
         androidx.compose.animation.core.tween(ms(450)), label = "mini-escena",
     )
+    val margen = if (esCristal) 20.dp else if (esEscena) 8.dp else 12.dp
     Column(
-        Modifier.padding(horizontal = if (esCristal) 20.dp else if (esEscena) 8.dp else 12.dp, vertical = 6.dp).fillMaxWidth()
+        Modifier.padding(horizontal = margen, vertical = 6.dp).fillMaxWidth()
             .graphicsLayer { translationY = desY.value }
+            .estirar(margen) { estiron.value }
             // En Cristal, del mismo vidrio que la barra de pestañas; en Material, la tarjeta elevada de siempre.
             .then(
                 if (esEscena) Modifier.clip(RoundedCornerShape(8.dp)).background(fondoEscena)
@@ -357,6 +363,7 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
                 else Modifier.clip(RoundedCornerShape(16.dp)).background(Paleta.Elevada.copy(alpha = 0.88f))
                     .filoTarjeta(Paleta.Borde.copy(alpha = 0.6f), RoundedCornerShape(16.dp)),
             )
+            .then(if (esCristal) Modifier.luzDelDedo({ kotlin.math.abs(estiron.value) * 1.6f }) { dedoX } else Modifier)
             .clickable { rep.abrirReproductor(true) }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
@@ -365,6 +372,7 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
                         val dir = if (dx > umbralX) 1 else if (dx < -umbralX) -1 else 0
                         dx = 0f
                         umbralLados.reiniciar()
+                        soltar()
                         ambito.launch {
                             if (dir == 0) { desX.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.65f)); return@launch }
                             dirPendiente = dir
@@ -378,13 +386,14 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
                             }
                         }
                     },
-                    onDragCancel = { dx = 0f; dirPendiente = 0; umbralLados.reiniciar(); ambito.launch { desX.animateTo(0f) } },
-                ) { _, d ->
+                    onDragCancel = { dx = 0f; dirPendiente = 0; umbralLados.reiniciar(); soltar(); ambito.launch { desX.animateTo(0f) } },
+                ) { toque, d ->
                     dx += d
                     umbralLados.actualizar(haptica, kotlin.math.abs(dx) > umbralX)
                     if (Animacion.GESTOS_REPRODUCTOR.activa) {
                         val limite = anchoInfoPx * 0.65f
-                        ambito.launch { desX.snapTo(dx.coerceIn(-limite, limite)) }
+                        dedoX = toque.position.x
+                        ambito.launch { desX.snapTo(dx.coerceIn(-limite, limite)); estiron.snapTo(goma(dx, suelto)) }
                     }
                 }
             }
@@ -418,11 +427,12 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
             Modifier.fillMaxWidth().height(3.dp), color = Paleta.Primario, trackColor = Paleta.Borde,
         )
         Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).clipToBounds().onSizeChanged { anchoInfoPx = it.width.toFloat().coerceAtLeast(1f) }) {
+            // Sin recortar aquí: al deslizar, el título pasa por detrás de los botones y solo lo corta el borde de la tarjeta.
+            Box(Modifier.weight(1f).onSizeChanged { anchoInfoPx = it.width.toFloat().coerceAtLeast(1f) }) {
                 Row(
                     Modifier.fillMaxWidth().graphicsLayer {
                         translationX = desX.value
-                        alpha = 1f - (kotlin.math.abs(desX.value) / anchoInfoPx * 1.4f).coerceIn(0f, 0.85f)
+                        alpha = 1f - (kotlin.math.abs(desX.value) / anchoInfoPx).coerceIn(0f, 0.85f)
                     },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

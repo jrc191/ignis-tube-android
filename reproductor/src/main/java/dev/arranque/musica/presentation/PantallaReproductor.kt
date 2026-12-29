@@ -26,7 +26,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -550,11 +549,11 @@ private fun Principal(
                 Column(Modifier.weight(1f)) {
                 TextoCambiante(c, Modifier.fillMaxWidth()) { cc ->
                     Text(
-                        cc.titulo, Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500),
+                        cc.titulo, Modifier.fillMaxWidth().marquesina(),
                         fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
                     )
                 }
-                Text(c.artista, Modifier.fillMaxWidth().clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 14.sp, color = Paleta.TextoSec, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+                Text(c.artista, Modifier.fillMaxWidth().clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista).marquesina(), fontSize = 14.sp, color = Paleta.TextoSec, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
                 }
                 val favs by rep.favoritos.collectAsState()
                 BotonFavorito(c.id in favs, LocalContentColor.current) { rep.alternarFavorito(c.id) }
@@ -723,7 +722,7 @@ private fun PrincipalSobreVideo(
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             TextoCambiante(c, Modifier.weight(1f)) { cc ->
                                 Column(Modifier.padding(start = 4.dp, end = 12.dp)) {
-                                    Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), color = colorLibre ?: Paleta.Texto, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
+                                    Text(cc.titulo, Modifier.marquesina(), color = colorLibre ?: Paleta.Texto, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
                                     Text(cc.artista, Modifier.clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 14.sp, color = colorLibre?.copy(alpha = 0.85f) ?: Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -765,7 +764,7 @@ private fun ControlesCristal(c: Cancion, e: EstadoReproductor, rep: ReproductorV
         Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             TextoCambiante(c, Modifier.weight(1f)) { cc ->
                 Column {
-                    Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
+                    Text(cc.titulo, Modifier.marquesina(), fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
                     Text(cc.artista, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 15.sp, color = colorSecundario, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -798,7 +797,7 @@ private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: Reproducto
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextoCambiante(c, Modifier.weight(1f)) { cc ->
                 Column {
-                    Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
+                    Text(cc.titulo, Modifier.marquesina(), fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
                     Text(cc.artista, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 17.sp, color = colorSecundario, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -838,7 +837,9 @@ private fun TextoCambiante(c: Cancion, modifier: Modifier, contenido: @Composabl
         c, modifier, contentKey = { it.id }, label = "titulo-cancion",
         transitionSpec = {
             (fadeIn(tween(ms(220), delayMillis = ms(60))) + slideInVertically(tween(ms(220))) { it / 5 }) togetherWith
-                (fadeOut(tween(ms(120))) + slideOutVertically(tween(ms(120))) { -it / 6 })
+                (fadeOut(tween(ms(120))) + slideOutVertically(tween(ms(120))) { -it / 6 }) using
+                // Sin recortar: los extremos desvanecidos del título sobresalen de su sitio.
+                androidx.compose.animation.SizeTransform(clip = false)
         },
     ) { Box(Modifier.entradaDesenfocada(it.id)) { contenido(it) } }
 }

@@ -29,6 +29,8 @@ lo anterior está en su CHANGELOG.
 - **Mixes de tus artistas**: son los de quienes más escuchas, no los de más canciones en el móvil, y suman artistas parecidos.
 - **También con música de YouTube**: los mixes, «Más escuchadas», «Tus favoritas», «Redescubre» y la lista de cada hora cuentan
   lo que suena de YouTube Music, así que salen aunque no tengas archivos. Con ahorro de datos no se pide nada nuevo para ellos.
+- **El mini reproductor se estira hacia donde lo arrastras** y rebota al soltarlo, en los tres estilos. En Cristal, además, una luz
+  suave sigue al dedo. Se quita con «Gestos que siguen al dedo», en las animaciones.
 
 ### Corregido
 
@@ -36,6 +38,8 @@ lo anterior está en su CHANGELOG.
   tenga cada lado. En Material y Cristal, y en Escena en horizontal, el temporizador pasa a la izquierda para dejarle sitio.
 - **Videoclips que no salían porque la canción «dura demasiado»**, aunque fuera corta: pasaba con las que YouTube da sin duración,
   como las populares de la página de un artista. Ahora se mira cuánto dura su audio.
+- **Títulos que se cortaban contra un bloque invisible**: al cambiar de canción deslizando, en el mini reproductor pasan por detrás
+  de los botones; en el reproductor, los títulos largos se desvanecen en los extremos en vez de cortarse en seco.
 
 ## [0.1.0-beta.1] - 2026-12-23
 
