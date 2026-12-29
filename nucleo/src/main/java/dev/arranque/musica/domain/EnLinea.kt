@@ -119,6 +119,8 @@ interface CatalogoEnLinea {
      * ninguno que coincida.
      */
     suspend fun artista(nombre: String): ArtistaEnLinea?
+    /** Solo álbumes, EP y sencillos. En [buscar], el que mejor encaja va aparte y salen pocos más. */
+    suspend fun buscarAlbumes(consulta: String): List<AlbumEnLinea>
     /** Un disco (por el id de [AlbumEnLinea]) con sus canciones, o null si no existe. */
     suspend fun disco(id: String): DiscoEnLinea?
     /** Todos los discos de una sección que tiene más de los que se ven. */

@@ -812,13 +812,20 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 }
                             }
                             is Destino.Album -> {
-                                val pistas = todas.filter { it.album == d.nombre }.sortedWith(compareBy({ it.pista }, { it.titulo.lowercase() }))
-                                DetalleColeccion(
-                                    titulo = d.nombre, subtitulo = pistas.firstOrNull()?.artista ?: "", canciones = pistas, rep = rep, numerar = true,
-                                    // Los archivos sin etiqueta comparten «Álbum desconocido», que no es un álbum.
-                                    tipoOrigen = TipoOrigen.ALBUM.takeIf { pistas.firstOrNull()?.albumConocido != null },
-                                    alMenu = { abrirOpciones(it) }, enlace = pistas.firstOrNull()?.artistas?.firstOrNull()?.let { a -> "Ver discografía completa" to { abrir(Destino.Artista(a)) } },
-                                )
+                                val pistas = remember(todas, d.nombre) { todas.filter { it.album == d.nombre }.sortedWith(compareBy({ it.pista }, { it.titulo.lowercase() })) }
+                                // Los archivos sin etiqueta comparten «Álbum desconocido», que no es un álbum.
+                                val esAlbum = pistas.firstOrNull()?.albumConocido != null
+                                // Ignis Tube: también las pistas del disco que no tienes, de YouTube Music.
+                                val completo = dev.arranque.musica.tube.rememberAlbumCompleto(d.nombre.takeIf { esAlbum }, pistas)
+                                val faltan = completo.size - pistas.size
+                                androidx.compose.runtime.CompositionLocalProvider(LocalPortadaDelDisco provides pistas.firstOrNull()?.uri) {
+                                    DetalleColeccion(
+                                        titulo = d.nombre, subtitulo = pistas.firstOrNull()?.artista ?: "", canciones = completo, rep = rep, numerar = true,
+                                        tipoOrigen = TipoOrigen.ALBUM.takeIf { esAlbum }, ficha = pistas,
+                                        extra = if (faltan <= 0) null else { { Text("${pistas.size} en tu biblioteca", color = Paleta.TextoSec, fontSize = 13.sp) } },
+                                        alMenu = { abrirOpciones(it) }, enlace = pistas.firstOrNull()?.artistas?.firstOrNull()?.let { a -> "Ver discografía completa" to { abrir(Destino.Artista(a)) } },
+                                    )
+                                }
                             }
                             is Destino.Artista -> {
                                 val pistas = remember(todas, d.nombre) { todas.filter { it.tieneArtista(d.nombre) }.sortedWith(compareBy({ it.album.lowercase() }, { it.pista })) }
@@ -1267,6 +1274,8 @@ internal fun DetalleColeccion(
     masEnlaces: List<Pair<String, () -> Unit>> = emptyList(),
     /** Qué es esta colección: el reproductor lo enseña arriba («Reproduciendo desde la lista…»). Null = que lo deduzca. */
     tipoOrigen: TipoOrigen? = null,
+    /** De qué canciones salen la portada, el color y el formato (en un álbum incompleto, de las tuyas). */
+    ficha: List<Cancion> = canciones,
 ) {
     val origen = tipoOrigen?.let { OrigenCola(it, titulo) }
     val actual by rep.actualId.collectAsState()
@@ -1275,6 +1284,11 @@ internal fun DetalleColeccion(
     // Ignis Tube: sin conexión (o sin Wi-Fi con «Solo con Wi-Fi»), las de YouTube salen atenuadas: no suenan y se saltan.
     val ytDisponible = dev.arranque.musica.tube.rememberYouTubeDisponible()
     fun atenuar(c: Cancion): Modifier = if (!ytDisponible && c.origen == dev.arranque.musica.domain.Origen.YOUTUBE && dev.arranque.musica.tube.CopiasLocales.indice.de(c) == null) Modifier.alpha(0.38f) else Modifier
+    // «Reproducir» y «Aleatorio» van directos a lo que ahora puede sonar, sin ir saltando las atenuadas.
+    val suenan = remember(cola, ytDisponible, dev.arranque.musica.tube.CopiasLocales.indice) {
+        if (ytDisponible) cola
+        else cola.filter { it.origen != dev.arranque.musica.domain.Origen.YOUTUBE || dev.arranque.musica.tube.CopiasLocales.indice.de(it) != null }.ifEmpty { cola }
+    }
     val columnas = if (androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 5 else 3
     val grupos = remember(canciones, vista) { if (vista.agrupada) agruparVista(canciones, vista) else emptyList() }
     var cerrados by remember(vista) { mutableStateOf(emptySet<String>()) }
@@ -1284,7 +1298,7 @@ internal fun DetalleColeccion(
     val estadoDetalle = androidx.compose.foundation.lazy.rememberLazyListState()
     var altoCabecera by remember { mutableIntStateOf(1) }
     if (escena) {
-        val tono = colorDePortada(canciones.firstOrNull()?.uri)
+        val tono = colorDePortada(ficha.firstOrNull()?.uri)
         val tinte = Color(tono.red * 0.5f, tono.green * 0.5f, tono.blue * 0.5f)
         androidx.compose.runtime.DisposableEffect(Unit) {
             dev.arranque.musica.escena.CabeceraEscena.abrir()
@@ -1301,15 +1315,15 @@ internal fun DetalleColeccion(
     LazyColumn(Modifier.fillMaxSize(), state = estadoDetalle, contentPadding = conInferior(PaddingValues(bottom = 8.dp))) {
         if (escena) item(key = "cabecera-escena") {
             CabeceraDetalleEscena(
-                titulo, subtitulo, canciones, cola, esArtista, portada, extra, debajo, rep, origen,
+                titulo, subtitulo, ficha, canciones.size, cola, suenan, esArtista, portada, extra, debajo, rep, origen,
                 Modifier.onSizeChanged { altoCabecera = it.height.coerceAtLeast(1) },
             ) { estadoDetalle.firstVisibleItemScrollOffset.toFloat() / altoCabecera }
         }
         if (tele) item(key = "cabecera-tele") {
             dev.arranque.musica.tele.CabeceraDetalleTele(
-                titulo, subtitulo, "${cola.size} canciones · ${formatearDuracionLarga(cola.sumOf { it.duracionMs })}", canciones.firstOrNull()?.uri,
-                portada = { if (portada != null) portada() else if (esArtista) FotoArtista(titulo, 200.dp, respaldo = canciones.firstOrNull()?.uri) else Portada(canciones.firstOrNull()?.uri, 200.dp, lado = 600, esquina = if (esEscena) 6.dp else 16.dp) },
-                alReproducir = { if (cola.isNotEmpty()) rep.reproducir(cola, 0, origen) }, alAleatorio = { if (cola.isNotEmpty()) rep.reproducir(mezclar(cola), 0, origen) },
+                titulo, subtitulo, "${cola.size} canciones · ${formatearDuracionLarga(cola.sumOf { it.duracionMs })}", ficha.firstOrNull()?.uri,
+                portada = { if (portada != null) portada() else if (esArtista) FotoArtista(titulo, 200.dp, respaldo = ficha.firstOrNull()?.uri) else Portada(ficha.firstOrNull()?.uri, 200.dp, lado = 600, esquina = if (esEscena) 6.dp else 16.dp) },
+                alReproducir = { if (cola.isNotEmpty()) rep.reproducir(suenan, 0, origen) }, alAleatorio = { if (cola.isNotEmpty()) rep.reproducir(mezclar(suenan), 0, origen) },
                 extra = extra, debajo = debajo,
             )
         }
@@ -1317,20 +1331,20 @@ internal fun DetalleColeccion(
             ConPortadaAlLado(Modifier.fillMaxWidth().padding(16.dp), Alignment.CenterHorizontally, portada = {
                 // La ficha de un artista lleva su foto de perfil, la misma que en el podio de estadísticas.
                 if (portada != null) portada()
-                else if (esArtista) FotoArtista(titulo, 200.dp, respaldo = canciones.firstOrNull()?.uri)
-                else Portada(canciones.firstOrNull()?.uri, 200.dp, lado = 500, esquina = 14.dp)
+                else if (esArtista) FotoArtista(titulo, 200.dp, respaldo = ficha.firstOrNull()?.uri)
+                else Portada(ficha.firstOrNull()?.uri, 200.dp, lado = 500, esquina = 14.dp)
             }) {
                 Text(titulo, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitulo.isNotEmpty()) Text(subtitulo, color = Paleta.Secundario, fontWeight = FontWeight.SemiBold)
                 Text("${cola.size} canciones · ${formatearDuracionLarga(cola.sumOf { it.duracionMs })}", color = Paleta.TextoSec, fontSize = 13.sp)
                 extra?.invoke(this)
-                InsigniasDetalle(canciones)
+                InsigniasDetalle(ficha, canciones.size)
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { if (cola.isNotEmpty()) rep.reproducir(cola, 0, origen) }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) {
+                    Button(onClick = { if (cola.isNotEmpty()) rep.reproducir(suenan, 0, origen) }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) {
                         Icon(Iconos.Reproducir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir", fontWeight = FontWeight.Bold)
                     }
-                    BotonTonal(onClick = { if (cola.isNotEmpty()) rep.reproducir(mezclar(cola), 0, origen) }) {
+                    BotonTonal(onClick = { if (cola.isNotEmpty()) rep.reproducir(mezclar(suenan), 0, origen) }) {
                         Icon(Iconos.Aleatorio, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Aleatorio")
                     }
                 }
@@ -1362,7 +1376,7 @@ internal fun DetalleColeccion(
                     Box(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier) {
                         FilaCancion(
                             c, dev.arranque.musica.tube.CopiasLocales.suena(c, actual), { rep.reproducir(g.canciones, i, origen) }, { abrirMenu(c) }, atenuar(c),
-                            numero = if (vista == VistaCanciones.ALBUM) (if (c.pista > 0) c.pista else i + 1) else null,
+                            numero = if (vista == VistaCanciones.ALBUM) (if (c.pista > 0 && canciones.size == ficha.size) c.pista else i + 1) else null,
                         )
                     }
                 }
@@ -1372,7 +1386,7 @@ internal fun DetalleColeccion(
                 Box(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier) {
                     FilaCancion(
                         c, dev.arranque.musica.tube.CopiasLocales.suena(c, actual), { rep.reproducir(canciones, i, origen) }, { abrirMenu(c) }, atenuar(c),
-                        numero = if (numerar && vista == VistaCanciones.LISTA) (if (c.pista > 0) c.pista else i + 1) else null,
+                        numero = if (numerar && vista == VistaCanciones.LISTA) (if (c.pista > 0 && canciones.size == ficha.size) c.pista else i + 1) else null,
                         compacta = vista == VistaCanciones.COMPACTA,
                     )
                 }
@@ -1397,7 +1411,7 @@ internal fun DetalleColeccion(
 
 /** Formato, canales, año y número de pistas de un disco o una lista. */
 @Composable
-private fun InsigniasDetalle(canciones: List<Cancion>) {
+private fun InsigniasDetalle(canciones: List<Cancion>, pistas: Int) {
     val ctxDetalle = LocalContext.current.applicationContext
     val canales by produceState(0, canciones.firstOrNull()?.id) {
         value = canciones.firstOrNull()?.let { c -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.arranque.musica.data.EtiquetasAudio.canales(ctxDetalle, Uri.parse(c.uri)) } } ?: 0
@@ -1408,7 +1422,7 @@ private fun InsigniasDetalle(canciones: List<Cancion>) {
             Insignia(f)
             when (canales) { 0 -> {}; 1 -> Insignia("MONO"); 2 -> Insignia("ESTÉREO"); else -> Insignia("$canales CANALES") }
             canciones.maxOf { it.anio }.takeIf { it > 0 }?.let { Insignia(it.toString()) }
-            Insignia("${canciones.size} PISTAS")
+            Insignia("$pistas PISTAS")
         }
     }
 }
@@ -1420,7 +1434,7 @@ private fun InsigniasDetalle(canciones: List<Cancion>) {
  */
 @Composable
 private fun CabeceraDetalleEscena(
-    titulo: String, subtitulo: String, canciones: List<Cancion>, cola: List<Cancion>, esArtista: Boolean,
+    titulo: String, subtitulo: String, canciones: List<Cancion>, pistas: Int, cola: List<Cancion>, suenan: List<Cancion>, esArtista: Boolean,
     portada: (@Composable () -> Unit)?, extra: (@Composable ColumnScope.() -> Unit)?, debajo: (@Composable ColumnScope.() -> Unit)?,
     rep: ReproductorViewModel, origen: OrigenCola?, modifier: Modifier, desplazado: () -> Float,
 ) {
@@ -1451,16 +1465,16 @@ private fun CabeceraDetalleEscena(
         if (subtitulo.isNotEmpty()) Text(subtitulo, Modifier.padding(top = 6.dp), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text("${cola.size} canciones · ${formatearDuracionLarga(cola.sumOf { it.duracionMs })}", Modifier.padding(top = 4.dp), color = Paleta.TextoSec, fontSize = 14.sp)
         extra?.invoke(this)
-        InsigniasDetalle(canciones)
+        InsigniasDetalle(canciones, pistas)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!apaisado) Spacer(Modifier.weight(1f))
-            IconButton(onClick = { if (cola.isNotEmpty()) rep.reproducir(mezclar(cola), 0, origen) }) {
+            IconButton(onClick = { if (cola.isNotEmpty()) rep.reproducir(mezclar(suenan), 0, origen) }) {
                 Icon(Iconos.Aleatorio, "Aleatorio", Modifier.size(28.dp), tint = Paleta.Primario)
             }
             Spacer(Modifier.width(8.dp))
             Box(
                 Modifier.size(58.dp).clip(CircleShape).background(Paleta.Primario)
-                    .clickable(onClickLabel = "Reproducir") { if (cola.isNotEmpty()) rep.reproducir(cola, 0, origen) },
+                    .clickable(onClickLabel = "Reproducir") { if (cola.isNotEmpty()) rep.reproducir(suenan, 0, origen) },
                 contentAlignment = Alignment.Center,
             ) { Icon(Iconos.Reproducir, null, Modifier.size(30.dp), tint = Paleta.SobrePrimario) }
         }

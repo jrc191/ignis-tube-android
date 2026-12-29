@@ -13,6 +13,9 @@ Los audios de menos de 30 segundos se omiten, salvo que lo cambies.
 
 Se puede ver por álbumes, artistas, listas y carpetas, y filtrar por formato.
 
+Un álbum del que solo tienes algunas canciones sale completo: las demás son de YouTube Music. Sin conexión se ven en gris, si antes
+abriste el álbum con conexión.
+
 ## Listas y mezclas
 
 - Una lista admite archivos tuyos y canciones de YouTube Music.

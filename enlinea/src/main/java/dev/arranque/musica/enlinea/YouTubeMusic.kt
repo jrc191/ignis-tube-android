@@ -26,6 +26,7 @@ object YouTubeMusic : CatalogoEnLinea, ResolutorAudio, VideosEnLinea {
     private val cliente by lazy { ClienteYouTube { politica } }
 
     override suspend fun buscar(consulta: String): ResultadosEnLinea = cliente.buscar(consulta)
+    override suspend fun buscarAlbumes(consulta: String): List<AlbumEnLinea> = cliente.buscarAlbumes(consulta)
     override suspend fun sugerencias(texto: String): List<String> = cliente.sugerencias(texto)
     override suspend fun radio(videoId: String): List<Cancion> = cliente.radio(videoId)
     override suspend fun artista(nombre: String): ArtistaEnLinea? = cliente.artista(nombre)

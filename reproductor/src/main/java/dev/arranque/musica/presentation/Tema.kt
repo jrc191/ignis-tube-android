@@ -483,9 +483,13 @@ object CachePortadas {
     }
 }
 
+/** Dentro de un álbum tuyo: su portada, que vale también para las pistas de YouTube Music (y sale sin conexión). */
+val LocalPortadaDelDisco = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
 @Composable
-fun Portada(uri: String?, tamano: Dp, modifier: Modifier = Modifier, lado: Int = 256, esquina: Dp = if (esEscena) 4.dp else 10.dp) {
+fun Portada(uriCancion: String?, tamano: Dp, modifier: Modifier = Modifier, lado: Int = 256, esquina: Dp = if (esEscena) 4.dp else 10.dp) {
     val ctx = LocalContext.current.applicationContext
+    val uri = LocalPortadaDelDisco.current?.takeIf { uriCancion?.startsWith(dev.arranque.musica.domain.UriEnLinea.ESQUEMA) == true } ?: uriCancion
     val inicial = remember(uri, lado) { uri?.let { CachePortadas.enMemoria(it, lado) } }
     val ronda = CachePortadas.ronda.intValue
     val bmp by produceState(inicial, uri, lado, ronda) {

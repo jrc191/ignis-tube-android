@@ -280,6 +280,11 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
 
     private fun albumDe(a: AlbumItem) = AlbumEnLinea(a.id, a.title, a.year, a.thumbnail?.let(::ampliar), a.artists.joinToString(", ") { it.name })
 
+    override suspend fun buscarAlbumes(consulta: String): List<AlbumEnLinea> {
+        comprobarRed()
+        return tube.searchPage(consulta, SearchFilter.ALBUMS).items.filterIsInstance<AlbumItem>().distinctBy { it.id }.map(::albumDe)
+    }
+
     override suspend fun disco(id: String): DiscoEnLinea? {
         comprobarRed()
         val p = tube.albumPage(id) ?: return null

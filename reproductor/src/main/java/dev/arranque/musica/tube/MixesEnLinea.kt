@@ -184,13 +184,13 @@ object MixesEnLinea {
 
     private fun textos(a: JSONArray): List<String> = (0 until a.length()).map(a::getString)
 
-    private fun aJson(l: List<Cancion>) = JSONArray().apply {
+    internal fun aJson(l: List<Cancion>) = JSONArray().apply {
         for (c in l) UriEnLinea.videoId(c.uri)?.let { id ->
             put(JSONObject().put("id", id).put("titulo", c.titulo).put("artista", c.artista).put("album", c.album).put("ms", c.duracionMs))
         }
     }
 
-    private fun deJson(a: JSONArray): List<Cancion> = (0 until a.length()).map { i ->
+    internal fun deJson(a: JSONArray): List<Cancion> = (0 until a.length()).map { i ->
         val o = a.getJSONObject(i)
         cancionEnLinea(o.getString("id"), o.getString("titulo"), listOf(o.getString("artista")), o.getString("album"), o.getLong("ms"))
     }

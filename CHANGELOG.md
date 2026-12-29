@@ -20,6 +20,8 @@ lo anterior está en su CHANGELOG.
   (recorta arriba y abajo) y verlo sin recortar, con los bordes fundidos con la portada desenfocada. Se recuerda.
 - **Ampliar la tarjeta antes de compartir**: se toca y se ve a pantalla completa, con el vídeo en marcha. Se amplía pellizcando y
   con dos toques va al vídeo y vuelve. No cambia lo que se comparte.
+- **Álbumes completos**: al abrir uno de tu biblioteca salen todas sus pistas, las tuyas y las que no tienes, que suenan desde YouTube
+  Music. Sin conexión, o sin Wi-Fi con «Solo con Wi-Fi», las que no tienes se ven en gris. Se guardan al abrir el álbum con conexión.
 - **Elegir qué lleva la tarjeta**: logo y nombre de la app, solo el logo o ninguno, y con o sin el texto «Vídeo musical». Se recuerda.
 
 ### Cambiado
