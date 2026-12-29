@@ -40,9 +40,9 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
-- **Canciones de YouTube Music que se quedaban en 0:00**: YouTube rechaza al azar algunas peticiones, y la app repetía por la misma
-  conexión o daba por bueno el rechazo durante un minuto. Ahora insiste con otra conexión, también con los videoclips; si aun así
-  no suena, se avisa y se pasa a la siguiente.
+- **Canciones de YouTube Music que se quedaban en 0:00**: YouTube rechaza muchas peticiones según cómo le llegan, sobre todo recién
+  abierta la app. Ahora el audio y los videoclips van por una conexión propia que sí acepta, y si la rechaza prueban con otra; si
+  aun así una no suena, se avisa y se pasa a la siguiente.
 - **«Reproduciendo desde…» va centrado de verdad**, en los tres estilos, en vertical y en horizontal, tenga los botones que
   tenga cada lado. En Material y Cristal, y en Escena en horizontal, el temporizador pasa a la izquierda para dejarle sitio.
 - **Videoclips que no salían porque la canción «dura demasiado»**, aunque fuera corta: pasaba con las que YouTube da sin duración,
