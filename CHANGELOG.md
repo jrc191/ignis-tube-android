@@ -31,6 +31,8 @@ lo anterior está en su CHANGELOG.
   lo que suena de YouTube Music, así que salen aunque no tengas archivos. Con ahorro de datos no se pide nada nuevo para ellos.
 - **El mini reproductor se estira hacia donde lo arrastras** y rebota al soltarlo, en los tres estilos. En Cristal, además, una luz
   suave sigue al dedo. Se quita con «Gestos que siguen al dedo», en las animaciones.
+- **La ventana de actualizar, rediseñada** con el aspecto de cada estilo: la versión que tienes y la nueva, cuánto se ha bajado y
+  las novedades. La descarga ya se puede cancelar y, si cierras el instalador sin querer, se abre otra vez sin volver a bajarla.
 
 ### Corregido
 
