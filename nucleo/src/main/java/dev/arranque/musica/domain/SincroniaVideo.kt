@@ -216,6 +216,15 @@ object SincroniaVideo {
         return p.takeIf { duracionVideoMs <= 0 || it < duracionVideoMs - 300 }
     }
 
+    /** Al revés: qué parte de la canción se oye en `videoMs` del vídeo; null si ahí no va con ella (introducción, diálogos…). */
+    fun enCancion(tramos: List<TramoVideo>, videoMs: Long): Long? {
+        tramos.forEachIndexed { i, t ->
+            val p = videoMs - t.desfaseMs
+            if (p >= maxOf(t.desdeMs, 0) && p < (tramos.getOrNull(i + 1)?.desdeMs ?: Long.MAX_VALUE)) return p
+        }
+        return null
+    }
+
     /**
      * Cómo acercar el vídeo a su sitio sin que se note: la velocidad a la que debe ir, o null si está tan lejos que hay que
      * saltar. `errorMs`: cuánto le falta (positivo, va atrasado).

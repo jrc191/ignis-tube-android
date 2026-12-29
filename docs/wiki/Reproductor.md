@@ -90,3 +90,7 @@ El botón de compartir está en el reproductor de los tres estilos y en el menú
 
 - **Verla de cerca**: toca la tarjeta. Se amplía pellizcando, y con dos toques va al vídeo y vuelve. No cambia lo que se comparte.
 - **Qué lleva abajo**: el logo y el nombre de la app, solo el logo o nada, y con o sin el texto «Vídeo musical».
+
+Si la canción tiene **letra sincronizada**, el vídeo la lleva debajo, a su tiempo. Se quita con «Letra». El vídeo va sin sonido: al
+añadir la canción en Instagram con el sticker de música, empieza en el segundo que dice la app para que cuadre. No sale si el
+videoclip lleva otra versión de la canción.

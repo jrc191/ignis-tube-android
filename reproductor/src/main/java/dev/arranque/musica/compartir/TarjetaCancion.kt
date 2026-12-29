@@ -34,8 +34,11 @@ enum class MarcaTarjeta(val etiqueta: String) {
     NINGUNA("Sin logo"),
 }
 
-/** El pie de la tarjeta: la marca de la app y, en la del vídeo, el texto «Vídeo musical». Sin nada, la tarjeta se recoge. */
-data class PieTarjeta(val marca: MarcaTarjeta = MarcaTarjeta.COMPLETA, val rotulo: Boolean = true)
+/**
+ * El pie de la tarjeta: la marca de la app y, en la del vídeo, el texto «Vídeo musical». Sin nada, la tarjeta se recoge.
+ * `letra`: debajo de la del vídeo, los versos que se cantan ([LetraTarjeta]).
+ */
+data class PieTarjeta(val marca: MarcaTarjeta = MarcaTarjeta.COMPLETA, val rotulo: Boolean = true, val letra: Boolean = true)
 
 /** Lo que se pinta en la tarjeta. `imagen` es la miniatura del videoclip; `propia`, la elegida de la galería. */
 class DatosTarjeta(
@@ -84,10 +87,15 @@ object TarjetaCancion {
         c.drawRoundRect(HUECO_VIDEO, 22f, 22f, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) })
     }
 
+    /** Dónde acaba la tarjeta del vídeo: debajo va la letra. */
+    private fun bajoVideo(pie: PieTarjeta) = if (pie.marca != MarcaTarjeta.NINGUNA || pie.rotulo) 1350f else 1264f
+    /** El borde de arriba de la banda de la letra. */
+    fun arribaLetra(pie: PieTarjeta) = bajoVideo(pie) + 44f
+
     private fun pintarVideo(ctx: Context, c: Canvas, d: DatosTarjeta, pie: PieTarjeta) {
         pintarFondo(c, d, FondoTarjeta.DEGRADADO)
         // El hueco del vídeo no se mueve: solo se recoge por abajo.
-        val caja = RectF(80f, 560f, ANCHO - 80f, if (pie.marca != MarcaTarjeta.NINGUNA || pie.rotulo) 1350f else 1264f)
+        val caja = RectF(80f, 560f, ANCHO - 80f, bajoVideo(pie))
         c.drawRoundRect(caja, 52f, 52f, relleno(mezcla(d.color, Color.BLACK, 0.25f)))
         val v = HUECO_VIDEO
         val p = RectF(v.left, v.bottom + 28f, v.left + 120f, v.bottom + 148f)
@@ -132,7 +140,7 @@ object TarjetaCancion {
 
     private fun relleno(color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
 
-    private fun letra(ctx: Context, tam: Float, gruesa: Boolean, color: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    internal fun letra(ctx: Context, tam: Float, gruesa: Boolean, color: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color; textSize = tam
         // Manrope e Inter son fuentes variables: el grosor se pide por su eje.
         typeface = runCatching { ResourcesCompat.getFont(ctx, if (gruesa) dev.arranque.musica.R.font.manrope else dev.arranque.musica.R.font.inter) }.getOrNull() ?: Typeface.SANS_SERIF

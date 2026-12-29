@@ -30,6 +30,9 @@ lo anterior está en su CHANGELOG.
   Va en la copia de seguridad y la tele lo recibe del móvil.
 - **Recuperar la cola anterior**: si pones otra cosa o limpias la cola, se vuelve a la que tenías, por donde iba, con «Recuperar
   anterior» en la propia cola, en el móvil y en la tele. Si la habías preparado a mano, o al limpiarla, sale además «Deshacer».
+- **La letra en el vídeo que se comparte**: la tarjeta «Vídeo musical» lleva debajo los versos a su tiempo, y palabra a palabra si la letra
+  los trae, aunque el videoclip tenga introducción o cortes. Se ve antes de enviar y se quita con «Letra». Dice también en qué segundo de
+  la canción empieza, para poner ahí el sticker de música.
 - **Elegir qué lleva la tarjeta**: logo y nombre de la app, solo el logo o ninguno, y con o sin el texto «Vídeo musical». Se recuerda.
 
 ### Cambiado
