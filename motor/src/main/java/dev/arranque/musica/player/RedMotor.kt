@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
+import dev.arranque.musica.domain.AudioNoDisponible
 import dev.arranque.musica.domain.RedNoPermitida
 import dev.arranque.musica.domain.ReglasRed
 import dev.arranque.musica.domain.UriEnLinea
@@ -22,11 +23,14 @@ internal fun portadaEnLinea(c: dev.arranque.musica.domain.Cancion): android.net.
 /** ¿Viene este error (o alguna de sus causas) de que la red no permite YouTube Music? */
 fun Throwable.esRedNoPermitida(): Boolean = generateSequence(this) { it.cause }.take(10).any { it is RedNoPermitida }
 
+/** ¿Viene este error de que YouTube Music no da la canción? */
+fun Throwable.esAudioNoDisponible(): Boolean = generateSequence(this) { it.cause }.take(10).any { it is AudioNoDisponible }
+
 /** Sin red permitida no se reintenta: así se salta o se pausa enseguida, en lugar de esperar varios segundos. */
 @OptIn(UnstableApi::class)
 private class ErroresConRed : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-        if (info.exception.esRedNoPermitida()) return C.TIME_UNSET
+        if (info.exception.esRedNoPermitida() || info.exception.esAudioNoDisponible()) return C.TIME_UNSET
         // Una de YouTube sin conexión: tampoco se reintenta, para saltarla enseguida (vuelve a sonar con conexión).
         val deYouTube = listOf(info.loadEventInfo.uri, info.loadEventInfo.dataSpec.uri).any { it.toString().startsWith(UriEnLinea.ESQUEMA) }
         if (deYouTube && FuentesEnLinea.politica?.disponible() == false) return C.TIME_UNSET

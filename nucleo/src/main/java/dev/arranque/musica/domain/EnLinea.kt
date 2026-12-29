@@ -166,6 +166,9 @@ class AudioEnLinea(
     override fun toString() = "AudioEnLinea(videoId=$videoId, tamano=$tamano, trozo=$trozo)"
 }
 
+/** YouTube Music no da el audio de esta canción, ni pidiéndolo varias veces: se pasa a la siguiente. */
+class AudioNoDisponible(videoId: String, causa: Throwable? = null) : java.io.IOException("YouTube Music no da el audio de $videoId", causa)
+
 /** Convierte una canción en línea en audio que se puede pedir. `renovar`: el enlace anterior falló, pide otro. */
 interface ResolutorAudio {
     suspend fun resolver(videoId: String, renovar: Boolean = false): AudioEnLinea

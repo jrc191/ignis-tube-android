@@ -197,6 +197,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             if (error.esRedNoPermitida() || (esYouTube(player.currentMediaItem) && FuentesEnLinea.politica?.disponible() == false)) { alFallarRed(); return }
             val sinAltaResolucion = error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED && AltaResolucion.activa
             if (!sinAltaResolucion && volverAYouTube()) return
+            // YouTube Music no la da, y ya se ha insistido: se pasa a la siguiente con un aviso.
+            if (error.esAudioNoDisponible()) { cola.getOrNull(player.currentMediaItemIndex)?.let { saltarSolo(it); return } }
             // Ignis Tube TV: la misma canción desde YouTube Music y, si tampoco, la siguiente.
             if (FuentesEnLinea.respaldo != null) { probarRespaldo(); return }
             // Este aparato no abre la salida en coma flotante: se repite la canción en 16 bits.
