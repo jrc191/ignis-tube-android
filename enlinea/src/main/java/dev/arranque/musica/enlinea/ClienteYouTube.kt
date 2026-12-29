@@ -58,6 +58,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.compression.ContentEncoding
@@ -75,6 +77,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import okhttp3.OkHttpClient
 
 /**
  * YouTube Music sin cuenta, con InnerTubeX: busca canciones y convierte un id de vídeo en el enlace de su audio.
@@ -83,7 +87,10 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea, ResolutorAudio, VideosEnLinea {
     private val json = Json { ignoreUnknownKeys = true }
+    /** Las conexiones con YouTube, para poder soltarlas ([soltarConexiones]). */
+    private val conexiones = OkHttpClient()
     private val http = HttpClient(OkHttp) {
+        engine { preconfigured = conexiones }
         install(ContentNegotiation) { json(json) }
         install(ContentEncoding) {
             gzip(0.9F)
@@ -317,7 +324,11 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         comprobarRed()
         val clave = "$videoId|$calidad"
         if (!renovar) resueltos[clave]?.takeIf { it.vigente(System.currentTimeMillis()) }?.let { return it }
-        val s = extraer(videoId, calidad)
+        val s = try {
+            insistir { marca -> extractor.extract(videoId, pistas, marca, calidad) }
+        } catch (e: StreamResolveException) {
+            throw if (esRechazo(e)) AudioNoDisponible(videoId, e) else e
+        } ?: throw AudioNoDisponible(videoId)
         val audio = AudioEnLinea(
             videoId = videoId,
             url = s.audioUrl,
@@ -333,23 +344,28 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
     }
 
     /**
-     * YouTube rechaza al azar algunas peticiones sin cuenta («no disponible») y acepta la misma un momento después: se
-     * insiste unas cuantas veces antes de darla por perdida.
+     * YouTube rechaza al azar algunas peticiones sin cuenta («no disponible») según la conexión por la que le llegan, y acepta
+     * la misma por otra. Tras un rechazo se sueltan las conexiones y se insiste unas cuantas veces. InnerTubeX recuerda el
+     * rechazo un minuto y contesta sin preguntar: `marca` es distinta en cada intento para que pregunte de verdad.
      */
-    private suspend fun extraer(videoId: String, calidad: AudioQuality): ExtractedStream {
-        var fallo: StreamResolveException? = null
-        repeat(INTENTOS_AUDIO) { i ->
-            if (i > 0) delay(ESPERA_INTENTO_MS)
+    private suspend fun insistir(pedir: suspend (marca: Set<String>) -> ExtractedStream?): ExtractedStream? {
+        var intento = 1
+        while (true) {
             comprobarRed()
             try {
-                extractor.extract(videoId, pistas, audioQuality = calidad)?.let { return it }
+                return pedir(if (intento == 1) emptySet() else setOf("intento-${numeroIntento.incrementAndGet()}"))
             } catch (e: StreamResolveException) {
-                if (e.reason !in rechazos) throw e
-                fallo = e
+                if (!esRechazo(e) || intento++ == INTENTOS) throw e
+                soltarConexiones()
+                delay(ESPERA_INTENTO_MS)
             }
         }
-        throw AudioNoDisponible(videoId, fallo)
     }
+
+    private val numeroIntento = AtomicLong()
+
+    /** Cierra las que no se están usando: la siguiente petición abre otra. */
+    private suspend fun soltarConexiones() = withContext(Dispatchers.IO) { conexiones.connectionPool.evictAll() }
 
     override suspend fun descargarAudio(videoId: String, destino: java.io.File, alta: Boolean) {
         val a = resolver(videoId, renovar = false, calidad = if (alta) AudioQuality.AUTO else AudioQuality.LOW)
@@ -385,29 +401,16 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         return id
     }
 
-    /** Como [extraer]: al vídeo también se le rechazan peticiones al azar. */
-    private suspend fun extraerVideo(videoId: String, altura: Int): ExtractedStream? {
-        var intento = 1
-        while (true) {
-            comprobarRed()
-            try {
-                return extractor.extract(videoId, pistasVideo(altura), audioQuality = AudioQuality.LOW)
-            } catch (e: StreamResolveException) {
-                if (intento++ < INTENTOS_VIDEO && e.reason != StreamResolveException.Reason.AGE_RESTRICTED) {
-                    delay(ESPERA_INTENTO_MS)
-                    continue
-                }
-                // Qué ha respondido cada cliente: sin eso no se sabe por qué falla.
-                val intentos = e.diagnostics?.attempts.orEmpty().filterNot { it.outcome.startsWith("selection:") }.joinToString { "${it.clientName} ${it.outcome}" }
-                throw IOException(listOf(e.reason.name, intentos).filter { it.isNotEmpty() }.joinToString(": "), e)
-            }
-        }
-    }
-
     @OptIn(ExperimentalSabrApi::class)
     override suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, altura: Int, posicion: () -> Long) {
         comprobarRed()
-        val s = extraerVideo(videoId, altura)
+        val s = try {
+            insistir { marca -> extractor.extract(videoId, pistasVideo(altura), marca, AudioQuality.LOW) }
+        } catch (e: StreamResolveException) {
+            // Qué ha respondido cada cliente: sin eso no se sabe por qué falla.
+            val intentos = e.diagnostics?.attempts.orEmpty().filterNot { it.outcome.startsWith("selection:") }.joinToString { "${it.clientName} ${it.outcome}" }
+            throw IOException(listOf(e.reason.name, intentos).filter { it.isNotEmpty() }.joinToString(": "), e)
+        }
         val arranque = s?.sabrVideoBootstrap ?: throw IOException("sin vídeo SABR (${s?.clientName})")
         try {
             SabrVideoStream(httpVideo, arranque, playbackPositionMs = posicion).chunks().collect { t ->
@@ -421,11 +424,17 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
 
     companion object {
         private const val MAX_SUGERENCIAS = 6
-        private const val INTENTOS_AUDIO = 6
-        private const val INTENTOS_VIDEO = 4
-        private const val ESPERA_INTENTO_MS = 250L
-        /** Fallos que pueden ser de esa petición y no de la canción. */
-        private val rechazos = setOf(StreamResolveException.Reason.UNAVAILABLE, StreamResolveException.Reason.NO_PLAYABLE_STREAM)
+        private const val INTENTOS = 8
+        private const val ESPERA_INTENTO_MS = 150L
+        /**
+         * Fallos que pueden ser de esa petición y no de la canción. InnerTubeX llama NETWORK también a que YouTube conteste con
+         * una página que no se entiende (pasa al abrir la app): solo es de la red si lo causó un error de conexión.
+         */
+        private fun esRechazo(e: StreamResolveException): Boolean = when (e.reason) {
+            StreamResolveException.Reason.UNAVAILABLE, StreamResolveException.Reason.NO_PLAYABLE_STREAM -> true
+            StreamResolveException.Reason.NETWORK -> generateSequence(e.cause) { it.cause }.take(10).none { it is IOException }
+            else -> false
+        }
         /** Una canción en la calidad más baja ocupa uno o dos MB. */
         private const val MAX_AUDIO = 16L * 1024 * 1024
         /** Las miniaturas de YouTube Music llevan el tamaño en la URL («=w120-h120…»): se piden más grandes. */

@@ -22,7 +22,7 @@ android {
 }
 
 // La de InnerTubeX va fijada a un commit (como en Metrolist): YouTube cambia a menudo y hay que subirla a mano.
-val innerTubeX = "9470423464f7ed4de400810feb8bb3a42f2b7303"
+val innerTubeX = "96a4731632ef132eee52c8bdfd028c2dd62e194a"
 val ktor = "3.6.2"
 
 dependencies {
