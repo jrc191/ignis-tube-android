@@ -28,7 +28,7 @@ class ServicioMusica : MediaSessionService() {
         // Canal de notificación con nombre en español (el predeterminado de Media3 sale en inglés) e icono de la app.
         setMediaNotificationProvider(
             androidx.media3.session.DefaultMediaNotificationProvider.Builder(this)
-                .setChannelId("reproduccion").setChannelName(dev.arranque.musica.R.string.canal_reproduccion).build()
+                .setChannelId(CANAL).setChannelName(dev.arranque.musica.R.string.canal_reproduccion).build()
                 // Icono propio (la nota de Ignis) en vez del genérico de Media3.
                 .also { it.setSmallIcon(dev.arranque.musica.R.drawable.ic_notificacion) },
         )
@@ -51,6 +51,21 @@ class ServicioMusica : MediaSessionService() {
                 if (customCommand.customAction == VideoParaIsla.ORDEN.customAction) video.alOrden(session, controller, args) else propios.alOrden(customCommand)
             override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean =
                 if (session.isMediaNotificationController(controllerInfo)) false else boton.alPulsar(intent)
+            // «Reproducir» sin nada puesto: la cola guardada aún se está leyendo.
+            @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+            override fun onPlaybackResumption(
+                mediaSession: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean,
+            ): com.google.common.util.concurrent.ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+                val futuro = com.google.common.util.concurrent.SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+                val motor = MotorMusica.obtener(this@ServicioMusica)
+                motor.conLaCola {
+                    val p = motor.player
+                    val puestas = (0 until p.mediaItemCount).map(p::getMediaItemAt)
+                    if (puestas.isEmpty()) futuro.setException(UnsupportedOperationException("No hay ninguna cola guardada"))
+                    else futuro.set(MediaSession.MediaItemsWithStartPosition(puestas, p.currentMediaItemIndex, p.currentPosition))
+                }
+                return futuro
+            }
         }
         sesion = MediaSession.Builder(this, conLetra).setSessionActivity(abrir).setCallback(alPulsar).build().also { propios.enganchar(it) }
         publicarEstiloWidget()
@@ -69,6 +84,36 @@ class ServicioMusica : MediaSessionService() {
 
     override fun onGetSession(controlInfo: MediaSession.ControllerInfo): MediaSession? = sesion
 
+    private val hilo = android.os.Handler(android.os.Looper.getMainLooper())
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.getBooleanExtra(ReceptorAuriculares.EXTRA, false) == true) enPrimerPlano()
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    /**
+     * Arrancado desde los auriculares con la app cerrada: Android da unos segundos para enseñar la notificación y, si no
+     * sale, cierra la app con un error. Sale esta enseguida y la de Media3 ocupa su sitio al empezar la música. Si no
+     * empieza (sin conexión, el archivo ya no está…), se quita.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun enPrimerPlano() {
+        val avisos = getSystemService(android.app.NotificationManager::class.java)
+        avisos.createNotificationChannel(android.app.NotificationChannel(CANAL, getString(dev.arranque.musica.R.string.canal_reproduccion), android.app.NotificationManager.IMPORTANCE_LOW))
+        val aviso = androidx.core.app.NotificationCompat.Builder(this, CANAL)
+            .setSmallIcon(dev.arranque.musica.R.drawable.ic_notificacion).setContentTitle("Siguiendo donde lo dejaste…").setSilent(true).build()
+        androidx.core.app.ServiceCompat.startForeground(
+            this, androidx.media3.session.DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, aviso,
+            if (android.os.Build.VERSION.SDK_INT >= 29) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0,
+        )
+        hilo.postDelayed({
+            if (sesion?.player?.playbackState == androidx.media3.common.Player.STATE_IDLE) {
+                androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }, 8_000)
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         // Si no suena nada, el servicio no tiene motivo para seguir vivo. Con «Parar al quitar la app de recientes»
         // (Ajustes → Sonido), tampoco si suena: se pausa y se cierra.
@@ -83,6 +128,7 @@ class ServicioMusica : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        hilo.removeCallbacksAndMessages(null)
         dev.arranque.musica.widget.ActualizadorWidgets.preferencias(this).unregisterOnSharedPreferenceChangeListener(alCambiarEstilo)
         PlayerConLetra.actual = null
         botones?.soltar()
@@ -95,6 +141,7 @@ class ServicioMusica : MediaSessionService() {
     }
 
     companion object {
+        private const val CANAL = "reproduccion"
         /** Clave del estilo de los widgets en los extras de la sesión (la lee Ignis Island). */
         const val EXTRA_ESTILO_WIDGET = "dev.arranque.musica.ESTILO_WIDGET"
     }

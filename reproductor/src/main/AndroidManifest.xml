@@ -91,6 +91,11 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
+        <!-- «Reproducir» desde los auriculares, el coche o el reloj con la app cerrada (Ajustes → Sonido). -->
+        <receiver android:name=".player.ReceptorAuriculares" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MEDIA_BUTTON" /></intent-filter>
+        </receiver>
+
         <service
             android:name=".player.ServicioMusica"
             android:exported="true"

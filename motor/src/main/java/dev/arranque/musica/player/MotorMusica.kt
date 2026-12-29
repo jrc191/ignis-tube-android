@@ -1,5 +1,6 @@
 package dev.arranque.musica.player
 
+import dev.arranque.musica.data.ColaEnDisco
 import dev.arranque.musica.domain.albumConocido
 import android.content.Context
 import android.net.Uri
@@ -138,6 +139,15 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         .build()
 
     private var cola: List<Cancion> = emptyList()
+        set(v) { field = v; guardarCola() }
+    // La cola guardada va también antes del `init`, que empieza a leerla.
+    private val archivoCola = archivoCola(contexto)
+    private var tareaCola: Job? = null
+    /** Se cumple cuando ya se ha mirado si había una cola guardada (y se ha puesto). */
+    private val colaMirada = kotlinx.coroutines.CompletableDeferred<Unit>()
+    /** La cola se ha puesto al abrir la app y aún no se ha pedido que suene: no se toca la red por ella. */
+    private var sinEstrenar = false
+    private var apuntado: Triple<String, Int, Long>? = null
     private val _avisosRed = MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** Ignis Tube: avisos de canciones de YouTube saltadas o pausadas por «Solo con Wi-Fi». */
     val avisosRed: SharedFlow<String> = _avisosRed
@@ -177,11 +187,9 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             // Solo cuando «Solo con Wi-Fi» lo impide. Sin conexión se salta al fallar de verdad (onPlayerError): preguntar
             // por la red con la pantalla bloqueada puede decir «sin red» aunque la haya.
             ajustarDespertar()
-            if (esYouTube(item) && FuentesEnLinea.politica?.permitida() == false) android.os.Handler(android.os.Looper.getMainLooper()).post { saltarSinRed() }
-            // Ignis Tube: en la última canción se piden parecidas para que la música no se acabe.
-            android.os.Handler(android.os.Looper.getMainLooper()).post { quizaRadio() }
-            // Ignis Tube TV: si ya se sabe que su archivo no llegará, se busca en YouTube Music sin esperar al fallo.
-            android.os.Handler(android.os.Looper.getMainLooper()).post { quizaRespaldoDirecto() }
+            // La cola guardada, recién abierta la app: todo esto se mira cuando se le dé a reproducir.
+            if (sinEstrenar) return
+            mirarLaQueEntra(item)
             // El paso a la canción entrante lo hace la propia mezcla; cualquier otro cambio de canción la corta.
             val esLaEntrante = fase == Fase.MEZCLA && item?.mediaId == idEntrante
             if (!esLaEntrante) {
@@ -197,6 +205,14 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             val guardada = prefs.getLong("pos_$id", 0L)
             if (guardada > 5000) player.seekTo(guardada)
         }
+        private fun mirarLaQueEntra(item: MediaItem?) {
+            val hilo = android.os.Handler(android.os.Looper.getMainLooper())
+            if (esYouTube(item) && FuentesEnLinea.politica?.permitida() == false) hilo.post { saltarSinRed() }
+            // Ignis Tube: en la última canción se piden parecidas para que la música no se acabe.
+            hilo.post { quizaRadio() }
+            // Ignis Tube TV: si ya se sabe que su archivo no llegará, se busca en YouTube Music sin esperar al fallo.
+            hilo.post { quizaRespaldoDirecto() }
+        }
         override fun onPositionDiscontinuity(viejo: Player.PositionInfo, nuevo: Player.PositionInfo, reason: Int) {
             // Buscar dentro de la canción entrante a mitad de mezcla la corta (el salto propio del relevo no cuenta).
             if (reason == Player.DISCONTINUITY_REASON_SEEK && fase == Fase.MEZCLA && SystemClock.elapsedRealtime() - relevoMs > 500) cortarMezcla()
@@ -207,6 +223,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             if (estado == Player.STATE_IDLE || estado == Player.STATE_ENDED) cortarMezcla()
         }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady && sinEstrenar) { sinEstrenar = false; mirarLaQueEntra(player.currentMediaItem); pedirFinesDeSonido() }
             // Si vuelve a sonar la música (notificación, auriculares...), la preescucha se calla.
             if (playWhenReady && _preescucha.value != null) { seguirTrasPreescucha = false; detenerPreescucha() }
             // Pausa y reanudación (también desde la notificación o los auriculares) arrastran a la canción que se va.
@@ -250,6 +267,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         player.skipSilenceEnabled = _audio.value.saltarSilencios
         player.playbackParameters = PlaybackParameters(prefs.getFloat("velocidad", 1f).coerceIn(0.5f, 2f), 1f)
         publicar()
+        ambito.launch { ponerColaGuardada() }
         vigilarSalida()
         // Lo que la app engancha (en el móvil: mini controlador flotante y widgets).
         integraciones?.alCrear(contexto, this, ambito)
@@ -267,6 +285,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             while (true) {
                 delay(5000)
                 if (!player.isPlaying) continue
+                apuntarPosicion()
                 val id = cola.getOrNull(player.currentMediaItemIndex)?.id ?: continue
                 if (id != idRegistrado) { idRegistrado = id; contada = false; msPendientes = 0 }
                 msPendientes += 5000
@@ -283,6 +302,68 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         }
     }
 
+    // ---------- La cola, al cerrarse la app ----------
+
+    /** Guarda la cola un momento después de cambiar (al ordenarla cambia cientos de veces seguidas). */
+    private fun guardarCola() {
+        if (!colaMirada.isCompleted) return
+        tareaCola?.cancel()
+        tareaCola = ambito.launch {
+            delay(400)
+            val copia = if (cola.isEmpty()) null else ColaEnDisco(cola, mezclaAutomatica, colaTocada, HashMap(deYouTube), _colaAnterior.value, deYouTubeAnterior)
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                if (copia == null) { archivoCola.delete(); return@withContext }
+                val salida = try { archivoCola.startWrite() } catch (_: java.io.IOException) { return@withContext }
+                try { salida.write(copia.escribir().toByteArray()); archivoCola.finishWrite(salida) } catch (_: java.io.IOException) { archivoCola.failWrite(salida) }
+            }
+        }
+    }
+
+    /** Apunta por qué canción y por dónde va, si ha cambiado. */
+    private fun apuntarPosicion() {
+        val i = player.currentMediaItemIndex
+        val id = cola.getOrNull(i)?.id ?: return
+        val pos = player.currentPosition.coerceAtLeast(0)
+        apuntado?.let { (deId, deI, dePos) -> if (deId == id && deI == i && kotlin.math.abs(dePos - pos) < 1000) return }
+        apuntado = Triple(id, i, pos)
+        prefs.edit().putString("cola_id", id).putInt("cola_i", i).putLong("cola_pos", pos).apply()
+    }
+
+    /** Al arrancar: la cola que había, en su canción y su punto, parada y sin cargar nada. */
+    private suspend fun ponerColaGuardada() {
+        val g = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            try { ColaEnDisco.leer(archivoCola.readFully().decodeToString()) } catch (_: java.io.IOException) { null }
+        }
+        // Mientras se leía pudo pedirse otra cosa: manda lo que suena (y es lo que hay que guardar).
+        val yaSuena = cola.isNotEmpty()
+        if (g != null && !yaSuena) {
+            val id = prefs.getString("cola_id", null)
+            val apuntada = prefs.getInt("cola_i", 0)
+            val i = if (g.canciones.getOrNull(apuntada)?.id == id) apuntada else g.canciones.indexOfFirst { it.id == id }
+            sinEstrenar = true
+            deYouTube.putAll(g.copias)
+            cola = g.canciones
+            colaTocada = g.tocada
+            _colaAnterior.value = g.anterior
+            deYouTubeAnterior = g.copiasAnterior
+            player.setMediaItems(cola.map(::item), i.coerceAtLeast(0), if (i >= 0) prefs.getLong("cola_pos", 0L) else 0L)
+            fijarMezclaAutomatica(g.mezcla)
+            publicar()
+        }
+        colaMirada.complete(Unit)
+        if (yaSuena) guardarCola()
+    }
+
+    /** Hace algo cuando la cola guardada ya está puesta (al momento, si la app llevaba un rato abierta). Hilo principal. */
+    fun conLaCola(hacer: () -> Unit) { ambito.launch { colaMirada.await(); hacer() } }
+
+    /** Parado y sin cargar: recién puesta la cola guardada, o tras un fallo. */
+    private fun despertar() {
+        if (player.playbackState != Player.STATE_IDLE) return
+        player.prepare()
+        asegurarServicio()
+    }
+
     private var firmaWidget = ""
 
     /** Lo enganchado solo se avisa si cambia algo que se ve (canción, play/pausa), no con cada avance de posición. */
@@ -296,7 +377,10 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
 
     private fun publicar() {
         if (player.isPlaying) saltosSeguidos = 0
-        val dur = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        // Sin cargar aún no se sabe lo que dura: lo que diga su ficha.
+        val dur = player.duration.takeIf { it != C.TIME_UNSET }
+            ?: if (sinEstrenar) cola.getOrNull(player.currentMediaItemIndex)?.duracionMs ?: 0L else 0L
+        if (player.playbackState != Player.STATE_IDLE || sinEstrenar) apuntarPosicion()
         _estado.update {
             it.copy(
                 cola = cola,
@@ -532,7 +616,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         deYouTubeAnterior = HashMap(deYouTube)
     }
 
-    override fun olvidarColaAnterior() { _colaAnterior.value = null; deYouTubeAnterior = emptyMap() }
+    override fun olvidarColaAnterior() { _colaAnterior.value = null; deYouTubeAnterior = emptyMap(); guardarCola() }
 
     override fun recuperarCola() {
         val vuelve = _colaAnterior.value ?: return
@@ -565,6 +649,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     override fun reproducir(canciones: List<Cancion>, indice: Int) {
         val antes = retrato()
         val copiasDeAntes = HashMap(deYouTube)
+        sinEstrenar = false
         cortarMezcla()
         fijarMezclaAutomatica(false)
         // De las que ya tienes en la biblioteca suena tu archivo, vengan de donde vengan.
@@ -591,7 +676,9 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         var cambio = false
         val actualizada = cola.mapIndexed { i, c ->
             val n = porId[c.id]
-            if (n != null && (n.titulo != c.titulo || n.artista != c.artista || n.album != c.album)) {
+            // Otra dirección (la del móvil, en la tele, cambia con la red): también, salvo en la que ya está cargada.
+            val otraUri = n != null && n.uri != c.uri && (i != player.currentMediaItemIndex || player.playbackState == Player.STATE_IDLE)
+            if (n != null && (otraUri || n.titulo != c.titulo || n.artista != c.artista || n.album != c.album)) {
                 cambio = true
                 try { player.replaceMediaItem(i, item(n)) } catch (_: Exception) {}
                 n
@@ -720,10 +807,11 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     override fun saltarA(indice: Int) {
         if (indice !in cola.indices) return
         player.seekTo(indice, 0)
+        despertar()
         player.play()
     }
 
-    override fun alternar() { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_IDLE) player.prepare(); player.play() } }
+    override fun alternar() { if (player.isPlaying) player.pause() else { despertar(); player.play() } }
     override fun siguiente() { player.seekToNextMediaItem() }
     override fun anterior() {
         // Como casi todos los reproductores: pasados 3 s, vuelve al principio de la canción.
@@ -911,6 +999,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     override fun fijarMezclaAutomatica(activa: Boolean) {
         if (activa == mezclaAutomatica) return
         mezclaAutomatica = activa
+        guardarCola()
         recargarTransiciones()
     }
 
@@ -1468,6 +1557,9 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         @Volatile private var instancia: MotorMusica? = null
         /** Lo que la app engancha al motor; se fija al arrancar el proceso (en el móvil, `AppMusica`). */
         @Volatile var integraciones: IntegracionesMotor? = null
+        private fun archivoCola(contexto: Context) = android.util.AtomicFile(java.io.File(contexto.filesDir, "cola.json"))
+        /** Si hay una cola que seguir aunque la app esté cerrada. */
+        fun hayColaGuardada(contexto: Context): Boolean = instancia?.cola?.isNotEmpty() == true || archivoCola(contexto).baseFile.exists()
         /** El motor si ya está creado (los widgets no deben crearlo solo para pintarse). */
         fun existente(): MotorMusica? = instancia
         fun obtener(contexto: Context): MotorMusica =

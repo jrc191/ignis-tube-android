@@ -149,7 +149,8 @@ class ContenedorMusica private constructor(private val contexto: Context) {
         reproductor.transiciones = repo
         reproductor.letras = ::letraLista
         // Lo que suena (cola, mini reproductor, notificación) refleja siempre las etiquetas actuales de la biblioteca.
-        ambito.launch { biblioteca.canciones.collect { reproductor.actualizarCanciones(it) } }
+        // Tras poner la cola guardada, para que también ella se ponga al día.
+        reproductor.conLaCola { ambito.launch { biblioteca.canciones.collect { reproductor.actualizarCanciones(it) } } }
         // Ignis Tube: de las canciones de YouTube que ya están en la biblioteca suena tu archivo.
         ambito.launch { dev.arranque.musica.tube.CopiasLocales.seguir(biblioteca.canciones) }
         // Ignis Tube: las de YouTube que suenan se guardan (sin salir en la biblioteca) para que cuenten en las

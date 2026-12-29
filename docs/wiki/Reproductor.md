@@ -63,9 +63,17 @@ Arriba de la cola están las que tienes guardadas (hasta diez). Al tocar otra, s
 YouTube Music que tuviera. «Nueva» empieza una con la canción que suena, sin cortarla.
 
 **Recuperar anterior** vuelve a la cola que había antes de poner otra cosa o de pulsar «Limpiar», en la misma canción y el mismo
-punto. La que sonaba pasa a ser la anterior, así que se puede ir y volver. Se guarda solo la última, hasta que se cierra la app.
+punto. La que sonaba pasa a ser la anterior, así que se puede ir y volver. Se guarda solo la última.
 Al limpiar la cola, o al sustituir una a la que habías añadido, quitado o movido canciones, sale también un aviso con «Deshacer».
 En la tele se recupera desde la propia cola.
+
+### Al cerrar la app
+
+La cola, la canción y el punto por donde iba se guardan en el móvil o en la tele. Al volver a abrir la app está todo ahí, en pausa.
+
+En el móvil no hace falta abrirla: al darle a reproducir en los **auriculares**, el **coche**, el **reloj** o el **widget**, la
+música sigue donde se quedó. Android manda ese botón a la última app que sonó. Si tu coche la pone solo al conectarse y no quieres,
+se apaga en **Ajustes → Sonido → Seguir con la app cerrada**.
 
 ## Menú ⋮
 

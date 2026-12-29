@@ -710,6 +710,11 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
         item { Seccion("Botón de los auriculares") }
         item {
             Tarjeta {
+                if (!dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
+                    Iconos.Refrescar, "Seguir con la app cerrada",
+                    "Al darle a reproducir en los auriculares, el coche o el reloj, la música sigue donde la dejaste aunque la app esté cerrada. Apágalo si tu coche la pone solo y no quieres",
+                    Ajustes.seguirCerrada, Ajustes::fijarSeguirCerrada,
+                )
                 FilaInterruptor(
                     Iconos.Auriculares, "Varias pulsaciones",
                     "Cuenta las pulsaciones seguidas del botón de los auriculares (con cable o Bluetooth) y hace lo que elijas abajo. Apagado, el botón solo pausa y reanuda",

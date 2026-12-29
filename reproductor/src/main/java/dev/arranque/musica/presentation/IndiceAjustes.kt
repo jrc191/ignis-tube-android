@@ -101,6 +101,7 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.SONIDO, "Velocidad de reproducción", "Muestra «Velocidad» en el menú del reproductor (0,5× a 2×)"),
     AjusteBuscable(PantallaAjuste.SONIDO, "Bucle A-B", "Para repetir un pasaje"),
     AjusteBuscable(PantallaAjuste.SONIDO, "Parar al quitar la app de recientes", "Al deslizar Ignis fuera de la lista de apps recientes, la música se para"),
+    AjusteBuscable(PantallaAjuste.SONIDO, "Seguir con la app cerrada", "Reproducir desde los auriculares, el coche o el reloj. Bluetooth, reanudar") { !dev.arranque.musica.tele.Tele.activa },
     AjusteBuscable(PantallaAjuste.SONIDO, "Varias pulsaciones", "Qué hace el botón de los auriculares al pulsarlo una, dos o tres veces"),
     AjusteBuscable(PantallaAjuste.SONIDO, "Alta resolución", "Los archivos de 24 bits suenan sin bajarlos a 16. Hi-res, sin pérdida, FLAC, ALAC"),
     AjusteBuscable(PantallaAjuste.SONIDO, "USB bit-perfect (experimental)", "Manda el audio sin tocar a un DAC USB") { Build.VERSION.SDK_INT >= 34 },
