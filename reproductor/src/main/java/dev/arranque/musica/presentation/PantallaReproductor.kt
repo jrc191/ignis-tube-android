@@ -1316,14 +1316,17 @@ private fun DialogoBuscarLetra(c: Cancion, rep: ReproductorViewModel, alEscribir
 
 /**
  * Las colas guardadas, en fila: tocar otra la pone a sonar donde se quedó; tocar la activa abre su menú (renombrar,
- * borrar). «Nueva» empieza otra cola con la canción que suena, sin cortarla.
+ * borrar). «Nueva» empieza otra cola con la canción que suena, sin cortarla. «Recuperar anterior» vuelve a la que había
+ * antes de poner otra cosa o de limpiarla.
  */
 @Composable
 private fun SelectorColas(e: EstadoReproductor, rep: ReproductorViewModel) {
     val v = Colas.estado
     var menu by remember { mutableStateOf(false) }
     var renombrando by remember { mutableStateOf(false) }
+    val anterior by rep.colaAnterior.collectAsState()
     LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        anterior?.let { a -> item(key = "anterior") { ChipFiltro("Recuperar anterior · ${a.canciones.size}", false, Iconos.Deshacer) { rep.recuperarCola() } } }
         items(v.colas, key = { it.id }) { cola ->
             val activa = cola.id == v.activa
             val n = if (activa) e.cola.size else cola.ids.size

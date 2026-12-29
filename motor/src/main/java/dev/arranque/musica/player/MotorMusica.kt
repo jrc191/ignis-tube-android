@@ -24,6 +24,7 @@ import dev.arranque.musica.domain.RadioAutomatica
 import dev.arranque.musica.domain.ReglasRed
 import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.ColaAnterior
 import dev.arranque.musica.domain.CurvaFundido
 import dev.arranque.musica.domain.CurvasMezcla
 import dev.arranque.musica.domain.EstadoReproductor
@@ -515,13 +516,63 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         return true
     }
 
+    private val _colaAnterior = MutableStateFlow<ColaAnterior?>(null)
+    override val colaAnterior: StateFlow<ColaAnterior?> = _colaAnterior
+    /** Las de YouTube cuyas copias estaban en la cola anterior. */
+    private var deYouTubeAnterior: Map<String, Cancion> = emptyMap()
+    /** Se añadió, quitó o movió algo en la cola que suena desde que se puso. */
+    private var colaTocada = false
+
+    /** La cola tal como está, para volver a ella. */
+    private fun retrato() = ColaAnterior(cola, player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0), mezclaAutomatica, colaTocada)
+
+    private fun recordarCola(nueva: List<Cancion>) {
+        if (!ColaAnterior.merece(cola, nueva)) return
+        _colaAnterior.value = retrato()
+        deYouTubeAnterior = HashMap(deYouTube)
+    }
+
+    override fun olvidarColaAnterior() { _colaAnterior.value = null; deYouTubeAnterior = emptyMap() }
+
+    override fun recuperarCola() {
+        val vuelve = _colaAnterior.value ?: return
+        val copias = deYouTubeAnterior
+        olvidarColaAnterior()
+        recordarCola(vuelve.canciones)
+        cortarMezcla()
+        val i = player.currentMediaItemIndex
+        val sigue = cola.getOrNull(i)?.id == vuelve.canciones[vuelve.indice].id && player.playbackState != Player.STATE_ENDED
+        cola = vuelve.canciones
+        colaTocada = vuelve.tocada
+        deYouTube.clear(); deYouTube.putAll(copias)
+        if (sigue) {
+            // La misma canción (se limpió la cola, por ejemplo): se cambia lo de alrededor y ella no se corta.
+            if (i + 1 < player.mediaItemCount) player.removeMediaItems(i + 1, player.mediaItemCount)
+            if (i > 0) player.removeMediaItems(0, i)
+            player.addMediaItems(cola.drop(vuelve.indice + 1).map(::item))
+            player.addMediaItems(0, cola.take(vuelve.indice).map(::item))
+        } else {
+            player.setMediaItems(cola.map(::item), vuelve.indice, vuelve.posicionMs)
+            player.prepare()
+        }
+        fijarMezclaAutomatica(vuelve.mezcla)
+        ajustarDespertar()
+        asegurarServicio()
+        _estado.update { it.copy(error = null) }
+        publicar()
+    }
+
     override fun reproducir(canciones: List<Cancion>, indice: Int) {
+        val antes = retrato()
+        val copiasDeAntes = HashMap(deYouTube)
         cortarMezcla()
         fijarMezclaAutomatica(false)
         // De las que ya tienes en la biblioteca suena tu archivo, vengan de donde vengan.
         deYouTube.clear()
         val (lista, desde) = VersionesLocales.cambiar(canciones.take(5000), indice, ::conCopia)
+        if (ColaAnterior.merece(cola, lista)) { _colaAnterior.value = antes; deYouTubeAnterior = copiasDeAntes }
         cola = lista
+        colaTocada = false
         player.setMediaItems(cola.map(::item), desde.coerceIn(0, cola.lastIndex.coerceAtLeast(0)), 0)
         player.prepare()
         player.play()
@@ -554,6 +605,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val suena = conCopia(cancion)
         val pos = if (tras) (player.currentMediaItemIndex + 1).coerceAtMost(cola.size) else cola.size
         cola = cola.toMutableList().apply { add(pos, suena) }
+        colaTocada = true
         player.addMediaItem(pos, item(suena))
         ajustarDespertar()
         publicar()
@@ -562,6 +614,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     override fun quitarDeCola(indice: Int) {
         if (indice !in cola.indices) return
         cola = cola.toMutableList().apply { removeAt(indice) }
+        colaTocada = true
         player.removeMediaItem(indice)
         publicar()
     }
@@ -578,6 +631,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     override fun moverEnCola(desde: Int, hasta: Int) {
         if (desde !in cola.indices || hasta !in cola.indices || desde == hasta) return
         cola = cola.toMutableList().apply { add(hasta, removeAt(desde)) }
+        colaTocada = true
         player.moveMediaItem(desde, hasta)
         publicar()
     }
@@ -585,7 +639,9 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     override fun limpiarCola() {
         val actual = player.currentMediaItemIndex
         if (actual !in cola.indices) return
+        recordarCola(listOf(cola[actual]))
         cola = listOf(cola[actual])
+        colaTocada = false
         if (actual + 1 < player.mediaItemCount) player.removeMediaItems(actual + 1, player.mediaItemCount)
         if (actual > 0) player.removeMediaItems(0, actual)
         publicar()

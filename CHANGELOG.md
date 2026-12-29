@@ -22,6 +22,8 @@ lo anterior está en su CHANGELOG.
   con dos toques va al vídeo y vuelve. No cambia lo que se comparte.
 - **Álbumes completos**: al abrir uno de tu biblioteca salen todas sus pistas, las tuyas y las que no tienes, que suenan desde YouTube
   Music. Sin conexión, o sin Wi-Fi con «Solo con Wi-Fi», las que no tienes se ven en gris. Se guardan al abrir el álbum con conexión.
+- **Recuperar la cola anterior**: si pones otra cosa o limpias la cola, se vuelve a la que tenías, por donde iba, con «Recuperar
+  anterior» en la propia cola, en el móvil y en la tele. Si la habías preparado a mano, o al limpiarla, sale además «Deshacer».
 - **Elegir qué lleva la tarjeta**: logo y nombre de la app, solo el logo o ninguno, y con o sin el texto «Vídeo musical». Se recuerda.
 
 ### Cambiado

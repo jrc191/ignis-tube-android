@@ -179,6 +179,12 @@ interface ReproductorControl {
     fun moverEnCola(desde: Int, hasta: Int)
     /** Quita de la cola todo salvo la canción actual. */
     fun limpiarCola()
+    /** La cola que había antes de poner otra o de limpiarla; null si no hay ninguna que recuperar. */
+    val colaAnterior: StateFlow<ColaAnterior?>
+    /** Vuelve a la cola anterior, por donde iba (si suena la misma canción, sin cortarla). La de ahora pasa a ser la anterior. */
+    fun recuperarCola()
+    /** Olvida la cola anterior: al cambiar entre las colas guardadas ya no es de la que suena. */
+    fun olvidarColaAnterior()
     /** Descarta el aviso de error y pasa a la siguiente canción. */
     fun saltarError()
     fun saltarA(indice: Int)

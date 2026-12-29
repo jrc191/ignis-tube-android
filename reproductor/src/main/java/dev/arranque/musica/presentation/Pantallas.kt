@@ -363,6 +363,17 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
             ambito.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(texto, duration = SnackbarDuration.Long) }
         }
     }
+    // Una cola preparada a mano que se sustituye, o que se limpia: se puede deshacer. En la tele el mando no llega al
+    // botón del aviso, así que dice dónde está.
+    LaunchedEffect(Unit) {
+        rep.avisosCola.collect { texto ->
+            ambito.launch {
+                snack.currentSnackbarData?.dismiss()
+                if (dev.arranque.musica.tele.Tele.activa) snack.showSnackbar("$texto. Se recupera desde la cola", duration = SnackbarDuration.Long)
+                else if (snack.showSnackbar(texto, "Deshacer", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) rep.recuperarCola()
+            }
+        }
+    }
     LaunchedEffect(ciclo) { ciclo.repeatOnLifecycle(Lifecycle.State.RESUMED) { notifOk = permitido() } }
     val pedirNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         notifOk = ok

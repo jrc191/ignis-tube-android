@@ -57,6 +57,16 @@ Con el vídeo de fondo, el botón junto al temporizador cambia entre **llenar la
   <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/horizontal-transparente-escena.webp" width="400" alt="Controles transparentes">
 </p>
 
+## Cola
+
+Arriba de la cola están las que tienes guardadas (hasta diez). Al tocar otra, sigue donde la dejaste, también con las canciones de
+YouTube Music que tuviera. «Nueva» empieza una con la canción que suena, sin cortarla.
+
+**Recuperar anterior** vuelve a la cola que había antes de poner otra cosa o de pulsar «Limpiar», en la misma canción y el mismo
+punto. La que sonaba pasa a ser la anterior, así que se puede ir y volver. Se guarda solo la última, hasta que se cierra la app.
+Al limpiar la cola, o al sustituir una a la que habías añadido, quitado o movido canciones, sale también un aviso con «Deshacer».
+En la tele se recupera desde la propia cola.
+
 ## Menú ⋮
 
 - Buscar o escribir la letra, sincronizarla y devolverla a su sitio.

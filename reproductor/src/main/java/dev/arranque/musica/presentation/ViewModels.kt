@@ -665,7 +665,37 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     var origenElegido by mutableStateOf<OrigenElegido?>(null)
         private set
 
-    fun reproducir(pedidas: List<Cancion>, pulsada: Int, origen: OrigenCola? = null) {
+    /** El de la cola que se puede recuperar. */
+    private var origenAnterior: OrigenElegido? = null
+    /** La cola que se puede recuperar tras poner otra o limpiarla. */
+    val colaAnterior = c.reproductor.colaAnterior
+    private val _avisosCola = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+    /** Se perdió de vista una cola que se puede recuperar: se avisa con «Deshacer». */
+    val avisosCola: kotlinx.coroutines.flow.SharedFlow<String> = _avisosCola
+
+    /** Hace algo que cambia la cola; si deja una que recuperar, apunta de dónde salía y avisa si se había preparado a mano. */
+    private inline fun cambiandoCola(aviso: String, siempre: Boolean = false, hacer: () -> Unit) {
+        val antes = colaAnterior.value
+        val origen = origenElegido
+        hacer()
+        val ahora = colaAnterior.value
+        if (ahora == null || ahora === antes) return
+        origenAnterior = origen
+        if (siempre || ahora.tocada) _avisosCola.tryEmit(aviso)
+    }
+
+    fun recuperarCola() {
+        if (colaAnterior.value == null) return
+        val sonaba = estado.value.actual?.id
+        c.reproductor.recuperarCola()
+        origenElegido = origenAnterior.also { origenAnterior = origenElegido }
+        if (estado.value.actual?.id != sonaba) desfaseMs.value = 0
+    }
+
+    fun reproducir(pedidas: List<Cancion>, pulsada: Int, origen: OrigenCola? = null) =
+        cambiandoCola("Cola sustituida") { poner(pedidas, pulsada, origen) }
+
+    private fun poner(pedidas: List<Cancion>, pulsada: Int, origen: OrigenCola? = null) {
         // Con tus copias ya puestas: así también valen para «Reproduciendo desde…» y para lo que se manda a la tele.
         val (lista, indice) = conCopias(pedidas, pulsada)
         origenElegido = origen?.let { OrigenElegido(it, lista) }
@@ -679,7 +709,7 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     fun quitarDeCola(i: Int) = c.reproductor.quitarDeCola(i)
     fun insertarEnCola(i: Int, cancion: Cancion) = c.reproductor.insertarEnCola(i, cancion)
     fun moverEnCola(desde: Int, hasta: Int) = c.reproductor.moverEnCola(desde, hasta)
-    fun limpiarCola() = c.reproductor.limpiarCola()
+    fun limpiarCola() = cambiandoCola("Cola vaciada", siempre = true) { c.reproductor.limpiarCola() }
 
     // ---------- Varias colas ----------
 
@@ -695,7 +725,8 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         if (lista.isEmpty() || !Colas.estado.caben) return
         guardarColaActual()
         Colas.cambiar(Colas.estado.nueva())
-        reproducir(lista, indice)
+        poner(lista, indice)
+        c.reproductor.olvidarColaAnterior()   // la de antes está guardada como otra cola
     }
 
     /** Cola nueva que empieza con la canción que suena, sin cortarla: a partir de ahí se le añade lo que se quiera. */
@@ -706,7 +737,8 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         val pos = e.posicionMs
         guardarColaActual()
         Colas.cambiar(Colas.estado.nueva())
-        reproducir(listOf(actual), 0)
+        poner(listOf(actual), 0)
+        c.reproductor.olvidarColaAnterior()
         buscar(pos)
     }
 
@@ -721,8 +753,9 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
             // Con las de YouTube Music que ya sonaron: las colas guardadas por versiones anteriores solo tienen su id.
             val biblioteca = c.estadisticas.escuchables.first().associateBy { it.id }
             val (canciones, i) = dev.arranque.musica.domain.VariasColas.resolver(destino.actual, biblioteca)
-            if (canciones.isEmpty()) { c.reproductor.limpiarCola(); return@launch }
-            reproducir(canciones, i)
+            if (canciones.isEmpty()) { c.reproductor.limpiarCola(); c.reproductor.olvidarColaAnterior(); return@launch }
+            poner(canciones, i)
+            c.reproductor.olvidarColaAnterior()
             if (canciones[i].id == destino.actual.ids.getOrNull(destino.actual.indice)) buscar(destino.actual.posicionMs)
         }
     }
@@ -816,7 +849,7 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
             try {
                 val orden = c.mezclaDeLista(clave, conCopias(canciones, 0).first) { h, t -> preparandoMezcla.value = h to t }
                 c.reproductor.aleatorio(false)
-                c.reproductor.reproducir(orden, 0)
+                cambiandoCola("Cola sustituida") { c.reproductor.reproducir(orden, 0) }
                 c.reproductor.fijarMezclaAutomatica(true)
             } catch (_: Exception) {
                 mensajeMezcla.value = "No se pudo preparar la mezcla"
