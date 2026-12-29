@@ -42,6 +42,8 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **Las colas guardadas ya no pierden las canciones de YouTube Music** al cambiar de una a otra. Tampoco se vacía la que tenías al
+  empezar una cola nueva con la app recién abierta.
 - **La última palabra ya no se repite al mezclar dos canciones**: para la mezcla, un segundo reproductor retoma el final de la que se
   va, y entraba hasta medio segundo tarde, sobre todo por Bluetooth. Ahora se pone a la par en silencio unos segundos antes,
   comparando lo que suena en cada uno. Además, el volumen de la mezcla cambia de forma continua y no a saltos.

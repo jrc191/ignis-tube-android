@@ -8,11 +8,26 @@ class VariasColasTest {
     private fun c(id: String) = Cancion(id, "u$id", id, "A", "B", 1000, 0, "mp3", "", null)
 
     @Test fun nuevaGuardaLaAnteriorYEmpiezaOtra() {
-        val v = VariasColas().guardarActual(listOf("a", "b"), 1, 3000).nueva()
+        val v = VariasColas().guardarActual(listOf(c("a"), c("b")), 1, 3000).nueva()
         assertEquals(2, v.colas.size)
         assertEquals("Cola 2", v.actual.nombre)
         assertEquals(ColaGuardada(1, "Cola 1", listOf("a", "b"), 1, 3000), v.colas[0])
         assertEquals(1L, v.activar(1).actual.id)
+    }
+
+    /** Al cambiar de cola se perdían las de YouTube Music: no son de la biblioteca. */
+    @Test fun lasDeYouTubeVuelvenAunqueNoHayanSonado() {
+        val yt = cancionEnLinea("abcdefghijk", "En línea", listOf("Quien"), "Disco", 200_000)
+        val cola = VariasColas().guardarActual(listOf(c("a"), yt, c("b"), yt), 2, 3000).actual
+        assertEquals(listOf(yt), cola.enLinea)
+        val (cs, i) = VariasColas.resolver(cola, listOf(c("a"), c("b")).associateBy { it.id })
+        assertEquals(listOf(c("a"), yt, c("b"), yt), cs)
+        assertEquals(2, i)
+    }
+
+    @Test fun resolverConLaQueSonabaRepetida() {
+        val bib = listOf(c("a"), c("b")).associateBy { it.id }
+        assertEquals(2, VariasColas.resolver(ColaGuardada(1, "x", listOf("a", "b", "a"), 2), bib).second)
     }
 
     @Test fun borrarLaActivaPasaALaDeAlLado() {

@@ -686,7 +686,8 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     /** Apunta en la cola activa lo que tiene ahora el reproductor (canciones, la que suena y por dónde va). */
     private fun guardarColaActual() {
         val e = estado.value
-        Colas.cambiar(Colas.estado.guardarActual(e.cola.map { it.id }, e.indice, e.posicionMs))
+        // Con la app recién abierta el reproductor está vacío: no se borra lo que tenía guardado.
+        if (e.cola.isNotEmpty()) Colas.cambiar(Colas.estado.guardarActual(e.cola, e.indice, e.posicionMs))
     }
 
     /** Guarda la cola que suena y empieza otra con estas canciones. */
@@ -717,7 +718,8 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         val destino = Colas.estado.activar(id)
         Colas.cambiar(destino)
         viewModelScope.launch {
-            val biblioteca = c.biblioteca.canciones.first().associateBy { it.id }
+            // Con las de YouTube Music que ya sonaron: las colas guardadas por versiones anteriores solo tienen su id.
+            val biblioteca = c.estadisticas.escuchables.first().associateBy { it.id }
             val (canciones, i) = dev.arranque.musica.domain.VariasColas.resolver(destino.actual, biblioteca)
             if (canciones.isEmpty()) { c.reproductor.limpiarCola(); return@launch }
             reproducir(canciones, i)
