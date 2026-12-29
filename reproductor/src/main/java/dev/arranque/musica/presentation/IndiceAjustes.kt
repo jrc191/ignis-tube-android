@@ -123,6 +123,8 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Resolución del vídeo", "Calidad del videoclip: automática, 480p, 720p o 1080p"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Solo si va al compás", "El videoclip solo se ve sincronizado con la canción; si no encaja, queda la portada"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Ajuste fino del vídeo", "Adelantar o retrasar el videoclip: sincronizar, desfase, labios, auriculares Bluetooth"),
+    AjusteBuscable(PantallaAjuste.YOUTUBE, "Guardar lo que ya ha sonado", "Caché de audio: espacio que ocupa, vaciarla, oír sin conexión, offline"),
+    AjusteBuscable(PantallaAjuste.YOUTUBE, "Bajar por adelantado", "La siguiente canción, para que no se corte: precarga, túneles, metro, cobertura"),
     AjusteBuscable(PantallaAjuste.YOUTUBE, "Radio al acabar la cola", "Cuando suena la última canción, se añaden otras parecidas"),
     AjusteBuscable(PantallaAjuste.NOVEDADES, "Avisar de nuevas versiones", "Actualizaciones de la app: al volver a ella o con una notificación"),
     AjusteBuscable(PantallaAjuste.NOVEDADES, "Comprobar ahora", "Si hay una versión nueva de la app. Actualizar"),

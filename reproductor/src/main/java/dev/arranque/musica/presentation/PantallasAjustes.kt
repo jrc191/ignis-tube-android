@@ -1043,9 +1043,48 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
                 )
             }
         }
+        item { Seccion("Sin conexión") }
+        item {
+            Tarjeta {
+                val guardadas = dev.arranque.musica.tube.rememberGuardadas()
+                val ocupado by androidx.compose.runtime.produceState(0L, guardadas) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.arranque.musica.player.CacheAudio.ocupado() }
+                }
+                Column(Modifier.fillMaxWidth().resaltable("Guardar lo que ya ha sonado").padding(16.dp)) {
+                    Text("Guardar lo que ya ha sonado", fontSize = 15.sp)
+                    Text(
+                        "Las canciones de YouTube Music que oyes enteras vuelven a sonar sin gastar datos y sin conexión. Al llenarse, se borran las que hace más que no suenan",
+                        fontSize = 12.sp, color = Paleta.TextoSec,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dev.arranque.musica.domain.ReglasCache.ESPACIOS.forEach { mb ->
+                            ChipFiltro(if (mb == 0) "No guardar" else if (mb < 1024) "$mb MB" else "${mb / 1024} GB", t.espacioCacheMb == mb) { t.fijarEspacioCache(mb) }
+                        }
+                    }
+                }
+                if (guardadas.isNotEmpty()) FilaAjuste(Iconos.Borrar, "Vaciar", "${guardadas.size} ${if (guardadas.size == 1) "canción" else "canciones"} · ${(ocupado + 524_288) / 1_048_576} MB") {
+                    kotlin.concurrent.thread { dev.arranque.musica.player.CacheAudio.vaciar() }
+                }
+                Column(Modifier.fillMaxWidth().resaltable("Bajar por adelantado").padding(16.dp)) {
+                    Text("Bajar por adelantado", fontSize = 15.sp)
+                    Text(
+                        "Baja enteras la que suena y la siguiente, para que un corte de red no pare la música. Gasta lo mismo, salvo que te saltes la siguiente" +
+                            if (t.ahorroDatos) ". Con «Ahorro de datos» activado no se hace" else "",
+                        fontSize = 12.sp, color = Paleta.TextoSec,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dev.arranque.musica.domain.ModoAdelanto.entries.filter { !t.enTele || it != dev.arranque.musica.domain.ModoAdelanto.CON_WIFI }.forEach { m ->
+                            ChipFiltro(m.etiqueta, t.adelanto == m) { t.fijarAdelanto(m) }
+                        }
+                    }
+                }
+            }
+        }
         item {
             Text(
-                "Si se pierde el Wi-Fi a mitad de una canción de YouTube, suena lo que ya se ha descargado y luego se pausa con un aviso.",
+                "Si se pierde el Wi-Fi a mitad de una canción de YouTube, suena lo que ya se ha descargado y luego se pausa con un aviso. Las que están guardadas enteras suenan siempre.",
                 Modifier.padding(16.dp), fontSize = 12.sp, color = Paleta.TextoSec,
             )
         }

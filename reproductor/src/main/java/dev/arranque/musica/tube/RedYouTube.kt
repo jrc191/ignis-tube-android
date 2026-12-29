@@ -34,6 +34,11 @@ object AjustesTube {
     /** Al acabar la cola sigue sonando música parecida a la última canción de YouTube. */
     var radioAutomatica by mutableStateOf(true); private set
 
+    /** Lo que puede ocupar el audio de YouTube Music ya oído, en MB; 0 = no se guarda. */
+    var espacioCacheMb by mutableIntStateOf(512); private set
+    /** Cuándo se baja entera la que suena y la siguiente (nunca con ahorro de datos). */
+    var adelanto by mutableStateOf(dev.arranque.musica.domain.ModoAdelanto.SIEMPRE); private set
+
     /** Estilo Escena: cuándo va el videoclip detrás del reproductor del móvil (nunca con ahorro de datos). */
     var modoVideo by mutableStateOf(dev.arranque.musica.domain.ModoVideo.CON_WIFI); private set
 
@@ -59,6 +64,9 @@ object AjustesTube {
         ahorroDatos = !enTele && prefs.getBoolean("ahorro_datos", false)
         soloWifi = !enTele && prefs.getBoolean("solo_wifi", false)
         radioAutomatica = prefs.getBoolean("radio_automatica", true)
+        // Las teles van justas de espacio.
+        espacioCacheMb = prefs.getInt("cache_audio_mb", if (enTele) 256 else 512)
+        adelanto = dev.arranque.musica.domain.ModoAdelanto.entries.firstOrNull { it.name == prefs.getString("adelanto", null) } ?: dev.arranque.musica.domain.ModoAdelanto.SIEMPRE
         modoVideo = dev.arranque.musica.domain.ModoVideo.entries.firstOrNull { it.name == prefs.getString("modo_video", null) }
             ?: dev.arranque.musica.domain.ModoVideo.CON_WIFI
         calidadVideo = dev.arranque.musica.domain.CalidadVideo.entries.firstOrNull { it.name == prefs.getString("calidad_video", null) }
@@ -69,6 +77,11 @@ object AjustesTube {
 
     fun fijarAhorroDatos(v: Boolean) { if (enTele) return; ahorroDatos = v; prefs.edit().putBoolean("ahorro_datos", v).apply() }
     fun fijarSoloWifi(v: Boolean) { if (enTele) return; soloWifi = v; prefs.edit().putBoolean("solo_wifi", v).apply() }
+    fun fijarEspacioCache(mb: Int) {
+        espacioCacheMb = mb; prefs.edit().putInt("cache_audio_mb", mb).apply()
+        kotlin.concurrent.thread { dev.arranque.musica.player.CacheAudio.recortar() }
+    }
+    fun fijarAdelanto(v: dev.arranque.musica.domain.ModoAdelanto) { adelanto = v; prefs.edit().putString("adelanto", v.name).apply() }
     fun fijarModoVideo(v: dev.arranque.musica.domain.ModoVideo) { modoVideo = v; prefs.edit().putString("modo_video", v.name).apply() }
     fun fijarCalidadVideo(v: dev.arranque.musica.domain.CalidadVideo) {
         calidadVideo = v
@@ -150,6 +163,12 @@ object RedYouTube {
         RedDelMovil.iniciar(contexto)
         dev.arranque.musica.enlinea.YouTubeMusic.politica = politica
         dev.arranque.musica.player.FuentesEnLinea.politica = politica
+        dev.arranque.musica.player.FuentesEnLinea.adelantar = {
+            dev.arranque.musica.domain.ReglasCache.adelanta(AjustesTube.adelanto, AjustesTube.espacioCacheMb, politica.ahorro, RedDelMovil.actual().dePago)
+        }
+        kotlin.concurrent.thread {
+            dev.arranque.musica.player.CacheAudio.iniciar(java.io.File(contexto.cacheDir, "audio")) { AjustesTube.espacioCacheMb * 1024L * 1024 }
+        }
         // Portada de la notificación: la miniatura (pequeña con ahorro); con «Solo con Wi-Fi» y sin Wi-Fi, ninguna.
         dev.arranque.musica.player.FuentesEnLinea.radio = { semilla ->
             val id = dev.arranque.musica.domain.UriEnLinea.videoId(semilla.uri)
@@ -168,6 +187,10 @@ fun rememberYouTubeDisponible(): Boolean {
     val red by RedDelMovil.estado.collectAsState()
     return ReglasRed.disponible(AjustesTube.soloWifi, red)
 }
+
+/** Las de YouTube Music guardadas enteras, que suenan también sin conexión; se redibuja si cambian. */
+@Composable
+fun rememberGuardadas(): Set<String> = dev.arranque.musica.player.CacheAudio.guardadas.collectAsState().value
 
 /** Si ahora se puede usar YouTube Music; se redibuja al cambiar la red o el ajuste «Solo con Wi-Fi». */
 @Composable

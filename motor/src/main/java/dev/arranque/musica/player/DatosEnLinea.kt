@@ -46,6 +46,8 @@ object FuentesEnLinea {
     @Volatile var inalcanzable: ((Cancion) -> Boolean)? = null
     /** Tu copia de una canción de YouTube Music, si la tienes en la biblioteca: suena esa. Null = siempre la de YouTube. */
     @Volatile var copiaLocal: ((Cancion) -> Cancion?)? = null
+    /** Si ahora se puede bajar por adelantado lo que viene en la cola. Null = nunca. */
+    @Volatile var adelantar: (() -> Boolean)? = null
     /** Archivos que ya no se pudieron oír (ids): de esas canciones suena la de YouTube. */
     val fallidas: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
@@ -79,6 +81,9 @@ class FabricaDatos(contexto: Context) : DataSource.Factory {
  * [AudioEnLinea.trozo] bytes, porque YouTube corta o frena las descargas largas. Si el enlace ya no vale (403/410) pide
  * otro una vez. Antes de cada petición mira la política de red ([FuentesEnLinea.comprobarRed]). Cualquier otra uri va al
  * [DataSource] normal.
+ *
+ * Lo que llega se guarda en [CacheAudio]: si la canción ya está entera se lee de ahí, sin pedir nada, y si está a medias solo se
+ * pide lo que falta.
  */
 @UnstableApi
 class DatosEnLinea(
@@ -90,6 +95,11 @@ class DatosEnLinea(
     private var uri: Uri? = null
     private var videoId: String? = null
     private var audio: AudioEnLinea? = null
+    /** Se lee de un archivo (local, o la canción entera de la caché): lo hace todo el [DataSource] normal. */
+    private var deArchivo = false
+    private var parcial: CacheAudio.Parcial? = null
+    /** Lo que se está leyendo se va guardando. */
+    internal val seGuarda: Boolean get() = deArchivo || parcial?.cerrado == false
     private var renovado = false
     private var pos = 0L
     /** Bytes que faltan por leer de lo pedido; [C.LENGTH_UNSET] si no se sabe. */
@@ -106,6 +116,7 @@ class DatosEnLinea(
         val id = UriEnLinea.videoId(dataSpec.uri.toString())
         if (id == null) {
             actual = normal
+            deArchivo = true
             val uriTexto = dataSpec.uri.toString()
             val extra = if (uriTexto.startsWith("http")) FuentesEnLinea.cabeceras?.invoke(uriTexto).orEmpty() else emptyMap()
             return normal.open(if (extra.isEmpty()) dataSpec else dataSpec.withAdditionalHeaders(extra))
@@ -114,27 +125,47 @@ class DatosEnLinea(
         videoId = id
         renovado = false
         pos = dataSpec.position
-        val a = resolver(renovar = false)
+        CacheAudio.entera(id)?.let { f ->
+            try {
+                actual = normal
+                return normal.open(dataSpec.buildUpon().setUri(Uri.fromFile(f)).build()).also { deArchivo = true }
+            } catch (_: IOException) {
+                // Android la acaba de borrar: se pide como si no estuviera.
+                normal.close()
+                actual = null
+            }
+        }
+        // Si lo que se pide ya ha llegado, ni siquiera hace falta el enlace.
+        parcial = CacheAudio.parcial(id)?.takeIf { it.seguidos(pos) > 0 }
+        val tamano = parcial?.tamano ?: resolver(renovar = false).tamano
         restante = when {
             dataSpec.length != C.LENGTH_UNSET.toLong() -> dataSpec.length
-            a.tamano != null -> a.tamano!! - pos
+            tamano != null -> tamano - pos
             else -> C.LENGTH_UNSET.toLong()
         }
-        abrirTrozo()
+        if (restante != 0L && (parcial?.seguidos(pos) ?: 0) == 0L) abrirTrozo()
         return restante
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
-        if (audio == null) return checkNotNull(actual).read(buffer, offset, length)
+        if (deArchivo) return checkNotNull(actual).read(buffer, offset, length)
         if (restante == 0L) return C.RESULT_END_OF_INPUT
         if (enTrozo == 0L) {
             actual?.close()
             actual = null
+            val pedidos = if (restante == C.LENGTH_UNSET.toLong()) length else minOf(restante, length.toLong()).toInt()
+            val n = parcial?.leer(pos, buffer, offset, pedidos) ?: 0
+            if (n > 0) {
+                pos += n
+                if (restante != C.LENGTH_UNSET.toLong()) restante -= n
+                return n
+            }
             abrirTrozo()
         }
         val n = checkNotNull(actual).read(buffer, offset, length)
         if (n == C.RESULT_END_OF_INPUT) return n
+        parcial?.escribir(pos, buffer, offset, n)
         pos += n
         enTrozo -= n
         if (restante != C.LENGTH_UNSET.toLong()) restante -= n
@@ -151,6 +182,9 @@ class DatosEnLinea(
         } finally {
             actual = null
             audio = null
+            deArchivo = false
+            parcial = null
+            enTrozo = 0
             uri = null
             videoId = null
         }
@@ -160,7 +194,7 @@ class DatosEnLinea(
     private fun abrirTrozo() {
         FuentesEnLinea.comprobarRed()
         try {
-            abrirTrozoCon(checkNotNull(audio))
+            abrirTrozoCon(audio ?: resolver(renovar = false))
         } catch (e: HttpDataSource.InvalidResponseCodeException) {
             if (renovado || (e.responseCode != 403 && e.responseCode != 410)) throw e
             renovado = true
@@ -169,7 +203,9 @@ class DatosEnLinea(
     }
 
     private fun abrirTrozoCon(a: AudioEnLinea) {
-        val pedidos = restante.takeIf { it != C.LENGTH_UNSET.toLong() }
+        // Hasta donde empiece lo que ya se tiene.
+        val hueco = parcial?.let { it.siguiente(pos) - pos }
+        val pedidos = listOfNotNull(restante.takeIf { it != C.LENGTH_UNSET.toLong() }, hueco).minOrNull()
         // Sin tamaño ni límite no se sabe dónde acaba: se pide de una vez.
         val largo = if (a.tamano == null && pedidos == null) C.LENGTH_UNSET.toLong() else a.finTrozo(pos, pedidos) - pos + 1
         val spec = DataSpec.Builder()
@@ -205,6 +241,10 @@ class DatosEnLinea(
             throw IOException("No se encontró el audio de $id", e)
         }
         audio = a
+        val antes = parcial
+        parcial = CacheAudio.parcial(a)
+        // Ya se había leído un trozo de otro archivo (otra calidad): no se pueden juntar.
+        if (antes != null && antes.tamano != a.tamano) throw IOException("El audio de $id ha cambiado")
         return a
     }
 }

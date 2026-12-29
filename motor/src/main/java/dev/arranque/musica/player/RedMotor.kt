@@ -15,6 +15,7 @@ import dev.arranque.musica.domain.AudioNoDisponible
 import dev.arranque.musica.domain.RedNoPermitida
 import dev.arranque.musica.domain.ReglasRed
 import dev.arranque.musica.domain.UriEnLinea
+import kotlinx.coroutines.ensureActive
 
 /** Portada en línea de una canción `yt://` para la notificación; null si es local o no se sabe. */
 internal fun portadaEnLinea(c: dev.arranque.musica.domain.Cancion): android.net.Uri? =
@@ -36,6 +37,23 @@ private class ErroresConRed : DefaultLoadErrorHandlingPolicy() {
         if (deYouTube && FuentesEnLinea.politica?.disponible() == false) return C.TIME_UNSET
         return super.getRetryDelayMsFor(info)
     }
+}
+
+/** Baja entera a [CacheAudio] el audio de un vídeo (solo lo que falte). False si no se puede guardar. */
+@OptIn(UnstableApi::class)
+internal suspend fun bajarEntera(contexto: Context, videoId: String): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val datos = FabricaDatos(contexto).createDataSource() as DatosEnLinea
+    try {
+        datos.open(androidx.media3.datasource.DataSpec(android.net.Uri.parse(UriEnLinea.de(videoId))))
+        val b = ByteArray(64 * 1024)
+        while (datos.seGuarda) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (datos.read(b, 0, b.size) == C.RESULT_END_OF_INPUT) break
+        }
+    } finally {
+        datos.close()
+    }
+    CacheAudio.tiene(videoId)
 }
 
 /** Fábrica de fuentes de todos los reproductores del motor: archivos, canciones `yt://` y la política de red. */

@@ -1311,11 +1311,15 @@ internal fun DetalleColeccion(
     val vista = Ajustes.vistaCanciones
     // Ignis Tube: sin conexión (o sin Wi-Fi con «Solo con Wi-Fi»), las de YouTube salen atenuadas: no suenan y se saltan.
     val ytDisponible = dev.arranque.musica.tube.rememberYouTubeDisponible()
-    fun atenuar(c: Cancion): Modifier = if (!ytDisponible && c.origen == dev.arranque.musica.domain.Origen.YOUTUBE && dev.arranque.musica.tube.CopiasLocales.indice.de(c) == null) Modifier.alpha(0.38f) else Modifier
+    val guardadas = dev.arranque.musica.tube.rememberGuardadas()
+    /** Suena sin conexión: es tuya, tienes el archivo o ya se había oído entera. */
+    fun suenaSinRed(c: Cancion) = c.origen != dev.arranque.musica.domain.Origen.YOUTUBE || dev.arranque.musica.tube.CopiasLocales.indice.de(c) != null ||
+        dev.arranque.musica.domain.UriEnLinea.videoId(c.uri) in guardadas
+    fun atenuar(c: Cancion): Modifier = if (!ytDisponible && !suenaSinRed(c)) Modifier.alpha(0.38f) else Modifier
     // «Reproducir» y «Aleatorio» van directos a lo que ahora puede sonar, sin ir saltando las atenuadas.
-    val suenan = remember(cola, ytDisponible, dev.arranque.musica.tube.CopiasLocales.indice) {
+    val suenan = remember(cola, ytDisponible, guardadas, dev.arranque.musica.tube.CopiasLocales.indice) {
         if (ytDisponible) cola
-        else cola.filter { it.origen != dev.arranque.musica.domain.Origen.YOUTUBE || dev.arranque.musica.tube.CopiasLocales.indice.de(it) != null }.ifEmpty { cola }
+        else cola.filter(::suenaSinRed).ifEmpty { cola }
     }
     val columnas = if (androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 5 else 3
     val grupos = remember(canciones, vista) { if (vista.agrupada) agruparVista(canciones, vista) else emptyList() }
