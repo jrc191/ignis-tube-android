@@ -5,25 +5,80 @@ import kotlin.math.abs
 /**
  * La copia que ya tienes de una canción de YouTube Music: se oye tu archivo, que suele tener más calidad y no gasta datos.
  * Las tuyas van por título, así que preguntar por una es rápido con miles en la biblioteca. Kotlin puro.
+ *
+ * `elegidas` es lo que has corregido a mano, por el id de la de YouTube Music: el id de tu archivo, o null si quieres que
+ * suene siempre la de YouTube. Manda sobre lo automático, salvo que ese archivo ya no esté.
  */
-class VersionesLocales(locales: List<Cancion> = emptyList()) {
+class VersionesLocales private constructor(private val indice: Indice, val elegidas: Map<String, String?>) {
+    constructor(locales: List<Cancion> = emptyList(), elegidas: Map<String, String?> = emptyMap()) : this(Indice(locales), elegidas)
+
+    /** Las mismas canciones con otras elecciones (sin volver a leer la biblioteca). */
+    fun con(elegidas: Map<String, String?>) = VersionesLocales(indice, elegidas)
+
     private class Copia(val cancion: Cancion, val artistas: Set<String>)
 
-    private val porTitulo = HashMap<String, MutableList<Copia>>()
+    private class Indice(canciones: List<Cancion>) {
+        val locales = canciones.filter { it.origen == Origen.LOCAL }
+        val porId = locales.associateBy { it.id }
+        val porTitulo = HashMap<String, MutableList<Copia>>()
 
-    init {
-        for (c in locales) {
-            if (c.origen != Origen.LOCAL) continue
-            apuntar(c.titulo, Copia(c, claves(c.artistas)))
-            // Archivos sin etiquetas: el título es el nombre del archivo, «Artista - Título».
-            val partes = c.titulo.split(" - ", limit = 2)
-            if (partes.size == 2) apuntar(partes[1], Copia(c, claves(Artistas.separar(partes[0]))))
+        init {
+            for (c in locales) {
+                apuntar(c.titulo, Copia(c, claves(c.artistas)))
+                // Archivos sin etiquetas: el título es el nombre del archivo, «Artista - Título».
+                val partes = c.titulo.split(" - ", limit = 2)
+                if (partes.size == 2) apuntar(partes[1], Copia(c, claves(Artistas.separar(partes[0]))))
+            }
+        }
+
+        private fun apuntar(titulo: String, copia: Copia) {
+            val t = NombresMusica.tituloObra(titulo)
+            if (t.isNotEmpty() && copia.artistas.isNotEmpty()) porTitulo.getOrPut(t) { ArrayList(1) } += copia
         }
     }
 
-    private fun apuntar(titulo: String, copia: Copia) {
-        val t = NombresMusica.tituloObra(titulo)
-        if (t.isNotEmpty() && copia.artistas.isNotEmpty()) porTitulo.getOrPut(t) { ArrayList(1) } += copia
+    /** La tuya que suena en lugar de `enLinea`: la que elegiste o, si no has elegido, la [automatica]. Null = la de YouTube. */
+    fun de(enLinea: Cancion): Cancion? {
+        if (enLinea.id in elegidas) {
+            val id = elegidas[enLinea.id] ?: return null
+            indice.porId[id]?.let { return it }
+        }
+        return automatica(enLinea)
+    }
+
+    /** El vídeo de YouTube Music al que asignaste tu archivo `localId`, o null. */
+    fun videoElegido(localId: String): String? =
+        elegidas.entries.firstOrNull { it.value == localId }?.let { UriEnLinea.videoId(UriEnLinea.ESQUEMA + it.key.removePrefix("yt-")) }
+
+    /**
+     * Las tuyas que podrían ser `enLinea`, para elegir a mano, sin exigir la misma versión ni la misma duración: primero las
+     * del mismo título y artista, luego las de un título que contiene al otro y luego las del mismo título de otro artista.
+     */
+    fun candidatas(enLinea: Cancion, cuantas: Int = 8): List<Cancion> {
+        val titulo = NombresMusica.tituloObra(enLinea.titulo)
+        if (titulo.isEmpty()) return emptyList()
+        val artistas = claves(enLinea.artistas)
+        return indice.locales.mapNotNull { c ->
+            val t = NombresMusica.tituloObra(c.titulo)
+            val suyo = claves(c.artistas).any { it in artistas } || artistas.any { " $it " in " $t " }
+            val puesto = when {
+                t == titulo && suyo -> 0
+                suyo && t.isNotEmpty() && (" $titulo " in " $t " || " $t " in " $titulo ") -> 1
+                t == titulo -> 2
+                else -> return@mapNotNull null
+            }
+            Triple(c, puesto, diferencia(c, enLinea))
+        }.sortedWith(compareBy({ it.second }, { it.third })).take(cuantas).map { it.first }
+    }
+
+    /** Las tuyas que llevan todas las palabras de `texto` en el título, el artista o el álbum. */
+    fun buscar(texto: String, cuantas: Int = 30): List<Cancion> {
+        val palabras = NombresMusica.normalizar(texto).split(' ').filter { it.isNotEmpty() }
+        if (palabras.isEmpty()) return emptyList()
+        return indice.locales.asSequence().filter { c ->
+            val donde = NombresMusica.normalizar("${c.titulo} ${c.album}") + " " + NombresMusica.normalizar(c.artista.replace(',', ' '))
+            palabras.all { it in donde }
+        }.take(cuantas).toList()
     }
 
     /**
@@ -31,9 +86,9 @@ class VersionesLocales(locales: List<Cancion> = emptyList()) {
      * un directo, no), algún artista en común y una duración parecida ([MARGEN_MS]). Si tienes varias, primero las de la
      * misma grabación, luego las que no tienen pérdida y luego la de duración más cercana.
      */
-    fun de(enLinea: Cancion): Cancion? {
-        if (enLinea.origen != Origen.YOUTUBE || porTitulo.isEmpty()) return null
-        val copias = porTitulo[NombresMusica.tituloObra(enLinea.titulo)] ?: return null
+    fun automatica(enLinea: Cancion): Cancion? {
+        if (enLinea.origen != Origen.YOUTUBE) return null
+        val copias = indice.porTitulo[NombresMusica.tituloObra(enLinea.titulo)] ?: return null
         val artistas = claves(enLinea.artistas)
         return copias
             .filter { k -> k.artistas.any { it in artistas } && mismaVersion(k.cancion, enLinea) && diferencia(k.cancion, enLinea) <= MARGEN_MS }

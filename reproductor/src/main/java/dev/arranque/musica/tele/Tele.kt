@@ -187,11 +187,13 @@ object Tele : FuenteRemota {
         }
     }
 
-    override suspend fun despuesDeSincronizar(listas: ListasRepositorio, transiciones: TransicionesRepositorio) {
+    override suspend fun despuesDeSincronizar(listas: ListasRepositorio, transiciones: TransicionesRepositorio, versiones: dev.arranque.musica.domain.VersionesRepositorio) {
         val c = cliente() ?: return
         try {
             withContext(Dispatchers.IO) {
                 for (t in c.transiciones()) t.aDominio()?.let { transiciones.guardar(t.de, t.a, it) }
+                // Null en un móvil con una versión anterior: se deja lo que haya.
+                c.versiones()?.let { l -> versiones.sustituirElegidas(l.associate { it.enLinea to it.cancion }) }
                 copiarListas(c, listas)
             }
         } catch (_: IOException) {

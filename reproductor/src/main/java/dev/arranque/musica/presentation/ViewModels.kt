@@ -94,6 +94,7 @@ class ContenedorMusica private constructor(private val contexto: Context) {
     val estadisticas: EstadisticasRepositorio = repo
     val analisis: dev.arranque.musica.domain.AnalisisRepositorio = repo
     val transiciones: dev.arranque.musica.domain.TransicionesRepositorio = repo
+    val versiones: dev.arranque.musica.domain.VersionesRepositorio = repo
     val ordenarParaMezclar = dev.arranque.musica.domain.OrdenarParaMezclar(reproductor, analisis)
     /** Una tanda de análisis ahora (si la batería no está baja), tras añadir canciones. */
     fun analizarNuevas() = dev.arranque.musica.trabajo.AnalisisBiblioteca.analizarNuevas(contexto)
@@ -153,6 +154,7 @@ class ContenedorMusica private constructor(private val contexto: Context) {
         reproductor.conLaCola { ambito.launch { biblioteca.canciones.collect { reproductor.actualizarCanciones(it) } } }
         // Ignis Tube: de las canciones de YouTube que ya están en la biblioteca suena tu archivo.
         ambito.launch { dev.arranque.musica.tube.CopiasLocales.seguir(biblioteca.canciones) }
+        ambito.launch { dev.arranque.musica.tube.CopiasLocales.seguirElegidas(versiones.elegidas) }
         // Ignis Tube: las de YouTube que suenan se guardan (sin salir en la biblioteca) para que cuenten en las
         // estadísticas: más escuchados, recientes y las radios de Inicio.
         ambito.launch {
@@ -706,6 +708,22 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     }
     private fun conCopias(lista: List<Cancion>, indice: Int) =
         dev.arranque.musica.domain.VersionesLocales.cambiar(lista, indice, dev.arranque.musica.player.FuentesEnLinea::preferirLocal)
+
+    /** La de YouTube Music de la que se puede elegir versión: ella misma, o la que se pidió si suena tu archivo en su lugar. */
+    fun enLineaDe(c: Cancion): Cancion? = if (c.origen == dev.arranque.musica.domain.Origen.YOUTUBE) c else this.c.reproductor.enLineaDe(c.id)
+
+    /** Corrige a mano qué suena al pedir `enLinea`, también en la cola de ahora. */
+    fun elegirVersion(enLinea: Cancion, eleccion: EleccionVersion) {
+        val copias = dev.arranque.musica.tube.CopiasLocales
+        val antes = copias.indice.elegidas
+        val id = (eleccion as? EleccionVersion.Archivo)?.cancion?.id
+        copias.poner(if (eleccion == EleccionVersion.Automatica) antes - enLinea.id else antes + (enLinea.id to id))
+        // Elegido a propósito: se vuelve a probar aunque antes no se pudiera abrir.
+        if (id != null) dev.arranque.musica.player.FuentesEnLinea.fallidas -= id
+        c.reproductor.cambiarVersion(enLinea.id)
+        viewModelScope.launch { if (eleccion == EleccionVersion.Automatica) c.versiones.olvidarEleccion(enLinea.id) else c.versiones.elegir(enLinea.id, id) }
+    }
+
     fun alCola(cancion: Cancion, tras: Boolean) = c.reproductor.anadirALaCola(cancion, tras)
     fun quitarDeCola(i: Int) = c.reproductor.quitarDeCola(i)
     fun insertarEnCola(i: Int, cancion: Cancion) = c.reproductor.insertarEnCola(i, cancion)

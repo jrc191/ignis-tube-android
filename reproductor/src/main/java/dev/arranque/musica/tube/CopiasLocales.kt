@@ -22,8 +22,14 @@ object CopiasLocales {
 
     suspend fun seguir(biblioteca: Flow<List<Cancion>>) {
         FuentesEnLinea.copiaLocal = { indice.de(it) }
-        biblioteca.conflate().map(::VersionesLocales).flowOn(Dispatchers.Default).collect { indice = it }
+        biblioteca.conflate().map { VersionesLocales(it) }.flowOn(Dispatchers.Default).collect { indice = it.con(indice.elegidas) }
     }
+
+    /** Lo corregido a mano. */
+    suspend fun seguirElegidas(elegidas: Flow<Map<String, String?>>) = elegidas.collect { indice = indice.con(it) }
+
+    /** Lo recién elegido vale ya, sin esperar a la base. */
+    fun poner(elegidas: Map<String, String?>) { indice = indice.con(elegidas) }
 
     fun suena(c: Cancion, actual: String?): Boolean = indice.suena(c, actual)
 }

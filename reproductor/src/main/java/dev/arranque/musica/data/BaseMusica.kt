@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Base local de la biblioteca y las listas (no sale del móvil; se sincroniza aparte). */
-class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 21) {
+class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationContext, "musica.db", null, 22) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
@@ -38,6 +38,7 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
         crearMezclas(db)
         crearMezclasMix(db)
         crearDescubrir(db)
+        crearVersiones(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, antigua: Int, nueva: Int) {
@@ -91,6 +92,12 @@ class BaseMusica(contexto: Context) : SQLiteOpenHelper(contexto.applicationConte
         if (antigua < 16) crearMezclasMix(db)
         if (antigua < 19) crearDescubrir(db)
         else if (antigua < 20) db.execSQL("ALTER TABLE estribillos ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
+        if (antigua < 22) crearVersiones(db)
+    }
+
+    /** Qué archivo suena en lugar de una canción de YouTube Music, elegido a mano; `cancion_id` nulo = siempre la de YouTube. */
+    private fun crearVersiones(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS versiones_elegidas(enlinea_id TEXT PRIMARY KEY, cancion_id TEXT)")
     }
 
     /**

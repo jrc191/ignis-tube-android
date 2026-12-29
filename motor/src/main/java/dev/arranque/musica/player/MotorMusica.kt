@@ -600,6 +600,28 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         return true
     }
 
+    override fun enLineaDe(cancionId: String): Cancion? = deYouTube[cancionId]
+
+    override fun cambiarVersion(enLineaId: String) {
+        for (i in cola.indices) {
+            val antes = cola[i]
+            val yt = if (antes.id == enLineaId) antes else deYouTube[antes.id]?.takeIf { it.id == enLineaId } ?: continue
+            val suena = FuentesEnLinea.preferirLocal(yt)
+            if (suena.id == antes.id) continue
+            val esLaActual = i == player.currentMediaItemIndex
+            val pos = if (esLaActual) player.currentPosition else 0L
+            if (esLaActual) cortarMezcla()
+            cola = cola.toMutableList().also { it[i] = suena }
+            if (cola.none { it.id == antes.id }) deYouTube.remove(antes.id)
+            if (suena.id != yt.id) deYouTube[suena.id] = yt
+            player.replaceMediaItem(i, item(suena))
+            // Una versión más corta puede no llegar a ese punto: entonces, desde el principio.
+            if (esLaActual) player.seekTo(i, if (suena.duracionMs in 1..pos) 0 else pos)
+        }
+        ajustarDespertar()
+        publicar()
+    }
+
     private val _colaAnterior = MutableStateFlow<ColaAnterior?>(null)
     override val colaAnterior: StateFlow<ColaAnterior?> = _colaAnterior
     /** Las de YouTube cuyas copias estaban en la cola anterior. */

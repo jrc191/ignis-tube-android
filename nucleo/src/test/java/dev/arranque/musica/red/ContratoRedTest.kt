@@ -57,6 +57,12 @@ class ContratoRedTest {
         assertEquals(Transicion(EstiloTransicion.CORTE, 4), json.decodeFromString(TransicionRed.serializer(), """{"de":"a","a":"b","estilo":"CORTE","segundos":4}""").aDominio())
     }
 
+    @Test fun versionesElegidas() {
+        for (v in listOf(VersionRed("yt-a", "b"), VersionRed("yt-a", null))) {
+            assertEquals(v, json.decodeFromString(VersionRed.serializer(), json.encodeToString(VersionRed.serializer(), v)))
+        }
+    }
+
     @Test fun rutas() {
         assertEquals("/v1/audio/abc", ContratoRed.Rutas.audio("abc"))
         assertEquals("/v1/portada/abc?lado=256", ContratoRed.Rutas.portada("abc", 256))

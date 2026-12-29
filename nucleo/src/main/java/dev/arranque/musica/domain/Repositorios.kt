@@ -120,6 +120,17 @@ interface TransicionesRepositorio {
     suspend fun todas(): Map<Pair<String, String>, Transicion>
 }
 
+/** Qué archivo tuyo suena en lugar de cada canción de YouTube Music, corregido a mano (ver [VersionesLocales]). */
+interface VersionesRepositorio {
+    /** Por el id de la de YouTube Music: el de tu archivo, o null si se quiere siempre la de YouTube. */
+    val elegidas: Flow<Map<String, String?>>
+    suspend fun elegir(enLineaId: String, cancionId: String?)
+    /** Vuelve a lo automático. */
+    suspend fun olvidarEleccion(enLineaId: String)
+    /** Ignis Tube TV: deja justo estas, las del móvil. */
+    suspend fun sustituirElegidas(todas: Map<String, String?>)
+}
+
 /**
  * Mezcla guardada de cada lista (propia o automática): el orden en que suena al reproducirla mezclada. Va aparte del
  * orden de la lista, que no se toca. Las transiciones de cada pareja se guardan en [TransicionesRepositorio].
@@ -179,6 +190,10 @@ interface ReproductorControl {
     fun moverEnCola(desde: Int, hasta: Int)
     /** Quita de la cola todo salvo la canción actual. */
     fun limpiarCola()
+    /** La de YouTube Music en cuyo lugar suena tu archivo `cancionId` en esta cola; null si se pidió el archivo. */
+    fun enLineaDe(cancionId: String): Cancion?
+    /** Ha cambiado qué versión se quiere de la de YouTube Music `enLineaId`: se cambia en la cola, y si es la que suena, sigue por donde iba. */
+    fun cambiarVersion(enLineaId: String)
     /** La cola que había antes de poner otra o de limpiarla; null si no hay ninguna que recuperar. */
     val colaAnterior: StateFlow<ColaAnterior?>
     /** Vuelve a la cola anterior, por donde iba (si suena la misma canción, sin cortarla). La de ahora pasa a ser la anterior. */

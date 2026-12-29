@@ -76,4 +76,35 @@ class VersionesLocalesTest {
         assertEquals(listOf(otra, otra) to 1, cambiar(listOf(otra, otra), 1))
         assertEquals(emptyList<Cancion>() to 0, cambiar(emptyList(), 0))
     }
+
+    @Test fun loElegidoAManoManda() {
+        val enLinea = yt("a", "Luces de Colores", "Omar Courtz", 180_000)
+        // Siempre la de YouTube, aunque tengas una que encaja.
+        assertNull(mias.con(mapOf(enLinea.id to null)).de(enLinea))
+        assertFalse(mias.con(mapOf(enLinea.id to null)).suena(enLinea, "1"))
+        // Un archivo que no se parece en nada.
+        val conOtra = mias.con(mapOf(enLinea.id to "2"))
+        assertEquals("2", conOtra.de(enLinea)?.id)
+        assertEquals("1", conOtra.automatica(enLinea)?.id)
+        // Ese archivo ya no está: otra vez lo automático. Y no afecta a las demás.
+        assertEquals("1", mias.con(mapOf(enLinea.id to "borrado")).de(enLinea)?.id)
+        assertEquals("1", conOtra.de(yt("b", "Luces de Colores", "Omar Courtz", 180_000))?.id)
+        assertEquals("a0000000000", conOtra.videoElegido("2"))
+        assertNull(conOtra.videoElegido("1"))
+    }
+
+    @Test fun candidatasParaElegir() {
+        val v = VersionesLocales(
+            listOf(
+                local("vivo", "Normal (En Vivo)", "Feid", 260_000), local("otro", "Normal", "Otro", 170_000), local("nada", "Distinta", "Feid", 170_000),
+                local("larga", "Normal", "Feid", 400_000), local("nombre", "Feid - Normal", "Artista desconocido", 170_000),
+            ),
+        )
+        val enLinea = yt("a", "NORMAL", "Feid", 171_000)
+        assertEquals("nombre", v.automatica(enLinea)?.id)
+        assertEquals(listOf("larga", "nombre", "vivo", "otro"), v.candidatas(enLinea).map { it.id })
+        assertEquals(listOf("larga"), v.candidatas(enLinea, 1).map { it.id })
+        assertEquals(listOf("vivo"), v.buscar("feid VIVO").map { it.id })
+        assertEquals(emptyList<Cancion>(), v.buscar("  "))
+    }
 }

@@ -333,6 +333,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     var paraListas by remember { mutableStateOf<List<Cancion>?>(null) }
     var info by remember { mutableStateOf<Cancion?>(null) }
     var editando by remember { mutableStateOf<List<Cancion>?>(null) }
+    var eligiendoVersion by remember { mutableStateOf<Cancion?>(null) }
     var dialogoNuevaLista by remember { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
     val pregunta = remember { SnackbarHostState() }
@@ -489,6 +490,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         else -> c.artistas.map { a -> Accion("Ir al artista: $a", Iconos.Persona) { irA(Destino.Artista(a)) } }
     }
     // Canciones de YouTube Music: no están en la biblioteca, así que sin etiquetas, listas ni álbum local.
+    // En la tele no: se elige en el móvil, que tiene los archivos, y ella lo recibe.
+    fun accionVersion(c: Cancion): Accion? = if (tele) null else rep.enLineaDe(c)?.let { yt -> Accion("Elegir la versión que suena…", Iconos.Carpeta) { eligiendoVersion = yt } }
     fun accionesEnLinea(c: Cancion, extra: List<Accion>): List<Accion> = buildList {
         add(Accion("Reproducir a continuación", Iconos.Siguiente) { rep.alCola(c, true) })
         add(Accion("Añadir a la cola", Iconos.ColaMusica) { rep.alCola(c, false) })
@@ -497,6 +500,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         add(Accion("Añadir a listas…", Iconos.ListaMas) { ambito.launch { dev.arranque.musica.tube.guardarEnLinea(ctx, listOf(c)); paraListas = listOf(c) } })
         addAll(accionesArtistas(c))
         addAll(extra)
+        accionVersion(c)?.let(::add)
         add(Accion("Compartir", Iconos.Compartir) { compartiendo = c })
     }
     fun accionesDe(c: Cancion, extra: List<Accion> = emptyList()): List<Accion> = if (c.origen == dev.arranque.musica.domain.Origen.YOUTUBE) accionesEnLinea(c, extra) else buildList {
@@ -508,6 +512,8 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         if (c.albumConocido != null) add(Accion("Ir al álbum", Iconos.Disco) { irA(Destino.Album(c.album)) })
         addAll(accionesArtistas(c))
         addAll(extra)
+        // Suena tu archivo, pero se pidió la de YouTube Music.
+        accionVersion(c)?.let(::add)
         if (!tele) add(Accion("Compartir", Iconos.Compartir) { compartiendo = c })
         add(Accion("Editar etiquetas", Iconos.Editar) { editando = listOf(c) })
         add(Accion("Información del archivo", Iconos.Info) { info = c })
@@ -1023,6 +1029,17 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     opciones?.let { (c, acciones) -> HojaOpciones(c, acciones) { opciones = null } }
     compartiendo?.let { c -> dev.arranque.musica.compartir.HojaCompartir(c, dev.arranque.musica.escena.rememberVideoclip(c)) { compartiendo = null } }
     info?.let { c -> DialogoInfo(c) { info = null } }
+    eligiendoVersion?.let { yt ->
+        DialogoVersion(yt, { eligiendoVersion = null }) { eleccion ->
+            eligiendoVersion = null
+            rep.elegirVersion(yt, eleccion)
+            val queda = dev.arranque.musica.tube.CopiasLocales.indice.de(yt)
+            ambito.launch {
+                snack.currentSnackbarData?.dismiss()
+                snack.showSnackbar(if (queda == null) "«${yt.titulo}» suena desde YouTube Music" else "«${yt.titulo}» suena desde tu archivo «${queda.titulo}»")
+            }
+        }
+    }
     editando?.let { cs ->
         DialogoEtiquetas(
             cs,

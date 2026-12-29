@@ -25,6 +25,9 @@ lo anterior está en su CHANGELOG.
 - **La música sigue donde la dejaste aunque se cierre la app**: al abrirla están la cola, la canción y el punto por donde iba, en pausa,
   en el móvil y en la tele. En el móvil, además, sigue al darle a reproducir en los auriculares, el coche, el reloj o el widget, sin
   abrirla. Se apaga en Ajustes → Sonido → «Seguir con la app cerrada».
+- **Elegir la versión que suena**: si de una canción de YouTube Music suena un archivo tuyo que no es, o no encuentra el que tienes, se
+  corrige en su menú ⋮: otro archivo, siempre la de YouTube o lo automático. Si está sonando, cambia al momento y sigue por donde iba.
+  Va en la copia de seguridad y la tele lo recibe del móvil.
 - **Recuperar la cola anterior**: si pones otra cosa o limpias la cola, se vuelve a la que tenías, por donde iba, con «Recuperar
   anterior» en la propia cola, en el móvil y en la tele. Si la habías preparado a mano, o al limpiarla, sale además «Deshacer».
 - **Elegir qué lleva la tarjeta**: logo y nombre de la app, solo el logo o ninguno, y con o sin el texto «Vídeo musical». Se recuerda.

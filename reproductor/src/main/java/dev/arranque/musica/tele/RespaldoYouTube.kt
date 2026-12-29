@@ -26,6 +26,8 @@ object RespaldoYouTube {
     /** La versión en YouTube Music de `c`, o null (sin red permitida, sin resultados o ninguno es la misma). */
     suspend fun buscar(c: Cancion): Cancion? {
         if (!RedYouTube.politica.permitida()) return null
+        // La que se eligió a mano en el móvil para este archivo.
+        dev.arranque.musica.tube.CopiasLocales.indice.videoElegido(c.id)?.let { id -> return enLineaCon(c, id, c.duracionMs) }
         prefs.getString(c.id, null)?.let { id -> return enLineaCon(c, id, c.duracionMs) }
         val artista = c.artistas.firstOrNull().orEmpty()
         val r = YouTubeMusic.buscar("${c.titulo} $artista".trim())
