@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import dev.arranque.musica.data.AudioJson
 import dev.arranque.musica.domain.AjustesAudio
 import dev.arranque.musica.domain.AlFallarRed
+import dev.arranque.musica.domain.AlineacionRelevo
 import dev.arranque.musica.domain.VersionesLocales
 import dev.arranque.musica.domain.RadioAutomatica
 import dev.arranque.musica.domain.ReglasRed
@@ -64,7 +65,15 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
      * Fundido cruzado. La cola, la sesión multimedia y los widgets siguen siempre en `player`. Para mezclar, un segundo
      * reproductor («saliente») toca el final de la canción que se va mientras `player` ya ha pasado a la siguiente.
      */
-    private enum class Fase { NADA, PREPARADA, RELEVO, MEZCLA }
+    private enum class Fase {
+        NADA,
+        /** El saliente está cargado, parado un poco antes de donde empezará la mezcla. */
+        PREPARADA,
+        /** El saliente toca lo mismo que `player`, en silencio, mientras se pone a la par. */
+        ALINEANDO,
+        RELEVO,
+        MEZCLA,
+    }
     private val procesadorSaliente = ProcesadorAudio()
     private var saliente: ExoPlayer? = null
     private var fase = Fase.NADA
@@ -77,8 +86,14 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private var relevoMs = 0L
     /** Canción en la que la mezcla falló o llegó tarde: hasta que cambie, se usa el fundido simple. */
     private var sinMezclaPara: String? = null
-    /** Lo que tarda el saliente en sonar de verdad: se arranca ese tiempo antes. Se aprende en cada mezcla. */
-    private var adelantoMs = 60L
+    /** Dónde empieza a sonar (en silencio) el saliente. */
+    private var salidaMs = 0L
+    /** Lo que tarda el saliente en sonar de verdad al darle al «play» y tras un salto. Se aprende en cada mezcla. */
+    private var tardaArranque = 100L
+    private var tardaSalto = 100L
+    /** Lo que va por detrás de `player` según la última medida; null mientras no se sabe o se está corrigiendo. */
+    private var retrasoMs: Long? = null
+    private var tareaAlinear: Job? = null
     private var dispositivoFijado: android.media.AudioDeviceInfo? = null
     /** Fin real del sonido por id de canción (-1 = no se pudo saber), y las que ya se han pedido. */
     private val finesSonido = HashMap<String, Long>()
@@ -175,6 +190,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         override fun onPositionDiscontinuity(viejo: Player.PositionInfo, nuevo: Player.PositionInfo, reason: Int) {
             // Buscar dentro de la canción entrante a mitad de mezcla la corta (el salto propio del relevo no cuenta).
             if (reason == Player.DISCONTINUITY_REASON_SEEK && fase == Fase.MEZCLA && SystemClock.elapsedRealtime() - relevoMs > 500) cortarMezcla()
+            // Lo preparado era para otro punto: se vuelve a preparar si aún hay tiempo.
+            if (reason == Player.DISCONTINUITY_REASON_SEEK && (fase == Fase.PREPARADA || fase == Fase.ALINEANDO)) descartarSaliente()
         }
         override fun onPlaybackStateChanged(estado: Int) {
             if (estado == Player.STATE_IDLE || estado == Player.STATE_ENDED) cortarMezcla()
@@ -184,6 +201,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             if (playWhenReady && _preescucha.value != null) { seguirTrasPreescucha = false; detenerPreescucha() }
             // Pausa y reanudación (también desde la notificación o los auriculares) arrastran a la canción que se va.
             if (fase == Fase.RELEVO || fase == Fase.MEZCLA) saliente?.playWhenReady = playWhenReady
+            else if (fase == Fase.ALINEANDO) descartarSaliente()   // al seguir ya no irían a la par: se empieza de nuevo
             // El temporizador «fin de la pista» ya se cumplió: se desactiva solo.
             if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && finPista) {
                 finPista = false
@@ -738,19 +756,23 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         }
         // Con «quitar el silencio del final», la canción acaba donde deja de sonar.
         val dur = finEfectivo(durReal)
-        val pos = player.currentPosition
+        val pos = posicion(player, procesador)
         if (dur < durReal && pos >= dur) { saltarSilencioFinal(durReal); return 100 }
         if (n <= 0 || dur <= 2 * n) {
-            if (fase == Fase.PREPARADA) descartarSaliente()
+            if (fase != Fase.NADA) descartarSaliente()
             if (factorFundido != 1f) { factorFundido = 1f; aplicarVolumen() }
             return if (dur < durReal && dur - pos < 1500) 20 else if (n <= 0) 300 else 100
         }
         // Con un punto de salida elegido en el editor de mezcla, la mezcla empieza ahí (nunca tan tarde que quede a medias).
         val inicio = if (tr != null && tr.conPuntos) minOf(tr.inicioEn(dur), dur - n) else dur - n
         if (puedeMezclar()) {
-            if (fase == Fase.NADA && pos in (inicio - 4000) until inicio) prepararSaliente(inicio)
-            if (fase == Fase.PREPARADA && saliente?.playbackState == Player.STATE_READY && pos >= inicio - adelantoMs) {
-                if (pos < inicio + 300) {
+            // Cambió el punto de la mezcla (otra transición elegida, el silencio del final…).
+            if (fase != Fase.NADA && inicio != inicioMezclaMs) descartarSaliente()
+            if (fase == Fase.NADA && pos in (inicio - PREPARAR_MS) until inicio - ALINEAR_MIN_MS - 500) prepararSaliente(inicio, maxOf(inicio - ALINEAR_MS, pos + 500))
+            if (fase == Fase.PREPARADA && saliente?.playbackState == Player.STATE_READY && pos >= salidaMs - tardaArranque) alinear()
+            if (fase != Fase.NADA && pos >= inicio) {
+                val r = retrasoMs
+                if (fase == Fase.ALINEANDO && r != null && kotlin.math.abs(r) <= AlineacionRelevo.TOLERANCIA_MS && pos < inicio + 300) {
                     val siguiente = cola.getOrNull(player.nextMediaItemIndex)
                     // El tempo se iguala en las transiciones elegidas o automáticas (que empiezan en un compás), no en el
                     // fundido simple de Ajustes, donde los golpes no están cuadrados y no serviría de nada.
@@ -758,11 +780,11 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
                     relevar(n, tr?.curvasEfectivas() ?: EstiloTransicion.FUNDIDO.curvas(), tr?.entradaEn(siguiente?.duracionMs ?: 0L) ?: 0L, factor)
                     return 10
                 }
-                // El saliente llegó tarde: en esta canción se usa el fundido simple antes que empezar la mezcla a medias.
+                // No se consiguió poner a la par: en esta canción se usa el fundido simple, que no repite nada.
                 sinMezclaPara = player.currentMediaItem?.mediaId
                 descartarSaliente()
             }
-        } else if (fase == Fase.PREPARADA) descartarSaliente()
+        } else if (fase != Fase.NADA) descartarSaliente()
         // Fundido simple: entrada al empezar (salvo si la canción ya entró mezclada) y salida al acabar si no hubo mezcla.
         var f = 1f
         val actualId = player.currentMediaItem?.mediaId
@@ -770,7 +792,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (dur - pos < n && (player.hasNextMediaItem() || player.repeatMode == Player.REPEAT_MODE_ALL)) f = minOf(f, CurvaFundido.salida(1f - (dur - pos) / n.toFloat()))
         if (f != factorFundido) { factorFundido = f; aplicarVolumen() }
         // Cerca del punto de mezcla se mira más a menudo para arrancarla en el momento justo.
-        return if (pos >= inicio - 1000 && pos < inicio + 300) 10 else 100
+        return if (pos >= inicio - 1000 && pos < inicio + 300) 10 else if (fase == Fase.PREPARADA) 20 else 100
     }
 
     /** Transición elegida de la canción actual a la siguiente (null = la de Ajustes). Si aún no se ha leído, se pide. */
@@ -898,18 +920,88 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             saliente = s
         }
 
-    /** Carga en el saliente la canción que suena, parada en el punto donde empezará la mezcla. */
-    private fun prepararSaliente(desde: Long) {
+    /** Carga en el saliente la canción que suena, parada en `desde`: un poco antes de `inicio`, donde empezará la mezcla. */
+    private fun prepararSaliente(inicio: Long, desde: Long) {
         val actual = player.currentMediaItem ?: return
         val s = crearSaliente()
         s.playWhenReady = false
         s.volume = 0f
         s.playbackParameters = player.playbackParameters
         procesadorSaliente.fijarNormalizacion(normalizacionDb ?: 0f)
+        // Se escucha ya: para comparar hace falta un rato de sonido de los dos.
+        procesador.escucha.activa = true
+        procesadorSaliente.escucha.activa = true
         s.setMediaItem(actual, desde)
         s.prepare()
-        inicioMezclaMs = desde
+        inicioMezclaMs = inicio
+        salidaMs = desde
+        retrasoMs = null
         fase = Fase.PREPARADA
+    }
+
+    /**
+     * Pone el saliente a tocar en silencio y lo deja clavado con `player` antes de que haga falta. Un reproductor no suena en
+     * cuanto se le pide (por Bluetooth tarda décimas) y en algunos archivos un salto no cae donde dice: si tomara el relevo así,
+     * se oiría repetida la última palabra. Se compara lo que suena de verdad en cada uno y se corrige.
+     */
+    private fun alinear() {
+        val s = saliente ?: return
+        fase = Fase.ALINEANDO
+        retrasoMs = null
+        var ultimoAdelanto = s.currentPosition - posicion(player, procesador)
+        var saltando = false
+        var sinReconocer = 0
+        s.play()
+        tareaAlinear?.cancel()
+        tareaAlinear = ambito.launch {
+            while (fase == Fase.ALINEANDO) {
+                // La salida tarda un poco en dar posiciones fiables.
+                delay(ASENTAR_MS)
+                // Si no se reconoce el sonido (un formato que no se sabe leer), a la tercera valen las posiciones.
+                val r = medirRetraso(s, fiarse = sinReconocer >= 2) ?: run { sinReconocer++; null } ?: continue
+                if (fase != Fase.ALINEANDO) break
+                val paso = AlineacionRelevo.paso(r, ultimoAdelanto)
+                // Muy cerca del relevo ya no da tiempo a corregir y volver a medir.
+                if (paso == AlineacionRelevo.Listo || posicion(player, procesador) > inicioMezclaMs - 2 * ASENTAR_MS) { retrasoMs = r; continue }
+                retrasoMs = null
+                sinReconocer = 0
+                when (paso) {
+                    is AlineacionRelevo.Saltar -> {
+                        if (!saltando) tardaArranque = paso.adelantoMs.coerceIn(0L, AlineacionRelevo.MAX_ADELANTO_MS)
+                        ultimoAdelanto = if (saltando) paso.adelantoMs else tardaSalto
+                        saltando = true
+                        tardaSalto = ultimoAdelanto.coerceIn(0L, AlineacionRelevo.MAX_ADELANTO_MS)
+                        s.seekTo(posicion(player, procesador) + ultimoAdelanto)
+                    }
+                    is AlineacionRelevo.Ajustar -> {
+                        val base = player.playbackParameters
+                        s.playbackParameters = PlaybackParameters(base.speed * paso.velocidad, base.pitch)
+                        delay((paso.duranteMs / base.speed).toLong())
+                        if (fase == Fase.ALINEANDO) s.playbackParameters = base
+                    }
+                    AlineacionRelevo.Listo -> Unit
+                }
+            }
+        }
+    }
+
+    /**
+     * Lo que el saliente va por detrás de `player` (ms): lo que dicen sus posiciones, corregido con lo que mienten según el
+     * sonido de cada uno. Sin corregir si es silencio o si hay que `fiarse`; null si aún no se sabe.
+     */
+    private suspend fun medirRetraso(s: ExoPlayer, fiarse: Boolean): Long? {
+        val medidas = ArrayList<Long>()
+        repeat(5) {
+            if (!s.isPlaying || !player.isPlaying) return null
+            medidas += posicion(player, procesador) - posicion(s, procesadorSaliente)
+            delay(20)
+        }
+        val porPosicion = medidas.sorted()[medidas.size / 2]
+        return when (val m = kotlinx.coroutines.withContext(Dispatchers.Default) { EscuchaPcm.comparar(procesador.escucha, procesadorSaliente.escucha) }) {
+            is EscuchaPcm.Companion.Error -> porPosicion - Math.round(m.ms)
+            EscuchaPcm.Companion.Silencio -> porPosicion
+            EscuchaPcm.Companion.Nada -> porPosicion.takeIf { fiarse }
+        }
     }
 
     /**
@@ -924,15 +1016,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         // Las bandas de graves y filtro van puestas en la que se va desde el principio (en su valor de arranque), para
         // que moverlas luego no chasque.
         aplicarCarriles(procesadorSaliente, curvas, 0f, laQueSale = true)
-        s.volume = 0f
-        s.play()
+        dejarDeEscuchar()
         ambito.launch {
-            var espera = 0
-            while (!s.isPlaying && espera < 500 && fase == Fase.RELEVO) { delay(5); espera += 5 }
-            if (fase != Fase.RELEVO) return@launch
-            if (!s.isPlaying) { sinMezclaPara = player.currentMediaItem?.mediaId; descartarSaliente(); return@launch }
-            // Si el saliente empezó a sonar por detrás de `player`, la próxima vez se arranca antes (y al revés).
-            adelantoMs = (adelantoMs + (player.currentPosition - s.currentPosition) * 7 / 10).coerceIn(0L, 400L)
             // Durante 60 ms los dos tocan lo mismo mientras el saliente sube y `player` baja: el cambio de reproductor no se oye.
             for (i in 1..6) {
                 if (fase != Fase.RELEVO) return@launch
@@ -963,7 +1048,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private fun avanzarMezcla(): Long {
         val s = saliente ?: run { terminarMezcla(); return 100 }
         if (!player.playWhenReady) return 100   // en pausa, todo se queda donde está
-        val t = (s.currentPosition - inicioMezclaMs).toFloat() / duracionMezclaMs
+        val t = (posicion(s, procesadorSaliente) - inicioMezclaMs).toFloat() / duracionMezclaMs
         if (t >= 1f || s.playbackState == Player.STATE_ENDED || s.playbackState == Player.STATE_IDLE) { terminarMezcla(); return 100 }
         val c = curvasMezcla
         val tt = t.coerceAtLeast(0f)
@@ -1034,8 +1119,20 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         }
     }
 
+    /** Por dónde va de verdad un reproductor que está sonando (ver [EscuchaPcm.posicionMs]). */
+    private fun posicion(p: ExoPlayer, proc: ProcesadorAudio): Long = proc.escucha.posicionMs(p.playbackParameters.speed) ?: p.currentPosition
+
+    private fun dejarDeEscuchar() {
+        tareaAlinear?.cancel()
+        tareaAlinear = null
+        retrasoMs = null
+        procesador.escucha.activa = false
+        procesadorSaliente.escucha.activa = false
+    }
+
     /** Para el saliente y suelta sus decodificadores; el reproductor se reutiliza en la próxima mezcla. */
     private fun descartarSaliente() {
+        dejarDeEscuchar()
         saliente?.run { stop(); clearMediaItems(); playbackParameters = PlaybackParameters(velocidadBase(), 1f) }
         quitarCarriles(procesadorSaliente)
         fase = Fase.NADA
@@ -1097,7 +1194,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             val desde = SystemClock.elapsedRealtime()
             fun progreso() { _preescucha.value = ((SystemClock.elapsedRealtime() - desde) / total).coerceIn(0f, 1f) }
             // Hasta el punto de salida solo suena la que se va.
-            while (sa.currentPosition < inicio - adelantoMs && sa.isPlaying) { progreso(); delay(20) }
+            while (sa.currentPosition < inicio - tardaArranque && sa.isPlaying) { progreso(); delay(20) }
             sb.play()
             while (true) {
                 val tt = if (n <= 0) 1f else (sa.currentPosition - inicio).toFloat() / n
@@ -1275,6 +1372,11 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         private const val CORTE_CON_PUNTOS_MS = 120L
         /** Ignis Tube TV: canciones que se saltan solas seguidas antes de parar (todas fallan: sin móvil ni red). */
         private const val MAX_SALTOS_SEGUIDOS = 5
+        /** Antes de la mezcla: cuándo se carga el saliente, cuándo empieza a sonar en silencio y lo mínimo para ponerlo a la par. */
+        private const val PREPARAR_MS = 10_000L
+        private const val ALINEAR_MS = 7_000L
+        private const val ALINEAR_MIN_MS = 1_800L
+        private const val ASENTAR_MS = 800L
         /** Lo que suena de la preescucha antes y después de la mezcla. */
         private const val PREESCUCHA_ANTES_MS = 5000L
         private const val PREESCUCHA_DESPUES_MS = 5000L
