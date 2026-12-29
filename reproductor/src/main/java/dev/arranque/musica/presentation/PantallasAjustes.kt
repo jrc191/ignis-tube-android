@@ -682,6 +682,11 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
                     a.igualarTempo,
                 ) { v -> rep.cambiarAudio { it.copy(igualarTempo = v) } }
                 FilaInterruptor(Iconos.Reloj, "Apagado suave del temporizador", "El último medio minuto baja el volumen en vez de cortar de golpe", a.apagadoSuave) { v -> rep.cambiarAudio { it.copy(apagadoSuave = v) } }
+                // Como en el videoclip: discreto, para buscar el fallo si una transición no suena.
+                val motor = remember { dev.arranque.musica.player.MotorMusica.existente() }
+                motor?.detalleMezcla?.collectAsState()?.value?.let {
+                    Text("Detalle técnico de la última transición: $it", Modifier.padding(horizontal = 16.dp, vertical = 8.dp).alpha(0.7f), fontSize = 11.sp, color = Paleta.TextoSec)
+                }
             }
         }
         item { Seccion("Reproducción") }

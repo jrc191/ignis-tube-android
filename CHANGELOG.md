@@ -43,6 +43,7 @@ lo anterior está en su CHANGELOG.
 - **La última palabra ya no se repite al mezclar dos canciones**: para la mezcla, un segundo reproductor retoma el final de la que se
   va, y entraba hasta medio segundo tarde, sobre todo por Bluetooth. Ahora se pone a la par en silencio unos segundos antes,
   comparando lo que suena en cada uno. Además, el volumen de la mezcla cambia de forma continua y no a saltos.
+  En Ajustes → Transiciones se ve cómo fue la última, por si alguna no suena.
 - **Canciones de YouTube Music que se quedaban en 0:00**: YouTube rechaza muchas peticiones según cómo le llegan, sobre todo recién
   abierta la app. Ahora el audio y los videoclips van por una conexión propia que sí acepta, y si la rechaza prueban con otra; si
   aun así una no suena, se avisa y se pasa a la siguiente.

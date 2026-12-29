@@ -63,11 +63,6 @@ internal class SalidaAltaResolucion(sink: AudioSink, private val cadena: CadenaI
         return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
     }
 
-    override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
-        escucha.desplazamientoUs = outputStreamOffsetUs
-        super.setOutputStreamOffsetUs(outputStreamOffsetUs)
-    }
-
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long = super.getCurrentPositionUs(sourceEnded).also(escucha::posicion)
 
     override fun flush() {

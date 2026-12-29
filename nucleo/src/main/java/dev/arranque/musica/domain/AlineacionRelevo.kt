@@ -10,7 +10,7 @@ import kotlin.math.sqrt
  */
 object AlineacionRelevo {
     /** Por debajo no se distingue. */
-    const val CLAVADO_MS = 8L
+    const val CLAVADO_MS = 12L
     /** Lo más que se admite al llegar el momento: con más se oiría repetido. */
     const val TOLERANCIA_MS = 30L
     /** Hasta aquí se corrige corriendo un poco más o menos; por encima, saltando. */
