@@ -489,7 +489,7 @@ private fun <T> Paginado(
             Column {
                 paginas[p].forEachIndexed { i, e ->
                     val c = cancion(e)
-                    FilaPopular(c, c.id == actual, enBiblioteca(e), { alPulsar(p * Discografia.POR_PAGINA + i) }) { alMenu(c) }
+                    FilaPopular(c, CopiasLocales.suena(c, actual), enBiblioteca(e), { alPulsar(p * Discografia.POR_PAGINA + i) }) { alMenu(c) }
                 }
             }
         }

@@ -1274,7 +1274,7 @@ internal fun DetalleColeccion(
     val vista = Ajustes.vistaCanciones
     // Ignis Tube: sin conexión (o sin Wi-Fi con «Solo con Wi-Fi»), las de YouTube salen atenuadas: no suenan y se saltan.
     val ytDisponible = dev.arranque.musica.tube.rememberYouTubeDisponible()
-    fun atenuar(c: Cancion): Modifier = if (!ytDisponible && c.origen == dev.arranque.musica.domain.Origen.YOUTUBE) Modifier.alpha(0.38f) else Modifier
+    fun atenuar(c: Cancion): Modifier = if (!ytDisponible && c.origen == dev.arranque.musica.domain.Origen.YOUTUBE && dev.arranque.musica.tube.CopiasLocales.indice.de(c) == null) Modifier.alpha(0.38f) else Modifier
     val columnas = if (androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) 5 else 3
     val grupos = remember(canciones, vista) { if (vista.agrupada) agruparVista(canciones, vista) else emptyList() }
     var cerrados by remember(vista) { mutableStateOf(emptySet<String>()) }
@@ -1348,7 +1348,7 @@ internal fun DetalleColeccion(
             vista == VistaCanciones.CUADRICULA -> itemsIndexed(canciones.chunked(columnas), key = { r, _ -> "${vista.name}|fila$r" }, contentType = { _, _ -> "fila-cuadricula" }) { r, fila ->
                 Row(Modifier.then(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier).fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     fila.forEachIndexed { k, c ->
-                        CeldaCancion(Modifier.weight(1f).then(atenuar(c)), c, c.id == actual, { rep.reproducir(canciones, r * columnas + k, origen) }, { abrirMenu(c) })
+                        CeldaCancion(Modifier.weight(1f).then(atenuar(c)), c, dev.arranque.musica.tube.CopiasLocales.suena(c, actual), { rep.reproducir(canciones, r * columnas + k, origen) }, { abrirMenu(c) })
                     }
                     repeat(columnas - fila.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -1361,7 +1361,7 @@ internal fun DetalleColeccion(
                 if (abierto) itemsIndexed(g.canciones, key = { _, c -> "${g.clave}|${c.id}" }, contentType = { _, _ -> "cancion" }) { i, c ->
                     Box(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier) {
                         FilaCancion(
-                            c, c.id == actual, { rep.reproducir(g.canciones, i, origen) }, { abrirMenu(c) }, atenuar(c),
+                            c, dev.arranque.musica.tube.CopiasLocales.suena(c, actual), { rep.reproducir(g.canciones, i, origen) }, { abrirMenu(c) }, atenuar(c),
                             numero = if (vista == VistaCanciones.ALBUM) (if (c.pista > 0) c.pista else i + 1) else null,
                         )
                     }
@@ -1371,7 +1371,7 @@ internal fun DetalleColeccion(
                 // Al cambiar de vista en el detalle, las filas se funden (las claves cambian entre vistas).
                 Box(if (Animacion.VISTAS_CANCIONES.activa) Modifier.animateItem(fadeInSpec = tween(ms(160)), fadeOutSpec = tween(ms(120))) else Modifier) {
                     FilaCancion(
-                        c, c.id == actual, { rep.reproducir(canciones, i, origen) }, { abrirMenu(c) }, atenuar(c),
+                        c, dev.arranque.musica.tube.CopiasLocales.suena(c, actual), { rep.reproducir(canciones, i, origen) }, { abrirMenu(c) }, atenuar(c),
                         numero = if (numerar && vista == VistaCanciones.LISTA) (if (c.pista > 0) c.pista else i + 1) else null,
                         compacta = vista == VistaCanciones.COMPACTA,
                     )

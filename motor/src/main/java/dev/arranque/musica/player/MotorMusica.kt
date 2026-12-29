@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import dev.arranque.musica.data.AudioJson
 import dev.arranque.musica.domain.AjustesAudio
 import dev.arranque.musica.domain.AlFallarRed
+import dev.arranque.musica.domain.VersionesLocales
 import dev.arranque.musica.domain.RadioAutomatica
 import dev.arranque.musica.domain.ReglasRed
 import dev.arranque.musica.domain.UriEnLinea
@@ -194,10 +195,12 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         override fun onPlayerError(error: PlaybackException) {
             // Sin red permitida, o una de YouTube sin conexión: se salta o se pausa con un aviso, no se queda en error.
             if (error.esRedNoPermitida() || (esYouTube(player.currentMediaItem) && FuentesEnLinea.politica?.disponible() == false)) { alFallarRed(); return }
+            val sinAltaResolucion = error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED && AltaResolucion.activa
+            if (!sinAltaResolucion && volverAYouTube()) return
             // Ignis Tube TV: la misma canción desde YouTube Music y, si tampoco, la siguiente.
             if (FuentesEnLinea.respaldo != null) { probarRespaldo(); return }
             // Este aparato no abre la salida en coma flotante: se repite la canción en 16 bits.
-            if (error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED && AltaResolucion.activa) {
+            if (sinAltaResolucion) {
                 AltaResolucion.fallida = true
                 player.prepare()
                 return
@@ -401,7 +404,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private fun quizaRadio() {
         val pedir = FuentesEnLinea.radio ?: return
         if (!RadioAutomatica.toca(true, player.hasNextMediaItem(), player.repeatMode != Player.REPEAT_MODE_OFF)) return
-        val semilla = RadioAutomatica.semilla(cola, player.currentMediaItemIndex) ?: return
+        val semilla = RadioAutomatica.semilla(cola.map { deYouTube[it.id] ?: it }, player.currentMediaItemIndex) ?: return
         if (radioPara == semilla.id) return
         radioPara = semilla.id
         ambito.launch {
@@ -415,7 +418,8 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             }
             // Mientras se pedía pudo cambiar la cola: solo se añade si sigue siendo la última.
             if (player.hasNextMediaItem()) return@launch
-            val nuevas = RadioAutomatica.nuevas(cola, propuestas)
+            // Con tu copia antes de mirar las repetidas: así cuenta también la que ya está en la cola.
+            val nuevas = RadioAutomatica.nuevas(cola, propuestas.map(::conCopia))
             if (nuevas.isEmpty()) return@launch
             cola = cola + nuevas
             player.addMediaItems(nuevas.map(::item))
@@ -458,11 +462,38 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
 
     // ---------- Reproductor ----------
 
+    /** Las de YouTube Music en cuyo lugar suena tu copia, por el id de la copia: siguen dando radio, y suenan si tu archivo falla. */
+    private val deYouTube = HashMap<String, Cancion>()
+
+    private fun conCopia(c: Cancion): Cancion =
+        FuentesEnLinea.preferirLocal(c).also { if (it.id != c.id) deYouTube[it.id] = c }
+
+    /** Tu copia no se puede abrir (se borró, está dañada…): suena la de YouTube Music que se había pedido. False si no la hay. */
+    private fun volverAYouTube(): Boolean {
+        val i = player.currentMediaItemIndex
+        val copia = cola.getOrNull(i) ?: return false
+        val yt = deYouTube.remove(copia.id) ?: return false
+        FuentesEnLinea.fallidas += copia.id
+        if (FuentesEnLinea.politica?.permitida() == false) return false
+        cola = cola.toMutableList().also { it[i] = yt }
+        player.replaceMediaItem(i, item(yt))
+        if (player.currentMediaItemIndex != i) player.seekTo(i, 0)
+        ajustarDespertar()
+        _estado.update { it.copy(error = null) }
+        player.prepare()
+        player.play()
+        publicar()
+        return true
+    }
+
     override fun reproducir(canciones: List<Cancion>, indice: Int) {
         cortarMezcla()
         fijarMezclaAutomatica(false)
-        cola = canciones.take(5000)
-        player.setMediaItems(cola.map(::item), indice.coerceIn(0, cola.lastIndex.coerceAtLeast(0)), 0)
+        // De las que ya tienes en la biblioteca suena tu archivo, vengan de donde vengan.
+        deYouTube.clear()
+        val (lista, desde) = VersionesLocales.cambiar(canciones.take(5000), indice, ::conCopia)
+        cola = lista
+        player.setMediaItems(cola.map(::item), desde.coerceIn(0, cola.lastIndex.coerceAtLeast(0)), 0)
         player.prepare()
         player.play()
         asegurarServicio()
@@ -491,9 +522,10 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
 
     override fun anadirALaCola(cancion: Cancion, tras: Boolean) {
         if (cola.isEmpty()) { reproducir(listOf(cancion), 0); return }
+        val suena = conCopia(cancion)
         val pos = if (tras) (player.currentMediaItemIndex + 1).coerceAtMost(cola.size) else cola.size
-        cola = cola.toMutableList().apply { add(pos, cancion) }
-        player.addMediaItem(pos, item(cancion))
+        cola = cola.toMutableList().apply { add(pos, suena) }
+        player.addMediaItem(pos, item(suena))
         ajustarDespertar()
         publicar()
     }
@@ -507,8 +539,9 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
 
     override fun insertarEnCola(posicion: Int, cancion: Cancion) {
         val pos = posicion.coerceIn(0, cola.size)
-        cola = cola.toMutableList().apply { add(pos, cancion) }
-        player.addMediaItem(pos, item(cancion))
+        val suena = conCopia(cancion)
+        cola = cola.toMutableList().apply { add(pos, suena) }
+        player.addMediaItem(pos, item(suena))
         ajustarDespertar()
         publicar()
     }
@@ -554,6 +587,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         if (tareaRespaldo?.isActive == true && buscandoPara == c.id) return
         val buscar = FuentesEnLinea.respaldo
         if (buscar == null || UriEnLinea.origen(c.uri) == dev.arranque.musica.domain.Origen.YOUTUBE || !conRespaldo.add(c.id)) { saltarSolo(c); return }
+        FuentesEnLinea.fallidas += c.id
         _estado.update { it.copy(error = null) }
         tareaRespaldo?.cancel()
         buscandoPara = c.id
@@ -1122,7 +1156,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val dur = cancion.duracionMs.takeIf { it > 0 } ?: Long.MAX_VALUE
         val desde = desdeMs.coerceIn(0L, (dur - 5_000L).coerceAtLeast(0L))
         val largo = (minOf(desde + duracionMs, dur) - desde).coerceAtLeast(1_000L).toFloat()
-        s.setMediaItem(item(cancion), desde)
+        s.setMediaItem(item(FuentesEnLinea.preferirLocal(cancion)), desde)
         s.volume = 0f
         s.prepare()
         s.playWhenReady = true

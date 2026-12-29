@@ -24,6 +24,7 @@ llega una notificación cuando saca algo nuevo.
 
 - Inicio propone radios de lo que escuchas y las listas del momento.
 - Cualquier mix, radio o lista se puede **guardar como lista** tuya.
+- Si una canción ya está en tu biblioteca, suena tu archivo aunque la pongas desde YouTube Music. Esas llevan una carpeta en las listas.
 - Al acabar la cola se añaden canciones parecidas. Se apaga en Ajustes → YouTube Music.
 
 ## Datos móviles

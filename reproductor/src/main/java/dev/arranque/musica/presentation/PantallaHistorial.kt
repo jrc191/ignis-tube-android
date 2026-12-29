@@ -62,7 +62,7 @@ internal fun PantallaHistorial(bib: BibliotecaViewModel, rep: ReproductorViewMod
             }
             itemsIndexed(g.entradas, key = { i, e -> "${g.titulo}|$i|${e.cancion.id}" }, contentType = { _, _ -> "cancion" }) { i, e ->
                 val cuando = remember(e) { HistorialPorDias.cuando(e) }
-                val sonando = e.cancion.id == actual
+                val sonando = dev.arranque.musica.tube.CopiasLocales.suena(e.cancion, actual)
                 Row(
                     Modifier.fillMaxWidth().height(64.dp)
                         .combinedClickable(onClick = { rep.reproducir(canciones, i) }, onLongClick = { alMenu(e.cancion) })

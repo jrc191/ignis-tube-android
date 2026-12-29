@@ -150,6 +150,8 @@ class ContenedorMusica private constructor(private val contexto: Context) {
         reproductor.letras = ::letraLista
         // Lo que suena (cola, mini reproductor, notificación) refleja siempre las etiquetas actuales de la biblioteca.
         ambito.launch { biblioteca.canciones.collect { reproductor.actualizarCanciones(it) } }
+        // Ignis Tube: de las canciones de YouTube que ya están en la biblioteca suena tu archivo.
+        ambito.launch { dev.arranque.musica.tube.CopiasLocales.seguir(biblioteca.canciones) }
         // Ignis Tube: las de YouTube que suenan se guardan (sin salir en la biblioteca) para que cuenten en las
         // estadísticas: más escuchados, recientes y las radios de Inicio.
         ambito.launch {
@@ -663,12 +665,16 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     var origenElegido by mutableStateOf<OrigenElegido?>(null)
         private set
 
-    fun reproducir(lista: List<Cancion>, indice: Int, origen: OrigenCola? = null) {
+    fun reproducir(pedidas: List<Cancion>, pulsada: Int, origen: OrigenCola? = null) {
+        // Con tus copias ya puestas: así también valen para «Reproduciendo desde…» y para lo que se manda a la tele.
+        val (lista, indice) = conCopias(pedidas, pulsada)
         origenElegido = origen?.let { OrigenElegido(it, lista) }
         // Ignis Tube: si suena en la tele, se manda allí.
         if (dev.arranque.musica.tube.EnTele.reproducir(lista, indice)) return
-        desfaseMs.value = 0; c.reproducir(lista, indice)
+        desfaseMs.value = 0; c.reproducir(pedidas, pulsada)   // el motor pone las copias y recuerda cuáles eran de YouTube
     }
+    private fun conCopias(lista: List<Cancion>, indice: Int) =
+        dev.arranque.musica.domain.VersionesLocales.cambiar(lista, indice, dev.arranque.musica.player.FuentesEnLinea::preferirLocal)
     fun alCola(cancion: Cancion, tras: Boolean) = c.reproductor.anadirALaCola(cancion, tras)
     fun quitarDeCola(i: Int) = c.reproductor.quitarDeCola(i)
     fun insertarEnCola(i: Int, cancion: Cancion) = c.reproductor.insertarEnCola(i, cancion)
@@ -806,7 +812,7 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         preparandoMezcla.value = 0 to 0
         viewModelScope.launch {
             try {
-                val orden = c.mezclaDeLista(clave, canciones) { h, t -> preparandoMezcla.value = h to t }
+                val orden = c.mezclaDeLista(clave, conCopias(canciones, 0).first) { h, t -> preparandoMezcla.value = h to t }
                 c.reproductor.aleatorio(false)
                 c.reproductor.reproducir(orden, 0)
                 c.reproductor.fijarMezclaAutomatica(true)

@@ -44,6 +44,17 @@ object FuentesEnLinea {
      * respaldo sin esperar a que falle la conexión.
      */
     @Volatile var inalcanzable: ((Cancion) -> Boolean)? = null
+    /** Tu copia de una canción de YouTube Music, si la tienes en la biblioteca: suena esa. Null = siempre la de YouTube. */
+    @Volatile var copiaLocal: ((Cancion) -> Cancion?)? = null
+    /** Archivos que ya no se pudieron oír (ids): de esas canciones suena la de YouTube. */
+    val fallidas: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Lo que suena al pedir `c`: tu copia si la tienes y se puede oír; si no, la misma `c`. */
+    fun preferirLocal(c: Cancion): Cancion {
+        if (UriEnLinea.origen(c.uri) != dev.arranque.musica.domain.Origen.YOUTUBE) return c
+        val copia = copiaLocal?.invoke(c) ?: return c
+        return if (copia.id in fallidas || inalcanzable?.invoke(copia) == true) c else copia
+    }
 
     /** Lanza [RedNoPermitida] si ahora no se puede pedir nada a YouTube Music. */
     fun comprobarRed() {

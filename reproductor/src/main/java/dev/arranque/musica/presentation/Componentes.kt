@@ -176,7 +176,13 @@ fun FilaCancion(
         Column(Modifier.weight(1f)) {
             Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = if (compacta) 15.sp else 16.sp, color = colorTitulo)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (numero == null && !compacta) { Insignia(c.etiquetaFormato); Spacer(Modifier.width(6.dp)) }
+                if (numero == null && !compacta) {
+                    // De las de YouTube que ya tienes suena tu archivo: la carpeta lo dice, con el formato del tuyo.
+                    val copias = dev.arranque.musica.tube.CopiasLocales.indice
+                    val copia = remember(c, copias) { copias.de(c) }
+                    if (copia != null) { Icon(Iconos.Carpeta, "En tu biblioteca", Modifier.size(14.dp), tint = Paleta.Secundario); Spacer(Modifier.width(4.dp)) }
+                    Insignia((copia ?: c).etiquetaFormato); Spacer(Modifier.width(6.dp))
+                }
                 Text(
                     "${c.artista} · $tiempo", maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontSize = 12.sp, color = Paleta.TextoSec,

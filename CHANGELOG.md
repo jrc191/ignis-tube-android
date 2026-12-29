@@ -24,6 +24,10 @@ lo anterior está en su CHANGELOG.
 
 ### Cambiado
 
+- **Si ya tienes la canción, suena la tuya**: al poner algo de YouTube Music desde cualquier sitio (búsqueda, discos, mixes, listas,
+  radio o cola), si está en tu biblioteca suena tu archivo, con más calidad y sin gastar datos. En las listas, esas canciones llevan
+  una carpeta y el formato de tu copia. Los remixes y los directos cuentan como otra canción. Si tu archivo no se puede abrir, suena
+  la de YouTube Music.
 - **Los mixes se adaptan a lo que escuchas**: sale más y antes lo que más pones, con más peso para las últimas semanas, tus
   favoritas y los artistas que sigues; lo que sueles quitar a medias sale menos. Siguen igual todo el día y cambian al siguiente.
 - **Mixes de tus artistas**: son los de quienes más escuchas, no los de más canciones en el móvil, y suman artistas parecidos.
