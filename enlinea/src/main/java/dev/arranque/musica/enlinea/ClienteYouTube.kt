@@ -24,6 +24,9 @@ import com.metrolist.innertubex.pages.playlistPage
 import com.metrolist.innertubex.pages.searchPage
 import com.metrolist.innertubex.pages.watchQueue
 import com.metrolist.innertubex.sabr.ExperimentalSabrApi
+import com.metrolist.innertubex.sabr.SabrBootstrap
+import com.metrolist.innertubex.sabr.SabrFailureKind
+import com.metrolist.innertubex.sabr.SabrFormatId
 import com.metrolist.innertubex.sabr.SabrProtocolException
 import com.metrolist.innertubex.sabr.SabrVideoStream
 import dev.arranque.musica.domain.AlbumEnLinea
@@ -126,8 +129,14 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
 
     /** Todos los canales comparten las sesiones TLS: YouTube acepta mejor una conexión reanudada. */
     private val sesiones = OkHttpClient()
-    /** El último canal por el que YouTube aceptó una petición. */
-    @Volatile private var canalBueno: Canal? = null
+
+    /** Recuerda el último canal por el que YouTube aceptó una petición. */
+    private class Via<T> {
+        @Volatile var bueno: T? = null
+    }
+    private val viaAudio = Via<Canal>()
+    /** Aparte de la del audio: a algunos visitantes YouTube les da las canciones enteras, pero corta los vídeos al minuto. */
+    private val viaVideo = Via<Canal>()
 
     /** Solo audio por HTTP con rangos: el reproductor no sabe leer SABR ni HLS de YouTube. */
     private val pistas = ContentHints().withStreamCapabilities(
@@ -343,7 +352,7 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         val clave = "$videoId|$calidad"
         if (!renovar) resueltos[clave]?.takeIf { it.vigente(System.currentTimeMillis()) }?.let { return it }
         val s = try {
-            insistir { it.extract(videoId, pistas, audioQuality = calidad) }
+            insistir(viaAudio) { it.extract(videoId, pistas, audioQuality = calidad) }
         } catch (e: StreamResolveException) {
             throw if (esRechazo(e)) AudioNoDisponible(videoId, e) else e
         } ?: throw AudioNoDisponible(videoId)
@@ -365,17 +374,17 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
      * Pide por el canal que ya funcionó y, si no hay o YouTube la rechaza, por otros nuevos hasta que acepte. Con el mismo no
      * sirve insistir: InnerTubeX recuerda un minuto el rechazo y contesta sin preguntar.
      */
-    private suspend fun insistir(pedir: suspend (InnerTubeExtractor) -> ExtractedStream?): ExtractedStream? {
+    private suspend fun insistir(via: Via<Canal>, otroVisitante: Boolean = false, pedir: suspend (InnerTubeExtractor) -> ExtractedStream?): ExtractedStream? {
         var fallo: StreamResolveException? = null
         repeat(INTENTOS) { i ->
             comprobarRed()
-            val bueno = canalBueno.takeIf { i == 0 }
-            val canal = bueno ?: Canal(visitante(otro = i >= 2))
+            val bueno = via.bueno.takeIf { i == 0 }
+            val canal = bueno ?: Canal(visitante(otro = otroVisitante || i >= 2))
             var vale = false
             try {
                 return pedir(canal.extractor).also {
                     vale = true
-                    canalBueno = canal
+                    via.bueno = canal
                 }
             } catch (e: StreamResolveException) {
                 if (!esRechazo(e)) throw e
@@ -437,30 +446,59 @@ class ClienteYouTube(private val politica: () -> PoliticaRed?) : CatalogoEnLinea
         return id
     }
 
+    /**
+     * Baja el vídeo y, si YouTube lo corta (al minuto, a algunos visitantes), sigue por donde iba con otro visitante. El que lo
+     * da entero se queda para los siguientes.
+     */
     @OptIn(ExperimentalSabrApi::class)
     override suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, altura: Int, posicion: () -> Long) {
-        comprobarRed()
+        var formato: Pair<SabrFormatId?, Long?>? = null
+        var escritos = 0L
+        var cortes = 0
+        while (true) {
+            val arranque = pedirVideo(videoId, altura, otroVisitante = cortes > 0)
+            val este = arranque.selectedVideoFormat to arranque.selectedVideoContentLengthBytes
+            try {
+                // Los trozos solo encajan si son del mismo archivo.
+                if (formato != null && formato != este) throw IOException("YouTube ha dado otro formato para seguir el vídeo")
+                formato = este
+                // Al seguir se pide desde un poco antes: lo que ya está no se escribe otra vez.
+                val desde = if (escritos == 0L) 0L else (destino.hastaMs - SOLAPE_MS).coerceAtLeast(0L)
+                SabrVideoStream(httpVideo, arranque, playbackPositionMs = posicion, initialPlayerTimeMs = desde).chunks().collect { t ->
+                    comprobarRed()
+                    if (t.endRangeExclusive <= escritos) return@collect
+                    if (t.startRange > escritos) throw IOException("Falta un trozo del vídeo")
+                    val nuevos = if (t.startRange == escritos) t.data else t.data.copyOfRange((escritos - t.startRange).toInt(), t.data.size)
+                    destino.escribir(nuevos, (t.startMs ?: 0L) + (t.durationMs ?: 0L))
+                    escritos = t.endRangeExclusive
+                }
+                return
+            } catch (e: SabrProtocolException) {
+                viaVideo.bueno = null
+                if (e.kind != SabrFailureKind.ATTESTATION_REQUIRED || ++cortes == INTENTOS) throw IOException("SABR ${e.kind.name}: ${e.message}", e)
+            } catch (e: IOException) {
+                if (cortes == 0 || e is RedNoPermitida || ++cortes >= INTENTOS) throw e
+                viaVideo.bueno = null
+            }
+        }
+    }
+
+    private suspend fun pedirVideo(videoId: String, altura: Int, otroVisitante: Boolean): SabrBootstrap {
         val s = try {
-            insistir { it.extract(videoId, pistasVideo(altura), audioQuality = AudioQuality.LOW) }
+            insistir(viaVideo, otroVisitante) { it.extract(videoId, pistasVideo(altura), audioQuality = AudioQuality.LOW) }
         } catch (e: StreamResolveException) {
             // Qué ha respondido cada cliente: sin eso no se sabe por qué falla.
             val intentos = e.diagnostics?.attempts.orEmpty().filterNot { it.outcome.startsWith("selection:") }.joinToString { "${it.clientName} ${it.outcome}" }
             throw IOException(listOf(e.reason.name, intentos).filter { it.isNotEmpty() }.joinToString(": "), e)
         }
-        val arranque = s?.sabrVideoBootstrap ?: throw IOException("sin vídeo SABR (${s?.clientName})")
-        try {
-            SabrVideoStream(httpVideo, arranque, playbackPositionMs = posicion).chunks().collect { t ->
-                comprobarRed()
-                destino.escribir(t.data, (t.startMs ?: 0L) + (t.durationMs ?: 0L))
-            }
-        } catch (e: SabrProtocolException) {
-            throw IOException("SABR ${e.kind.name}: ${e.message}", e)
-        }
+        return s?.sabrVideoBootstrap ?: throw IOException("sin vídeo SABR (${s?.clientName})")
     }
 
     companion object {
         private const val MAX_SUGERENCIAS = 6
         private const val INTENTOS = 8
+        /** Lo que se vuelve a pedir de lo ya bajado al seguir un vídeo cortado, para no dejar huecos. */
+        private const val SOLAPE_MS = 8_000L
         /**
          * Fallos que pueden ser de esa petición y no de la canción. InnerTubeX llama NETWORK también a que YouTube conteste con
          * una página que no se entiende (pasa al abrir la app): solo es de la red si lo causó un error de conexión.

@@ -45,6 +45,8 @@ lo anterior está en su CHANGELOG.
   aun así una no suena, se avisa y se pasa a la siguiente.
 - **«Reproduciendo desde…» va centrado de verdad**, en los tres estilos, en vertical y en horizontal, tenga los botones que
   tenga cada lado. En Material y Cristal, y en Escena en horizontal, el temporizador pasa a la izquierda para dejarle sitio.
+- **Videoclips que se cortaban al minuto** y dejaban la portada: YouTube los limita a algunas sesiones anónimas. Ahora se cambia de
+  sesión y el vídeo sigue por donde iba.
 - **Videoclips que no salían porque la canción «dura demasiado»**, aunque fuera corta: pasaba con las que YouTube da sin duración,
   como las populares de la página de un artista. Ahora se mira cuánto dura su audio.
 - **Títulos que se cortaban contra un bloque invisible**: al cambiar de canción deslizando, en el mini reproductor pasan por detrás
