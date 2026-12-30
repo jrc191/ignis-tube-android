@@ -95,6 +95,7 @@ import dev.arranque.musica.domain.formatearDuracionLarga
 import dev.arranque.musica.domain.tieneArtista
 import dev.arranque.musica.domain.formatearTiempo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private sealed interface Destino {
@@ -467,6 +468,29 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
             null -> {}
         }
         dev.arranque.musica.tube.Aperturas.pantalla.value = null
+    }
+    // Los accesos del icono de la app (y los de Windows).
+    val accesoPedido by dev.arranque.musica.tube.Aperturas.acceso.collectAsState()
+    LaunchedEffect(accesoPedido) {
+        val a = accesoPedido ?: return@LaunchedEffect
+        dev.arranque.musica.tube.Aperturas.acceso.value = null
+        // Aparte: al apagar el pedido se cancela este efecto, y los mixes pueden tardar en estar.
+        ambito.launch {
+            when (a) {
+                dev.arranque.musica.tube.Aperturas.Acceso.SEGUIR -> rep.seguirEscuchando { bib.aviso.value = Aviso("Aún no hay nada que seguir: pon algo") }
+                dev.arranque.musica.tube.Aperturas.Acceso.BUSCAR -> {
+                    rep.abrirReproductor(false); buscando = false; bib.busqueda.value = ""; destino = null; pila.clear()
+                    elegirPestana(PESTANA_EXPLORAR)
+                    dev.arranque.musica.tube.Aperturas.enfocarBuscador.value = true
+                }
+                else -> {
+                    val clave = if (a == dev.arranque.musica.tube.Aperturas.Acceso.MIX) "todo" else "auto:favoritas"
+                    val m = kotlinx.coroutines.withTimeoutOrNull(8_000) { bib.mixes.first { l -> l.any { it.clave == clave } } }?.first { it.clave == clave }
+                    if (m == null) bib.aviso.value = Aviso(if (clave == "todo") "Aún no hay música para hacerte un mix" else "Aún no tienes favoritas")
+                    else rep.reproducir(m.canciones, 0, OrigenCola(TipoOrigen.MIX, m.titulo))
+                }
+            }
+        }
     }
     /** Lleva a Explorar con `consulta` ya buscada (desde el menú de una canción de YouTube o el reproductor). */
     fun explorar(consulta: String) {

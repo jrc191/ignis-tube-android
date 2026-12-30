@@ -65,6 +65,9 @@ lo anterior está en su CHANGELOG.
   «Rock desde 2010», «añadidas hace menos de 30 días» o «favoritas que hace un mes que no suenan». Se mira artista, género, álbum,
   título, carpeta, año, duración, cuándo se añadió, cuánto y cuándo la has oído, favoritas, sin pérdida y si es de YouTube Music.
   Pueden cumplirse todas o alguna, con su orden y su límite. Van en la copia de seguridad. En el móvil y en el PC.
+- **Accesos en el icono de la app**: al mantenerlo pulsado, «Seguir escuchando», «Tu mix», «Tus favoritas» y «Buscar». En Windows
+  salen con el botón derecho en la barra de tareas, y también junto al reloj.
+- **Botón en los ajustes rápidos** del móvil: pausa o sigue la música, también con la app cerrada, y dice qué suena.
 - **Elegir qué lleva la tarjeta**: logo y nombre de la app, solo el logo o ninguno, y con o sin el texto «Vídeo musical». Se recuerda.
 
 ### Cambiado

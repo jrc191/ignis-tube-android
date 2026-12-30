@@ -85,12 +85,16 @@ private object UnaSola {
     val mostrar = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     /** false si ya había una abierta (y se le ha avisado). Solo escucha dentro de este PC. */
-    fun soyLaPrimera(): Boolean = try {
+    fun soyLaPrimera(acceso: String?): Boolean = try {
         val s = ServerSocket(PUERTO, 4, InetAddress.getLoopbackAddress())
-        thread(isDaemon = true, name = "una-sola") { while (true) try { s.accept().close(); mostrar.tryEmit(Unit) } catch (_: Exception) {} }
+        thread(isDaemon = true, name = "una-sola") { while (true) try {
+            // Lo que se ha pedido al abrirla otra vez, si es que se ha pedido algo.
+            s.accept().use { c -> c.soTimeout = 1_000; Aperturas.pedir(try { c.getInputStream().bufferedReader().readLine() } catch (_: java.io.IOException) { null }) }
+            mostrar.tryEmit(Unit)
+        } catch (_: Exception) {} }
         true
     } catch (_: Exception) {
-        try { Socket(InetAddress.getLoopbackAddress(), PUERTO).close(); false } catch (_: Exception) { true }
+        try { Socket(InetAddress.getLoopbackAddress(), PUERTO).use { if (acceso != null) it.getOutputStream().write("$acceso\n".toByteArray()) }; false } catch (_: Exception) { true }
     }
 }
 
@@ -98,7 +102,10 @@ fun main(args: Array<String>) {
     // Para la CI: cambiarse por ese instalador, como si se hubiera descargado.
     args.firstOrNull { it.startsWith("--instalar=") }?.let { check(Actualizador.preparar(java.io.File(it.substringAfter('=')), false)); return }
     if ("--comprobar" in args) { Comprobacion.hacer(); return }
-    if (!UnaSola.soyLaPrimera()) return
+    val acceso = args.firstOrNull { it.startsWith(AccesosWindows.OPCION) }?.substringAfter('=')
+    if (!UnaSola.soyLaPrimera(acceso)) return
+    Aperturas.pedir(acceso)
+    AccesosWindows.iniciar()
     val app = App()
     alVolverDeActualizar(args, app)
     Intro.preparar(recreada = false, conDestino = false)
@@ -121,6 +128,9 @@ fun main(args: Array<String>) {
             Item(if (e.reproduciendo) "Pausa" else "Reproducir", enabled = e.actual != null) { rep.alternar() }
             Item("Siguiente", enabled = e.actual != null) { rep.siguiente() }
             Item("Anterior", enabled = e.actual != null) { rep.anterior() }
+            Separator()
+            // Los mismos accesos que con el botón derecho en la barra de tareas; «Seguir» ya es el de arriba.
+            for (a in Aperturas.Acceso.entries) if (a != Aperturas.Acceso.SEGUIR) Item(a.etiqueta) { visible = true; Aperturas.acceso.value = a }
             Separator()
             Item("Salir") { salir() }
         }
@@ -223,7 +233,7 @@ private fun atajo(e: KeyEvent, app: App): Boolean {
     }
     return when {
         e.key == Key.Escape -> Atras.pulsar()
-        e.isCtrlPressed && (e.key == Key.F || e.key == Key.K) -> { Aperturas.pantalla.value = Aperturas.Pantalla.EXPLORAR; true }
+        e.isCtrlPressed && (e.key == Key.F || e.key == Key.K) -> { Aperturas.acceso.value = Aperturas.Acceso.BUSCAR; true }
         e.isCtrlPressed && e.key == Key.DirectionRight -> { r.siguiente(); true }
         e.isCtrlPressed && e.key == Key.DirectionLeft -> { r.anterior(); true }
         e.isCtrlPressed && e.key == Key.DirectionUp -> volumen(5)

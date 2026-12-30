@@ -738,6 +738,15 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     fun reproducir(pedidas: List<Cancion>, pulsada: Int, origen: OrigenCola? = null) =
         cambiandoCola("Cola sustituida") { poner(pedidas, pulsada, origen) }
 
+    /** Sigue con la cola de la última vez; si no la hay, `sinCola`. Espera a que esté puesta, si la app acaba de abrirse. */
+    fun seguirEscuchando(sinCola: () -> Unit) = c.motor.conLaCola {
+        viewModelScope.launch {
+            // En el PC la cola se pone en el hilo del motor, un momento después.
+            val e = kotlinx.coroutines.withTimeoutOrNull(1_000) { c.reproductor.estado.first { it.cola.isNotEmpty() } }
+            if (e == null) sinCola() else if (!e.reproduciendo) c.reproductor.alternar()
+        }
+    }
+
     /** Como [reproducir], pero entrando en `ms` (un segundo antes, para no cortar el principio del verso). */
     fun reproducirDesde(pedidas: List<Cancion>, pulsada: Int, ms: Long) {
         reproducir(pedidas, pulsada)

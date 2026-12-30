@@ -33,8 +33,11 @@ class MusicaActivity : ComponentActivity() {
         val cristal = Ajustes.estilo == EstiloApp.CRISTAL
         val lienzo = when { !oscuro -> if (cristal) 0xFFF2F2F7 else 0xFFF6F8FB; Ajustes.amoled || cristal -> 0xFF000000; else -> 0xFF0E1116 }.toInt()
         // Ignis Tube: abierta desde la notificación de novedades de un artista.
+        // Al volver desde Recientes o tras cerrarla Android, el acceso directo con el que se abrió ya se hizo.
+        if (savedInstanceState != null || intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) intent.removeExtra(dev.arranque.musica.tube.Aperturas.EXTRA_ACCESO)
         dev.arranque.musica.tube.Aperturas.desde(intent)
-        Intro.preparar(recreada = savedInstanceState != null, conDestino = dev.arranque.musica.tube.Aperturas.artista.value != null)
+        if (!dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.widget.AccesosDelIcono.poner(this)
+        Intro.preparar(recreada = savedInstanceState != null, conDestino = dev.arranque.musica.tube.Aperturas.run { artista.value != null || acceso.value != null })
         // La intro empieza en negro.
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (Intro.visible) android.graphics.Color.BLACK else lienzo))
         // Análisis de tempo, tonalidad y final del sonido mientras carga (si no está ya programado, se programa).

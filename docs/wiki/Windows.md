@@ -72,9 +72,11 @@ los dos**:
 | Espacio | Reproducir o pausar |
 | Ctrl + ← / → | Anterior / siguiente |
 | Ctrl + ↑ / ↓ | Volumen |
-| Ctrl + F | Buscar en Explorar |
+| Ctrl + F | Buscar en Explorar, con el cursor ya puesto |
 | Esc o Alt + ← | Atrás |
 | F11 | Pantalla completa |
+
+Con el **botón derecho en el icono de la barra de tareas** salen *Seguir escuchando*, *Tu mix*, *Tus favoritas* y *Buscar*.
 
 Al cerrar la ventana, la música sigue y la app se queda junto al reloj. Para que se cierre del todo, activa **Parar al cerrar la ventana** en Ajustes.
 
