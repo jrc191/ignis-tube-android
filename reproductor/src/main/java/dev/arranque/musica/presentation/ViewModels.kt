@@ -159,7 +159,7 @@ class ContenedorMusica private constructor(private val contexto: Context) {
         motor.letras = ::letraLista
         // Lo que suena (cola, mini reproductor, notificación) refleja siempre las etiquetas actuales de la biblioteca.
         // Tras poner la cola guardada, para que también ella se ponga al día.
-        motor.conLaCola { ambito.launch { biblioteca.canciones.collect { dev.arranque.musica.tube.Aparatos.biblioteca = it.associateBy(Cancion::id) + repo.gemelas(); motor.actualizarCanciones(it) } } }
+        motor.conLaCola { ambito.launch { kotlinx.coroutines.flow.combine(biblioteca.canciones, repo.lasGemelas) { l, g -> l to g }.collect { (l, g) -> dev.arranque.musica.tube.Aparatos.biblioteca = l.associateBy(Cancion::id) + g; motor.actualizarCanciones(l) } } }
         // Ignis Tube: de las canciones de YouTube que ya están en la biblioteca suena tu archivo.
         ambito.launch { dev.arranque.musica.tube.CopiasLocales.seguir(biblioteca.canciones) }
         ambito.launch { dev.arranque.musica.tube.CopiasLocales.seguirElegidas(versiones.elegidas) }

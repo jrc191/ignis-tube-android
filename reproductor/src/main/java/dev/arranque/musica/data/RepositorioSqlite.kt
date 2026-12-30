@@ -288,6 +288,8 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         base.readableDatabase.rawQuery("SELECT $COLUMNAS FROM canciones c LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id WHERE c.carpeta=?", arrayOf(Copias.GEMELA)).use { c -> buildMap { while (c.moveToNext()) deFila(c).let { put(it.id, it) } } }
     }
 
+    internal val lasGemelas: Flow<Map<String, Cancion>> = cambios.map { gemelas() }.conflate().distinctUntilChanged()
+
     private fun filaDe(c: CancionRed, uri: String, carpeta: String, bytes: Long) = ContentValues().apply {
         put("id", c.id); put("uri", uri); put("titulo", c.titulo); put("artista", c.artista); put("album", c.album); put("duracion", c.duracionMs)
         put("pista", c.pista); put("formato", c.formato); put("carpeta", carpeta); putNull("lrc_uri"); put("modificado", c.anadida); put("tamano", bytes)
