@@ -198,6 +198,15 @@ fun PantallaExplorar(
     // En la tele, el teclado de Escena y Material ocupa media pantalla: caben menos géneros por fila.
     val columnas = if (tele && !esCristal) (if (esEscena) 3 else 2) else (LocalConfiguration.current.screenWidthDp / 190).coerceIn(2, 5)
     // El buscador flota sobre la lista: lo de debajo pasa por detrás y se desvanece bajo él.
+    // Desde el acceso «Buscar» (o Ctrl + F en el PC) se empieza a escribir sin tocar el campo.
+    val focoCampo = remember { androidx.compose.ui.focus.FocusRequester() }
+    val enfocar by Aperturas.enfocarBuscador.collectAsState()
+    if (!tele) LaunchedEffect(enfocar) {
+        if (!enfocar) return@LaunchedEffect
+        repeat(3) { androidx.compose.runtime.withFrameNanos { } }
+        if (runCatching { focoCampo.requestFocus() }.isSuccess) teclado?.show()
+        Aperturas.enfocarBuscador.value = false
+    }
     val densidad = LocalDensity.current
     var altoCampo by remember { mutableStateOf(74.dp) }
 
@@ -298,7 +307,7 @@ fun PantallaExplorar(
         ) {
             CampoTexto(
                 consulta, { sugerir = true; alCambiar(it) },
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).onFocusChanged { enfocado = it.hasFocus }, singleLine = true,
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).focusRequester(focoCampo).onFocusChanged { enfocado = it.hasFocus }, singleLine = true,
                 placeholder = { Text("Buscar en YouTube Music", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Iconos.Buscar, null, tint = Paleta.TextoSec) },
                 trailingIcon = { if (consulta.isNotEmpty()) IconButton(onClick = { alCambiar("") }) { Icon(Iconos.Cerrar, "Borrar texto") } },

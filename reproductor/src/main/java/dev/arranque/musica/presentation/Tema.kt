@@ -423,7 +423,9 @@ object Iconos {
 object CachePortadas {
     // Ignis Tube TV: más portadas en memoria (hasta un 15 % del montón; en RGB_565 caben el doble): al volver a una
     // lista no se leen ni se decodifican otra vez, que era lo que más se notaba al recorrerlas con el mando.
-    private val bytesCache = if (dev.arranque.musica.tele.Tele.activa) (Runtime.getRuntime().maxMemory() * 3 / 20).coerceIn(24L shl 20, 64L shl 20).toInt() else 24 * 1024 * 1024
+    private val bytesCache = if (dev.arranque.musica.tele.Tele.activa) (Runtime.getRuntime().maxMemory() * 3 / 20).coerceIn(24L shl 20, 64L shl 20).toInt()
+        // En el PC caben muchas más a la vez en la ventana, y la memoria sobra.
+        else if (dev.arranque.musica.tele.Tele.enPc) 96 * 1024 * 1024 else 24 * 1024 * 1024
     private val cache = object : LruCache<String, Bitmap>(bytesCache) {
         override fun sizeOf(clave: String, valor: Bitmap) = valor.byteCount
     }
@@ -432,6 +434,10 @@ object CachePortadas {
     /** Solo 3 lecturas de ficheros a la vez: al deslizar rápido las filas que ya salieron se cancelan antes de empezar. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val lectores = Dispatchers.IO.limitedParallelism(3)
+
+    /** Las de YouTube Music esperan a la red y no al disco: van aparte, más a la vez y sin frenar a las de los archivos. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val descargas = Dispatchers.IO.limitedParallelism(8)
 
     /** Portada ya en memoria (sin tocar disco), para pintarla en el mismo fotograma sin parpadeo. */
     fun enMemoria(uri: String, lado: Int): Bitmap? = cache.get("$lado|$uri")
@@ -451,7 +457,7 @@ object CachePortadas {
         val clave = "$lado|$uri"
         cache.get(clave)?.let { return it }
         if (synchronized(sinPortada) { clave in sinPortada }) return null
-        return withContext(lectores) {
+        return withContext(if (uri.startsWith(dev.arranque.musica.domain.UriEnLinea.ESQUEMA)) descargas else lectores) {
             cache.get(clave) ?: EtiquetasAudio.portada(contexto, Uri.parse(uri), lado)?.also { cache.put(clave, it) }
                 ?: run { if (faltaDefinitiva(uri)) synchronized(sinPortada) { sinPortada.add(clave) }; null }
         }

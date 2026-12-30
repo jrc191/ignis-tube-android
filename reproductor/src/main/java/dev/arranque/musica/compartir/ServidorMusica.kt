@@ -28,6 +28,7 @@ import dev.arranque.musica.red.TransicionRed
 import dev.arranque.musica.tube.Aparatos
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
@@ -119,6 +120,10 @@ class ServidorMusica(
                 ruta == ContratoRed.Rutas.VERSIONES -> ok(
                     runBlocking { c.versiones.elegidas.first() }.map { (enLinea, cancion) -> dev.arranque.musica.red.VersionRed(enLinea, cancion) },
                     ListSerializer(dev.arranque.musica.red.VersionRed.serializer()),
+                )
+                ruta == ContratoRed.Rutas.LETRAS -> ok(
+                    runBlocking { c.biblioteca.buscarEnLetras(s.parameters["q"]?.firstOrNull().orEmpty()).toList() }.lastOrNull().orEmpty().map { dev.arranque.musica.red.LetraHalladaRed(it.cancion.id, it.verso, it.ms) },
+                    ListSerializer(dev.arranque.musica.red.LetraHalladaRed.serializer()),
                 )
                 ruta.startsWith("/v1/listas/") -> lista(ruta.substringAfterLast('/').toLongOrNull())
                 ruta.startsWith("/v1/portada/") -> conCancion(ruta) { portada(it, s.parameters["lado"]?.firstOrNull()?.toIntOrNull()) }

@@ -92,14 +92,52 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Géneros y momentos de YouTube Music y las páginas ya pedidas, mientras la app está abierta. Las páginas se piden de
- * tres en tres como mucho: cada tarjeta que aparece pide la suya para su foto, y así abrir el género luego es inmediato.
+ * Géneros y momentos de YouTube Music y las páginas ya pedidas, mientras la app está abierta. Cada tarjeta que aparece pide
+ * su página para su foto, unas pocas a la vez. La lista y qué foto lleva cada uno se guardan de una vez para otra: Explorar
+ * sale entero al abrirlo y lo nuevo se mira por detrás.
  */
 object GenerosEnLinea {
     @Volatile var guardados: List<GeneroEnLinea>? = null
         private set
     private val paginas = ConcurrentHashMap<String, List<SeccionListas>>()
-    private val turno = Semaphore(3)
+    private val turno = Semaphore(6)
+    /** La foto de cada género la última vez, por [clave]. */
+    private val fotos = ConcurrentHashMap<String, String>()
+    private var archivo: java.io.File? = null
+    @Volatile private var alDia = false
+
+    fun iniciar(contexto: android.content.Context) {
+        if (archivo != null) return
+        val f = java.io.File(contexto.applicationContext.cacheDir, "generos.json").also { archivo = it }
+        try {
+            if (!f.isFile) return
+            val o = org.json.JSONObject(f.readText())
+            // Las listas de cada género van cambiando: a la semana, fotos nuevas.
+            val vieja = System.currentTimeMillis() - o.getLong("cuando") > 7 * 24 * 3_600_000L
+            val l = o.getJSONArray("generos")
+            guardados = List(l.length()) { i ->
+                val g = l.getJSONObject(i)
+                fun texto(k: String) = if (g.isNull(k)) null else g.getString(k)
+                GeneroEnLinea(g.getString("id"), texto("params"), g.getString("titulo"), if (g.isNull("color")) null else g.getLong("color"), texto("grupo")).also { x -> if (!vieja) texto("foto")?.let { fotos[clave(x)] = it } }
+            }.ifEmpty { null }
+            if (!vieja) desde = o.getLong("cuando")
+        } catch (_: java.io.IOException) {
+        } catch (_: org.json.JSONException) {
+        }
+    }
+
+    private var desde = 0L
+
+    @Synchronized
+    private fun guardar() {
+        val f = archivo ?: return
+        val l = org.json.JSONArray()
+        for (g in guardados.orEmpty()) l.put(
+            org.json.JSONObject().put("id", g.id).putOpt("params", g.params).put("titulo", g.titulo).putOpt("color", g.color).putOpt("grupo", g.grupo).putOpt("foto", fotos[clave(g)]),
+        )
+        if (desde == 0L) desde = System.currentTimeMillis()
+        try { f.writeText(org.json.JSONObject().put("cuando", desde).put("generos", l).toString()) } catch (_: java.io.IOException) {}
+    }
 
     /** Tarjetas que ya hicieron su entrada: al volver a verlas (o a Explorar) salen quietas. */
     val vistas: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -108,9 +146,11 @@ object GenerosEnLinea {
     fun clave(g: GeneroEnLinea) = "${g.id}|${g.params.orEmpty()}"
 
     suspend fun obtener(): List<GeneroEnLinea> {
-        guardados?.let { return it }
-        val g = withContext(Dispatchers.IO) { YouTubeMusic.generos() }
-        if (g.isNotEmpty()) guardados = g
+        guardados?.let { if (alDia) return it }
+        val g = try { withContext(Dispatchers.IO) { YouTubeMusic.generos() } } catch (e: CancellationException) { throw e } catch (e: Exception) { return guardados ?: throw e }
+        if (g.isEmpty()) return guardados ?: g
+        alDia = true
+        if (g != guardados) { guardados = g; withContext(Dispatchers.IO) { guardar() } }
         return g
     }
 
@@ -124,7 +164,8 @@ object GenerosEnLinea {
     }
 
     /** La foto de la tarjeta: la portada de la primera lista de su página. */
-    suspend fun portada(g: GeneroEnLinea): String? = pagina(g).firstNotNullOfOrNull { s -> s.listas.firstNotNullOfOrNull { it.miniatura } }
+    suspend fun portada(g: GeneroEnLinea): String? = fotos[clave(g)]
+        ?: pagina(g).firstNotNullOfOrNull { s -> s.listas.firstNotNullOfOrNull { it.miniatura } }?.also { fotos[clave(g)] = it; withContext(Dispatchers.IO) { guardar() } }
 }
 
 /**
@@ -175,7 +216,7 @@ private fun sombraDe(c: Color) = lerp(c, Color.Black, 0.5f)
 private fun luzDe(c: Color) = lerp(c, Color.White, 0.14f)
 
 /** Fotos de las tarjetas, por género. Pequeñas (360 px): una tarjeta ocupa media pantalla de ancho como mucho. */
-private val fotosGenero = LruCache<String, Bitmap>(40)
+private val fotosGenero = LruCache<String, Bitmap>(80)
 
 /** La foto bicolor de un género; null mientras llega, si no hay o con ahorro de datos (entonces, solo el color). */
 @Composable
@@ -308,8 +349,8 @@ fun LazyListScope.generosEnRejilla(generos: List<GeneroEnLinea>, columnas: Int, 
 fun rememberGeneros(): List<GeneroEnLinea> {
     val permitido = rememberYouTubePermitido()
     val lista by produceState(GenerosEnLinea.guardados.orEmpty(), permitido) {
-        if (!permitido || value.isNotEmpty()) return@produceState
-        value = try { GenerosEnLinea.obtener() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        if (!permitido) return@produceState
+        value = try { GenerosEnLinea.obtener() } catch (e: CancellationException) { throw e } catch (_: Exception) { value }
     }
     return lista
 }

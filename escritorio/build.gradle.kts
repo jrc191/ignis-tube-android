@@ -91,7 +91,7 @@ compose.desktop {
         jvmArgs += listOf(
             "-Dignis.version=$versionApp", "-Dignis.ejecucion=${if (dePrueba) ejecucion else 0}",
             // Poca memoria: un recolector sin hilos propios, un montón que empieza pequeño y que devuelve lo que no usa.
-            "-XX:+UseSerialGC", "-Xms24m", "-Xmx384m", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=25", "-Xss512k", "-XX:ReservedCodeCacheSize=96m",
+            "-XX:+UseSerialGC", "-Xms64m", "-Xmn24m", "-Xmx512m", "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=35", "-Xss512k", "-XX:ReservedCodeCacheSize=96m",
             // Arranque: las clases ya leídas se guardan junto a la app la primera vez que se cierra.
             "-XX:+AutoCreateSharedArchive", "-XX:SharedArchiveFile=\$APPDIR/ignis.jsa", "-Xlog:cds=off", "-Xlog:cds+dynamic=off",
             "--enable-native-access=ALL-UNNAMED",
@@ -120,5 +120,24 @@ compose.desktop {
                 upgradeUuid = if (dePrueba) "5d6f0a1c-2f0b-4c52-9f0e-8a4f0d6f7b12" else "b8a6c9d2-5c64-4b7d-9a55-1f3f2f6b0e41"
             }
         }
+    }
+}
+
+/**
+ * El Java que va en el instalador no trae el archivo con las clases del propio Java ya leídas (`classes.jsa`), y sin él tampoco se
+ * guarda el de la app: cada arranque leía y comprobaba miles de clases una a una. Se crea aquí, con un `java` prestado del JDK.
+ */
+tasks.matching { it.name == "createRuntimeImage" }.configureEach {
+    doLast {
+        val imagen = outputs.files.files.first { File(it, "lib/modules").isFile }
+        val exe = if (System.getProperty("os.name").startsWith("Windows")) "java.exe" else "java"
+        val jdk = File(System.getProperty("java.home"))
+        val java = File(imagen, "bin/$exe")
+        val prestado = !java.exists()
+        if (prestado) { java.parentFile.mkdirs(); File(jdk, "bin/$exe").copyTo(java); java.setExecutable(true) }
+        val salida = ProcessBuilder(java.path, "-XX:+UseSerialGC", "-Xshare:dump").redirectErrorStream(true).start()
+        val texto = salida.inputStream.bufferedReader().readText()
+        check(salida.waitFor() == 0 && imagen.walk().any { it.name == "classes.jsa" }) { "No se ha creado classes.jsa: ${texto.takeLast(2_000)}" }
+        if (prestado) java.delete()
     }
 }

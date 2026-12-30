@@ -20,9 +20,12 @@ letra entera. Tocar los versos también la abre.
 La letra entera puede ir **sobre el vídeo** o en **una hoja aparte**: se cambia con el botón de su esquina o en Ajustes → Letra.
 Escena empieza con la hoja; Material y Cristal, con ella sobre el vídeo.
 
+Con **Letra sin fondo** (Ajustes → Letra, o el botón de debajo en la propia letra) los versos y la letra entera van directamente sobre
+la imagen, sin caja y sin oscurecerla, con una sombra para que se lean. En el PC viene puesta.
+
 ## Moverla y alinearla
 
-- **Posición**: mantenla pulsada y arrástrala. Se recuerda un sitio en vertical y otro en horizontal. Para deshacerlo, menú ⋮ →
+- **Posición**: mantenla pulsada y arrástrala (en el PC, arrástrala con el ratón). Se recuerda un sitio en vertical y otro en horizontal. Para deshacerlo, menú ⋮ →
   «Devolver la letra a su sitio».
 - **Alineación**: Ajustes → Letra. Izquierda, centrada, derecha o justificada; esta última solo se nota en versos de varias
   líneas.

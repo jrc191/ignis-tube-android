@@ -75,6 +75,9 @@ import dev.arranque.musica.presentation.Ajustes
 import dev.arranque.musica.presentation.BotonSalidaEscena
 import dev.arranque.musica.presentation.PasoLetra
 import dev.arranque.musica.presentation.VersoMovible
+import dev.arranque.musica.presentation.ventanaAlta
+import dev.arranque.musica.presentation.LocalLetraSuelta
+import dev.arranque.musica.presentation.BotonLetraSinFondo
 import dev.arranque.musica.presentation.hayVersoEnVivo
 import dev.arranque.musica.presentation.textoBotonLetra
 import dev.arranque.musica.presentation.sombraDelContenido
@@ -129,24 +132,25 @@ private fun Principal(
     val hayVersos = datosLetra?.sincronizada == true
     val libres = Ajustes.controlesTransparentes
     // Con los versos encima, el velo de abajo sube para que se lean sobre cualquier imagen.
-    val velo by animateFloatAsState(if (Ajustes.versoEnVivo && Ajustes.versosVisibles && hayVersos && !letraEncima && !libres) 1f else 0f, tween(300), label = "velo-versos")
+    val velo by animateFloatAsState(if (Ajustes.versoEnVivo && Ajustes.versosVisibles && hayVersos && !letraEncima && !libres && !Ajustes.letraSinFondo) 1f else 0f, tween(300), label = "velo-versos")
     // Sin cabecera, arriba solo queda el velo justo para la hora y la batería.
     val controles = conControles || !apaisado
     val presencia by animateFloatAsState(if (controles && !libres) 1f else 0f, tween(260), label = "controles")
     val veloArriba by animateFloatAsState(if (barraVisible) 0.55f else if (apaisado) 0.15f else 0.3f, tween(300), label = "velo-cabecera")
     // En vertical sigue más contenido debajo: sin velo, la imagen se funde solo en el último tramo.
     val remate by animateFloatAsState(if (libres && !apaisado) 1f else 0f, tween(260), label = "remate")
-    val apagado by animateFloatAsState(if (letraEncima) 0.66f else 0f, tween(260), label = "velo-letra")
+    val apagado by animateFloatAsState(if (letraEncima && !Ajustes.letraSinFondo) 0.66f else 0f, tween(260), label = "velo-letra")
     val tocar by rememberUpdatedState(alTocar)
     val versos: @Composable (Modifier) -> Unit = { m ->
         AnimatedContent(letraEncima, m, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "letra-encima") { conLetra ->
             if (conLetra) Box(Modifier.fillMaxSize().padding(bottom = if (apaisado) 4.dp else 12.dp).quitarDeslizando { alLetra(PasoLetra.CERRAR) }) {
-                Box(Modifier.fillMaxSize().padding(end = 44.dp)) { letra(apaisado, 0.dp) }
-                if (controles) IconButton(onClick = { Ajustes.fijarLetraSobreVideo(false) }, Modifier.align(Alignment.TopEnd).offset(x = 8.dp)) {
-                    Icon(Iconos.Ampliar, "Abrir la letra en una hoja", tint = Color.White)
+                Box(Modifier.fillMaxSize().padding(end = 44.dp)) { CompositionLocalProvider(LocalLetraSuelta provides Ajustes.letraSinFondo) { letra(apaisado && !ventanaAlta(), 0.dp) } }
+                if (controles) Column(Modifier.align(Alignment.TopEnd).offset(x = 8.dp)) {
+                    IconButton(onClick = { Ajustes.fijarLetraSobreVideo(false) }) { Icon(Iconos.Ampliar, "Abrir la letra en una hoja", tint = Color.White) }
+                    BotonLetraSinFondo(Color.White)
                 }
             }
-            else VersoMovible(rep, Modifier.padding(bottom = if (aUnLado) 0.dp else if (apaisado) 10.dp else 22.dp), compacto = enFila, anchoMaximo = if (enFila) 460.dp else Dp.Unspecified, alAbrir = { alLetra(PasoLetra.ABRIR) })
+            else VersoMovible(rep, Modifier.padding(bottom = if (aUnLado) 0.dp else if (apaisado) 10.dp else 22.dp), compacto = enFila && !ventanaAlta(), anchoMaximo = if (enFila) (if (ventanaAlta()) 720.dp else 460.dp) else Dp.Unspecified, alAbrir = { alLetra(PasoLetra.ABRIR) })
         }
     }
     val zona = WindowInsets.safeDrawing.asPaddingValues()

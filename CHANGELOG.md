@@ -58,7 +58,22 @@ lo anterior está en su CHANGELOG.
 - **La letra en el vídeo que se comparte**: la tarjeta «Vídeo musical» lleva debajo los versos a su tiempo, y palabra a palabra si la letra
   los trae, aunque el videoclip tenga introducción o cortes. Se ve antes de enviar y se quita con «Letra». Dice también en qué segundo de
   la canción empieza, para poner ahí el sticker de música.
+- **Buscar por una frase de la letra**: en el buscador de la biblioteca, escribe lo que recuerdes y salen las canciones que lo
+  dicen, con el verso resaltado y un botón para oírlas desde ahí. Mira las letras guardadas, también de lo que has oído en YouTube
+  Music, y los `.lrc` de tus carpetas; sin tildes ni signos y sin conexión. En el móvil y en el PC.
+- **Listas por reglas** (Biblioteca → Listas → «Nueva por reglas»): se rellenan solas con lo que cumple tus condiciones, como
+  «Rock desde 2010», «añadidas hace menos de 30 días» o «favoritas que hace un mes que no suenan». Se mira artista, género, álbum,
+  título, carpeta, año, duración, cuándo se añadió, cuánto y cuándo la has oído, favoritas, sin pérdida y si es de YouTube Music.
+  Pueden cumplirse todas o alguna, con su orden y su límite. Van en la copia de seguridad. En el móvil y en el PC.
+- **Importar listas de Spotify** (Biblioteca → Listas → «Importar lista»): con el .csv que saca Exportify, o el de otras apps, se
+  crea la lista aquí. De cada canción se pone tu archivo si lo tienes y, si no, la de YouTube Music, solo si es la misma; las que
+  no se encuentran se eligen a mano. En el móvil y en el PC.
+- **Accesos en el icono de la app**: al mantenerlo pulsado, «Seguir escuchando», «Tu mix», «Tus favoritas» y «Buscar». En Windows
+  salen con el botón derecho en la barra de tareas, y también junto al reloj.
+- **Botón en los ajustes rápidos** del móvil: pausa o sigue la música, también con la app cerrada, y dice qué suena.
 - **Elegir qué lleva la tarjeta**: logo y nombre de la app, solo el logo o ninguno, y con o sin el texto «Vídeo musical». Se recuerda.
+- **Letra sin fondo** (Ajustes → Letra, o el botón de la propia letra): los versos y la letra entera van directamente sobre el vídeo o
+  la portada, sin caja y sin oscurecerlos, con una sombra para que se lean. En los tres estilos; en el PC viene puesta.
 
 ### Cambiado
 
@@ -76,10 +91,16 @@ lo anterior está en su CHANGELOG.
   suave sigue al dedo. Se quita con «Gestos que siguen al dedo», en las animaciones.
 - **La ventana de actualizar, rediseñada** con el aspecto de cada estilo: la versión que tienes y la nueva, cuánto se ha bajado y
   las novedades. La descarga ya se puede cancelar y, si cierras el instalador sin querer, se abre otra vez sin volver a bajarla.
+- **Inicio en pantallas grandes** (el PC y las tabletas): lo que suena o tu mix, en grande, con tus mixes y accesos al lado; los atajos,
+  juntos arriba, y las filas de portadas llenan el ancho. En el PC salen flechas al pasar el ratón por una fila.
+- **Las portadas y las fotos salen antes**: las de YouTube Music se guardan (hasta 150 MB) y no se bajan otra vez cada vez que se abre la
+  app, también sin conexión. Se bajan más a la vez, y Explorar recuerda los géneros con su foto.
+- **La app de Windows se abre en la mitad de tiempo**, y gasta menos procesador al hacerlo.
+- **En el PC, la letra se mueve arrastrándola** sin más, sin mantenerla pulsada, y es más grande en ventanas grandes.
 
 ### Corregido
 
-- En Cristal, el difuminado de la cabecera ya no tapa los filtros de Biblioteca.
+- En Cristal, el difuminado de la cabecera ya no tapa los filtros de Biblioteca ni los del buscador.
 - **La app ya no puede cerrarse al recuperar la cola en pausa**, ni al pedir sin conexión una canción que no llega a sonar: el
   servicio de música solo se arranca al ir a sonar, y si al final no suena, se quita solo.
 - **Las colas guardadas ya no pierden las canciones de YouTube Music** al cambiar de una a otra. Tampoco se vacía la que tenías al
@@ -99,6 +120,10 @@ lo anterior está en su CHANGELOG.
   como las populares de la página de un artista. Ahora se mira cuánto dura su audio.
 - **Títulos que se cortaban contra un bloque invisible**: al cambiar de canción deslizando, en el mini reproductor pasan por detrás
   de los botones; en el reproductor, los títulos largos se desvanecen en los extremos en vez de cortarse en seco.
+- En Cristal, la franja difuminada de arriba ya no emborrona el filtro de Inicio, el buscador de Explorar ni el título de un disco: solo
+  sale cuando hay algo pasando por debajo.
+- En Windows, con la ventana maximizada ya no queda una línea blanca junto a la barra de tareas.
+- Al soltar la letra entera después de moverla, a veces se quedaba descolocada y con el fondo de estar agarrada.
 
 ## [0.1.0-beta.1] - 2026-12-23
 

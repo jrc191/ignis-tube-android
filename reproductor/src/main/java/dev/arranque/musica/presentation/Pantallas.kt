@@ -95,6 +95,7 @@ import dev.arranque.musica.domain.formatearDuracionLarga
 import dev.arranque.musica.domain.tieneArtista
 import dev.arranque.musica.domain.formatearTiempo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private sealed interface Destino {
@@ -311,6 +312,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     val mixes by bib.mixes.collectAsState()
     dev.arranque.musica.tube.PonerAlDiaMixes(bib.artistasDeMixes.collectAsState().value)
     val automaticas by bib.automaticas.collectAsState()
+    val porReglas by bib.porReglas.collectAsState()
+    /** Un mix de Inicio o una lista por reglas, que comparten ficha. */
+    fun mixDe(clave: String): Mix? = mixes.firstOrNull { it.clave == clave } ?: porReglas.firstOrNull { it.lista.clave == clave }?.mix
     val resumen by bib.resumen.collectAsState()
     val favoritos by bib.favoritos.collectAsState()
     val orden by bib.orden.collectAsState()
@@ -465,6 +469,29 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
         }
         dev.arranque.musica.tube.Aperturas.pantalla.value = null
     }
+    // Los accesos del icono de la app (y los de Windows).
+    val accesoPedido by dev.arranque.musica.tube.Aperturas.acceso.collectAsState()
+    LaunchedEffect(accesoPedido) {
+        val a = accesoPedido ?: return@LaunchedEffect
+        dev.arranque.musica.tube.Aperturas.acceso.value = null
+        // Aparte: al apagar el pedido se cancela este efecto, y los mixes pueden tardar en estar.
+        ambito.launch {
+            when (a) {
+                dev.arranque.musica.tube.Aperturas.Acceso.SEGUIR -> rep.seguirEscuchando { bib.aviso.value = Aviso("Aún no hay nada que seguir: pon algo") }
+                dev.arranque.musica.tube.Aperturas.Acceso.BUSCAR -> {
+                    rep.abrirReproductor(false); buscando = false; bib.busqueda.value = ""; destino = null; pila.clear()
+                    elegirPestana(PESTANA_EXPLORAR)
+                    dev.arranque.musica.tube.Aperturas.enfocarBuscador.value = true
+                }
+                else -> {
+                    val clave = if (a == dev.arranque.musica.tube.Aperturas.Acceso.MIX) "todo" else "auto:favoritas"
+                    val m = kotlinx.coroutines.withTimeoutOrNull(8_000) { bib.mixes.first { l -> l.any { it.clave == clave } } }?.first { it.clave == clave }
+                    if (m == null) bib.aviso.value = Aviso(if (clave == "todo") "Aún no hay música para hacerte un mix" else "Aún no tienes favoritas")
+                    else rep.reproducir(m.canciones, 0, OrigenCola(TipoOrigen.MIX, m.titulo))
+                }
+            }
+        }
+    }
     /** Lleva a Explorar con `consulta` ya buscada (desde el menú de una canción de YouTube o el reproductor). */
     fun explorar(consulta: String) {
         elegirPestana(PESTANA_EXPLORAR)   // antes de cerrar lo de encima: así salta sin recorrer las pestañas
@@ -609,7 +636,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 is Destino.EditorMezcla -> "Editor de mezcla"
                                 is Destino.EditorTransicion -> "Transición"
                                 is Destino.Descubrir -> "Descubrir"
-                                is Destino.Mix -> mixes.firstOrNull { it.clave == d.clave }?.titulo ?: "Mix"
+                                is Destino.Mix -> mixDe(d.clave)?.titulo ?: if (d.clave.startsWith(dev.arranque.musica.domain.ListaPorReglas.CLAVE)) "Lista" else "Mix"
                                 is Destino.Carpeta -> d.ruta.nombre
                                 Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"; Destino.Historial -> "Historial"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
@@ -699,8 +726,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
             ) { m ->
                 CompositionLocalProvider(LocalRellenoInferior provides m.calculateBottomPadding()) {
                 Box(Modifier.fillMaxSize()) {
+                val bajada = remember { BajadaLista() }.also { it.fijarVista(pestanaVista, destino, buscandoAhora) }
                 // La página de artista va a pantalla completa, con la foto bajo la barra de estado.
-                Column(Modifier.padding(top = if (destino is Destino.Artista || destino is Destino.GeneroEnLinea || (tele && ((destino == null && !buscando) || destino.esColeccion))) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal && !tele) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
+                Column(Modifier.padding(top = if (destino is Destino.Artista || destino is Destino.GeneroEnLinea || (tele && ((destino == null && !buscando) || destino.esColeccion))) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal && !tele) Modifier.hazeSource(vidrio).nestedScroll(plegado).nestedScroll(bajada) else Modifier)) {
                     // Avisos superiores: con la animación activa aparecen y se van plegándose, sin empujar la lista de golpe.
                     val bAnim = Animacion.BANNERS
                     val bEntra = expandVertically(bAnim.specFinita(tween(ms(200)))) + fadeIn(bAnim.specFinita(tween(ms(160))))
@@ -811,14 +839,21 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             Destino.AjustesYouTube -> PantallaAjustesYouTube { abrir(Destino.Artista(it)) }
                             Destino.AjustesAnimaciones -> PantallaAjustesAnimaciones()
                             is Destino.Mix -> {
-                                val mix = mixes.firstOrNull { it.clave == d.clave }
+                                val mix = mixDe(d.clave)
+                                val deReglas = porReglas.firstOrNull { it.lista.clave == d.clave }?.lista
+                                var editarReglas by remember(d.clave) { mutableStateOf(false) }
+                                if (editarReglas && deReglas != null) EditorReglas(deReglas, bib) { editarReglas = false }
                                 if (mix == null) EstadoVacio(Iconos.Aleatorio, "Mix no disponible", "Vuelve a Inicio para ver tus mixes.")
                                 else {
                                     // Los mixes automáticos también tienen su mezcla guardada y su editor, como las listas.
                                     val clave = dev.arranque.musica.domain.ClaveMezcla.mix(mix.clave)
                                     DetalleColeccion(
-                                        titulo = mix.titulo, subtitulo = mix.subtitulo, canciones = mix.canciones, rep = rep, numerar = false, alMenu = { abrirOpciones(it) }, enlace = null, tipoOrigen = TipoOrigen.MIX,
+                                        titulo = mix.titulo, subtitulo = mix.subtitulo, canciones = mix.canciones, rep = rep, numerar = false, alMenu = { abrirOpciones(it) }, enlace = null, tipoOrigen = if (deReglas != null) TipoOrigen.LISTA else TipoOrigen.MIX,
                                         debajo = {
+                                            if (deReglas != null) {
+                                                BotonContorno(onClick = { editarReglas = true }) { Icon(Iconos.Editar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Editar reglas") }
+                                                Spacer(Modifier.height(10.dp))
+                                            }
                                             MezclaDeLaColeccion(clave, mix.canciones, rep) { abrir(Destino.EditorMezcla(clave)) }
                                             // Ignis Tube: si un mix gusta, se guarda como lista y se le van añadiendo canciones.
                                             Spacer(Modifier.height(10.dp))
@@ -875,7 +910,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 // null mientras se leen las canciones: así no se prepara una mezcla vacía.
                                 val deLista by remember(listaId) { listaId?.let { bib.cancionesDeLista(it) } ?: kotlinx.coroutines.flow.flowOf(null) }
                                     .collectAsState(initial = null as List<Cancion>?)
-                                val cs = if (mixClave != null) mixes.firstOrNull { it.clave == mixClave }?.canciones else deLista
+                                val cs = if (mixClave != null) mixDe(mixClave)?.canciones else deLista
                                 if (cs != null) PantallaEditorMezcla(d.clave, cs, rep) { de, a -> abrir(Destino.EditorTransicion(de.id, a.id)) }
                                 else if (mixClave != null) EstadoVacio(Iconos.Aleatorio, "Mix no disponible", "Vuelve a Inicio para ver tus mixes.")
                             }
@@ -901,7 +936,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 }
                             }
                             null -> if (v.buscar) PantallaBusqueda(
-                                busquedaAplicada, canciones, todas, rep, seleccion, { seleccion = it }, { abrirOpciones(it) },
+                                busquedaAplicada, canciones, todas, bib, rep, seleccion, { seleccion = it }, { abrirOpciones(it) },
                                 { abrir(Destino.Album(it)) }, { abrir(Destino.Artista(it)) }, { bib.busqueda.value = "" },
                             ) else {
                             // Lo mismo en el Inicio del móvil y en el de la tele, en cualquier estilo.
@@ -968,7 +1003,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                     } }
                 }
                 // Cristal: las listas se difuminan poco a poco al llegar bajo la barra superior.
-                Box(Modifier.padding(top = m.calculateTopPadding()).fillMaxWidth().height(26.dp).bordeDesenfocado(haciaArriba = true))
+                // Al principio no: ahí no hay nada pasando por debajo y emborronaba lo primero (el filtro de Inicio, el título de un disco).
+                // En Explorar tampoco: el buscador se queda fijo arriba y ya funde él lo que pasa por detrás.
+                if (!(pestanaVista == PESTANA_EXPLORAR && destino == null && !buscandoAhora)) FranjaArriba(bajada, Modifier.padding(top = m.calculateTopPadding()))
                 }
                 }
             }
@@ -1028,6 +1065,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     opciones?.let { (c, acciones) -> HojaOpciones(c, acciones) { opciones = null } }
     compartiendo?.let { c -> dev.arranque.musica.compartir.HojaCompartir(c, dev.arranque.musica.escena.rememberVideoclip(c), if (c.id == estado.actual?.id) rep.desfaseMs.value else 0) { compartiendo = null } }
     info?.let { c -> DialogoInfo(c) { info = null } }
+    VentanaImportar(bib)
     eligiendoVersion?.let { yt ->
         DialogoVersion(yt, { eligiendoVersion = null }) { eleccion ->
             eligiendoVersion = null
@@ -1187,6 +1225,9 @@ private fun PestanaArtistas(todas: List<Cancion>, alAbrir: (String) -> Unit) {
     }
 }
 
+/** Lo que se está editando: `lista` null es una nueva. */
+private class EdicionReglas(val lista: dev.arranque.musica.domain.ListaPorReglas?)
+
 @Composable
 private fun PestanaListas(
     listas: List<ListaReproduccion>, alAbrir: (ListaReproduccion) -> Unit, alCrear: () -> Unit, bib: BibliotecaViewModel,
@@ -1194,6 +1235,9 @@ private fun PestanaListas(
 ) {
     var renombrar by remember { mutableStateOf<ListaReproduccion?>(null) }
     var borrar by remember { mutableStateOf<ListaReproduccion?>(null) }
+    val porReglas by bib.porReglas.collectAsState()
+    var editor by remember { mutableStateOf<EdicionReglas?>(null) }
+    var borrarReglas by remember { mutableStateOf<dev.arranque.musica.domain.ListaPorReglas?>(null) }
     Column(Modifier.fillMaxSize()) {
         Text("${listas.size} listas · Almacenamiento local", Modifier.padding(horizontal = 20.dp), color = Paleta.TextoSec, fontSize = 14.sp)
         Spacer(Modifier.height(10.dp))
@@ -1209,11 +1253,27 @@ private fun PestanaListas(
                 Text("Agrupa tus canciones para cada momento", fontSize = 12.sp, color = Paleta.TextoSec)
             }
         }
+        val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+        val ambito = rememberCoroutineScope()
+        var explicar by remember { mutableStateOf(false) }
         val importar = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) bib.importarM3u(uri.toString(), Uri.decode(uri.toString()).substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.').ifBlank { "Lista importada" })
+            if (uri != null) ambito.launch { if (!dev.arranque.musica.tube.ImportarLista.abrir(ctx, uri)) bib.importarM3u(uri.toString(), dev.arranque.musica.tube.ImportarLista.nombreDe(ctx, uri)) }
         }
-        TextButton(onClick = { importar.launch(arrayOf("*/*")) }, Modifier.padding(horizontal = 8.dp)) { Text("Importar lista .m3u", color = Paleta.Secundario) }
-        if (listas.isEmpty() && automaticas.isEmpty()) EstadoVacio(Iconos.ColaMusica, "Sin listas de reproducción", "Organiza tu música en listas personalizadas para tus sesiones de escucha.", "+ Crear lista", alCrear)
+        Row(Modifier.padding(horizontal = 8.dp)) {
+            TextButton(onClick = { editor = EdicionReglas(null) }) { Text("Nueva por reglas", color = Paleta.Secundario) }
+            TextButton(onClick = { explicar = true }) { Text("Importar lista", color = Paleta.Secundario) }
+        }
+        if (explicar) Ventana("Importar lista", { explicar = false }, botones = {
+            TextButton(onClick = { explicar = false }) { Text("Cancelar") }
+            TextButton(onClick = { explicar = false; importar.launch(arrayOf("*/*")) }) { Text("Elegir archivo", fontWeight = FontWeight.Bold) }
+        }) {
+            Text("De Spotify", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Saca la lista en un archivo .csv con Exportify y elígelo aquí. De cada canción se pone tu archivo, si lo tienes, o la de YouTube Music.", Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = Paleta.TextoSec)
+            TextButton(onClick = { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://exportify.app")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }) { Text("Abrir exportify.app") }
+            Text("De otro reproductor", Modifier.padding(top = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Un archivo .m3u con canciones que estén en tu biblioteca.", Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = Paleta.TextoSec)
+        }
+        if (listas.isEmpty() && automaticas.isEmpty() && porReglas.isEmpty()) EstadoVacio(Iconos.ColaMusica, "Sin listas de reproducción", "Organiza tu música en listas personalizadas para tus sesiones de escucha.", "+ Crear lista", alCrear)
         else LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior()) {
             if (automaticas.isNotEmpty()) {
                 item { Text("AUTOMÁTICAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
@@ -1228,8 +1288,30 @@ private fun PestanaListas(
                         }
                     }
                 }
-                item { Text("TUS LISTAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             }
+            if (porReglas.isNotEmpty()) {
+                item { Text("POR REGLAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                items(porReglas.size, key = { porReglas[it].lista.clave }) { i ->
+                    val l = porReglas[i]
+                    var menu by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth().height(64.dp).clickable { alMix(l.mix) }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Portada(l.mix.portadaUri, 44.dp, lado = 96, esquina = 10.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(l.lista.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
+                            Text("${l.mix.canciones.size} canciones · ${l.lista.resumen}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
+                        }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Iconos.Mas3, "Opciones de ${l.lista.nombre}", tint = Paleta.TextoSec) }
+                            Menu(menu, { menu = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
+                                DropdownMenuItem(text = { Text("Editar reglas") }, onClick = { menu = false; editor = EdicionReglas(l.lista) })
+                                DropdownMenuItem(text = { Text("Eliminar") }, onClick = { menu = false; borrarReglas = l.lista })
+                            }
+                        }
+                    }
+                }
+            }
+            if ((automaticas.isNotEmpty() || porReglas.isNotEmpty()) && listas.isNotEmpty()) item { Text("TUS LISTAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             itemsIndexed(listas, key = { _, l -> l.id }, contentType = { _, _ -> "lista" }) { _, l ->
                 var menu by remember { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().height(68.dp).clickable { alAbrir(l) }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1257,6 +1339,15 @@ private fun PestanaListas(
                 HorizontalDivider(color = Paleta.Borde.copy(alpha = 0.35f), modifier = Modifier.padding(start = 72.dp))
             }
         }
+    }
+    editor?.let { EditorReglas(it.lista, bib) { editor = null } }
+    borrarReglas?.let { l ->
+        Dialogo(
+            onDismissRequest = { borrarReglas = null }, containerColor = Paleta.Elevada, title = { Text("¿Eliminar «${l.nombre}»?") },
+            text = { Text("Las canciones no se borran, solo la lista.") },
+            confirmButton = { TextButton(onClick = { bib.borrarReglas(l); borrarReglas = null }) { Text("Eliminar", color = Paleta.Error) } },
+            dismissButton = { TextButton(onClick = { borrarReglas = null }) { Text("Cancelar") } },
+        )
     }
     renombrar?.let { l -> DialogoTexto("Renombrar lista", "Nombre", l.nombre, { renombrar = null }) { bib.renombrarLista(l.id, it); renombrar = null } }
     borrar?.let { l ->
@@ -1875,10 +1966,10 @@ private fun SinResultados(consulta: String, alBorrar: () -> Unit) {
     }
 }
 
-/** Resultados de búsqueda con filtros Todo / Canciones / Artistas / Álbumes. */
+/** Resultados de búsqueda con filtros Todo / Canciones / Artistas / Álbumes / En la letra / YouTube. */
 @Composable
 private fun PantallaBusqueda(
-    consulta: String, canciones: List<Cancion>, todas: List<Cancion>, rep: ReproductorViewModel,
+    consulta: String, canciones: List<Cancion>, todas: List<Cancion>, bib: BibliotecaViewModel, rep: ReproductorViewModel,
     seleccion: Set<String>, cambiarSeleccion: (Set<String>) -> Unit, alMenu: (Cancion) -> Unit,
     alAlbum: (String) -> Unit, alArtista: (String) -> Unit, alBorrar: () -> Unit,
 ) {
@@ -1892,6 +1983,9 @@ private fun PantallaBusqueda(
     // Ignis Tube: también se busca en YouTube Music (pestaña «YouTube» y sección al final de «Todo»).
     var reintentoEnLinea by remember { mutableIntStateOf(0) }
     val enLinea = dev.arranque.musica.tube.rememberBusquedaEnLinea(q, reintentoEnLinea)
+    // Por una frase de la letra: las que ya salen por el título no se repiten en «Todo».
+    val halladas by bib.enLetras.collectAsState()
+    val titulos = remember(canciones) { canciones.mapTo(HashSet()) { it.id } }
     val vacio = canciones.isEmpty() && artistas.isEmpty() && albumes.isEmpty() && q.length < 2
     val anim = Animacion.BUSQUEDA
     // Fundido entre «sin resultados» y la lista; dentro, las filas se recolocan al filtrar.
@@ -1900,8 +1994,9 @@ private fun PantallaBusqueda(
     val fila = if (anim.activa) Modifier else null
     val actual by rep.actualId.collectAsState()
     Column(Modifier.fillMaxSize()) {
+        if (esCristal) Spacer(Modifier.height(22.dp))   // como en Biblioteca: la franja difuminada de arriba tapaba los chips
         FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Todo", "Canciones (${canciones.size})", "Artistas (${artistas.size})", "Álbumes (${albumes.size})", "YouTube").forEachIndexed { i, t ->
+            listOf("Todo", "Canciones (${canciones.size})", "Artistas (${artistas.size})", "Álbumes (${albumes.size})", "En la letra (${halladas.size})", "YouTube").forEachIndexed { i, t ->
                 item { ChipFiltro(t, tipo == i) { tipo = i } }
             }
         }
@@ -1961,11 +2056,58 @@ private fun PantallaBusqueda(
                     }
                 }
             }
+            if (tipo == 4 && halladas.isEmpty()) item(key = "sin-letra") {
+                Text(
+                    if (q.length < dev.arranque.musica.domain.BuscadorLetras.MINIMO) "Escribe una frase de la canción" else "Ninguna letra guardada lleva «$q». Se guardan al verlas en el reproductor, y también valen los .lrc de tus carpetas",
+                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Paleta.TextoSec, fontSize = 13.sp, lineHeight = 18.sp,
+                )
+            }
             if (tipo == 0 || tipo == 4) {
+                val lista = if (tipo == 0) halladas.filter { it.cancion.id !in titulos }.take(4) else halladas
+                if (lista.isNotEmpty()) item(key = "cab-letra") { Text("EN LA LETRA (${halladas.size})", Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                itemsIndexed(lista, key = { _, h -> "le-" + h.cancion.id }, contentType = { _, _ -> "letra" }) { i, h ->
+                    Box(if (fila != null) Modifier.animateItem() else Modifier) {
+                        FilaLetra(h, q, h.cancion.id == actual, { rep.reproducir(lista.map { it.cancion }, i) }, { ms -> rep.reproducirDesde(lista.map { it.cancion }, i, ms) }, { alMenu(h.cancion) })
+                    }
+                }
+            }
+            if (tipo == 0 || tipo == 5) {
                 resultadosEnLinea(enLinea, resumen = tipo == 0, actual = actual, reproducir = { l, i -> rep.reproducir(l, i) }, reintentar = { reintentoEnLinea++ }, alMenu = alMenu)
             }
         }
     }
+    }
+}
+
+/** Una canción encontrada por su letra: el verso debajo, con lo buscado resaltado, y un botón para oírla desde ahí. */
+@Composable
+private fun FilaLetra(h: dev.arranque.musica.domain.LetraEncontrada, frase: String, sonando: Boolean, alPulsar: () -> Unit, alOirVerso: (Long) -> Unit, alMenu: () -> Unit) {
+    val c = h.cancion
+    val primario = Paleta.Primario
+    val verso = remember(h.verso, frase, primario) {
+        val t = dev.arranque.musica.domain.BuscadorLetras.tramo(h.verso, frase)
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(h.verso)
+            if (t != null) addStyle(androidx.compose.ui.text.SpanStyle(color = primario, fontWeight = FontWeight.SemiBold), t.first, t.last + 1)
+        }
+    }
+    Row(Modifier.fillMaxWidth().clickable(onClick = alPulsar).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Portada(c.uri, 48.dp, lado = 128)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(verso, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("${c.titulo} · ${c.artista}", Modifier.padding(top = 2.dp), fontSize = 12.sp, color = if (sonando) Paleta.Primario else Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        h.ms?.let { ms ->
+            Row(
+                Modifier.padding(start = 8.dp).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "Oírla desde ese verso") { alOirVerso(ms) }.padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Iconos.Reproducir, null, Modifier.size(16.dp), tint = Paleta.Primario)
+                Text(formatearTiempo(ms), Modifier.padding(start = 4.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Paleta.Primario)
+            }
+        }
+        IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones", tint = Paleta.TextoSec) }
     }
 }
 

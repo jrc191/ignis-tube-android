@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -85,21 +86,31 @@ private object UnaSola {
     val mostrar = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     /** false si ya había una abierta (y se le ha avisado). Solo escucha dentro de este PC. */
-    fun soyLaPrimera(): Boolean = try {
+    fun soyLaPrimera(acceso: String?): Boolean = try {
         val s = ServerSocket(PUERTO, 4, InetAddress.getLoopbackAddress())
-        thread(isDaemon = true, name = "una-sola") { while (true) try { s.accept().close(); mostrar.tryEmit(Unit) } catch (_: Exception) {} }
+        thread(isDaemon = true, name = "una-sola") { while (true) try {
+            // Lo que se ha pedido al abrirla otra vez, si es que se ha pedido algo.
+            s.accept().use { c -> c.soTimeout = 1_000; Aperturas.pedir(try { c.getInputStream().bufferedReader().readLine() } catch (_: java.io.IOException) { null }) }
+            mostrar.tryEmit(Unit)
+        } catch (_: Exception) {} }
         true
     } catch (_: Exception) {
-        try { Socket(InetAddress.getLoopbackAddress(), PUERTO).close(); false } catch (_: Exception) { true }
+        try { Socket(InetAddress.getLoopbackAddress(), PUERTO).use { if (acceso != null) it.getOutputStream().write("$acceso\n".toByteArray()) }; false } catch (_: Exception) { true }
     }
 }
 
 fun main(args: Array<String>) {
     // Para la CI: cambiarse por ese instalador, como si se hubiera descargado.
     args.firstOrNull { it.startsWith("--instalar=") }?.let { check(Actualizador.preparar(java.io.File(it.substringAfter('=')), false)); return }
+    if (PrepararArranque.OPCION in args) { PrepararArranque.hacer(); return }
     if ("--comprobar" in args) { Comprobacion.hacer(); return }
-    if (!UnaSola.soyLaPrimera()) return
+    val acceso = args.firstOrNull { it.startsWith(AccesosWindows.OPCION) }?.substringAfter('=')
+    if (!UnaSola.soyLaPrimera(acceso)) return
+    Aperturas.pedir(acceso)
+    PrepararArranque.adelantar()
+    AccesosWindows.iniciar()
     val app = App()
+    PrepararArranque.siHaceFalta(app)
     alVolverDeActualizar(args, app)
     Intro.preparar(recreada = false, conDestino = false)
     val marco = Marco(app.contexto)
@@ -122,6 +133,9 @@ fun main(args: Array<String>) {
             Item("Siguiente", enabled = e.actual != null) { rep.siguiente() }
             Item("Anterior", enabled = e.actual != null) { rep.anterior() }
             Separator()
+            // Los mismos accesos que con el botón derecho en la barra de tareas; «Seguir» ya es el de arriba.
+            for (a in Aperturas.Acceso.entries) if (a != Aperturas.Acceso.SEGUIR) Item(a.etiqueta) { visible = true; Aperturas.acceso.value = a }
+            Separator()
             Item("Salir") { salir() }
         }
         // Escondida no se compone nada: junto al reloj solo queda el motor.
@@ -132,6 +146,8 @@ fun main(args: Array<String>) {
                 title = verso ?: e.actual?.takeIf { e.reproduciendo }?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube", icon = icono,
                 onPreviewKeyEvent = { teclaSiempre(it, estado) }, onKeyEvent = { atajo(it, app) },
             ) {
+                // Con la escala de Windows al 125 %, entre lo que se pinta y el borde queda a veces un píxel del fondo de la ventana, que es blanco.
+                LaunchedEffect(Paleta.Lienzo) { val f = java.awt.Color(Paleta.Lienzo.toArgb()); for (x in listOf(window, window.rootPane, window.layeredPane, window.contentPane)) x.background = f }
                 LaunchedEffect(Unit) { window.minimumSize = Dimension(360, 480); UnaSola.mostrar.collect { estado.isMinimized = false; window.toFront(); window.requestFocus() } }
                 LaunchedEffect(Paleta.datos.oscuro) { if (MotorEscritorio.esWindows) BarraWindows.oscura(window, Paleta.datos.oscuro) }
                 val vista = remember { View(app.contexto).apply { alEncender = PantallaDespierta::pedir } }
@@ -144,7 +160,7 @@ fun main(args: Array<String>) {
 /** La app del móvil dentro de la ventana, del tamaño que tenga: por debajo de cierta anchura es un móvil en vertical. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Interfaz(app: App, vista: View) = BoxWithConstraints(
+internal fun Interfaz(app: App, vista: View) = BoxWithConstraints(
     Modifier.fillMaxSize().background(Color.Black).onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { if (it.button == PointerButton.Back) Atras.pulsar() },
 ) {
     val oscuro = isSystemInDarkTheme()
@@ -223,7 +239,7 @@ private fun atajo(e: KeyEvent, app: App): Boolean {
     }
     return when {
         e.key == Key.Escape -> Atras.pulsar()
-        e.isCtrlPressed && (e.key == Key.F || e.key == Key.K) -> { Aperturas.pantalla.value = Aperturas.Pantalla.EXPLORAR; true }
+        e.isCtrlPressed && (e.key == Key.F || e.key == Key.K) -> { Aperturas.acceso.value = Aperturas.Acceso.BUSCAR; true }
         e.isCtrlPressed && e.key == Key.DirectionRight -> { r.siguiente(); true }
         e.isCtrlPressed && e.key == Key.DirectionLeft -> { r.anterior(); true }
         e.isCtrlPressed && e.key == Key.DirectionUp -> volumen(5)

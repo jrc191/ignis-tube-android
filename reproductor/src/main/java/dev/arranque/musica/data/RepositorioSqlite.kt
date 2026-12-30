@@ -52,7 +52,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /** Biblioteca y listas sobre SQLite. Todo el acceso a disco va en `Dispatchers.IO`. */
-class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio, TransicionesRepositorio, dev.arranque.musica.domain.VersionesRepositorio, MezclasRepositorio, DescartesRepositorio {
+class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio, TransicionesRepositorio, dev.arranque.musica.domain.VersionesRepositorio, dev.arranque.musica.domain.ReglasRepositorio, MezclasRepositorio, DescartesRepositorio {
     private val cambios = MutableStateFlow(0)
     private val exclusion = Mutex()
     private val _escaneando = MutableStateFlow(false)
@@ -333,7 +333,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
             v.put("cancion_id", cancion.id); v.put("texto", texto)
             db.insertWithOnConflict("letras", null, v, 5)
         }
-        Unit
+        indiceLetras.cambiada(cancion.id)
     }
 
     override suspend fun letraYaBuscada(cancionId: String): Boolean = withContext(Dispatchers.IO) {
@@ -352,8 +352,16 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         if (propia != null) return@withContext LectorLrc.leer(propia)
         // Ignis Tube TV: la letra de las canciones del móvil la da el móvil.
         FuenteRemota.actual?.takeIf { it.esSuya(cancion) }?.let { return@withContext it.letra(cancion) }
-        val uri = cancion.lrcUri ?: return@withContext null
-        try {
+        cancion.lrcUri?.let(::leerLrc)
+    }
+
+    private val indiceLetras = IndiceLetras(base, ::leerLrc)
+
+    override fun buscarEnLetras(frase: String): Flow<List<dev.arranque.musica.domain.LetraEncontrada>> =
+        kotlinx.coroutines.flow.flow { indiceLetras.buscar(frase, consultarCanciones(null, conEnLinea = true)).collect { emit(it) } }.flowOn(Dispatchers.IO)
+
+    private fun leerLrc(uri: String): Letra? {
+        return try {
             contexto.contentResolver.openInputStream(Uri.parse(uri))?.use { s ->
                 LectorLrc.leer(String(s.leerHasta(256 * 1024), Charsets.UTF_8))
             }
@@ -847,6 +855,31 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
             } finally {
                 db.endTransaction()
             }
+        }
+        avisar()
+    }
+
+    // ---------- Listas por reglas ----------
+
+    override val porReglas: Flow<List<dev.arranque.musica.domain.ListaPorReglas>> = cambios.map {
+        base.readableDatabase.rawQuery("SELECT datos FROM listas_reglas", null).use { c -> buildList { while (c.moveToNext()) dev.arranque.musica.domain.ListaPorReglas.leer(c.getString(0))?.let(::add) } }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.nombre })
+    }.flowOn(Dispatchers.IO).conflate().distinctUntilChanged()
+
+    override suspend fun guardarReglas(l: dev.arranque.musica.domain.ListaPorReglas) {
+        withContext(Dispatchers.IO) {
+            base.writableDatabase.insertWithOnConflict(
+                "listas_reglas", null, ContentValues().apply { put("id", l.id); put("datos", dev.arranque.musica.domain.ListaPorReglas.escribir(l)) }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        avisar()
+    }
+
+    override suspend fun borrarReglas(id: String) {
+        withContext(Dispatchers.IO) {
+            base.writableDatabase.delete("listas_reglas", "id=?", arrayOf(id))
+            // Y su mezcla guardada, que ya no la usa nadie.
+            base.writableDatabase.delete("mezclas_mix", "clave=?", arrayOf(dev.arranque.musica.domain.ListaPorReglas.CLAVE + id))
         }
         avisar()
     }

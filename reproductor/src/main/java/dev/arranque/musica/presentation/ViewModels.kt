@@ -103,6 +103,7 @@ class ContenedorMusica private constructor(private val contexto: Context) {
     val analisis: dev.arranque.musica.domain.AnalisisRepositorio = repo
     val transiciones: dev.arranque.musica.domain.TransicionesRepositorio = repo
     val versiones: dev.arranque.musica.domain.VersionesRepositorio = repo
+    val reglas: dev.arranque.musica.domain.ReglasRepositorio = repo
     val ordenarParaMezclar = dev.arranque.musica.domain.OrdenarParaMezclar(motor, analisis)
     /** Una tanda de análisis ahora (si la batería no está baja), tras añadir canciones. */
     fun analizarNuevas() = dev.arranque.musica.trabajo.AnalisisBiblioteca.analizarNuevas(contexto)
@@ -200,6 +201,16 @@ fun FiltroFormato.admite(c: Cancion) = when (this) {
 
 data class Aviso(val texto: String)
 
+/** De dónde salen las canciones de las listas por reglas, y lo que se sabe de cada una. */
+class MateriaReglas(val canciones: List<Cancion>, val escuchas: Map<String, dev.arranque.musica.domain.Escucha>, val favoritas: Set<String>) {
+    fun rellenar(l: dev.arranque.musica.domain.ListaPorReglas): List<Cancion> = l.canciones(canciones, escuchas, favoritas, System.currentTimeMillis(), java.time.LocalDate.now().toEpochDay())
+}
+
+/** Una lista por reglas y sus canciones; `mix` es la misma, para la ficha y la mezcla, que son las de los mixes. */
+class ListaRellena(val lista: dev.arranque.musica.domain.ListaPorReglas, canciones: List<Cancion>) {
+    val mix = Mix(lista.clave, lista.nombre, lista.resumen, canciones)
+}
+
 /** Biblioteca, carpetas y listas de reproducción. */
 class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     // Ignis Tube TV: sin el móvil conectado, lo suyo no carga (ni audio ni portadas), así que no se enseña: ni sus
@@ -248,6 +259,18 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     /** Solo las listas automáticas (favoritas, más escuchadas…), para mostrarlas en Listas. */
     val automaticas: StateFlow<List<Mix>> = mixes.map { l -> l.filter { it.clave.startsWith("auto:") } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Con qué se rellenan las listas por reglas: tu biblioteca, lo que ha sonado de YouTube Music y cuánto escuchas cada una. */
+    val materiaReglas: StateFlow<MateriaReglas?> = combine(canciones, deYouTube, c.estadisticas.escuchas, c.biblioteca.favoritos) { lista, yt, esc, favs ->
+        MateriaReglas(lista + yt, esc, favs)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Las listas por reglas, con sus canciones de ahora. */
+    val porReglas: StateFlow<List<ListaRellena>> = combine(c.reglas.porReglas, materiaReglas) { l, m -> if (m == null) emptyList() else l.map { ListaRellena(it, m.rellenar(it)) } }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun guardarReglas(l: dev.arranque.musica.domain.ListaPorReglas) = viewModelScope.launch { c.reglas.guardarReglas(l) }
+    fun borrarReglas(l: dev.arranque.musica.domain.ListaPorReglas) = viewModelScope.launch { c.reglas.borrarReglas(l.id) }
+
     /** Canciones repetidas (misma canción bajada de varios artistas, formatos distintos...). Solo se calcula con la pantalla abierta. */
     val duplicados: StateFlow<List<GrupoDuplicados>> = canciones.map { DetectorDuplicados.detectar(it) }
         .flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -295,6 +318,12 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     val busquedaAplicada: StateFlow<String> = busqueda.debounce { if (it.isBlank()) 0L else 150L }
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
+    /** Las que tienen lo escrito en su letra guardada. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val enLetras: StateFlow<List<dev.arranque.musica.domain.LetraEncontrada>> = busquedaAplicada
+        .flatMapLatest { q -> if (q.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else c.biblioteca.buscarEnLetras(q) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(1_000), emptyList())
 
     /**
      * Canciones tras aplicar búsqueda, filtro de formato y orden. Se calcula fuera del hilo principal, y los órdenes
@@ -708,6 +737,21 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
 
     fun reproducir(pedidas: List<Cancion>, pulsada: Int, origen: OrigenCola? = null) =
         cambiandoCola("Cola sustituida") { poner(pedidas, pulsada, origen) }
+
+    /** Sigue con la cola de la última vez; si no la hay, `sinCola`. Espera a que esté puesta, si la app acaba de abrirse. */
+    fun seguirEscuchando(sinCola: () -> Unit) = c.motor.conLaCola {
+        viewModelScope.launch {
+            // En el PC la cola se pone en el hilo del motor, un momento después.
+            val e = kotlinx.coroutines.withTimeoutOrNull(1_000) { c.reproductor.estado.first { it.cola.isNotEmpty() } }
+            if (e == null) sinCola() else if (!e.reproduciendo) c.reproductor.alternar()
+        }
+    }
+
+    /** Como [reproducir], pero entrando en `ms` (un segundo antes, para no cortar el principio del verso). */
+    fun reproducirDesde(pedidas: List<Cancion>, pulsada: Int, ms: Long) {
+        reproducir(pedidas, pulsada)
+        c.reproductor.buscar((ms - 1_000).coerceAtLeast(0))
+    }
 
     private fun poner(pedidas: List<Cancion>, pulsada: Int, origen: OrigenCola? = null) {
         // Con tus copias ya puestas: así también valen para «Reproduciendo desde…» y para lo que se manda a la tele.

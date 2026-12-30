@@ -161,7 +161,17 @@ object Aperturas {
     enum class Pantalla { EXPLORAR, CARPETAS, AJUSTES }
     val pantalla = MutableStateFlow<Pantalla?>(null)
 
+    /** Lo que se puede hacer sin entrar antes en la app: al mantener pulsado su icono, o con el botón derecho en el de Windows. */
+    enum class Acceso(val etiqueta: String) { SEGUIR("Seguir escuchando"), MIX("Tu mix"), FAVORITAS("Tus favoritas"), BUSCAR("Buscar") }
+    const val EXTRA_ACCESO = "dev.arranque.musica.ACCESO"
+    val acceso = MutableStateFlow<Acceso?>(null)
+    /** Explorar se abre con el cursor ya en el buscador. */
+    val enfocarBuscador = MutableStateFlow(false)
+
+    fun pedir(nombre: String?) { Acceso.entries.firstOrNull { it.name == nombre }?.let { acceso.value = it } }
+
     fun desde(intent: Intent?) {
         intent?.getStringExtra(EXTRA_ARTISTA)?.takeIf { it.isNotBlank() }?.let { artista.value = it }
+        pedir(intent?.getStringExtra(EXTRA_ACCESO))
     }
 }

@@ -96,6 +96,33 @@ fun Modifier.bordeDesenfocado(haciaArriba: Boolean): Modifier {
     return hazeBlur(HazeInput.Sources(estado), estilo)
 }
 
+/** Cuánto se ha bajado por la lista de cada pantalla, para saber si hay algo pasando bajo la barra de arriba. */
+internal class BajadaLista : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+    private val porVista = androidx.compose.runtime.mutableStateMapOf<String, Float>()
+    private var vista by mutableStateOf("")
+    val hay: Boolean get() = (porVista[vista] ?: 0f) > 1f
+
+    fun fijarVista(pestana: Int, destino: Any?, buscar: Boolean) {
+        val nueva = "$pestana|$destino|$buscar"
+        if (nueva == vista) return
+        // De vuelta en la pestaña, los discos y listas que se abrieron empezarán otra vez por arriba.
+        if (destino == null) porVista.keys.filter { "|null|" !in it }.forEach { porVista.remove(it) }
+        vista = nueva
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+        // Si sobra hacia abajo, se ha llegado al principio.
+        porVista[vista] = if (available.y > 0.5f) 0f else ((porVista[vista] ?: 0f) - consumed.y).coerceAtLeast(0f)
+        return Offset.Zero
+    }
+}
+
+/** La franja difuminada bajo la barra superior; solo cuando hay algo pasando por debajo. */
+@Composable
+internal fun FranjaArriba(bajada: BajadaLista, modifier: Modifier) {
+    if (bajada.hay) Box(modifier.fillMaxWidth().height(26.dp).bordeDesenfocado(haciaArriba = true))
+}
+
 /**
  * Barra de pestañas de Cristal: una píldora de vidrio que flota sobre el contenido. La pestaña activa va dentro de una
  * píldora más oscura que se desliza de una a otra, con el icono y el texto en el color de acento.

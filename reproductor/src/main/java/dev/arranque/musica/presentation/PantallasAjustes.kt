@@ -610,7 +610,7 @@ fun PantallaAjustesLetra() {
                     Text("Alineación de la letra", fontSize = 16.sp)
                     Text(
                         if (dev.arranque.musica.tele.Tele.activa) "Justificada solo se nota en los versos de varias líneas"
-                        else "Justificada solo se nota en los versos de varias líneas. Para cambiarla de sitio, mantenla pulsada en el reproductor y arrástrala",
+                        else "Justificada solo se nota en los versos de varias líneas. Para cambiarla de sitio, ${if (dev.arranque.musica.tele.Tele.enPc) "arrástrala en el reproductor" else "mantenla pulsada en el reproductor y arrástrala"}",
                         fontSize = 13.sp, color = Paleta.TextoSec,
                     )
                     Row(Modifier.padding(top = 10.dp).deslizableEnFila(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -621,6 +621,11 @@ fun PantallaAjustesLetra() {
                     Iconos.Ampliar, "Letra sobre el vídeo",
                     "La letra entera se abre encima del videoclip o la portada, con los botones a la vista, en vez de en una hoja aparte. También se cambia desde la propia letra",
                     Ajustes.letraSobreVideo, Ajustes::fijarLetraSobreVideo,
+                )
+                if (!dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
+                    Iconos.Desenfoque, "Letra sin fondo",
+                    "Los versos y la letra entera van directamente sobre el videoclip o la portada, sin caja y sin oscurecerlos, con una sombra para que se lean",
+                    Ajustes.letraSinFondo, Ajustes::fijarLetraSinFondo,
                 )
                 if (!dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
                     Iconos.Letra, "Versos en el reproductor (experimental)",

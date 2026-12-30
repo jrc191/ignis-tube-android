@@ -594,7 +594,7 @@ private fun EnlaceBuscar(nombre: String, alPulsar: () -> Unit) {
 }
 
 /** Imágenes de YouTube Music ya descargadas (portadas de discos, fotos de artistas, banners), por URL y tamaño. */
-private val imagenes = LruCache<String, Bitmap>(48)
+private val imagenes = LruCache<String, Bitmap>(if (dev.arranque.musica.tele.Tele.enPc) 160 else 48)
 
 /** Imagen https cuadrada de `tamano`, descargada la primera vez y guardada en memoria. */
 @Composable

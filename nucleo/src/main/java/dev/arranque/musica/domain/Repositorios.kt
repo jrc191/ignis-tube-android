@@ -18,6 +18,11 @@ interface BibliotecaRepositorio {
     /** Reconcilia la biblioteca con lo que hay en las carpetas elegidas. */
     suspend fun sincronizar(): List<ResultadoEscaneo>
     suspend fun letraDe(cancion: Cancion): Letra?
+    /**
+     * Las canciones cuya letra guardada (en la app o en su `.lrc`) lleva `frase`, también las de YouTube Music que han sonado. Puede
+     * dar varias listas: la primera, con lo que ya se sabe, y luego según se leen los archivos que faltan.
+     */
+    fun buscarEnLetras(frase: String): Flow<List<LetraEncontrada>>
     /** ¿Ya se buscó la letra de esta canción en línea? */
     suspend fun letraYaBuscada(cancionId: String): Boolean
     suspend fun marcarLetraBuscada(cancionId: String)
@@ -177,6 +182,14 @@ interface ListasRepositorio {
     suspend fun anadir(listaId: Long, cancionId: String)
     suspend fun quitar(listaId: Long, cancionId: String)
     suspend fun mover(listaId: Long, desde: Int, hasta: Int)
+}
+
+/** Las listas que se rellenan solas ([ListaPorReglas]): aquí solo se guardan sus condiciones. */
+interface ReglasRepositorio {
+    val porReglas: Flow<List<ListaPorReglas>>
+    /** La crea o, si ya hay una con ese id, la cambia. */
+    suspend fun guardarReglas(l: ListaPorReglas)
+    suspend fun borrarReglas(id: String)
 }
 
 interface ReproductorControl {

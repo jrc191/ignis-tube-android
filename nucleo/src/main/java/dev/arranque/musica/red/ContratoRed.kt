@@ -45,6 +45,8 @@ object ContratoRed {
         const val LISTAS = "/v1/listas"
         const val TRANSICIONES = "/v1/transiciones"
         const val VERSIONES = "/v1/versiones"
+        /** `?q=<frase>`: canciones del móvil cuya letra la lleva ([LetraHalladaRed]). */
+        const val LETRAS = "/v1/letras"
         fun lista(id: Long) = "/v1/listas/$id"
         /** JPEG de la portada incrustada, reducida a `lado` píxeles. */
         fun portada(cancionId: String, lado: Int = 512) = "/v1/portada/$cancionId?lado=$lado"
@@ -142,6 +144,10 @@ data class AnalisisRed(
 /** Archivo elegido a mano para una canción de YouTube Music (`enLinea`, su id); `cancion` null = siempre la de YouTube. */
 @Serializable
 data class VersionRed(val enLinea: String, val cancion: String? = null)
+
+/** Una canción encontrada por su letra: el verso y cuándo se canta (null si no tiene tiempos). */
+@Serializable
+data class LetraHalladaRed(val id: String, val verso: String, val ms: Long? = null)
 
 /** Transición elegida de la canción `de` a la canción `a`. */
 @Serializable

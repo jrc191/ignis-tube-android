@@ -489,9 +489,12 @@ private fun Principal(
     val videoclip = pantalla.videoclip
     var conVideo by remember { mutableStateOf(false) }
     val portada by androidx.compose.animation.core.animateFloatAsState(if (conVideo) 0f else 1f, tween(500), label = "portada-sobre-video")
-    val velo by androidx.compose.animation.core.animateFloatAsState(if (letraVisible) 0.78f else 0f, tween(ms(220)), label = "velo-video")
+    val velo by androidx.compose.animation.core.animateFloatAsState(if (letraVisible && !Ajustes.letraSinFondo) 0.78f else 0f, tween(ms(220)), label = "velo-video")
     // En horizontal, a un lado (como la portada) o llenando la pantalla: se cambia con el botón que va sobre el propio vídeo.
     val aFondo = horizontal && Ajustes.videoDeFondo
+    // Sin fondo solo si detrás hay una imagen; sobre el fondo de la app, la letra va con los colores del tema.
+    val suelta = Ajustes.letraSinFondo && (conVideo || aFondo)
+    val conSuelta: @Composable (@Composable () -> Unit) -> Unit = { x -> androidx.compose.runtime.CompositionLocalProvider(LocalLetraSuelta provides suelta, content = x) }
     val video: @Composable (Modifier) -> Unit = { m ->
         Box(m) {
             // Sin videoclip, lo que llena la pantalla es la portada.
@@ -513,7 +516,7 @@ private fun Principal(
             else Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp).aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(20.dp)))
                 .then(fuenteVidrio),
         )
-        if (aFondo) PrincipalSobreVideo(c, e, rep, videoclip != null, letraVisible, barraVisible, alBarra, conVidrio, alCerrar, alCola, alArtista, alMenu, alTemporizador, alCompartir, alLetra, alSalida) { LetraConHoja { letra(true, 44.dp) } }
+        if (aFondo) PrincipalSobreVideo(c, e, rep, videoclip != null, letraVisible, barraVisible, alBarra, conVidrio, alCerrar, alCola, alArtista, alMenu, alTemporizador, alCompartir, alLetra, alSalida) { conSuelta { LetraConHoja { letra(!ventanaAlta(), 44.dp) } } }
         // Apaisado: portada (o letra) a la izquierda y todos los controles a la derecha, sin que nada se salga de la pantalla.
         else Row(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -522,7 +525,7 @@ private fun Principal(
             Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(20.dp))) {
                 AnimatedContent(letraVisible, fuenteVidrio, transitionSpec = { fadeIn(tween(ms(180))) togetherWith fadeOut(tween(ms(120))) }, label = "portada-letra-h") { conLetra ->
                     if (!conLetra) PortadaLlena(c.uri, Modifier.fillMaxSize().graphicsLayer { alpha = portada }.then(if (compartirPortada && Animacion.MINI_A_COMPLETO.activa) Modifier.compartido("portada-reproductor") else Modifier))
-                    else Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).quitarDeslizando { alLetra(PasoLetra.CERRAR) }) { LetraConHoja { letra(false, 44.dp) } }
+                    else Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (suelta) 0f else 0.35f)).quitarDeslizando { alLetra(PasoLetra.CERRAR) }) { conSuelta { LetraConHoja { letra(false, 44.dp) } } }
                 }
                 if (!letraVisible) Box(Modifier.fillMaxSize().padding(12.dp)) { conVidrio { VersoMovible(rep, alAbrir = { alLetra(PasoLetra.ABRIR) }) } }
                 if (!letraVisible) BotonSobreImagen(Iconos.Ampliar, "Poner el vídeo de fondo", Modifier.align(Alignment.TopEnd).padding(10.dp)) { Ajustes.fijarVideoDeFondo(true) }
@@ -584,7 +587,7 @@ private fun Principal(
     val llena = esCristal || libres
     val aSangre = llena && conVideo
     // En blanco sobre el vídeo; sobre el fondo de la app o la letra (del color del tema), con el del texto.
-    val sobreVideo = aSangre && !letraVisible
+    val sobreVideo = aSangre && (!letraVisible || suelta)
     val colorLibre = if (!libres) null else if (sobreVideo) Color.White else Paleta.Texto
     val margenPanel by androidx.compose.animation.core.animateDpAsState(if (aSangre) 10.dp else 0.dp, tween(ms(300)), label = "margen-panel")
     // Un toque en la imagen esconde o devuelve la cabecera, como en Escena.
@@ -603,7 +606,7 @@ private fun Principal(
                         .then(if (compartirPortada && Animacion.MINI_A_COMPLETO.activa) Modifier.compartido("portada-reproductor") else Modifier).fundirAbajo(),
                 )
             } else {
-                Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp).quitarDeslizando { alLetra(PasoLetra.CERRAR) }) { LetraConHoja { letra(false, 44.dp) } }
+                Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 64.dp).quitarDeslizando { alLetra(PasoLetra.CERRAR) }) { conSuelta { LetraConHoja { letra(false, 44.dp) } } }
             }
             }
             if (!letraVisible) Box(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)) { conVidrio { VersoMovible(rep, alAbrir = { alLetra(PasoLetra.ABRIR) }) } }
@@ -671,7 +674,8 @@ private fun PrincipalSobreVideo(
     val tocar by rememberUpdatedState { controles = !controles; alBarra(controles) }
     val libres = Ajustes.controlesTransparentes
     // Con la letra abierta el vídeo se atenúa con el color del tema (claro en el claro): ahí va el del texto, sin sombra.
-    val colorLibre = if (!libres) null else if (letraVisible) Paleta.Texto else Color.White
+    val letraTapa = letraVisible && !Ajustes.letraSinFondo
+    val colorLibre = if (!libres) null else if (letraTapa) Paleta.Texto else Color.White
     val veloArriba by androidx.compose.animation.core.animateFloatAsState(if (barraVisible) 0.55f else 0.15f, tween(ms(260)), label = "velo-cabecera")
     val presencia by androidx.compose.animation.core.animateFloatAsState(if (controles) 1f else 0f, tween(ms(260)), label = "controles")
     Box(
@@ -704,7 +708,7 @@ private fun PrincipalSobreVideo(
             AnimatedContent(letraVisible, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { fadeIn(tween(ms(180))) togetherWith fadeOut(tween(ms(120))) }, label = "letra-fondo-h") { conLetra ->
                 if (conLetra) Box(Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = 16.dp).quitarDeslizando { alLetra(PasoLetra.CERRAR) }) { letra() }
                 else Box(Modifier.fillMaxSize().padding(bottom = 8.dp)) {
-                    conVidrio { VersoMovible(rep, compacto = true, anchoMaximo = 460.dp, alAbrir = { alLetra(PasoLetra.ABRIR) }) }
+                    conVidrio { VersoMovible(rep, compacto = !ventanaAlta(), anchoMaximo = if (ventanaAlta()) 720.dp else 460.dp, alAbrir = { alLetra(PasoLetra.ABRIR) }) }
                 }
             }
             androidx.compose.animation.AnimatedVisibility(
@@ -715,7 +719,7 @@ private fun PrincipalSobreVideo(
             Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) {
                 if (esCristal && !libres) conVidrio { Box(Modifier.matchParentSize().vidrio(RoundedCornerShape(28.dp))) }
                 androidx.compose.runtime.CompositionLocalProvider(LocalControlesTransparentes provides colorLibre) {
-                Column((if (libres && !letraVisible) Modifier.sombraDelContenido() else Modifier).padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
+                Column((if (libres && !letraTapa) Modifier.sombraDelContenido() else Modifier).padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
                     Barra(e, rep, e.infoAudio, conCaja = false)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -856,11 +860,27 @@ private fun BotonSalida(e: EstadoReproductor, alPulsar: () -> Unit) {
     BotonCuadrado(if (s != null) iconoSalida(s.tipo) else Iconos.Altavoz, if (externa) "Salida de audio: ${s!!.nombre}" else "Salida de audio", externa, alPulsar)
 }
 
+/** Apaisada pero con altura de sobra (un PC o una tableta): la letra no tiene por qué ir pequeña ni de verso en verso, como en un móvil tumbado. */
+@Composable
+internal fun ventanaAlta(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 600
+
 /** La letra sobre el vídeo o la portada, con el botón que la pasa a su hoja. */
 @Composable
 private fun LetraConHoja(letra: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
     letra()
-    IconButton(onClick = { Ajustes.fijarLetraSobreVideo(false) }, Modifier.align(Alignment.TopEnd)) { Icon(Iconos.Ampliar, "Abrir la letra en una hoja", tint = Paleta.Texto) }
+    val suelta = LocalLetraSuelta.current
+    val tinta = if (suelta) Color.White else Paleta.Texto
+    Column(Modifier.align(Alignment.TopEnd).then(if (suelta) Modifier.sombraDelContenido() else Modifier)) {
+        IconButton(onClick = { Ajustes.fijarLetraSobreVideo(false) }) { Icon(Iconos.Ampliar, "Abrir la letra en una hoja", tint = tinta) }
+        BotonLetraSinFondo(tinta)
+    }
+}
+
+/** Con la letra abierta sobre la imagen: ponerle o quitarle el fondo. */
+@Composable
+internal fun BotonLetraSinFondo(tinta: Color) {
+    val sin = Ajustes.letraSinFondo
+    IconButton(onClick = { Ajustes.fijarLetraSinFondo(!sin) }) { Icon(Iconos.Desenfoque, if (sin) "Oscurecer lo de detrás de la letra" else "Letra sin fondo", tint = if (sin) tinta.copy(alpha = 0.6f) else tinta) }
 }
 
 /** Corazón de favorita: color animado y un rebote elástico breve al marcarla. */
@@ -1092,6 +1112,10 @@ private fun LetraEnPantalla(
         if (l.sincronizada && actual >= 0) estadoLista.animateScrollToItem((if (compacta || altura != null) actual else actual - 1).coerceAtLeast(0))
     }
     val alineacion = Ajustes.letraAlineacion.texto(TextAlign.Start)
+    // Sin fondo va en blanco sea cual sea el tema, con lo que no suena menos apagado: sobre un vídeo claro se perdía.
+    val suelta = LocalLetraSuelta.current
+    val tinta = if (suelta) Color.White else Paleta.Texto
+    val tintaApagada = if (suelta) Color.White.copy(alpha = 0.68f) else if (esEscena) Color.White.copy(alpha = 0.45f) else Paleta.TextoSec.copy(alpha = 0.55f)
     val pivote = when (alineacion) { TextAlign.Center -> 0.5f; TextAlign.End -> 1f; else -> 0f }
     var arrastre by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
     val ambitoLetra = rememberCoroutineScope()
@@ -1120,7 +1144,7 @@ private fun LetraEnPantalla(
                         ),
                     )
                     // La lista se coloca ya en su sitio nuevo, sin el recorrido animado.
-                    ambitoLetra.launch { androidx.compose.runtime.withFrameNanos { }; estadoLista.scrollToItem(actual.coerceAtLeast(0)); arrastre = null }
+                    ambitoLetra.launch { try { androidx.compose.runtime.withFrameNanos { }; estadoLista.scrollToItem(actual.coerceAtLeast(0)) } finally { arrastre = null } }
                 } else arrastre = null
             },
         )
@@ -1136,7 +1160,7 @@ private fun LetraEnPantalla(
                 // El verso que suena se ilumina y crece un poco (pivote a la izquierda); los demás se atenúan.
                 val anim = Animacion.LETRA
                 val colorVerso by androidx.compose.animation.animateColorAsState(
-                    when { !l.sincronizada -> Paleta.Texto; sonando -> Paleta.Texto; esEscena -> Color.White.copy(alpha = 0.45f); else -> Paleta.TextoSec.copy(alpha = 0.55f) }, anim.spec(tween(ms(260))), label = "verso",
+                    if (!l.sincronizada || sonando) tinta else tintaApagada, anim.spec(tween(ms(260))), label = "verso",
                 )
                 val escalaVerso by androidx.compose.animation.core.animateFloatAsState(if (!l.sincronizada || sonando || !anim.activa) 1f else 0.95f, anim.spec(tween(ms(260))), label = "verso-escala")
                 // Palabra a palabra (si el LRC trae tiempos por palabra): en el verso que suena, lo ya cantado va en el
@@ -1144,14 +1168,13 @@ private fun LetraEnPantalla(
                 val porPalabras = sonando && linea.palabras.isNotEmpty() && Ajustes.letraPorPalabras
                 val textoVerso = if (porPalabras) {
                     val sonadas by remember(linea, desfase) { derivedStateOf { l.palabrasSonadas(linea, posicion.value + desfase) } }
-                    val apagado = if (esEscena) Color.White.copy(alpha = 0.45f) else Paleta.TextoSec.copy(alpha = 0.55f)
-                    versoPorPalabras(linea, sonadas, Paleta.Texto, apagado)
+                    versoPorPalabras(linea, sonadas, tinta, tintaApagada)
                 } else androidx.compose.ui.text.AnnotatedString(linea.texto.ifEmpty { "• • •" })
                 Text(
                     textoVerso,
-                    Modifier.fillMaxWidth().clickable(enabled = l.sincronizada) { rep.buscar((linea.ms - desfase).coerceAtLeast(0)) }.padding(vertical = if (compacta) 5.dp else 10.dp)
+                    Modifier.fillMaxWidth().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, if (suelta) null else androidx.compose.foundation.LocalIndication.current, enabled = l.sincronizada) { rep.buscar((linea.ms - desfase).coerceAtLeast(0)) }.padding(vertical = if (compacta) 5.dp else 10.dp)
                         .graphicsLayer { scaleX = escalaVerso; scaleY = escalaVerso; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(pivote, 0.5f) },
-                    color = colorVerso, textAlign = alineacion,
+                    color = colorVerso, textAlign = alineacion, style = if (suelta) sombraLetra else androidx.compose.material3.LocalTextStyle.current,
                     fontSize = ((if (compacta) 22 else 28) * Ajustes.letraTamano).sp, lineHeight = ((if (compacta) 28 else 36) * Ajustes.letraTamano).sp, fontWeight = FontWeight.Bold, fontFamily = Manrope,
                 )
             }

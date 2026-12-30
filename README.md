@@ -81,7 +81,9 @@ Cada estilo tiene sus propias pantallas, ventanas y controles, no solo otros col
 - **ReplayGain**, reproducción sin cortes, fundido entre canciones y mezclas al mismo tempo.
 - **Historial, estadísticas y tu año en música**, que no salen del móvil.
 - **Compartir** una canción como tarjeta para historias, con su portada o 15 segundos de su videoclip.
-- Widgets, mini controlador flotante, temporizador, marcadores, velocidad y bucle A-B, y copia de seguridad.
+- **Listas por reglas**, que se rellenan solas, e **importar las de Spotify**.
+- **Buscar una canción por una frase de su letra**.
+- Widgets, accesos en el icono, botón en los ajustes rápidos, mini controlador flotante, temporizador, marcadores, velocidad y bucle A-B, y copia de seguridad.
 
 <p align="center">
   <img src="docs/capturas/biblioteca-material.webp" width="250" alt="Biblioteca">

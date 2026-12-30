@@ -77,6 +77,17 @@
         <!-- Solo la propia app puede mandarle órdenes (a través de los botones del widget). -->
         <receiver android:name=".widget.ReceptorControlWidget" android:exported="false" />
 
+        <!-- Botón de los ajustes rápidos: pausar o seguir la música. -->
+        <service
+            android:name=".widget.BotonAjustesRapidos"
+            android:exported="true"
+            android:icon="@drawable/ic_notificacion"
+            android:label="${nombreApp}"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
         <!-- Para compartir la imagen del resumen: solo expone la carpeta «compartir» de la caché. -->
         <provider
             android:name="androidx.core.content.FileProvider"

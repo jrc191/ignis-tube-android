@@ -75,6 +75,13 @@ En el móvil no hace falta abrirla: al darle a reproducir en los **auriculares**
 música sigue donde se quedó. Android manda ese botón a la última app que sonó. Si tu coche la pone solo al conectarse y no quieres,
 se apaga en **Ajustes → Sonido → Seguir con la app cerrada**.
 
+### Sin entrar en la app
+
+- **Mantén pulsado el icono** de Ignis Tube: *Seguir escuchando*, *Tu mix*, *Tus favoritas* y *Buscar*. Se pueden arrastrar a la
+  pantalla de inicio. En Windows salen con el botón derecho en el icono de la barra de tareas y en el de junto al reloj.
+- **Ajustes rápidos**: despliega el panel del móvil, toca el lápiz y arrastra el botón de Ignis Tube. Pausa o sigue la música y
+  dice qué suena.
+
 ## Menú ⋮
 
 - Buscar o escribir la letra, sincronizarla y devolverla a su sitio.
