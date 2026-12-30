@@ -40,6 +40,7 @@ de canción, buscar, poner otra lista o tocar la cola.
 - **Si falta el móvil**, la tele toma su lugar y el PC se conecta a ella solo; cuando vuelve, se le devuelve. Hace falta que los
   tres hayan estado conectados a la vez al menos una vez, para que el móvil los presente, y que la tele tenga la app abierta. Sin
   móvil, sus archivos no llegan al PC; lo de YouTube Music suena igual.
+- Con la música en el PC o en la tele, el móvil tiene sus controles en la notificación y en la pantalla de bloqueo.
 - Tras 10 minutos en pausa, la sesión se suelta y lo siguiente suena donde lo pongas.
 - La música del móvil sale en tu biblioteca y suena por tu Wi-Fi.
 - Los archivos que solo están en el PC no se pueden oír en los demás: se saltan con un aviso.
@@ -61,6 +62,8 @@ los dos**:
 
 - Lo del móvil se copia en **Música → Ignis Tube (del móvil)**, y lo del PC, en **Música → Ignis Tube (del PC)** del móvil.
 - Las canciones que ya están en los dos no se copian, y lo que falte sigue donde lo dejó si se corta. Las nuevas se copian solas.
+- Una canción que está en los dos sale una sola vez. Se reconoce por el título, el artista y lo que dura, aunque cambie el disco o el
+  nombre del archivo; si se había copiado, se quita la copia y se queda la tuya.
 - Borrar una canción en uno no la borra en el otro. Con **Quitarlas del PC** se borra todo lo copiado de una vez.
 - Si no quieres recibir música en el móvil, apágalo allí en **Ajustes → Tele y PC → Guardar aquí la música del PC**.
 - Solo se copian tus archivos: lo de YouTube Music no se descarga.
