@@ -207,7 +207,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         }
         private fun mirarLaQueEntra(item: MediaItem?) {
             val hilo = android.os.Handler(android.os.Looper.getMainLooper())
-            if (esYouTube(item) && FuentesEnLinea.politica?.permitida() == false) hilo.post { saltarSinRed() }
+            if (necesitaRed(item) && FuentesEnLinea.politica?.permitida() == false) hilo.post { saltarSinRed() }
             // Ignis Tube: en la última canción se piden parecidas para que la música no se acabe.
             hilo.post { quizaRadio() }
             // Ignis Tube TV: si ya se sabe que su archivo no llegará, se busca en YouTube Music sin esperar al fallo.
@@ -238,6 +238,9 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
             }
         }
         override fun onPlayerError(error: PlaybackException) {
+            // La guardada no se ha podido leer (errores de lectura y de formato): fuera, y se pide otra vez.
+            val guardada = if (error.errorCode !in 2000..3999) null else UriEnLinea.videoId(player.currentMediaItem?.localConfiguration?.uri.toString())?.takeIf(CacheAudio::tiene)
+            if (guardada != null) { CacheAudio.quitar(guardada); player.prepare(); return }
             // Sin red permitida, o una de YouTube sin conexión: se salta o se pausa con un aviso, no se queda en error.
             if (error.esRedNoPermitida() || (esYouTube(player.currentMediaItem) && FuentesEnLinea.politica?.disponible() == false)) { alFallarRed(); return }
             val sinAltaResolucion = error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED && AltaResolucion.activa
@@ -286,6 +289,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
                 delay(5000)
                 if (!player.isPlaying) continue
                 apuntarPosicion()
+                adelantar()
                 val id = cola.getOrNull(player.currentMediaItemIndex)?.id ?: continue
                 if (id != idRegistrado) { idRegistrado = id; contada = false; msPendientes = 0 }
                 msPendientes += 5000
@@ -299,6 +303,32 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
                     if (dur - pos < 15_000) prefs.edit().remove("pos_$id").apply() else prefs.edit().putLong("pos_$id", pos).apply()
                 }
             }
+        }
+    }
+
+    // ---------- Lo que viene, por adelantado ----------
+
+    private var tareaAdelanto: Job? = null
+    private var adelantando: String? = null
+    /** Las que no se han podido bajar, y cuándo: no se insiste a cada momento. */
+    private val sinAdelantar = HashMap<String, Long>()
+
+    /**
+     * Baja entera la de YouTube que suena y luego la siguiente, para que un corte de red no las pare. Lo que ya se tiene o ha
+     * pedido el reproductor no se vuelve a pedir. Si se pasa a otra cosa, se deja.
+     */
+    private fun adelantar() {
+        val quedan = listOf(player.currentMediaItemIndex, player.nextMediaItemIndex).mapNotNull { cola.getOrNull(it)?.uri?.let(UriEnLinea::videoId) }
+        if (adelantando != null && adelantando !in quedan) { tareaAdelanto?.cancel(); adelantando = null }
+        if (tareaAdelanto?.isActive == true || FuentesEnLinea.adelantar?.invoke() != true || FuentesEnLinea.politica?.disponible() == false) return
+        if (player.currentPosition < dev.arranque.musica.domain.ReglasCache.ESPERA_MS) return
+        val ahora = SystemClock.elapsedRealtime()
+        val id = quedan.firstOrNull { CacheAudio.entera(it) == null && ahora - (sinAdelantar[it] ?: -REINTENTO_ADELANTO_MS) >= REINTENTO_ADELANTO_MS } ?: return
+        adelantando = id
+        tareaAdelanto = ambito.launch {
+            val bien = try { bajarEntera(contexto, id) } catch (_: java.io.IOException) { false }
+            if (!bien) sinAdelantar[id] = SystemClock.elapsedRealtime()
+            adelantando = null
         }
     }
 
@@ -478,6 +508,10 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     private fun esYouTube(item: MediaItem?): Boolean =
         item?.localConfiguration?.uri?.toString()?.startsWith(UriEnLinea.ESQUEMA) == true
 
+    /** Es de YouTube Music y no está guardada entera: sin conexión no suena. */
+    private fun necesitaRed(item: MediaItem?): Boolean =
+        esYouTube(item) && UriEnLinea.videoId(item?.localConfiguration?.uri.toString())?.let(CacheAudio::tiene) != true
+
     /** La red dejó de permitir YouTube Music: si la canción ya sonaba, se pausa donde está; si no, se salta. */
     private fun alFallarRed() {
         cortarMezcla()
@@ -491,7 +525,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     /** Pasa a la siguiente canción de la cola que se puede oír sin YouTube Music; si no queda ninguna, se para. */
     private fun saltarSinRed() {
         val desde = player.currentMediaItemIndex
-        if (desde == C.INDEX_UNSET || !esYouTube(player.currentMediaItem)) return
+        if (desde == C.INDEX_UNSET || !necesitaRed(player.currentMediaItem)) return
         val titulo = player.currentMediaItem?.mediaMetadata?.title ?: "la canción"
         val permitida = FuentesEnLinea.politica?.disponible() != false
         val t = player.currentTimeline
@@ -499,7 +533,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         val siguiente = ReglasRed.siguientePosible(
             desde,
             { i -> t.getNextWindowIndex(i, repetir, player.shuffleModeEnabled).takeIf { it != C.INDEX_UNSET } },
-        ) { i -> permitida || !esYouTube(player.getMediaItemAt(i)) }
+        ) { i -> permitida || !necesitaRed(player.getMediaItemAt(i)) }
         if (siguiente == null) {
             detenerSinRed()
             _avisosRed.tryEmit("${motivoRed()}: «$titulo» es de YouTube Music y no quedan canciones de tu biblioteca en la cola")
@@ -1570,6 +1604,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         private const val ALINEAR_MS = 7_000L
         private const val ESPERA_MS = 2_000L
         private const val ASENTAR_MS = 800L
+        private const val REINTENTO_ADELANTO_MS = 60_000L
         /** Lo que suena de la preescucha antes y después de la mezcla. */
         private const val PREESCUCHA_ANTES_MS = 5000L
         private const val PREESCUCHA_DESPUES_MS = 5000L

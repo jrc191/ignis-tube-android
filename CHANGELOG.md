@@ -11,6 +11,10 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Lo que ya has oído de YouTube Music suena sin conexión** y sin volver a gastar datos: cada canción que se oye entera se guarda,
+  hasta 512 MB (256 en la tele), y al llenarse se van las que hace más que no suenan. Además, mientras suena una se baja entera, y
+  después la siguiente, para que un túnel o el metro no corten la música. Se elige el espacio, se vacía o se apaga en Ajustes → YouTube
+  Music → Sin conexión.
 - **Mixes según tu ánimo**, en su propia fila de Inicio, en el móvil y en la tele: con energía, de fiesta, de buen humor, para
   relajarte, para concentrarte, romántico y para días grises. Mezclan lo tuyo (por género y, si está analizado, tempo y
   tonalidad) con listas de YouTube Music que pegan con tus artistas. Se puede quitar en Ajustes → Apariencia → Inicio.
