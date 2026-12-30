@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +61,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -127,7 +129,7 @@ fun MarcoReproductor(
     }
     val videoclip = rememberVideoclip(c)
     var compartiendo by remember { mutableStateOf(false) }
-    if (compartiendo) HojaCompartir(c, videoclip) { compartiendo = false }
+    if (compartiendo) HojaCompartir(c, videoclip, rep.desfaseMs.value) { compartiendo = false }
 
     BoxWithConstraints(Modifier.fillMaxSize().then(if (esEscena) Modifier.background(Paleta.Lienzo) else Modifier)) {
         val alto = maxHeight
@@ -170,6 +172,33 @@ fun MarcoReproductor(
     }
 }
 
+/**
+ * La cabecera del reproductor: botones a los lados y, en el centro exacto, `centro`, aunque haya más botones en un lado que
+ * en otro (con un `weight` quedaba centrado en el hueco libre, corrido hacia donde había menos). Si no cabe, se recorta.
+ */
+@Composable
+internal fun CabeceraCentrada(
+    modifier: Modifier = Modifier, izquierda: @Composable RowScope.() -> Unit, derecha: @Composable RowScope.() -> Unit, centro: @Composable () -> Unit,
+) {
+    Layout({
+        Row(verticalAlignment = Alignment.CenterVertically, content = izquierda)
+        Box(contentAlignment = Alignment.Center) { centro() }
+        Row(verticalAlignment = Alignment.CenterVertically, content = derecha)
+    }, modifier) { (izq, cen, der), limites ->
+        val libre = limites.copy(minWidth = 0, minHeight = 0)
+        val i = izq.measure(libre)
+        val d = der.measure(libre)
+        val ancho = limites.maxWidth
+        val c = cen.measure(libre.copy(maxWidth = (ancho - 2 * maxOf(i.width, d.width)).coerceAtLeast(0)))
+        val alto = maxOf(i.height, c.height, d.height).coerceIn(limites.minHeight, limites.maxHeight)
+        layout(ancho, alto) {
+            i.placeRelative(0, (alto - i.height) / 2)
+            c.placeRelative((ancho - c.width) / 2, (alto - c.height) / 2)
+            d.placeRelative(ancho - d.width, (alto - d.height) / 2)
+        }
+    }
+}
+
 /** De dónde sale lo que suena («Reproduciendo desde…»), para la cabecera del reproductor. */
 @Composable
 internal fun RotuloOrigen(e: EstadoReproductor, rep: ReproductorViewModel, modifier: Modifier = Modifier) {
@@ -189,6 +218,15 @@ internal fun BotonTemporizador(e: EstadoReproductor, alPulsar: () -> Unit) {
     val puesto = e.conTemporizador
     IconButton(onClick = alPulsar) {
         Icon(Iconos.Reloj, if (puesto) "Temporizador de apagado, activado" else "Temporizador de apagado", tint = if (puesto) Paleta.Primario else LocalContentColor.current)
+    }
+}
+
+/** En horizontal, con el vídeo de fondo: verlo entero o recortado para llenar la pantalla. */
+@Composable
+internal fun BotonVideoEntero() {
+    val entero = Ajustes.videoEntero
+    IconButton(onClick = { Ajustes.fijarVideoEntero(!entero) }) {
+        Icon(Iconos.VideoEntero, if (entero) "Llenar la pantalla con el vídeo" else "Ver el vídeo entero", tint = if (entero) Paleta.Primario else LocalContentColor.current)
     }
 }
 

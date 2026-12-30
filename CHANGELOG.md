@@ -9,6 +9,68 @@ lo anterior está en su CHANGELOG.
 
 ## [Sin publicar]
 
+### Añadido
+
+- **Mixes según tu ánimo**, en su propia fila de Inicio, en el móvil y en la tele: con energía, de fiesta, de buen humor, para
+  relajarte, para concentrarte, romántico y para días grises. Mezclan lo tuyo (por género y, si está analizado, tempo y
+  tonalidad) con listas de YouTube Music que pegan con tus artistas. Se puede quitar en Ajustes → Apariencia → Inicio.
+- **Resolución del videoclip, hasta 1080p** (Ajustes → YouTube Music): automática, 480p, 720p o 1080p. La automática pide 1080p con
+  Wi-Fi si la pantalla lo aprovecha, se queda en 480p con datos móviles y baja un escalón si la red o el móvil no pueden.
+- **Ver el videoclip entero en horizontal**: un botón junto al temporizador, en los tres estilos, cambia entre llenar la pantalla
+  (recorta arriba y abajo) y verlo sin recortar, con los bordes fundidos con la portada desenfocada. Se recuerda.
+- **Ampliar la tarjeta antes de compartir**: se toca y se ve a pantalla completa, con el vídeo en marcha. Se amplía pellizcando y
+  con dos toques va al vídeo y vuelve. No cambia lo que se comparte.
+- **Álbumes completos**: al abrir uno de tu biblioteca salen todas sus pistas, las tuyas y las que no tienes, que suenan desde YouTube
+  Music. Sin conexión, o sin Wi-Fi con «Solo con Wi-Fi», las que no tienes se ven en gris. Se guardan al abrir el álbum con conexión.
+- **La música sigue donde la dejaste aunque se cierre la app**: al abrirla están la cola, la canción y el punto por donde iba, en pausa,
+  en el móvil y en la tele. En el móvil, además, sigue al darle a reproducir en los auriculares, el coche, el reloj o el widget, sin
+  abrirla. Se apaga en Ajustes → Sonido → «Seguir con la app cerrada».
+- **Elegir la versión que suena**: si de una canción de YouTube Music suena un archivo tuyo que no es, o no encuentra el que tienes, se
+  corrige en su menú ⋮: otro archivo, siempre la de YouTube o lo automático. Si está sonando, cambia al momento y sigue por donde iba.
+  Va en la copia de seguridad y la tele lo recibe del móvil.
+- **Recuperar la cola anterior**: si pones otra cosa o limpias la cola, se vuelve a la que tenías, por donde iba, con «Recuperar
+  anterior» en la propia cola, en el móvil y en la tele. Si la habías preparado a mano, o al limpiarla, sale además «Deshacer».
+- **La letra en el vídeo que se comparte**: la tarjeta «Vídeo musical» lleva debajo los versos a su tiempo, y palabra a palabra si la letra
+  los trae, aunque el videoclip tenga introducción o cortes. Se ve antes de enviar y se quita con «Letra». Dice también en qué segundo de
+  la canción empieza, para poner ahí el sticker de música.
+- **Elegir qué lleva la tarjeta**: logo y nombre de la app, solo el logo o ninguno, y con o sin el texto «Vídeo musical». Se recuerda.
+
+### Cambiado
+
+- **Si ya tienes la canción, suena la tuya**: al poner algo de YouTube Music desde cualquier sitio (búsqueda, discos, mixes, listas,
+  radio o cola), si está en tu biblioteca suena tu archivo, con más calidad y sin gastar datos. En las listas, esas canciones llevan
+  una carpeta y el formato de tu copia. Los remixes y los directos cuentan como otra canción. Si tu archivo no se puede abrir, suena
+  la de YouTube Music.
+- **Los mixes se adaptan a lo que escuchas**: sale más y antes lo que más pones, con más peso para las últimas semanas, tus
+  favoritas y los artistas que sigues; lo que sueles quitar a medias sale menos. Siguen igual todo el día y cambian al siguiente.
+- **Mixes de tus artistas**: son los de quienes más escuchas, no los de más canciones en el móvil, y suman artistas parecidos.
+- **También con música de YouTube**: los mixes, «Más escuchadas», «Tus favoritas», «Redescubre» y la lista de cada hora cuentan
+  lo que suena de YouTube Music, así que salen aunque no tengas archivos. Con ahorro de datos no se pide nada nuevo para ellos.
+- **El mini reproductor se estira hacia donde lo arrastras** y rebota al soltarlo, en los tres estilos. En Cristal, además, una luz
+  suave sigue al dedo. Se quita con «Gestos que siguen al dedo», en las animaciones.
+- **La ventana de actualizar, rediseñada** con el aspecto de cada estilo: la versión que tienes y la nueva, cuánto se ha bajado y
+  las novedades. La descarga ya se puede cancelar y, si cierras el instalador sin querer, se abre otra vez sin volver a bajarla.
+
+### Corregido
+
+- **Las colas guardadas ya no pierden las canciones de YouTube Music** al cambiar de una a otra. Tampoco se vacía la que tenías al
+  empezar una cola nueva con la app recién abierta.
+- **La última palabra ya no se repite al mezclar dos canciones**: para la mezcla, un segundo reproductor retoma el final de la que se
+  va, y entraba hasta medio segundo tarde, sobre todo por Bluetooth. Ahora se pone a la par en silencio unos segundos antes,
+  comparando lo que suena en cada uno. Además, el volumen de la mezcla cambia de forma continua y no a saltos.
+  En Ajustes → Transiciones se ve cómo fue la última, por si alguna no suena.
+- **Canciones de YouTube Music que se quedaban en 0:00**: YouTube rechaza muchas peticiones según cómo le llegan, sobre todo recién
+  abierta la app. Ahora el audio y los videoclips van por una conexión propia que sí acepta, y si la rechaza prueban con otra; si
+  aun así una no suena, se avisa y se pasa a la siguiente.
+- **«Reproduciendo desde…» va centrado de verdad**, en los tres estilos, en vertical y en horizontal, tenga los botones que
+  tenga cada lado. En Material y Cristal, y en Escena en horizontal, el temporizador pasa a la izquierda para dejarle sitio.
+- **Videoclips que se cortaban al minuto** y dejaban la portada: YouTube los limita a algunas sesiones anónimas. Ahora se cambia de
+  sesión y el vídeo sigue por donde iba.
+- **Videoclips que no salían porque la canción «dura demasiado»**, aunque fuera corta: pasaba con las que YouTube da sin duración,
+  como las populares de la página de un artista. Ahora se mira cuánto dura su audio.
+- **Títulos que se cortaban contra un bloque invisible**: al cambiar de canción deslizando, en el mini reproductor pasan por detrás
+  de los botones; en el reproductor, los títulos largos se desvanecen en los extremos en vez de cortarse en seco.
+
 ## [0.1.0-beta.1] - 2026-12-23
 
 ### Añadido

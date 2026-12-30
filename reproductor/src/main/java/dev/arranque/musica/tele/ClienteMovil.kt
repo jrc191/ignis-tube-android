@@ -52,6 +52,9 @@ class ClienteMovil(val base: String, private val token: String?) {
     fun lista(id: Long): ListaConCanciones = pedir(ContratoRed.Rutas.lista(id), ListaConCanciones.serializer())
     fun transiciones(): List<TransicionRed> = pedir(ContratoRed.Rutas.TRANSICIONES, ListSerializer(TransicionRed.serializer()))
 
+    /** Null si el móvil tiene una versión que aún no las manda (404). */
+    fun versiones(): List<dev.arranque.musica.red.VersionRed>? = siExiste { pedir(ContratoRed.Rutas.VERSIONES, ListSerializer(dev.arranque.musica.red.VersionRed.serializer())) }
+
     /** Null si la canción no tiene letra (404). */
     fun letra(id: String): LetraRed? = siExiste { pedir(ContratoRed.Rutas.letra(codificar(id)), LetraRed.serializer()) }
 

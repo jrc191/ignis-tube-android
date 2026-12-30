@@ -1,6 +1,7 @@
 package dev.arranque.musica.escena
 
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import dev.arranque.musica.data.DecodificadorAudio
 import dev.arranque.musica.domain.Cancion
@@ -54,11 +55,13 @@ internal object EncajeVideo {
     }
 
     private suspend fun calcular(contexto: Context, c: Cancion, video: String): List<TramoVideo> = withContext(Dispatchers.Default) {
-        if (c.duracionMs !in 1..MAX_MS) throw IOException("dura demasiado para compararla")
+        if (c.duracionMs > MAX_MS) throw IOException("dura demasiado para compararla")
+        // YouTube no siempre dice cuánto dura (las populares de un artista llegan con 0): entonces se sabe al tener su audio.
+        val dura = c.duracionMs.takeIf { it > 0 } ?: MAX_MS
         val (h, hv) = coroutineScope {
-            val deVideo = async { deYouTube(contexto, video, c.duracionMs + 5 * 60_000L) }
+            val deVideo = async { deYouTube(contexto, video, dura + 5 * 60_000L) }
             val id = UriEnLinea.videoId(c.uri)
-            val propia = if (id != null) deYouTube(contexto, id, c.duracionMs + 5_000) else huella(contexto, Uri.parse(c.uri), c.duracionMs + 5_000)
+            val propia = if (id != null) deYouTube(contexto, id, dura + 5_000) else huella(contexto, Uri.parse(c.uri), dura + 5_000)
             propia to deVideo.await()
         }
         SincroniaVideo.alinear(h, hv).also { t ->
@@ -84,9 +87,24 @@ internal object EncajeVideo {
     }
 
     private suspend fun huella(contexto: Context, uri: Uri, hastaMs: Long): SincroniaVideo.Huella {
-        val t = withContext(Dispatchers.IO) { DecodificadorAudio.decodificar(contexto, uri, 0, hastaMs) } ?: throw IOException("no se pudo leer su audio")
+        val t = withContext(Dispatchers.IO) {
+            // Sin pasar de lo que dura de verdad: el decodificador reserva memoria para todo el tramo que se le pide.
+            DecodificadorAudio.decodificar(contexto, uri, 0, duracionDe(contexto, uri)?.let { minOf(hastaMs, it + 1_000) } ?: hastaMs)
+        } ?: throw IOException("no se pudo leer su audio")
         // El primer sonido puede no estar en el cero (retardo del códec): se cuenta como silencio.
         val m = (t.inicioMs * t.fs / 1000).toInt().let { if (it <= 0) t.muestras else FloatArray(it) + t.muestras }
         return SincroniaVideo.huella(m, t.fs)
+    }
+
+    private fun duracionDe(contexto: Context, uri: Uri): Long? {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(contexto, uri)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0 }
+        } catch (_: RuntimeException) {
+            null
+        } finally {
+            r.release()
+        }
     }
 }

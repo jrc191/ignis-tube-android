@@ -82,6 +82,10 @@ class ServidorMusica(
                     runBlocking { c.transiciones.todas() }.map { (par, t) -> TransicionRed.de(par.first, par.second, t) },
                     ListSerializer(TransicionRed.serializer()),
                 )
+                ruta == ContratoRed.Rutas.VERSIONES -> ok(
+                    runBlocking { c.versiones.elegidas.first() }.map { (enLinea, cancion) -> dev.arranque.musica.red.VersionRed(enLinea, cancion) },
+                    ListSerializer(dev.arranque.musica.red.VersionRed.serializer()),
+                )
                 ruta.startsWith("/v1/listas/") -> lista(ruta.substringAfterLast('/').toLongOrNull())
                 ruta.startsWith("/v1/portada/") -> conCancion(ruta) { portada(it, s.parameters["lado"]?.firstOrNull()?.toIntOrNull()) }
                 ruta.startsWith("/v1/audio/") -> conCancion(ruta) { audio(it, s.headers["range"]) }

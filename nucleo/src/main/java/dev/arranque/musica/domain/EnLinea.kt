@@ -119,6 +119,8 @@ interface CatalogoEnLinea {
      * ninguno que coincida.
      */
     suspend fun artista(nombre: String): ArtistaEnLinea?
+    /** Solo álbumes, EP y sencillos. En [buscar], el que mejor encaja va aparte y salen pocos más. */
+    suspend fun buscarAlbumes(consulta: String): List<AlbumEnLinea>
     /** Un disco (por el id de [AlbumEnLinea]) con sus canciones, o null si no existe. */
     suspend fun disco(id: String): DiscoEnLinea?
     /** Todos los discos de una sección que tiene más de los que se ven. */
@@ -165,6 +167,9 @@ class AudioEnLinea(
 
     override fun toString() = "AudioEnLinea(videoId=$videoId, tamano=$tamano, trozo=$trozo)"
 }
+
+/** YouTube Music no da el audio de esta canción, ni pidiéndolo varias veces: se pasa a la siguiente. */
+class AudioNoDisponible(videoId: String, causa: Throwable? = null) : java.io.IOException("YouTube Music no da el audio de $videoId", causa)
 
 /** Convierte una canción en línea en audio que se puede pedir. `renovar`: el enlace anterior falló, pide otro. */
 interface ResolutorAudio {

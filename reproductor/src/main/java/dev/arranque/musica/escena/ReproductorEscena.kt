@@ -12,7 +12,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -87,6 +86,7 @@ import dev.arranque.musica.presentation.Portada
 import dev.arranque.musica.presentation.ReproductorViewModel
 import dev.arranque.musica.presentation.quitarDeslizando
 import dev.arranque.musica.presentation.zonaSeguraCentrada
+import dev.arranque.musica.presentation.marquesina
 
 /**
  * Primera pantalla del reproductor del móvil con el estilo Escena, como la de las apps de música: el videoclip de la canción
@@ -153,7 +153,7 @@ private fun Principal(
     Box(Modifier.fillMaxSize().then(if (aUnLado) Modifier.background(Brush.verticalGradient(listOf(pantalla.tinte, Paleta.Lienzo))) else Modifier).pointerInput(Unit) { detectTapGestures { tocar() } }) {
         // Siempre en el mismo sitio del árbol: al pasar de un lado a la pantalla entera sigue el mismo vídeo, sin volver a cargar.
         Box(if (aUnLado) Modifier.zonaSeguraCentrada().padding(horizontal = 16.dp, vertical = 8.dp).size(cuadro).clip(RoundedCornerShape(8.dp)) else Modifier.fillMaxSize()) {
-            FondoReproductor(c, e, rep, pantalla.videoclip)
+            FondoReproductor(c, e, rep, pantalla.videoclip, entero = enFila && Ajustes.videoEntero)
             if (aUnLado) {
                 if (apagado > 0f) Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black, alpha = apagado) })
                 versos(Modifier.fillMaxSize().padding(12.dp))
@@ -176,21 +176,28 @@ private fun Principal(
             // El sitio se guarda aunque no se vea: lo demás no se mueve.
             Box(Modifier.fillMaxWidth().height(if (apaisado) 52.dp else 60.dp)) {
             androidx.compose.animation.AnimatedVisibility(barraVisible, enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it }, exit = fadeOut(tween(160)) + slideOutVertically(tween(200)) { -it }) {
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor", Modifier.size(30.dp), tint = Color.White) }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            CabeceraCentrada(
+                Modifier.fillMaxSize(),
+                izquierda = {
+                    IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor", Modifier.size(30.dp), tint = Color.White) }
+                    // En una sola fila los botones de abajo no caben todos: el temporizador va aquí.
+                    if (enFila) CompositionLocalProvider(LocalContentColor provides Color.White) {
+                        BotonTemporizador(e, alTemporizador)
+                        if (pantalla.videoclip != null) BotonVideoEntero()
+                    }
+                },
+                derecha = {
+                    if (enFila) IconButton(onClick = { Ajustes.fijarVideoDeFondo(false) }) { Icon(Iconos.Reducir, "Poner el vídeo a un lado", tint = Color.White) }
+                    IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones", tint = Color.White) }
+                },
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val origen = OrigenCola.de(e.cola, e.indice, Colas.estado.actual.nombre, rep.origenElegido)
                     // En horizontal con la letra, el título sube aquí y su fila deja el sitio a los versos.
                     val conTitulo = enFila && letraEncima
                     Text(if (conTitulo) c.artista else origen.tipo.rotulo, fontSize = 12.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(if (conTitulo) c.titulo else origen.nombre, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
-                // En una sola fila los botones de abajo no caben todos: el temporizador va aquí.
-                if (enFila) {
-                    IconButton(onClick = { Ajustes.fijarVideoDeFondo(false) }) { Icon(Iconos.Reducir, "Poner el vídeo a un lado", tint = Color.White) }
-                    CompositionLocalProvider(LocalContentColor provides Color.White) { BotonTemporizador(e, alTemporizador) }
-                }
-                IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones", tint = Color.White) }
             }
             }
             }
@@ -205,7 +212,7 @@ private fun Principal(
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        c.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500),
+                        c.titulo, Modifier.marquesina(),
                         fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, maxLines = 1, color = Color.White, letterSpacing = (-0.5).sp,
                     )
                     Text(

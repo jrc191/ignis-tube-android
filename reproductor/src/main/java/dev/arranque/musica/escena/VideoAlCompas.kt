@@ -1,6 +1,7 @@
 package dev.arranque.musica.escena
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -9,7 +10,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import dev.arranque.musica.domain.CalidadVideo
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.ReglasVideo
 import dev.arranque.musica.domain.SincroniaVideo
@@ -42,6 +45,9 @@ private const val INTENTOS_ENCAJE = 3
 /** Lo deprisa que va, sin verse, un vídeo en el que no se puede saltar hasta alcanzar a la canción. */
 private const val ALCANCE = 8f
 
+/** Fotogramas perdidos por segundo desde los que el móvil no puede con esa resolución. */
+private const val MAX_PERDIDOS = 5
+
 /** «empieza en 0:13» y, si el vídeo lleva cortes, cuántos. */
 private fun describir(t: List<TramoVideo>): String {
     val d = t.first().desfaseMs
@@ -57,14 +63,23 @@ private fun describir(t: List<TramoVideo>): String {
  * ([acompasar], con [EncajeVideo]): mientras eso se calcula, o hasta que llega la parte que toca, [seVe] es falso. Si no
  * encajan, o donde YouTube lo haya cortado, tampoco se ve o, sin «Solo si va al compás» ([AjustesTube.soloAlCompas]), va
  * en bucle por su cuenta. Todo en el hilo principal.
+ *
+ * Se pide como mucho de `altura` puntos. Si no llega a tiempo o el móvil no puede con ella, se llama a `alNoPoder` una vez.
  */
 @OptIn(UnstableApi::class)
-internal class VideoAlCompas(contexto: Context, private val v: String) : Closeable {
+internal class VideoAlCompas(
+    contexto: Context, private val v: String, private val altura: Int = CalidadVideo.BASE, private val alNoPoder: () -> Unit = {},
+) : Closeable {
     private val app = contexto.applicationContext
     private val video = VideoEnDisco(File.createTempFile("videoclip", null, app.cacheDir))
     /** Por dónde va el vídeo, para que la descarga no se adelante de más. */
     private val visto = AtomicLong()
     private var titulo = ""
+    /** Los puntos del vídeo que se ve («1080p»), que pueden ser menos de los pedidos; 0 si aún no se sabe. */
+    private var puntos = 0
+    private var haPodido = true
+    /** Avisos seguidos de que se saltan fotogramas estando en su sitio. */
+    private var atascos = 0
 
     private val conImagen = MutableStateFlow(false)
     private val enSuSitio = MutableStateFlow(false)
@@ -91,13 +106,29 @@ internal class VideoAlCompas(contexto: Context, private val v: String) : Closeab
             override fun onRenderedFirstFrame() { conImagen.value = true }
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) _aspecto.value = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                // Un vídeo de cine (1920×800) también es «1080p».
+                puntos = if (videoSize.width > videoSize.height) maxOf(videoSize.height, videoSize.width * 9 / 16) else videoSize.width
             }
             override fun onPlayerError(error: PlaybackException) {
                 conImagen.value = false
+                if (error.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED until PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED) noPuede()
                 // Si no ha llegado nada, el motivo bueno es el de la descarga.
                 if (video.hastaMs > 0) EstadoVideo.texto = "El vídeo de «$titulo» ha fallado: queda la portada (${error.errorCodeName})"
             }
         })
+        jugador.addAnalyticsListener(object : AnalyticsListener {
+            override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                // Al saltar o al correr para alcanzar a la canción se pierden siempre: solo cuenta estando en su sitio.
+                atascos = if (enSuSitio.value && droppedFrames * 1_000L > MAX_PERDIDOS * elapsedMs) atascos + 1 else 0
+                if (atascos >= 2) noPuede()
+            }
+        })
+    }
+
+    private fun noPuede() {
+        if (!haPodido) return
+        haPodido = false
+        alNoPoder()
     }
 
     /** Descarga el vídeo hasta el final; si YouTube lo corta, lo que haya llegado sigue valiendo. */
@@ -109,7 +140,7 @@ internal class VideoAlCompas(contexto: Context, private val v: String) : Closeab
                 // Los que quedaron si el sistema cerró la app con el reproductor abierto.
                 val viejo = System.currentTimeMillis() - 3_600_000
                 app.cacheDir.listFiles { f -> f.name.startsWith("videoclip") && f.lastModified() < viejo }?.forEach { it.delete() }
-                YouTubeMusic.descargarVideo(v, video, visto::get)
+                YouTubeMusic.descargarVideo(v, video, altura, visto::get)
             }
             video.terminar(entero = true)
         } catch (e: CancellationException) {
@@ -180,7 +211,7 @@ internal class VideoAlCompas(contexto: Context, private val v: String) : Closeab
             t == null -> "Comparando el audio del vídeo de «$titulo» con el de la canción…"
             t.isEmpty() -> "El vídeo de «$titulo» lleva otra versión de la canción: $alSuAire"
             !imagen || !sitio -> "Llevando el vídeo de «$titulo» a su sitio…"
-            else -> "Vídeo de «$titulo» al compás de la canción (${describir(t)})"
+            else -> "Vídeo de «$titulo» al compás de la canción (${listOfNotNull("${puntos}p".takeIf { puntos > 0 }, describir(t)).joinToString(", ")})"
         }
     }
 
@@ -188,6 +219,8 @@ internal class VideoAlCompas(contexto: Context, private val v: String) : Closeab
         // Lo que tarda en verse la imagen después de un salto: se apunta a ese poco más adelante. Se aprende en cada salto.
         var tardaSalto = 150L
         var haSaltado = false
+        var esperaDesde = 0L
+        var llegadoAntes = 0L
         while (true) {
             val fin = video.cortadoEnMs
             val p = posicion() + AjustesTube.ajusteVideoMs
@@ -236,6 +269,11 @@ internal class VideoAlCompas(contexto: Context, private val v: String) : Closeab
                 enSuSitio.value = tramos != null && !AjustesTube.soloAlCompas
                 corre = enSuSitio.value
             }
+            // Esperando a que llegue la parte que toca: si va para largo, con menos resolución llegará antes.
+            val faltan = if (toca != null && !video.entero && fin == null) toca + 1_000 - video.hastaMs else 0L
+            if (faltan <= 0 || !sonando()) esperaDesde = 0L
+            else if (esperaDesde == 0L) { esperaDesde = SystemClock.elapsedRealtime(); llegadoAntes = video.hastaMs }
+            else if (CalidadVideo.noLlega(SystemClock.elapsedRealtime() - esperaDesde, video.hastaMs - llegadoAntes, faltan)) noPuede()
             visto.set((toca ?: jugador.currentPosition).coerceAtLeast(0))
             jugador.playWhenReady = sonando() && corre
             delay(if (enSuSitio.value) 250 else 100)

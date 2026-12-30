@@ -8,6 +8,11 @@ class ActualizarTest {
     private fun a(n: String) = ArchivoPublicado(n, "https://x/$n", 10)
     private fun p(etiqueta: String, vararg archivos: String) = Publicacion(etiqueta, etiqueta, "", true, false, "", archivos.map(::a))
 
+    @Test fun origenDeUnaPrueba() {
+        assertEquals("feat/mixes · 4426890", Versiones.origenPrueba("APK de prueba de Ignis Tube (x). Rama feat/mixes, commit 4426890, ejecución 123. Se sustituye en cada push."))
+        assertNull(Versiones.origenPrueba("- Novedades de la 0.2.0"))
+    }
+
     @Test fun numeroPrueba() {
         assertEquals(37, Versiones.numeroPrueba("IgnisTube-prueba-37.apk"))
         assertEquals(5, Versiones.numeroPrueba("IgnisTubeTV-prueba-5.apk"))

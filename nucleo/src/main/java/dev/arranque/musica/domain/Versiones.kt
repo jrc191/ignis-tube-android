@@ -118,6 +118,10 @@ object Versiones {
         else -> String.format(java.util.Locale.forLanguageTag("es"), "%.1f MB", bytes / 1_000_000.0)
     }
 
+    /** De las notas de un APK de prueba, lo que ayuda a saber qué se instala: «feat/x · 4426890». Null si no lo dicen. */
+    fun origenPrueba(notas: String): String? =
+        Regex("""Rama (\S+), commit ([0-9a-f]{7,40})""").find(notas)?.destructured?.let { (rama, commit) -> "$rama · ${commit.take(7)}" }
+
     /** Notas en texto plano: sin almohadillas de títulos, negritas ni enlaces de Markdown; las viñetas quedan como «•». */
     fun notasLegibles(md: String, maxLineas: Int = 60): String =
         md.replace("\r", "").lines().asSequence()

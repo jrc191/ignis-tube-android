@@ -69,6 +69,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import dev.arranque.musica.domain.CalidadVideo
 import dev.arranque.musica.domain.TrozoVideo
 import dev.arranque.musica.domain.VideoEnDisco
 import dev.arranque.musica.domain.formatearTiempo
@@ -117,7 +118,7 @@ class DescargaTarjeta(ctx: Context, private val videoclip: String) : Closeable {
     suspend fun descargar() = withContext(Dispatchers.IO) {
         try {
             // Mientras falte lo pedido, como si se fuera viendo justo por detrás de lo que llega; luego, parado: no se baja de más.
-            YouTubeMusic.descargarVideo(videoclip, video) {
+            YouTubeMusic.descargarVideo(videoclip, video, CalidadVideo.BASE) {
                 (if (video.hastaMs < meta.get()) video.hastaMs - 5_000 else meta.get() - TrozoVideo.DURACION_MS).coerceAtLeast(0)
             }
             video.terminar(entero = true)
@@ -144,9 +145,10 @@ object VideoTarjeta {
 
     /**
      * Monta el trozo que empieza en `inicioMs`; si aún no ha llegado, lo espera. `marco`: la tarjeta con el hueco del vídeo
-     * transparente ([TarjetaCancion.marcoVideo]). Llamar en el hilo principal.
+     * transparente ([TarjetaCancion.marcoVideo]). `letra`: la capa con los versos de ese trozo (principio y fin en el vídeo), o
+     * null si no lleva. Llamar en el hilo principal.
      */
-    suspend fun crear(ctx: Context, descarga: DescargaTarjeta, inicioMs: Long, marco: Bitmap, alAvanzar: (Float) -> Unit): File {
+    suspend fun crear(ctx: Context, descarga: DescargaTarjeta, inicioMs: Long, marco: Bitmap, letra: (Long, Long) -> BitmapOverlay?, alAvanzar: (Float) -> Unit): File {
         val dir = File(ctx.cacheDir, "compartir").apply { mkdirs() }
         dir.listFiles { f -> f.name.startsWith("cancion-") }?.forEach { it.delete() }
         val salida = File(dir, "cancion-${System.currentTimeMillis()}.mp4")
@@ -165,11 +167,12 @@ object VideoTarjeta {
             if (fin - inicio < MINIMO_MS) throw IOException("YouTube no ha dado el vídeo")
             val avance = { p: Float -> alAvanzar(0.5f + p * 0.5f) }
             try {
-                montar(ctx, descarga.bruto, inicio, fin, marco, salida, avance)
+                montar(ctx, descarga.bruto, inicio, fin, marco, letra(inicio, fin), salida, avance)
             } catch (e: IOException) {
                 // Hay vídeos en los que no se puede saltar a la mitad: entonces, desde el principio.
                 if (inicio == 0L) throw e
-                montar(ctx, descarga.bruto, 0, minOf(fin, TrozoVideo.DURACION_MS), marco, salida, avance)
+                val hasta = minOf(fin, TrozoVideo.DURACION_MS)
+                montar(ctx, descarga.bruto, 0, hasta, marco, letra(0, hasta), salida, avance)
             }
             bien = true
             return salida
@@ -178,7 +181,7 @@ object VideoTarjeta {
         }
     }
 
-    private suspend fun montar(ctx: Context, bruto: File, inicio: Long, fin: Long, marco: Bitmap, salida: File, alAvanzar: (Float) -> Unit) = coroutineScope {
+    private suspend fun montar(ctx: Context, bruto: File, inicio: Long, fin: Long, marco: Bitmap, letra: BitmapOverlay?, salida: File, alAvanzar: (Float) -> Unit) = coroutineScope {
         val hueco = TarjetaCancion.HUECO_VIDEO
         val ancho = TarjetaCancion.ANCHO; val alto = TarjetaCancion.ALTO
         // A 16:9 y al ancho de la historia; luego, reducido y movido hasta el hueco (el eje va de -1 a 1, con la y hacia arriba).
@@ -191,7 +194,7 @@ object VideoTarjeta {
             Presentation.createForAspectRatio(16f / 9f, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP),
             Presentation.createForWidthAndHeight(ancho, alto, Presentation.LAYOUT_SCALE_TO_FIT),
             MatrixTransformation { alHueco },
-            OverlayEffect(listOf(BitmapOverlay.createStaticBitmapOverlay(marco))),
+            OverlayEffect(listOfNotNull(BitmapOverlay.createStaticBitmapOverlay(marco), letra)),
         )
         val trozo = MediaItem.Builder().setUri(Uri.fromFile(bruto))
             .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(inicio).setEndPositionMs(fin).build()).build()
@@ -224,11 +227,12 @@ object VideoTarjeta {
 
 /**
  * El trozo elegido, en bucle y dentro del hueco de la tarjeta, sin esperar a que esté montado. `alDurar` dice cuánto vídeo
- * hay para elegir en cuanto se sabe. Mientras no ha llegado esa parte, se ve la miniatura de la tarjeta con un aviso.
+ * hay para elegir en cuanto se sabe, y `alIr`, en cada fotograma, por dónde va dentro del trozo. Mientras no ha llegado esa
+ * parte, se ve la miniatura de la tarjeta con un aviso.
  */
 @OptIn(UnstableApi::class)
 @Composable
-internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Modifier, alDurar: (Long) -> Unit) {
+internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Modifier, alIr: (Long) -> Unit, alDurar: (Long) -> Unit) {
     val ctx = LocalContext.current
     val jugador = remember(descarga) {
         ExoPlayer.Builder(ctx).build().apply {
@@ -254,6 +258,16 @@ internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Mod
                 listo = jugador.playbackState == Player.STATE_READY || listo && jugador.playbackState != Player.STATE_IDLE
             } else listo = false
             delay(120)
+        }
+    }
+    val ir by rememberUpdatedState(alIr)
+    LaunchedEffect(jugador) {
+        // El reproductor no dice su posición en cada fotograma: entre medias se cuenta con el reloj.
+        var dicha = -1L; var cuando = 0L
+        while (true) androidx.compose.runtime.withFrameMillis { ahora ->
+            val p = jugador.currentPosition
+            if (p != dicha) { dicha = p; cuando = ahora }
+            ir(p + (if (jugador.isPlaying) (ahora - cuando).coerceAtMost(400) else 0) - inicio)
         }
     }
     val alfa by animateFloatAsState(if (listo) 1f else 0f, label = "trozo")

@@ -27,19 +27,19 @@ import kotlinx.coroutines.withContext
  * se ve de verdad. Sin videoclip (o si YouTube no lo da) queda la portada.
  */
 @Composable
-fun FondoReproductor(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, videoclip: String?) {
+fun FondoReproductor(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, videoclip: String?, entero: Boolean = false) {
     Box(Modifier.fillMaxSize().clipToBounds()) {
         PortadaLlena(c.uri, Modifier.fillMaxSize(), lado = 900)
-        CapaVideoclip(c, e, rep, videoclip)
+        CapaVideoclip(c, e, rep, videoclip, entero = entero)
     }
 }
 
 /** Solo el videoclip, transparente mientras no se ve: cada estilo lo pone en su sitio. */
 @Composable
-fun CapaVideoclip(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, videoclip: String?, modifier: Modifier = Modifier, alVerse: (Boolean) -> Unit = {}) {
+fun CapaVideoclip(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, videoclip: String?, modifier: Modifier = Modifier, entero: Boolean = false, alVerse: (Boolean) -> Unit = {}) {
     if (videoclip != null) androidx.compose.runtime.key(videoclip) {
         val franjas by produceState<Franjas?>(null) { value = franjasSiSeMueve(videoclip, c) }
-        franjas?.let { VideoFondo(videoclip, c, e.reproduciendo, e.duracionMs, e.velocidad, { rep.refrescar(); rep.estado.value.posicionMs }, modifier, it, alVerse) }
+        franjas?.let { VideoFondo(videoclip, c, e.reproduciendo, e.duracionMs, e.velocidad, { rep.refrescar(); rep.estado.value.posicionMs }, modifier, it, entero, alVerse) }
     }
 }
 

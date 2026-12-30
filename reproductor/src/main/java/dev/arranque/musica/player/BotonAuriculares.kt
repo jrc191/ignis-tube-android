@@ -19,7 +19,7 @@ class BotonAuriculares(private val motor: MotorMusica) {
     private val ejecutar = Runnable {
         val n = pulsaciones.coerceIn(1, 3)
         pulsaciones = 0
-        hacer(Ajustes.accionAuriculares(n))
+        motor.conLaCola { hacer(Ajustes.accionAuriculares(n)) }
     }
 
     /** true si la pulsación es nuestra (y no la debe tratar Media3). Hilo principal. */
@@ -39,6 +39,8 @@ class BotonAuriculares(private val motor: MotorMusica) {
     }
 
     private fun hacer(a: PulsacionAuriculares) {
+        // Con la app recién arrancada por el botón, todo lo que no sea «nada» también pone la música.
+        val parado = motor.player.playbackState == androidx.media3.common.Player.STATE_IDLE
         when (a) {
             PulsacionAuriculares.ALTERNAR -> motor.alternar()
             PulsacionAuriculares.SIGUIENTE -> motor.siguiente()
@@ -47,6 +49,7 @@ class BotonAuriculares(private val motor: MotorMusica) {
             PulsacionAuriculares.ATRASAR -> motor.buscar(motor.player.currentPosition - 10_000)
             PulsacionAuriculares.NADA -> Unit
         }
+        if (parado && a != PulsacionAuriculares.ALTERNAR && a != PulsacionAuriculares.NADA) motor.alternar()
     }
 
     private companion object {

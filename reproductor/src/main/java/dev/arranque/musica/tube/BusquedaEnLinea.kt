@@ -180,7 +180,7 @@ fun LazyListScope.resultadosEnLinea(
                 Text("Nada en YouTube Music.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Paleta.TextoSec, fontSize = 14.sp)
             }
             itemsIndexed(canciones.take(if (resumen) 6 else canciones.size), key = { _, c -> "yt-" + c.id }, contentType = { _, _ -> "cancion-yt" }) { i, c ->
-                FilaCancion(c, c.id == actual, { reproducir(canciones, i) }, alMenu?.let { { it(c) } })
+                FilaCancion(c, CopiasLocales.suena(c, actual), { reproducir(canciones, i) }, alMenu?.let { { it(c) } })
             }
         }
         BusquedaEnLinea.SinRed -> item(key = "yt-sin-red") {

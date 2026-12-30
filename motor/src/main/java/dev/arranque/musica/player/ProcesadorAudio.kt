@@ -23,6 +23,9 @@ import kotlin.math.tanh
  */
 @UnstableApi
 class ProcesadorAudio : BaseAudioProcessor() {
+    /** Lo que ha llegado a la salida de este reproductor, para compararlo con el de otro. */
+    internal val escucha = EscuchaPcm()
+
     @Volatile private var ajustes = AjustesAudio()
     @Volatile private var version = 0
     @Volatile private var preampLineal = 1.0
