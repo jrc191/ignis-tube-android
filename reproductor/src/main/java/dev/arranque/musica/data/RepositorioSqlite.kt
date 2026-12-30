@@ -91,7 +91,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
                 (if (_ignorarCortas.value) "AND (c.duracion=0 OR c.duracion>=30000) " else "") + "ORDER BY COALESCE(e.titulo,c.titulo) COLLATE NOCASE"
         else
             "SELECT $COLUMNAS " +
-                "FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id WHERE lc.lista_id=? AND c.id NOT IN (SELECT cancion_id FROM ocultas) ORDER BY lc.orden"
+                "FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id WHERE lc.lista_id=? AND c.id NOT IN (SELECT cancion_id FROM ocultas) AND $NO_REPETIDA ORDER BY lc.orden"
         return base.readableDatabase.rawQuery(sql, if (listaId == null) null else arrayOf(listaId.toString())).use { c ->
             buildList {
                 while (c.moveToNext()) add(deFila(c))
@@ -132,6 +132,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
                 val carpetas = base.readableDatabase.rawQuery("SELECT uri FROM carpetas ORDER BY uri", null)
                     .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
                 (carpetas.map { sincronizarCarpeta(it) } + remoto).also {
+                    casar(null)
                     val ahora = System.currentTimeMillis()
                     prefs.edit().putLong("ultimo_escaneo", ahora).apply()
                     _ultimoEscaneo.value = ahora
@@ -208,9 +209,9 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     // ---------- La misma música en el móvil y en el PC ----------
 
     /** Las canciones con archivo propio de este aparato (de sus carpetas), con lo que ocupan. */
-    internal suspend fun propias(): List<Pair<Cancion, Long>> = withContext(Dispatchers.IO) {
+    internal suspend fun propias(conOcultas: Boolean = false): List<Pair<Cancion, Long>> = withContext(Dispatchers.IO) {
         base.readableDatabase.rawQuery(
-            "SELECT $COLUMNAS,c.tamano FROM canciones c LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id WHERE c.id NOT IN (SELECT cancion_id FROM ocultas) AND c.carpeta NOT IN (?,?,?,?)",
+            "SELECT $COLUMNAS,c.tamano FROM canciones c LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id WHERE ${if (conOcultas) "" else "c.id NOT IN (SELECT cancion_id FROM ocultas) AND "}c.carpeta NOT IN (?,?,?,?)",
             arrayOf(FuenteRemota.CARPETA, dev.arranque.musica.domain.UriEnLinea.CARPETA, Copias.CARPETA, Copias.GEMELA),
         ).use { c -> buildList { while (c.moveToNext()) add(deFila(c) to c.getLong(13)) } }
     }
@@ -234,8 +235,40 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         avisar()
     }
 
+    /**
+     * Que ninguna canción que tengan los dos aparatos salga dos veces: de las `suyas` (null = las que ya se conocen del otro aparato),
+     * las que aquí están con otro archivo se quedan como gemelas, y si se habían copiado, sobra la copia. También cuentan las copias:
+     * si allí cambió de carpeta, llega con otro id. Las ocultas de aquí no cuentan: puede que se ocultara esa y se dejara la otra.
+     */
+    internal suspend fun casar(suyas: List<CancionRed>?) = withContext(Dispatchers.IO) {
+        val copias = copias()
+        val db = base.writableDatabase
+        val todas = suyas ?: (copias.map { CancionRed.de(it) } + db.rawQuery("SELECT $COLUMNAS FROM canciones c LEFT JOIN etiquetas_propias e ON e.cancion_id=c.id WHERE c.carpeta IN (?,?)", arrayOf(FuenteRemota.CARPETA, Copias.GEMELA))
+            .use { c -> buildList { while (c.moveToNext()) add(CancionRed.de(deFila(c))) } })
+        if (todas.isEmpty() && suyas == null) return@withContext
+        val propias = propias().map { it.first }
+        val deAqui = propias(conOcultas = true).mapTo(HashSet()) { it.first.id }
+        val ajenas = todas.filter { it.id !in deAqui }.associateBy { it.id }
+        val conArchivo = Copias.gemelas(propias, ajenas.values.map { it.aDominio("") })
+        val copiadas = copias.mapTo(HashSet()) { it.id }
+        val conCopia = Copias.gemelas(copias.filter { it.id !in conArchivo }, ajenas.values.filter { it.id !in conArchivo && it.id !in copiadas }.map { it.aDominio("") })
+        copias.filter { it.id in conArchivo }.forEach {
+            dev.arranque.musica.compartir.AlmacenCopias.borrar(contexto, it.uri)
+            // Si se había ocultado por repetida, que no se lleve a la de aquí de las listas.
+            db.delete("ocultas", "cancion_id=?", arrayOf(it.id))
+        }
+        val antes = gemelas().keys
+        marcarGemelas((conArchivo + conCopia).map { (id, mia) -> ajenas.getValue(id) to mia })
+        // Las que dejan de serlo (se borró el archivo de aquí) vuelven a ser del otro aparato: hay que pedirle otra vez sus datos.
+        if ((antes - conArchivo.keys - conCopia.keys).isNotEmpty()) FuenteRemota.actual?.olvidarRevision()
+    }
+
+    /** Los ids que llevan al mismo archivo que `id`: el suyo y el que tiene en el otro aparato. */
+    private fun iguales(id: String): List<String> =
+        base.readableDatabase.rawQuery("SELECT o.id FROM canciones c JOIN canciones o ON o.uri=c.uri WHERE c.id=?", arrayOf(id)).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }.ifEmpty { listOf(id) }
+
     /** Las del otro aparato que aquí ya estaban con otro archivo: su id pasa a valer para el de aquí. */
-    internal suspend fun marcarGemelas(pares: List<Pair<CancionRed, Cancion>>) = withContext(Dispatchers.IO) {
+    private suspend fun marcarGemelas(pares: List<Pair<CancionRed, Cancion>>) = withContext(Dispatchers.IO) {
         val db = base.writableDatabase
         val antes = db.rawQuery("SELECT id,uri FROM canciones WHERE carpeta=?", arrayOf(Copias.GEMELA)).use { c -> buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) } }
         if (antes == pares.associate { it.first.id to it.second.uri }) return@withContext
@@ -463,6 +496,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
             if (ok) {
                 db.delete("canciones", "id=?", arrayOf(id))
                 db.delete("ocultas", "cancion_id=?", arrayOf(id))
+                db.delete("canciones", "uri=? AND carpeta=?", arrayOf(uri, Copias.GEMELA))
                 borradas++
             }
         }
@@ -573,13 +607,17 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     // ---------- Favoritos ----------
 
     override val favoritos: Flow<Set<String>> = cambios.map {
-        base.readableDatabase.rawQuery("SELECT cancion_id FROM favoritos", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+        val db = base.readableDatabase
+        val ids = db.rawQuery("SELECT cancion_id FROM favoritos", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+        // La que se marcó en el otro aparato con su id también lo es aquí con el nuestro.
+        ids + db.rawQuery("SELECT g.id,o.id FROM canciones g JOIN canciones o ON o.uri=g.uri AND o.id<>g.id WHERE g.carpeta=? AND g.id IN (SELECT cancion_id FROM favoritos)", arrayOf(Copias.GEMELA))
+            .use { c -> buildSet { while (c.moveToNext()) add(c.getString(1)) } }
     }.flowOn(Dispatchers.IO).distinctUntilChanged()
 
     override suspend fun alternarFavorito(cancionId: String) = withContext(Dispatchers.IO) {
         val db = base.writableDatabase
-        val ya = db.rawQuery("SELECT 1 FROM favoritos WHERE cancion_id=?", arrayOf(cancionId)).use { it.moveToFirst() }
-        if (ya) db.delete("favoritos", "cancion_id=?", arrayOf(cancionId))
+        val ya = iguales(cancionId).count { db.delete("favoritos", "cancion_id=?", arrayOf(it)) > 0 } > 0
+        if (ya) Unit
         else db.insertWithOnConflict("favoritos", null, ContentValues().apply { put("cancion_id", cancionId); put("fecha", System.currentTimeMillis()) }, 4)
         avisar()
     }
@@ -660,8 +698,8 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
 
     override val listas: Flow<List<ListaReproduccion>> = cambios.map {
         base.readableDatabase.rawQuery(
-            "SELECT l.id,l.nombre,(SELECT COUNT(*) FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id WHERE lc.lista_id=l.id)," +
-                "(SELECT COALESCE(SUM(c.duracion),0) FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id WHERE lc.lista_id=l.id)," +
+            "SELECT l.id,l.nombre,(SELECT COUNT(*) FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id WHERE lc.lista_id=l.id AND $NO_REPETIDA)," +
+                "(SELECT COALESCE(SUM(c.duracion),0) FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id WHERE lc.lista_id=l.id AND $NO_REPETIDA)," +
                 "l.descripcion,l.portada," +
                 "COALESCE((SELECT c.uri FROM canciones c WHERE c.id=l.portada_cancion)," +
                 "(SELECT c.uri FROM lista_canciones lc JOIN canciones c ON c.id=lc.cancion_id WHERE lc.lista_id=l.id ORDER BY lc.orden LIMIT 1)),l.portada_cancion " +
@@ -672,8 +710,9 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     override fun cancionesDe(listaId: Long): Flow<List<Cancion>> = cambios.map { consultarCanciones(listaId) }.flowOn(Dispatchers.IO).conflate()
 
     override fun listasDe(cancionId: String): Flow<Set<Long>> = cambios.map {
-        base.readableDatabase.rawQuery("SELECT lista_id FROM lista_canciones WHERE cancion_id=?", arrayOf(cancionId))
-            .use { c -> buildSet { while (c.moveToNext()) add(c.getLong(0)) } }
+        iguales(cancionId).flatMapTo(HashSet<Long>()) { id ->
+            base.readableDatabase.rawQuery("SELECT lista_id FROM lista_canciones WHERE cancion_id=?", arrayOf(id)).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+        }.toSet()
     }.flowOn(Dispatchers.IO).distinctUntilChanged()
 
     override suspend fun crear(nombre: String): Long = withContext(Dispatchers.IO) {
@@ -742,6 +781,8 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
 
     override suspend fun anadir(listaId: Long, cancionId: String) = withContext(Dispatchers.IO) {
         val db = base.writableDatabase
+        // Puede estar ya con el id que tiene en el otro aparato.
+        if (iguales(cancionId).any { x -> x != cancionId && db.rawQuery("SELECT 1 FROM lista_canciones WHERE lista_id=? AND cancion_id=?", arrayOf(listaId.toString(), x)).use { it.moveToFirst() } }) return@withContext
         val orden = db.rawQuery("SELECT COALESCE(MAX(orden),-1)+1 FROM lista_canciones WHERE lista_id=?", arrayOf(listaId.toString()))
             .use { it.moveToFirst(); it.getInt(0) }
         val v = ContentValues()
@@ -751,7 +792,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     }
 
     override suspend fun quitar(listaId: Long, cancionId: String) = withContext(Dispatchers.IO) {
-        base.writableDatabase.delete("lista_canciones", "lista_id=? AND cancion_id=?", arrayOf(listaId.toString(), cancionId))
+        for (id in iguales(cancionId)) base.writableDatabase.delete("lista_canciones", "lista_id=? AND cancion_id=?", arrayOf(listaId.toString(), id))
         avisar()
     }
 
@@ -1037,6 +1078,9 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
     }
 
     companion object {
+        /** En una lista (`lc`, `c`), que no sea la misma que otra de esa lista, puesta desde el otro aparato con su id. */
+        private const val NO_REPETIDA = "NOT (c.carpeta='${Copias.GEMELA}' AND EXISTS (SELECT 1 FROM lista_canciones l2 JOIN canciones c2 ON c2.id=l2.cancion_id " +
+            "WHERE l2.lista_id=lc.lista_id AND c2.uri=c.uri AND c2.id<>c.id AND (c2.carpeta<>'${Copias.GEMELA}' OR c2.id<c.id)))"
         /** Columnas de una canción: la etiqueta corregida por el usuario manda sobre la del archivo. */
         private const val COLUMNAS_ANALISIS = "fin_ms, bpm, camelot, intro_fin_ms, outro_inicio_ms, compas_inicio_ms, compas_fin_ms"
         private const val COLUMNAS = "c.id,c.uri,COALESCE(e.titulo,c.titulo),COALESCE(e.artista,c.artista),COALESCE(e.album,c.album)," +

@@ -4,7 +4,9 @@ import dev.arranque.musica.domain.Artistas
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.CoincidenciasEnLinea
 import dev.arranque.musica.domain.NombresMusica
+import dev.arranque.musica.domain.VersionesLocales
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
 
 /**
  * La misma música guardada en el móvil y en el PC. Cada uno copia del otro los archivos que le faltan, por la red de casa, y los
@@ -29,18 +31,45 @@ object Copias {
     const val EN_MOVIL = "Ignis Tube (del PC)"
     fun esCopia(ruta: String) = ruta.replace('\\', '/').let { "/$EN_PC/" in it || "/$EN_MOVIL/" in it }
 
-    /** De las `suyas`, las que ya están aquí con otro archivo: id de allí → la de aquí. */
+    /** De las `suyas`, las que ya están aquí con otro archivo: id de allí → la de aquí (la de duración más parecida). */
     fun gemelas(mias: List<Cancion>, suyas: List<Cancion>): Map<String, Cancion> {
-        val porTitulo = mias.groupBy { NombresMusica.normalizar(it.titulo) }
-        return suyas.mapNotNull { s -> porTitulo[NombresMusica.normalizar(s.titulo)]?.firstOrNull { sonLaMisma(it, s) }?.let { s.id to it } }.toMap()
+        val porTitulo = HashMap<String, MutableList<Ficha>>()
+        for (m in mias) for (f in fichas(m)) porTitulo.getOrPut(f.titulo) { ArrayList(1) } += f
+        return suyas.mapNotNull { s ->
+            fichas(s).flatMap { f -> porTitulo[f.titulo].orEmpty().filter { sonLaMisma(it, f) } }
+                .minByOrNull { abs(it.cancion.duracionMs - s.duracionMs) }?.let { s.id to it.cancion }
+        }.toMap()
     }
 
-    private fun sonLaMisma(a: Cancion, b: Cancion): Boolean {
-        if (a.duracionMs <= 0 || b.duracionMs <= 0 || !CoincidenciasEnLinea.mismaCancion(a, b)) return false
-        // Sin artista o en otro disco (una «Intro», un directo) se pide que duren lo mismo.
-        val seguro = a.artistas.none { Artistas.clave(it) == Artistas.clave("Artista desconocido") } && NombresMusica.normalizar(a.album) == NombresMusica.normalizar(b.album)
-        return seguro || kotlin.math.abs(a.duracionMs - b.duracionMs) <= 700
+    /** Cómo se puede llamar una canción. `artistas` vacío: no se sabe de quién es. */
+    private class Ficha(val cancion: Cancion, val titulo: String, val artistas: Set<String>)
+
+    /** Con sus etiquetas y, si no trae artista, también leyendo «Artista - Título», que es como se llaman muchos archivos. */
+    private fun fichas(c: Cancion): List<Ficha> {
+        val artistas = c.artistas.map(NombresMusica::normalizar).filterTo(HashSet()) { it.isNotEmpty() && it != SIN_ARTISTA }
+        val partes = if (artistas.isEmpty()) c.titulo.split(" - ", limit = 2) else emptyList()
+        return listOfNotNull(
+            Ficha(c, NombresMusica.tituloObra(c.titulo), artistas),
+            if (partes.size == 2) Ficha(c, NombresMusica.tituloObra(partes[1]), Artistas.separar(partes[0]).map(NombresMusica::normalizar).filterTo(HashSet()) { it.isNotEmpty() }) else null,
+        ).filter { it.titulo.isNotEmpty() }
     }
+
+    private fun sonLaMisma(a: Ficha, b: Ficha): Boolean {
+        val x = a.cancion; val y = b.cancion
+        if (x.duracionMs <= 0 || y.duracionMs <= 0) return false
+        val dif = abs(x.duracionMs - y.duracionMs)
+        // Sin saber de quién es alguna de las dos, tienen que durar lo mismo.
+        if (a.artistas.isEmpty() || b.artistas.isEmpty()) return dif <= EXACTO_MS
+        if (a.artistas.none { it in b.artistas }) return false
+        val mismoDisco = NombresMusica.normalizar(x.album) == NombresMusica.normalizar(y.album)
+        // Cada disco tiene su «Intro», y un directo dura casi lo mismo que la de estudio.
+        val enCualquierDisco = a.titulo !in COMUNES && VersionesLocales.mismaVersion(x, y)
+        return dif <= if (mismoDisco || enCualquierDisco) CoincidenciasEnLinea.MARGEN_MS else EXACTO_MS
+    }
+
+    private const val EXACTO_MS = 700L
+    private val SIN_ARTISTA = NombresMusica.normalizar("Artista desconocido")
+    private val COMUNES = setOf("intro", "outro", "interlude", "interludio", "skit", "prologo", "epilogo", "preludio", "prelude", "bonus", "bonus track")
 
     private val prohibidos = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]")
     private val reservados = Regex("(?i)(con|prn|aux|nul|com\\d|lpt\\d)(\\..*)?")

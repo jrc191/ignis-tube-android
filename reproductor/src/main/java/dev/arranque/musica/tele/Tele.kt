@@ -163,6 +163,8 @@ object Tele : FuenteRemota {
 
     // ---------- FuenteRemota: lo que guarda RepositorioSqlite ----------
 
+    override fun olvidarRevision() { prefs.edit().remove("rev").apply() }
+
     override suspend fun canciones(): List<Cancion>? {
         val e = _emparejado.value
         if (e == null) {
