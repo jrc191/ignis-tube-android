@@ -67,14 +67,14 @@ internal class DatosActualizacion(val tienes: String, val nueva: String, val byt
 
 /**
  * Ventana con la versión nueva: cuál tienes, cuál llega, las novedades y la descarga, que se hace aquí y abre el instalador de
- * Android (sin pasar el APK a mano, también en la tele). Cada estilo la enseña a su manera; todos hacen lo mismo.
+ * Android (sin pasar el APK a mano, también en la tele); en el PC se instala sola. Cada estilo la enseña a su manera; todos hacen lo mismo.
  */
 @Composable
 fun AvisoActualizacion() {
     val p = Actualizaciones.disponible ?: return
     val ctx = LocalContext.current
     val ambito = rememberCoroutineScope()
-    val apk = Actualizaciones.apk ?: Versiones.apk(p)
+    val apk = Actualizaciones.apk ?: if (Tele.enPc) Versiones.instalador(p) else Versiones.apk(p)
     var aviso by remember { mutableStateOf<String?>(null) }
     var trabajo by remember { mutableStateOf<Job?>(null) }
     val datos = remember(p, apk) {
@@ -119,6 +119,7 @@ internal fun VentanaActualizacion(
                     esCristal -> ContenidoCristal(d, avance, bajando, listo)
                     else -> ContenidoMaterial(d, avance, bajando, listo)
                 }
+                if (Tele.enPc && d.bytes > 0) Text("Ignis Tube se cierra unos segundos y se vuelve a abrir sola, ya actualizada.", Modifier.fillMaxWidth().padding(top = 14.dp), fontSize = 13.sp, lineHeight = 18.sp, color = Paleta.TextoSec)
                 aviso?.let {
                     Text(it, Modifier.fillMaxWidth().padding(top = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, fontSize = 13.sp, lineHeight = 18.sp, color = Paleta.Error)
                 }
@@ -131,7 +132,7 @@ internal fun VentanaActualizacion(
                     Button(
                         onClick = alInstalar, modifier = Modifier.fillMaxWidth().height(50.dp).conFoco(true), shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario), elevation = null,
-                    ) { Text(if (d.bytes <= 0) "Ver en GitHub" else if (listo) "Instalar" else "Descargar e instalar", fontWeight = FontWeight.Bold) }
+                    ) { Text(if (d.bytes <= 0) "Ver en GitHub" else if (Tele.enPc) "Actualizar" else if (listo) "Instalar" else "Descargar e instalar", fontWeight = FontWeight.Bold) }
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                         TextButton(alOmitir, Modifier.conFoco(false)) { Text("Omitir esta versión", color = Paleta.TextoSec) }
                         TextButton(alCerrar, Modifier.conFoco(false)) { Text("Ahora no", color = Paleta.Texto) }

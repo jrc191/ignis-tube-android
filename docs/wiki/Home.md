@@ -1,6 +1,6 @@
 # Ignis Tube
 
-YouTube Music y tu música local en una sola app, para el móvil y para Google TV.
+YouTube Music y tu música local en una sola app, para el móvil, Google TV y Windows.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/inicio-escena.webp" width="240" alt="Inicio">
@@ -22,6 +22,7 @@ YouTube Music y tu música local en una sola app, para el móvil y para Google T
 - [Biblioteca y listas](Biblioteca-y-listas.md): carpetas, listas, historial y copia de seguridad.
 - [Sonido y formatos](Sonido-y-formatos.md): ecualizador, mezclas, ALAC, FLAC y alta resolución.
 - [Google TV](Google-TV.md): emparejar, mando y qué hace cada aparato.
+- [Windows](Windows.md): instalar, conectar el móvil y manejar uno desde el otro.
 - [Privacidad](Privacidad.md): qué sale del móvil y hacia dónde.
 
 ## Por dentro

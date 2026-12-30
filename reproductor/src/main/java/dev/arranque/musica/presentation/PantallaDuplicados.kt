@@ -102,7 +102,7 @@ fun PantallaDuplicados(bib: BibliotecaViewModel, rep: ReproductorViewModel) {
     if (confirmarBorrado) Dialogo(
         onDismissRequest = { confirmarBorrado = false }, containerColor = Paleta.Elevada,
         title = { Text("¿Borrar ${marcadas.size} ${if (marcadas.size == 1) "archivo" else "archivos"}?") },
-        text = { Text("Se eliminan del almacenamiento y no se pueden recuperar. Si no estás seguro, usa «Ocultar»: la canción sigue en el móvil y puedes restaurarla.") },
+        text = { Text("Se eliminan del almacenamiento y no se pueden recuperar. Si no estás seguro, usa «Ocultar»: la canción sigue guardada y puedes restaurarla.") },
         confirmButton = { TextButton(onClick = { bib.borrarCopias(marcadas.toList()); manual = null; confirmarBorrado = false }) { Text("Borrar", color = Paleta.Error) } },
         dismissButton = { TextButton(onClick = { confirmarBorrado = false }) { Text("Cancelar") } },
     )

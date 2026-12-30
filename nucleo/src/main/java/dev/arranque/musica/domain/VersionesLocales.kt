@@ -118,6 +118,16 @@ class VersionesLocales private constructor(private val indice: Indice, val elegi
 
         private val otraVersion = Regex("""\b(?:en vivo|live|en directo|concierto|concert|unplugged|acustic[oa]s?|acoustic|remix(?:es)?|instrumentals?|karaoke)\b""")
 
+        /** Lo elegido aquí (`mias`) con lo del móvil: se sigue al móvil (`delMovil`) en lo que aquí sigue como él lo dejó la última vez (`antes`). */
+        fun juntarElegidas(mias: Map<String, String?>, antes: Map<String, String?>, delMovil: Map<String, String?>): Map<String, String?> {
+            val salida = HashMap(mias)
+            for (id in antes.keys + delMovil.keys) {
+                val tocada = (id in mias) != (id in antes) || mias[id] != antes[id]
+                if (!tocada) { if (id in delMovil) salida[id] = delMovil[id] else salida.remove(id) }
+            }
+            return salida
+        }
+
         private fun claves(artistas: List<String>): Set<String> =
             artistas.mapNotNullTo(HashSet()) { a -> NombresMusica.normalizar(a).takeIf { it.isNotEmpty() } }
 

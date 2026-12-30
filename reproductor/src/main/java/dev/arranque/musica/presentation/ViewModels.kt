@@ -63,10 +63,14 @@ import kotlinx.coroutines.withContext
 
 /** Composición manual de dependencias (sin framework): el dominio solo ve interfaces. */
 class ContenedorMusica private constructor(private val contexto: Context) {
-    private val repo = RepositorioSqlite(contexto, BaseMusica(contexto))
+    internal val repo = RepositorioSqlite(contexto, BaseMusica(contexto))
     val biblioteca: BibliotecaRepositorio = repo
     val listas: ListasRepositorio = repo
-    val reproductor: ReproductorControl = MotorMusica.obtener(contexto)
+    private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+    /** El reproductor de este aparato. */
+    val motor: MotorMusica = MotorMusica.obtener(contexto)
+    /** El que usan las pantallas. Ignis Tube: si se escucha en otro aparato (la tele, el PC, el móvil), enseña y maneja el de allí. */
+    val reproductor = dev.arranque.musica.red.ReproductorConectado(motor, dev.arranque.musica.tube.Aparatos, ambito)
     val sincronizar = SincronizarBiblioteca(biblioteca)
     val cargarLetra = CargarLetra(biblioteca)
     val buscarLetraEnLinea = BuscarLetraEnLinea(biblioteca, dev.arranque.musica.data.LetrasEnCadena(listOf(LrcLib(), dev.arranque.musica.data.NetEase(), dev.arranque.musica.data.LyricsOvh())))
@@ -89,13 +93,17 @@ class ContenedorMusica private constructor(private val contexto: Context) {
             }
         }
     }
+    /** Las listas y favoritas, las mismas en todos los aparatos. */
+    val sincronia = dev.arranque.musica.compartir.SincroniaListas(contexto, repo, ambito)
+    /** En el PC, la misma música que en el móvil, copiada en los dos. */
+    val copia = dev.arranque.musica.compartir.CopiaBiblioteca(contexto, repo, ambito)
     val reproducir = ReproducirCanciones(reproductor)
     val gestionarListas = GestionarListas(listas)
     val estadisticas: EstadisticasRepositorio = repo
     val analisis: dev.arranque.musica.domain.AnalisisRepositorio = repo
     val transiciones: dev.arranque.musica.domain.TransicionesRepositorio = repo
     val versiones: dev.arranque.musica.domain.VersionesRepositorio = repo
-    val ordenarParaMezclar = dev.arranque.musica.domain.OrdenarParaMezclar(reproductor, analisis)
+    val ordenarParaMezclar = dev.arranque.musica.domain.OrdenarParaMezclar(motor, analisis)
     /** Una tanda de análisis ahora (si la batería no está baja), tras añadir canciones. */
     fun analizarNuevas() = dev.arranque.musica.trabajo.AnalisisBiblioteca.analizarNuevas(contexto)
     val mezclas: dev.arranque.musica.domain.MezclasRepositorio = repo
@@ -142,16 +150,15 @@ class ContenedorMusica private constructor(private val contexto: Context) {
         val tarea = ondasEnCurso.putIfAbsent(clave, nueva)?.also { nueva.cancel() } ?: nueva.also { it.start() }
         return tarea.await()
     }
-    private val ambito = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
     init {
-        (reproductor as MotorMusica).registro = repo
-        reproductor.analisis = repo
-        reproductor.transiciones = repo
-        reproductor.letras = ::letraLista
+        motor.registro = repo
+        motor.analisis = repo
+        motor.transiciones = repo
+        motor.letras = ::letraLista
         // Lo que suena (cola, mini reproductor, notificación) refleja siempre las etiquetas actuales de la biblioteca.
         // Tras poner la cola guardada, para que también ella se ponga al día.
-        reproductor.conLaCola { ambito.launch { biblioteca.canciones.collect { reproductor.actualizarCanciones(it) } } }
+        motor.conLaCola { ambito.launch { biblioteca.canciones.collect { dev.arranque.musica.tube.Aparatos.biblioteca = it.associateBy(Cancion::id) + repo.gemelas(); motor.actualizarCanciones(it) } } }
         // Ignis Tube: de las canciones de YouTube que ya están en la biblioteca suena tu archivo.
         ambito.launch { dev.arranque.musica.tube.CopiasLocales.seguir(biblioteca.canciones) }
         ambito.launch { dev.arranque.musica.tube.CopiasLocales.seguirElegidas(versiones.elegidas) }
@@ -680,19 +687,23 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     private inline fun cambiandoCola(aviso: String, siempre: Boolean = false, hacer: () -> Unit) {
         val antes = colaAnterior.value
         val origen = origenElegido
+        esperaCola?.cancel()
         hacer()
-        val ahora = colaAnterior.value
-        if (ahora == null || ahora === antes) return
-        origenAnterior = origen
-        if (siempre || ahora.tocada) _avisosCola.tryEmit(aviso)
+        // En el móvil ya ha cambiado; el motor del PC lo hace en su hilo, un momento después.
+        esperaCola = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            val ahora = kotlinx.coroutines.withTimeoutOrNull(1_500) { colaAnterior.first { it !== antes } } ?: return@launch
+            origenAnterior = origen
+            if (siempre || ahora.tocada) _avisosCola.tryEmit(aviso)
+        }
     }
+    private var esperaCola: kotlinx.coroutines.Job? = null
 
     fun recuperarCola() {
-        if (colaAnterior.value == null) return
-        val sonaba = estado.value.actual?.id
+        val vuelve = colaAnterior.value ?: return
+        if (vuelve.canciones[vuelve.indice].id != estado.value.actual?.id) desfaseMs.value = 0
+        esperaCola?.cancel()
         c.reproductor.recuperarCola()
         origenElegido = origenAnterior.also { origenAnterior = origenElegido }
-        if (estado.value.actual?.id != sonaba) desfaseMs.value = 0
     }
 
     fun reproducir(pedidas: List<Cancion>, pulsada: Int, origen: OrigenCola? = null) =
@@ -702,9 +713,8 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         // Con tus copias ya puestas: así también valen para «Reproduciendo desde…» y para lo que se manda a la tele.
         val (lista, indice) = conCopias(pedidas, pulsada)
         origenElegido = origen?.let { OrigenElegido(it, lista) }
-        // Ignis Tube: si suena en la tele, se manda allí.
-        if (dev.arranque.musica.tube.EnTele.reproducir(lista, indice)) return
-        desfaseMs.value = 0; c.reproducir(pedidas, pulsada)   // el motor pone las copias y recuerda cuáles eran de YouTube
+        // Van las pedidas: el motor de donde suene (este u otro aparato) pone sus copias y recuerda cuáles eran de YouTube.
+        desfaseMs.value = 0; c.reproducir(pedidas, pulsada)
     }
     private fun conCopias(lista: List<Cancion>, indice: Int) =
         dev.arranque.musica.domain.VersionesLocales.cambiar(lista, indice, dev.arranque.musica.player.FuentesEnLinea::preferirLocal)
@@ -734,6 +744,7 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
 
     /** Apunta en la cola activa lo que tiene ahora el reproductor (canciones, la que suena y por dónde va). */
     private fun guardarColaActual() {
+        if (c.reproductor.otro != null) return   // lo que se ve es la cola de otro aparato
         val e = estado.value
         // Con la app recién abierta el reproductor está vacío: no se borra lo que tenía guardado.
         if (e.cola.isNotEmpty()) Colas.cambiar(Colas.estado.guardarActual(e.cola, e.indice, e.posicionMs))
@@ -801,6 +812,7 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     fun ordenarParaMezclar() {
         if (ordenando.value != null) return
         val e = estado.value
+        if (c.reproductor.otro != null) { mensajeCola.value = "Solo se puede ordenar en el aparato donde suena"; return }
         if (e.cola.size - e.indice - 1 < 2) { mensajeCola.value = "Hacen falta al menos dos canciones después de la que suena"; return }
         mensajeCola.value = null
         ordenando.value = 0 to 0
@@ -926,11 +938,10 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
 
     fun saltarError() = c.reproductor.saltarError()
     fun saltarA(i: Int) = c.reproductor.saltarA(i)
-    // Ignis Tube: con una tele elegida, los controles mandan en la tele.
-    fun alternar() { if (!dev.arranque.musica.tube.EnTele.orden(dev.arranque.musica.red.TipoOrden.ALTERNAR)) c.reproductor.alternar() }
-    fun siguiente() { if (dev.arranque.musica.tube.EnTele.orden(dev.arranque.musica.red.TipoOrden.SIGUIENTE)) return; desfaseMs.value = 0; c.reproductor.siguiente() }
-    fun anterior() { if (!dev.arranque.musica.tube.EnTele.orden(dev.arranque.musica.red.TipoOrden.ANTERIOR)) c.reproductor.anterior() }
-    fun buscar(ms: Long) { if (!dev.arranque.musica.tube.EnTele.orden(dev.arranque.musica.red.TipoOrden.BUSCAR, ms)) c.reproductor.buscar(ms) }
+    fun alternar() = c.reproductor.alternar()
+    fun siguiente() { desfaseMs.value = 0; c.reproductor.siguiente() }
+    fun anterior() = c.reproductor.anterior()
+    fun buscar(ms: Long) = c.reproductor.buscar(ms)
     fun aleatorio() = c.reproductor.aleatorio(!estado.value.aleatorio)
     fun repetir() = c.reproductor.repetir(
         when (estado.value.repetir) { Repetir.NO -> Repetir.TODO; Repetir.TODO -> Repetir.UNA; Repetir.UNA -> Repetir.NO }

@@ -25,6 +25,8 @@ abriste el álbum con conexión.
   últimamente, tus favoritas y los artistas que sigues, y cambian cada día. Con YouTube Music suman artistas parecidos y listas
   que pegan contigo; los primeros días van afinando cuáles.
 
+Con la tele o el PC conectados, las listas y las favoritas [son las mismas en todos](Windows#las-mismas-listas-en-todos).
+
 ## Historial y estadísticas
 
 El historial enseña lo escuchado por días, de tu biblioteca y de YouTube Music. Las estadísticas suman artistas, canciones, horas

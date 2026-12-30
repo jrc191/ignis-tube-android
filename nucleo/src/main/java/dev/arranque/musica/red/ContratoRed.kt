@@ -80,6 +80,8 @@ data class CancionRed(
     val anadida: Long = 0,
     val anio: Int = 0,
     val genero: String = "",
+    /** Lo que ocupa su archivo; 0 si no se sabe. */
+    val bytes: Long = 0,
 ) {
     /** Canción del dominio cuyo `uri` es la ruta del audio en `base` (p. ej. `http://192.168.1.20:47321`). */
     fun aDominio(base: String) = Cancion(
@@ -106,7 +108,11 @@ data class ListaRed(val id: Long, val nombre: String, val canciones: Int, val du
 
 /** Una lista con los ids de sus canciones, en orden. */
 @Serializable
-data class ListaConCanciones(val lista: ListaRed, val canciones: List<String>)
+data class ListaConCanciones(
+    val lista: ListaRed, val canciones: List<String>,
+    /** Las de YouTube Music de la lista, con sus datos: no van en la biblioteca, así que solo con el id no se sabría cuáles son. */
+    val deYouTube: List<CancionMando> = emptyList(),
+)
 
 @Serializable
 data class LineaRed(val ms: Long, val texto: String)

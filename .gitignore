@@ -11,3 +11,6 @@ keystore.properties
 dist/
 # Clave fija del APK de prueba (-Pprueba): no es secreta, como la de depuración de Android, y no firma la app publicada.
 !reproductor/prueba.jks
+
+# libmpv: la descarga scripts/libmpv.sh.
+escritorio/recursos/

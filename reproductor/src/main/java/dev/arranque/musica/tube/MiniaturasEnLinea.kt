@@ -17,7 +17,9 @@ object MiniaturasEnLinea {
     fun cargar(uri: String, maxLado: Int): Bitmap? {
         val id = UriEnLinea.videoId(uri) ?: return null
         val url = YouTubeMusic.miniatura(id) ?: return null
-        return cargarUrl(url, maxLado)
+        // «hqdefault» mide 360 de alto: para llenar la pantalla se prueba antes la grande, que no todas tienen.
+        if (maxLado > 480 && url.endsWith("/hqdefault.jpg")) cargarUrl(url.replace("/hqdefault.jpg", "/maxresdefault.jpg"), maxLado)?.let { return it }
+        return cargarUrl(if (maxLado > 544) url.replace("=w544-h544", "=w$maxLado-h$maxLado") else url, maxLado)
     }
 
     /**

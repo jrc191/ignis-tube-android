@@ -229,7 +229,7 @@ private fun Bienvenida(modifier: Modifier, entrada: (Float) -> Float, alElegir: 
                     colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario),
                 ) { Text("Ir a Explorar", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                 TextButton({ alElegir(Aperturas.Pantalla.CARPETAS) }, Modifier.heightIn(min = 48.dp).padding(top = 8.dp).entra(0.24f)) {
-                    Text("Tengo música en el móvil: elegir carpeta", color = Paleta.Texto, fontSize = 15.sp, textAlign = TextAlign.Center)
+                    Text(if (Tele.enPc) "Tengo música en el PC: elegir carpeta" else "Tengo música en el móvil: elegir carpeta", color = Paleta.Texto, fontSize = 15.sp, textAlign = TextAlign.Center)
                 }
             }
         }

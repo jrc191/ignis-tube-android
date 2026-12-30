@@ -4,7 +4,6 @@ import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,12 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,6 +56,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.arranque.musica.presentation.FilaDeslizante
+import dev.arranque.musica.presentation.deslizableEnFila
 import dev.arranque.musica.domain.AccesoInicio
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.FiltroInicio
@@ -111,7 +110,7 @@ internal fun AtajosInicio(atajos: List<Atajo>) {
             }
         }
     }
-    else Row(Modifier.fillMaxWidth().padding(top = if (esEscena) 14.dp else 16.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    else Row(Modifier.fillMaxWidth().padding(top = if (esEscena) 14.dp else 16.dp).deslizableEnFila().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         atajos.forEachIndexed { i, a ->
             val resaltado = i == 0 && !esEscena
             val fondo = if (resaltado) Paleta.Primario else if (esEscena) Color.White.copy(alpha = 0.1f) else Paleta.Tonal
@@ -175,7 +174,7 @@ private fun AccesoRapido(x: AccesoInicio, modifier: Modifier, a: AccionesInicio)
 
 /** Una fila de tarjetas que se desliza de lado. */
 @Composable
-internal fun FilaTarjetas(tarjetas: List<Tarjeta>) = LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(if (esEscena) 16.dp else 12.dp)) {
+internal fun FilaTarjetas(tarjetas: List<Tarjeta>) = FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(if (esEscena) 16.dp else 12.dp)) {
     items(tarjetas, key = { it.clave }, contentType = { "tarjeta" }) { TarjetaInicio(it) }
 }
 
@@ -272,7 +271,7 @@ internal fun SeguirEscena(c: Cancion, alPulsar: () -> Unit) = Column {
 /** Lo destacado: tarjetas altas con la portada y, debajo, un pie del color de la portada. La primera, lo que suena. */
 @Composable
 internal fun DestacadoCristal(seguir: Cancion?, sonando: Boolean, mixes: List<Tarjeta>, progreso: (@Composable () -> Unit)?, alSeguir: () -> Unit, alReproducir: () -> Unit) =
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (seguir != null) item(key = "seguir") {
             TarjetaAlta("Seguir escuchando", seguir.titulo, seguir.artista, seguir.uri, null, alSeguir, progreso) { BotonPlay(sonando, 44, alReproducir) }
         }

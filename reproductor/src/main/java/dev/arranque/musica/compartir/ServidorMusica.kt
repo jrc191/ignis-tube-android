@@ -6,19 +6,26 @@ import android.net.Uri
 import android.os.Build
 import dev.arranque.musica.data.EtiquetasAudio
 import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.Origen
 import dev.arranque.musica.presentation.ContenedorMusica
 import dev.arranque.musica.red.AnalisisRed
 import dev.arranque.musica.red.BibliotecaRed
+import dev.arranque.musica.red.CancionMando
 import dev.arranque.musica.red.CancionRed
 import dev.arranque.musica.red.ContratoRed
+import dev.arranque.musica.red.Copias
 import dev.arranque.musica.red.ErrorRed
+import dev.arranque.musica.red.EstadoTeleRed
 import dev.arranque.musica.red.InfoServidor
 import dev.arranque.musica.red.LetraRed
 import dev.arranque.musica.red.ListaConCanciones
 import dev.arranque.musica.red.ListaRed
 import dev.arranque.musica.red.PeticionEmparejar
 import dev.arranque.musica.red.RespuestaEmparejar
+import dev.arranque.musica.red.RutasMando
+import dev.arranque.musica.red.RutasSesion
 import dev.arranque.musica.red.TransicionRed
+import dev.arranque.musica.tube.Aparatos
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -64,18 +71,45 @@ class ServidorMusica(
         return indice[id]
     }
 
+    private val copias by lazy { ServidorCopias(contexto, c.repo) }
+
+    /** La sesión de todos los aparatos: empieza y acaba con el servidor. */
+    val sesion = SesionPropia(
+        contexto, emparejamiento.idServidor, nombre, EstadoTeleRed.APARATO_MOVIL, c.motor,
+        resolver = { m -> if (m.videoId != null) m.aDominio(null) else Aparatos.biblioteca[m.id] },
+        transferible = { m, _ -> m.videoId != null || m.id in Aparatos.biblioteca },
+    ).also { it.centro.relevo = emparejamiento.relevo }
+
+    /**
+     * Si la petición cuenta como usar el servidor. Un PC pregunta sin parar mientras está encendido: solo cuenta si suena algo
+     * en él o aquí. Si no, el móvil no dejaría nunca de compartir y gastaría batería.
+     */
+    private fun esUso(ruta: String, s: IHTTPSession): Boolean = when (ruta) {
+        RutasMando.ESTADO_TELE -> false   // lo decide lo que cuente
+        RutasSesion.SESION -> sesion.sonando
+        RutasMando.MANDO -> sesion.sonando || sesion.centro.foto().de(s.parameters["tele"]?.firstOrNull())?.aparato != EstadoTeleRed.APARATO_PC
+        else -> true
+    }
+
+    /** Lo que cuenta la tele o el PC: si es uso y, si la tele se ofrece para el relevo, dónde está. */
+    private fun contado(e: EstadoTeleRed, de: String) {
+        if (e.aparato != EstadoTeleRed.APARATO_PC || e.reproduciendo) ultimaPeticion = System.currentTimeMillis()
+        val r = e.relevo?.copy(host = de)?.takeIf { de.isNotEmpty() } ?: return
+        if (r != sesion.centro.relevo) { emparejamiento.relevo = r; sesion.centro.relevo = r }
+    }
+
     override fun serve(s: IHTTPSession): Response {
-        ultimaPeticion = System.currentTimeMillis()
         val ruta = s.uri.trimEnd('/')
+        if (esUso(ruta, s)) ultimaPeticion = System.currentTimeMillis()
         return try {
             when {
                 ruta == ContratoRed.Rutas.INFO -> info()
                 ruta == ContratoRed.Rutas.EMPAREJAR -> if (s.method == Method.POST) emparejar(s) else error(Response.Status.METHOD_NOT_ALLOWED, "Usa POST")
                 !autorizado(s) -> error(Response.Status.UNAUTHORIZED, "Hace falta emparejar con el código que muestra el móvil")
-                // Ignis Tube: el móvil como mando de la tele (la tele cuenta qué suena y pide órdenes).
-                ruta == dev.arranque.musica.red.RutasMando.ESTADO_TELE && s.method == Method.POST -> estadoTele(s)
+                // Ignis Tube: la sesión que comparten todos los aparatos.
+                RutasCentro.es(ruta) -> RutasCentro.atender(ruta, s, sesion.centro, c.sincronia, ::contado)
+                ruta.startsWith(Copias.RAIZ) -> copias.atender(ruta, s)
                 s.method != Method.GET -> error(Response.Status.METHOD_NOT_ALLOWED, "Solo GET")
-                ruta == dev.arranque.musica.red.RutasMando.MANDO -> mando(s)
                 ruta == ContratoRed.Rutas.CANCIONES -> canciones(s.parameters["desde"]?.firstOrNull())
                 ruta == ContratoRed.Rutas.LISTAS -> ok(runBlocking { c.listas.listas.first() }.map(ListaRed::de), ListSerializer(ListaRed.serializer()))
                 ruta == ContratoRed.Rutas.TRANSICIONES -> ok(
@@ -118,30 +152,17 @@ class ServidorMusica(
         return ok(RespuestaEmparejar(token), RespuestaEmparejar.serializer())
     }
 
-    private fun estadoTele(s: IHTTPSession): Response {
-        val cuerpo = HashMap<String, String>().also { s.parseBody(it) }["postData"] ?: return error(Response.Status.BAD_REQUEST, "Falta el cuerpo")
-        val e = try { json.decodeFromString(dev.arranque.musica.red.EstadoTeleRed.serializer(), cuerpo) } catch (_: Exception) { return error(Response.Status.BAD_REQUEST, "JSON no válido") }
-        MandoTeles.recibir(e)
-        return ok(ErrorRed("ok"), ErrorRed.serializer())
-    }
-
-    private fun mando(s: IHTTPSession): Response {
-        val tele = s.parameters["tele"]?.firstOrNull()?.takeIf { it.isNotBlank() } ?: return error(Response.Status.BAD_REQUEST, "Falta la tele")
-        val desde = s.parameters["desde"]?.firstOrNull()?.toLongOrNull() ?: -1L
-        val espera = s.parameters["espera"]?.firstOrNull()?.toLongOrNull() ?: 0L
-        return ok(MandoTeles.esperar(tele, desde, espera), dev.arranque.musica.red.MandoRed.serializer())
-    }
-
     private fun canciones(desde: String?): Response {
         val todas = biblioteca()
-        val respuesta = if (desde != null && desde == rev) BibliotecaRed(rev, sinCambios = true) else BibliotecaRed(rev, canciones = todas.map(CancionRed::de))
+        val respuesta = if (desde != null && desde == rev) BibliotecaRed(rev, sinCambios = true) else BibliotecaRed(rev, canciones = c.repo.tamanos().let { t -> todas.map { CancionRed.de(it).copy(bytes = t[it.id] ?: 0) } })
         return ok(respuesta, BibliotecaRed.serializer())
     }
 
     private fun lista(id: Long?): Response {
         val l = runBlocking { c.listas.listas.first() }.firstOrNull { it.id == id } ?: return error(Response.Status.NOT_FOUND, "No existe esa lista")
-        val ids = runBlocking { c.listas.cancionesDe(l.id).first() }.map { it.id }
-        return ok(ListaConCanciones(ListaRed.de(l), ids), ListaConCanciones.serializer())
+        val canciones = runBlocking { c.listas.cancionesDe(l.id).first() }
+        val deYouTube = canciones.filter { it.origen == Origen.YOUTUBE }.map(CancionMando::de)
+        return ok(ListaConCanciones(ListaRed.de(l), canciones.map { it.id }, deYouTube), ListaConCanciones.serializer())
     }
 
     private fun portada(c: Cancion, lado: Int?): Response {
@@ -196,11 +217,8 @@ class ServidorMusica(
         else -> "application/octet-stream"   // APE, WavPack, DSD…: la tele los reconoce por su contenido
     }
 
-    private fun <T> ok(valor: T, serializador: KSerializer<T>): Response =
-        newFixedLengthResponse(Response.Status.OK, "application/json; charset=utf-8", json.encodeToString(serializador, valor))
-
-    private fun error(estado: Response.Status, mensaje: String): Response =
-        newFixedLengthResponse(estado, "application/json; charset=utf-8", json.encodeToString(ErrorRed.serializer(), ErrorRed(mensaje)))
+    private fun <T> ok(valor: T, serializador: KSerializer<T>): Response = RutasCentro.ok(valor, serializador)
+    private fun error(estado: Response.Status, mensaje: String): Response = RutasCentro.error(estado, mensaje)
 
     companion object {
         /** Nombre con que se ve el móvil en la tele. */

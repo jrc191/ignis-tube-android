@@ -1,6 +1,6 @@
 # Changelog
 
-Todos los cambios relevantes de Ignis Tube para Android.
+Todos los cambios relevantes de Ignis Tube para Android, Google TV y Windows.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
@@ -11,11 +11,32 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Ignis Tube para Windows**: la misma app que la del móvil, con las mismas pantallas, los tres estilos (también el cristal
+  desenfocado) y los mismos ajustes: Explorar, Descubrir, listas y mezclas, editor de transiciones, letra, videoclip al compás,
+  ecualizador, historial, tu año en música y copia de seguridad. Se adapta al tamaño de la ventana. Suena también APE, WavPack, DSD
+  y WMA. Al cerrar la ventana sigue junto al reloj.
+- **Las mismas listas y favoritas en el móvil, el PC y la tele**: lo que se crea, se cambia o se borra en uno pasa a los demás al
+  momento por la Wi-Fi de casa. Lo que se cambia sin conexión se junta al volver. Las canciones que solo están en un aparato no se
+  pierden de la lista.
+- **Las mismas canciones en el móvil y en el PC** (en el PC, Ajustes → Tu móvil): cada uno copia por la Wi-Fi los archivos que le
+  faltan del otro, para oírlos aunque no esté. Las que ya están en los dos no se repiten, y si se corta sigue donde lo dejó.
+- **La app de Windows se actualiza sola**: con «Actualizar» se descarga la versión nueva, se cierra unos segundos y vuelve a abrirse,
+  sin instaladores. El tutorial del PC enseña el ratón y los atajos, no los gestos del móvil.
+- **Una sola sesión en el móvil, el PC y la tele**, por la Wi-Fi de casa: suena en uno y los demás lo enseñan y lo manejan desde
+  su reproductor de siempre (pausa, posición, canción, lista, cola y, en el PC y el móvil, volumen). También entre el PC y la tele.
+  Al poner música en otro, el primero se calla.
+- **También sin el móvil**: si se apaga, sale de casa o deja de compartir, la tele pasa a conectar los aparatos y el PC se va a ella
+  solo. Cuando el móvil vuelve, recupera su sitio. Ni la música ni lo que se ve en pantalla se cortan, y no hay que emparejar la
+  tele con el PC: los presenta el móvil.
+- **Dónde suena**: el botón de salida del móvil, el del PC y un botón nuevo en el reproductor de la tele pasan la
+  música de un aparato a otro por donde iba. Con la música en el PC, los botones de volumen del móvil cambian el de allí.
+- **Conectar al abrir la app** (Ajustes → Tele y PC): si hay algún aparato emparejado, no hace falta activar «Compartir» cada vez.
+  Se puede apagar.
 - **Lo que ya has oído de YouTube Music suena sin conexión** y sin volver a gastar datos: cada canción que se oye entera se guarda,
-  hasta 512 MB (256 en la tele), y al llenarse se van las que hace más que no suenan. Además, mientras suena una se baja entera, y
+  hasta 512 MB (256 en la tele, 1 GB en el PC), y al llenarse se van las que hace más que no suenan. Además, mientras suena una se baja entera, y
   después la siguiente, para que un túnel o el metro no corten la música. Se elige el espacio, se vacía o se apaga en Ajustes → YouTube
   Music → Sin conexión.
-- **Mixes según tu ánimo**, en su propia fila de Inicio, en el móvil y en la tele: con energía, de fiesta, de buen humor, para
+- **Mixes según tu ánimo**, en su propia fila de Inicio, en el móvil, el PC y la tele: con energía, de fiesta, de buen humor, para
   relajarte, para concentrarte, romántico y para días grises. Mezclan lo tuyo (por género y, si está analizado, tempo y
   tonalidad) con listas de YouTube Music que pegan con tus artistas. Se puede quitar en Ajustes → Apariencia → Inicio.
 - **Resolución del videoclip, hasta 1080p** (Ajustes → YouTube Music): automática, 480p, 720p o 1080p. La automática pide 1080p con
@@ -27,13 +48,13 @@ lo anterior está en su CHANGELOG.
 - **Álbumes completos**: al abrir uno de tu biblioteca salen todas sus pistas, las tuyas y las que no tienes, que suenan desde YouTube
   Music. Sin conexión, o sin Wi-Fi con «Solo con Wi-Fi», las que no tienes se ven en gris. Se guardan al abrir el álbum con conexión.
 - **La música sigue donde la dejaste aunque se cierre la app**: al abrirla están la cola, la canción y el punto por donde iba, en pausa,
-  en el móvil y en la tele. En el móvil, además, sigue al darle a reproducir en los auriculares, el coche, el reloj o el widget, sin
+  en el móvil, el PC y la tele. En el móvil, además, sigue al darle a reproducir en los auriculares, el coche, el reloj o el widget, sin
   abrirla. Se apaga en Ajustes → Sonido → «Seguir con la app cerrada».
 - **Elegir la versión que suena**: si de una canción de YouTube Music suena un archivo tuyo que no es, o no encuentra el que tienes, se
   corrige en su menú ⋮: otro archivo, siempre la de YouTube o lo automático. Si está sonando, cambia al momento y sigue por donde iba.
-  Va en la copia de seguridad y la tele lo recibe del móvil.
+  Va en la copia de seguridad y la tele y el PC lo reciben del móvil.
 - **Recuperar la cola anterior**: si pones otra cosa o limpias la cola, se vuelve a la que tenías, por donde iba, con «Recuperar
-  anterior» en la propia cola, en el móvil y en la tele. Si la habías preparado a mano, o al limpiarla, sale además «Deshacer».
+  anterior» en la propia cola, en el móvil, el PC y la tele. Si la habías preparado a mano, o al limpiarla, sale además «Deshacer».
 - **La letra en el vídeo que se comparte**: la tarjeta «Vídeo musical» lleva debajo los versos a su tiempo, y palabra a palabra si la letra
   los trae, aunque el videoclip tenga introducción o cortes. Se ve antes de enviar y se quita con «Letra». Dice también en qué segundo de
   la canción empieza, para poner ahí el sticker de música.
@@ -41,6 +62,7 @@ lo anterior está en su CHANGELOG.
 
 ### Cambiado
 
+- «Compartir con la tele» pasa a llamarse **«Tele y PC»** en Ajustes.
 - **Si ya tienes la canción, suena la tuya**: al poner algo de YouTube Music desde cualquier sitio (búsqueda, discos, mixes, listas,
   radio o cola), si está en tu biblioteca suena tu archivo, con más calidad y sin gastar datos. En las listas, esas canciones llevan
   una carpeta y el formato de tu copia. Los remixes y los directos cuentan como otra canción. Si tu archivo no se puede abrir, suena
@@ -57,6 +79,7 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- En Cristal, el difuminado de la cabecera ya no tapa los filtros de Biblioteca.
 - **La app ya no puede cerrarse al recuperar la cola en pausa**, ni al pedir sin conexión una canción que no llega a sonar: el
   servicio de música solo se arranca al ir a sonar, y si al final no suena, se quita solo.
 - **Las colas guardadas ya no pierden las canciones de YouTube Music** al cambiar de una a otra. Tampoco se vacía la que tenías al

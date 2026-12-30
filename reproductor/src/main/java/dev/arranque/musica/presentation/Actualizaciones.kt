@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.arranque.musica.tele.Tele
 import dev.arranque.musica.domain.ArchivoPublicado
 import dev.arranque.musica.domain.Publicacion
 import dev.arranque.musica.domain.Versiones
@@ -52,6 +53,8 @@ object Actualizaciones {
 
     private fun deTele(ctx: Context) = ctx.packageName.startsWith("dev.arranque.tube.tele")
 
+    private fun dePc(ctx: Context) = ctx.packageName.startsWith("dev.arranque.tube.pc")
+
     internal fun dePrueba(ctx: Context) = ctx.packageName.endsWith(".prueba")
 
     /** Cada compilación de prueba cuenta como una versión; por eso se mira más a menudo. */
@@ -78,10 +81,10 @@ object Actualizaciones {
         val publicadas = withContext(Dispatchers.IO) { descargar() }
         val tele = deTele(ctx)
         // Canal de pruebas: lo último que compiló la CI para este aparato.
-        if (dePrueba(ctx)) return Versiones.pruebaNueva(codigoInstalado(ctx), publicadas, if (tele) "tele-prueba" else "movil-prueba", tele)
+        if (dePrueba(ctx)) return Versiones.pruebaNueva(codigoInstalado(ctx), publicadas, if (tele) "tele-prueba" else if (dePc(ctx)) "windows-prueba" else "movil-prueba", tele)
             ?.let { (p, a) -> Nueva(p, a, a.nombre, "Hay una versión de prueba nueva (${Versiones.numeroPrueba(a.nombre)})") }
         return Versiones.novedad(versionInstalada(ctx), publicadas)
-            ?.let { Nueva(it, Versiones.apkPara(it, tele, android.os.Build.SUPPORTED_ABIS.toList()), it.etiqueta, "Hay una versión nueva: ${it.etiqueta}") }
+            ?.let { Nueva(it, if (dePc(ctx)) Versiones.instalador(it) else Versiones.apkPara(it, tele, android.os.Build.SUPPORTED_ABIS.toList()), it.etiqueta, "Hay una versión nueva: ${it.etiqueta}") }
     }
 
     suspend fun comprobar(ctx: Context, aMano: Boolean) {
@@ -129,7 +132,7 @@ object Actualizaciones {
                 val archivos = o.optJSONArray("assets")?.let { l ->
                     (0 until l.length()).mapNotNull { j ->
                         val f = l.optJSONObject(j) ?: return@mapNotNull null
-                        ArchivoPublicado(f.optString("name"), f.optString("browser_download_url"), f.optLong("size"))
+                        ArchivoPublicado(f.optString("name"), f.optString("browser_download_url"), f.optLong("size"), f.optString("digest").substringAfter("sha256:", "").ifEmpty { null })
                     }
                 }.orEmpty()
                 Publicacion(
@@ -191,7 +194,7 @@ object Instalador {
     }
 
     /** En la carpeta «compartir» de la caché: la única que el FileProvider deja abrir al instalador. */
-    private fun archivoDe(ctx: Context) = java.io.File(java.io.File(ctx.cacheDir, "compartir").apply { mkdirs() }, "actualizacion.apk")
+    private fun archivoDe(ctx: Context) = java.io.File(java.io.File(ctx.cacheDir, "compartir").apply { mkdirs() }, if (Tele.enPc) "actualizacion.msi" else "actualizacion.apk")
 
     /**
      * Descarga aparte de quien la pide, para que al cancelar se suelte en el acto: una lectura de una red parada no se puede
@@ -213,6 +216,7 @@ object Instalador {
             if (c.responseCode != 200) error("HTTP ${c.responseCode}")
             val total = c.contentLengthLong.takeIf { it > 0 } ?: a.bytes
             var leidos = 0L
+            val huella = java.security.MessageDigest.getInstance("SHA-256")
             c.inputStream.use { entrada ->
                 destino.outputStream().use { salida ->
                     val buf = ByteArray(64 * 1024)
@@ -221,12 +225,16 @@ object Instalador {
                         currentCoroutineContext().ensureActive()
                         if (n < 0) break
                         salida.write(buf, 0, n)
+                        huella.update(buf, 0, n)
                         leidos += n
                         if (total > 0) progreso = (leidos.toFloat() / total).coerceIn(0f, 1f)
                     }
                 }
             }
             if (a.bytes > 0 && leidos != a.bytes) error("Descarga incompleta")
+            // GitHub publica la huella de cada archivo: si no es la misma, no se instala.
+            val leida = huella.digest().joinToString("") { "%02x".format(it) }
+            if (a.huella?.equals(leida, ignoreCase = true) == false) error("Descarga dañada")
             return destino
         } finally {
             c.disconnect()

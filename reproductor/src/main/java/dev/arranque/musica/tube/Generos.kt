@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -71,6 +70,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.arranque.musica.presentation.FilaDeslizante
 import dev.arranque.musica.domain.GeneroEnLinea
 import dev.arranque.musica.domain.ListaEnLinea
 import dev.arranque.musica.domain.SeccionListas
@@ -369,7 +369,7 @@ fun PaginaGenero(g: GeneroEnLinea, alAtras: () -> Unit, abrirLista: (ListaEnLine
                                 sec.titulo, Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp),
                                 fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope,
                             )
-                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(sec.listas, key = { it.id }) { l -> TarjetaListaEnLinea(l) { abrirLista(l) } }
                             }
                         }
@@ -390,7 +390,7 @@ fun PaginaGenero(g: GeneroEnLinea, alAtras: () -> Unit, abrirLista: (ListaEnLine
 private fun Destacadas(sec: SeccionListas, abrirLista: (ListaEnLinea) -> Unit) {
     val ancho = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 48.dp).coerceAtMost(420.dp)
     val fila = rememberLazyListState()
-    LazyRow(
+    FilaDeslizante(
         state = fila, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
         flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(fila, androidx.compose.foundation.gestures.snapping.SnapPosition.Start),
     ) {

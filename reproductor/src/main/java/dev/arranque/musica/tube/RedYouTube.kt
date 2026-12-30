@@ -64,8 +64,8 @@ object AjustesTube {
         ahorroDatos = !enTele && prefs.getBoolean("ahorro_datos", false)
         soloWifi = !enTele && prefs.getBoolean("solo_wifi", false)
         radioAutomatica = prefs.getBoolean("radio_automatica", true)
-        // Las teles van justas de espacio.
-        espacioCacheMb = prefs.getInt("cache_audio_mb", if (enTele) 256 else 512)
+        // Las teles van justas de espacio; un PC, sobrado.
+        espacioCacheMb = prefs.getInt("cache_audio_mb", if (enTele) 256 else if (dev.arranque.musica.tele.Tele.enPc) 1024 else 512)
         adelanto = dev.arranque.musica.domain.ModoAdelanto.entries.firstOrNull { it.name == prefs.getString("adelanto", null) } ?: dev.arranque.musica.domain.ModoAdelanto.SIEMPRE
         modoVideo = dev.arranque.musica.domain.ModoVideo.entries.firstOrNull { it.name == prefs.getString("modo_video", null) }
             ?: dev.arranque.musica.domain.ModoVideo.CON_WIFI

@@ -1,6 +1,8 @@
 package dev.arranque.musica.compartir
 
 import android.content.Context
+import dev.arranque.musica.red.ContratoRed
+import dev.arranque.musica.red.RelevoRed
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
@@ -25,6 +27,14 @@ class Emparejamiento(contexto: Context) {
     /** Id estable de este móvil como servidor (va en el anuncio NSD: la tele reconoce al mismo móvil aunque cambie de IP). */
     val idServidor: String
         get() = prefs.getString("id", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("id", it).apply() }
+
+    /**
+     * La tele que lleva la sesión cuando este móvil no está. Se guarda para dársela a los demás aunque la tele esté apagada; al
+     * olvidar un aparato se borra, y la tele vuelve a ofrecerse si sigue emparejada.
+     */
+    var relevo: RelevoRed?
+        get() = prefs.getString("relevo", null)?.let { try { ContratoRed.json.decodeFromString(RelevoRed.serializer(), it) } catch (_: Exception) { null } }
+        set(v) { prefs.edit().putString("relevo", v?.let { ContratoRed.json.encodeToString(RelevoRed.serializer(), it) }).apply() }
 
     private fun generar() = "%06d".format(azar.nextInt(1_000_000))
 
@@ -57,7 +67,7 @@ class Emparejamiento(contexto: Context) {
     }.sortedByDescending { it.desde }
 
     /** Quita una tele: tendrá que volver a emparejar. */
-    fun olvidar(clave: String) = prefs.edit().remove(clave).apply()
+    fun olvidar(clave: String) = prefs.edit().remove(clave).remove("relevo").apply()
 
     private fun huella(token: String) = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
 

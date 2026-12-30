@@ -13,12 +13,38 @@ Kotlin, Jetpack Compose y Media3. Compilar está explicado en el
 | `enlinea` | YouTube Music con InnerTubeX | `nucleo` |
 | `reproductor` | App del móvil: pantallas, datos, widgets y compartir | Todos |
 | `tele` | App de Google TV: compila el código de `reproductor` con su manifiesto | Todos |
+| `escritorio` | App de Windows: compila el código de `reproductor` con Compose para escritorio y libmpv | `nucleo`, y el código de `reproductor` y `enlinea` |
+
+## La app de Windows
+
+`escritorio` es Kotlin para la JVM y compila **las mismas pantallas que el móvil**: la tarea `compartido` de su `build.gradle.kts`
+copia el código de `reproductor` y `enlinea`, menos los archivos que ahí se excluyen. Un cambio en una pantalla sale en las dos apps.
+El sonido y el vídeo los pone libmpv, por JNA: por la JVM no pasa ninguna muestra de audio.
+
+| Carpeta | Qué lleva |
+|---|---|
+| `src/android` | Lo justo de Android que usa el código compartido (`Context`, `SharedPreferences`, SQLite, `Bitmap`…), sobre la JVM |
+| `src/main/…/musica/{player,data,compartir…}` | Lo que en el PC es distinto: mismo paquete y mismo nombre que el archivo excluido del móvil |
+| `src/main/…/escritorio/motor` | `MotorEscritorio` (el `ReproductorControl` de Windows), libmpv, cola, filtros y caché de audio |
+| `src/main/…/escritorio/red` | Encontrar el móvil (mDNS), la sesión con él y las fuentes de audio |
+
+En el código compartido, `Tele.enPc` distingue el PC. Si una pantalla usa algo de Android que falta, se añade a `src/android`.
+
+La sesión la lleva el móvil y, si falta, la tele (`ServidorRelevo`), con las mismas rutas. El contrato está en `nucleo/red`:
+`Mando.kt` (órdenes y estado de cada aparato), `Sesion.kt` (quién suena y cómo pasa la música), `CentroSesion.kt` (lo que hace quien
+la lleva), `ReproductorConectado.kt` (el reproductor de las pantallas, que maneja el del aparato en el que se escucha) y
+`DiarioListas.kt` (las listas con la hora de cada cambio, para juntarlas sin perder nada). `Copias.kt` es la copia de los archivos
+entre el móvil y el PC, que lleva el PC (`CopiaBiblioteca`).
+
+Para abrirla: `compilar-windows.bat` (con `instalador`, crea el `.msi`). En Linux: `./gradlew :escritorio:run`, con el paquete
+`libmpv2`. La versión de libmpv está fijada en `scripts/libmpv.sh`.
 
 ## Reglas que conviene saber
 
 - Una canción de YouTube Music es una `Cancion` con uri `yt://<id>`. El enlace del audio se pide justo al reproducir, porque
   caduca.
 - Lo que cambie en un estilo tiene que funcionar en los tres, en vertical y en horizontal.
+- Lo nuevo del móvil va también en Windows, en el mismo cambio. Lo compartido sale solo; el sonido y el vídeo se hacen en `escritorio`.
 - Un ajuste nuevo va también en `IndiceAjustes.kt`; si no, el buscador de ajustes no lo encuentra.
 - Todo el movimiento pasa por `Animacion`, para poder apagarlo. Detalle en
   [ANIMACIONES](https://github.com/jrc191/ignis-tube-android/blob/main/docs/ANIMACIONES.md).

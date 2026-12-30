@@ -163,6 +163,7 @@ private fun ElementoRiel(icono: ImageVector, titulo: String, activa: Boolean, ab
 
 @Composable
 private fun Sonando(c: Cancion, abierta: Boolean, alPulsar: () -> Unit) {
+    val otro = dev.arranque.musica.presentation.rememberOtroAparato()
     var foco by remember { mutableStateOf(false) }
     val forma = RoundedCornerShape(14.dp)
     val lado: Dp = 36.dp
@@ -177,7 +178,7 @@ private fun Sonando(c: Cancion, abierta: Boolean, alPulsar: () -> Unit) {
         if (abierta) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Sonando", fontSize = 11.sp, color = tinta.copy(alpha = 0.7f), fontWeight = FontWeight.Bold)
+                Text(otro?.let { "En ${it.nombre}" } ?: "Sonando", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = tinta.copy(alpha = 0.7f), fontWeight = FontWeight.Bold)
                 Text(c.titulo, fontSize = 14.sp, color = tinta, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(c.artista, fontSize = 12.sp, color = tinta.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

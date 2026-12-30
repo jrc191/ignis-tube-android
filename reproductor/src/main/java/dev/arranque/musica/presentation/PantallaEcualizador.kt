@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,7 +92,7 @@ internal fun VistaEcualizador(rep: ReproductorViewModel) {
         val anim = Animacion.ECUALIZADOR
 
         // Presets: los de serie, los propios y guardar el actual.
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilaDeslizante(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { ChipFiltro("Personalizado", a.preset == PresetsEq.PERSONALIZADO, if (a.preset == PresetsEq.PERSONALIZADO) Iconos.Check else null) {} }
             items(PresetsEq.nombres, key = { "s$it" }) { n ->
                 ChipFiltro(n, a.preset == n, if (a.preset == n) Iconos.Check else null) { rep.cambiarAudio { it.copy(bandas = PresetsEq.bandasDe(n), preset = n, activo = true, preampDb = 0f) } }

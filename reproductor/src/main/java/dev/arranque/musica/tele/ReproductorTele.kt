@@ -152,6 +152,14 @@ private fun BotonesCancion(p: Mandos, reposo: Color = Color.Transparent, forma: 
 private fun BotonesVistas(p: Mandos, reposo: Color = Color.Transparent, forma: Shape = CircleShape) {
     BotonTele(Iconos.Letra, "Letra", p.conLetra, reposo = reposo, forma = forma, alPulsar = p.alLetra)
     BotonTele(Iconos.ColaMusica, "Cola de reproducción", false, reposo = reposo, forma = forma, alPulsar = p.alCola)
+    // Con el móvil emparejado: en qué aparato suena, y para cambiarlo.
+    val emparejado by Tele.emparejado.collectAsState()
+    if (emparejado != null) {
+        var eligiendo by remember { mutableStateOf(false) }
+        val otro = dev.arranque.musica.presentation.rememberOtroAparato()
+        BotonTele(dev.arranque.musica.tube.iconoAparato(otro?.aparato ?: dev.arranque.musica.red.EstadoTeleRed.APARATO_TELE), "Dónde suena", otro != null, reposo = reposo, forma = forma) { eligiendo = true }
+        if (eligiendo) dev.arranque.musica.tube.DialogoAparatosTele { eligiendo = false }
+    }
     BotonTele(Iconos.Mas3, "Más opciones", false, reposo = reposo, forma = forma, alPulsar = p.alMenu)
 }
 
@@ -177,7 +185,8 @@ private fun DisposicionEscena(p: Mandos) {
         Row(p.alApartarse, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(Paleta.Primario))
             Spacer(Modifier.width(10.dp))
-            Text("REPRODUCIENDO", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Paleta.Texto, letterSpacing = 1.5.sp)
+            val otro = dev.arranque.musica.presentation.rememberOtroAparato()
+            Text(otro?.let { "EN ${it.nombre.uppercase()}" } ?: "REPRODUCIENDO", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Paleta.Texto, letterSpacing = 1.5.sp)
             if (e.cola.size > 1) Text("  ·  ${e.indice + 1} de ${e.cola.size}", fontSize = 13.sp, color = Paleta.TextoSec)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {

@@ -87,7 +87,7 @@ internal class Dictado(private val ctx: Context, private val conServicio: Boolea
         soltar()
         val r = try { SpeechRecognizer.createSpeechRecognizer(ctx) } catch (_: Exception) { return ventana() }
         reconocedor = r
-        val motor = ContenedorMusica.obtener(ctx).reproductor
+        val motor = ContenedorMusica.obtener(ctx).motor
         estabaSonando = motor.estado.value.reproduciendo
         if (estabaSonando) motor.alternar()
         escuchando = true
@@ -128,7 +128,7 @@ internal class Dictado(private val ctx: Context, private val conServicio: Boolea
         escuchando = false
         if (estabaSonando) {
             estabaSonando = false
-            val motor = ContenedorMusica.obtener(ctx).reproductor
+            val motor = ContenedorMusica.obtener(ctx).motor
             if (!motor.estado.value.reproduciendo) motor.alternar()
         }
     }

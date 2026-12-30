@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.arranque.musica.presentation.FilaDeslizante
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.presentation.CampoTexto
 import dev.arranque.musica.presentation.EstadoVacio
@@ -88,6 +89,8 @@ object IconosTube {
         "M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
     )
     val Tele = icono("tv", "M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z")
+    val Pc = icono("computer", "M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z")
+    val Movil = icono("smartphone", "M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z")
     val Flecha = icono("arrow-forward", "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z")
     val Radio = icono(
         "radio",
@@ -223,7 +226,7 @@ fun PantallaExplorar(
         LazyColumn(Modifier.fillMaxSize().then(if (tele) Modifier.focusRequester(focoResultados).focusGroup() else Modifier), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (tele) 28.dp else altoCampo - 4.dp, bottom = 16.dp))) {
             // En la tele, las sugerencias en una línea y sin el lápiz: un solo botón por cada una.
             if (tele && sugerencias.isNotEmpty()) item(key = "sugerencias-tele") {
-                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(sugerencias, key = { it }) { q -> dev.arranque.musica.tele.PildoraTele(q, icono = Iconos.Buscar) { elegirEnTele(q) } }
                 }
             }
@@ -362,7 +365,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tusArtistas(
         Text("TUS ARTISTAS", Modifier.padding(start = 16.dp, top = 4.dp, bottom = 8.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
     item(key = "seguidos") {
-        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(seguidos, key = { it.id }, contentType = { "seguido" }) { s ->
                 Column(Modifier.width(88.dp).clickable { abrirArtista(s.nombre) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     val f = s.foto
@@ -381,7 +384,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tusArtistas(
             Text("NOVEDADES DE TUS ARTISTAS", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 8.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         item(key = "novedades") {
-            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(novedades, key = { it.second.id }, contentType = { "novedad" }) { (quienes, a) ->
                     // Todos los artistas del disco en cuanto llega su ficha (la tarjeta la pide); mientras, los que sigues.
                     val artistas = DiscosEnLinea.vistos[a.id]?.artista?.takeIf { it.isNotBlank() }

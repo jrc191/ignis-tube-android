@@ -57,7 +57,7 @@ import dev.arranque.musica.tube.Aperturas
 import kotlinx.coroutines.launch
 
 /**
- * El tutorial del móvil: lo principal del reproductor, con un móvil en miniatura que hace cada gesto. Sale la primera vez,
+ * El tutorial: lo principal del reproductor, con un móvil (o, en el PC, una ventana) en miniatura que hace cada gesto. Sale la primera vez,
  * después de la bienvenida, y se puede volver a ver desde Ajustes.
  */
 object Tutorial {
@@ -76,40 +76,43 @@ object Tutorial {
 }
 
 /** Una página: qué se enseña, cómo se cuenta y su animación (`activa`: es la que está a la vista). */
-internal enum class PaginaTutorial(val titulo: String, val texto: String, val demo: @Composable (activa: Boolean) -> Unit) {
-    EXPLORAR(
+internal class PaginaTutorial(val titulo: String, val texto: String, val demo: @Composable (activa: Boolean) -> Unit)
+
+/** Las del móvil. Las del PC, con ventana, ratón y teclado, en [paginasPc]. */
+private val paginasMovil = listOf(
+    PaginaTutorial(
         "Busca y escucha", "En Explorar buscas en YouTube Music, sin cuenta. Escribe una canción o un artista, toca el resultado y empieza a sonar.",
         { DemoExplorar(it) },
     ),
-    MINI(
+    PaginaTutorial(
         "El mini reproductor", "Te acompaña por toda la app. Deslízalo a los lados para cambiar de canción, y hacia arriba (o tócalo) para abrir el reproductor.",
         { DemoMini(it) },
     ),
-    REPRODUCTOR(
+    PaginaTutorial(
         "Muévete por el reproductor", "Desliza hacia arriba para ver la letra, el artista y lo que viene después. Arrástralo hacia abajo para cerrarlo.",
         { DemoReproductor(it) },
     ),
-    LETRA(
+    PaginaTutorial(
         "Sigue la letra", "Se abre con el botón de la letra. Si está sincronizada avanza sola: toca un verso y la canción salta a él.",
         { DemoLetra(it) },
     ),
-    LISTAS(
+    PaginaTutorial(
         "Llena tus listas", "Crea una lista y elige «Descubrir». Desliza a la derecha para añadir la canción, a la izquierda para descartarla y hacia arriba para saltarla.",
         { DemoListas(it) },
     ),
-    SONIDO(
+    PaginaTutorial(
         "Ajusta el sonido", "En el menú ⋮ del reproductor están el ecualizador, el temporizador de apagado y la transición con la siguiente canción.",
         { DemoSonido(it) },
     ),
-    AJUSTES(
+    PaginaTutorial(
         "Ahora, a tu aire", "Siéntete libre de probarlo todo y de revisar los Ajustes: ahí cambias el estilo, la letra, el sonido, el vídeo y mucho más. También puedes volver a ver este tutorial.",
         { DemoAjustes(it) },
     ),
-}
+)
 
 @Composable
 internal fun PantallaTutorial(alTerminar: () -> Unit) {
-    val paginas = PaginaTutorial.entries
+    val paginas = if (dev.arranque.musica.tele.Tele.enPc) paginasPc else paginasMovil
     val estado = rememberPagerState { paginas.size }
     val ambito = rememberCoroutineScope()
     val ultima = estado.targetPage == paginas.lastIndex
@@ -129,7 +132,7 @@ internal fun PantallaTutorial(alTerminar: () -> Unit) {
                 val p = paginas[i]
                 val demo: @Composable (Modifier) -> Unit = { m -> Box(m.clearAndSetSemantics { }, contentAlignment = Alignment.Center) { p.demo(estado.settledPage == i) } }
                 if (apaisado) Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                    demo(Modifier.weight(1f).fillMaxHeight())
+                    demo(Modifier.weight(if (dev.arranque.musica.tele.Tele.enPc) 1.4f else 1f).fillMaxHeight())
                     TextoPagina(p, Modifier.weight(1f).fillMaxHeight(), centrado = true)
                 } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     demo(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp))

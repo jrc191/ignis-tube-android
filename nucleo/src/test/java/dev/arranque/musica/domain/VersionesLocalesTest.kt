@@ -107,4 +107,16 @@ class VersionesLocalesTest {
         assertEquals(listOf("vivo"), v.buscar("feid VIVO").map { it.id })
         assertEquals(emptyList<Cancion>(), v.buscar("  "))
     }
+
+    @Test fun loElegidoAquiYEnElMovil() {
+        val f = VersionesLocales::juntarElegidas
+        // Primera vez: lo del móvil y lo de aquí.
+        assertEquals(mapOf("a" to "1", "b" to null), f(mapOf("a" to "1"), emptyMap(), mapOf("b" to null)))
+        // Lo elegido aquí no lo pisa el móvil; lo que venía de él, sí cambia y se quita.
+        assertEquals(mapOf("a" to "1"), f(mapOf("a" to "1"), emptyMap(), mapOf("a" to "9")))
+        assertEquals(mapOf("b" to "2"), f(mapOf("b" to null), mapOf("b" to null), mapOf("b" to "2")))
+        assertEquals(emptyMap<String, String?>(), f(mapOf("b" to null), mapOf("b" to null), emptyMap()))
+        // Quitado aquí: no vuelve mientras el móvil no diga otra cosa.
+        assertEquals(emptyMap<String, String?>(), f(emptyMap(), mapOf("b" to "2"), mapOf("b" to "2")))
+    }
 }

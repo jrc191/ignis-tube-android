@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.arranque.musica.presentation.FilaDeslizante
 import dev.arranque.musica.domain.AlbumEnLinea
 import dev.arranque.musica.domain.ArtistaResumen
 import dev.arranque.musica.domain.Cancion
@@ -64,7 +64,7 @@ fun LazyListScope.resultadosCompletos(
     if (r.artistas.isNotEmpty()) item(key = "yt-artistas") {
         Column {
             Rotulo("ARTISTAS")
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(r.artistas, key = { it.id }, contentType = { "artista" }) { a -> CeldaArtista(a, 96.dp) { abrirArtista(a.nombre) } }
             }
         }
@@ -72,7 +72,7 @@ fun LazyListScope.resultadosCompletos(
     if (r.albumes.isNotEmpty()) item(key = "yt-albumes") {
         Column {
             Rotulo("ÁLBUMES Y SENCILLOS")
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(r.albumes, key = { it.id }, contentType = { "disco" }) { a ->
                     Column {
                         TarjetaDisco(a, 140.dp) { abrirDisco(a) }

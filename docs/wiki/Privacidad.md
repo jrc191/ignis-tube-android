@@ -13,10 +13,10 @@ La app no pide cuenta ni lleva publicidad ni analíticas. Las estadísticas y el
 
 Como en cualquier conexión, cada servicio ve tu dirección IP.
 
-## Con la tele
+## Con la tele y el PC
 
-La música va directa del móvil a la tele por tu red. Solo la reciben las teles emparejadas, que se ven y se quitan en Ajustes →
-Compartir con la tele.
+La música va directa del móvil a la tele o al PC por tu red, y lo que suena en cada uno se cuentan entre ellos sin pasar por
+Internet. Solo pueden los aparatos emparejados, que se ven y se quitan en Ajustes → Tele y PC.
 
 ## Permisos opcionales
 
