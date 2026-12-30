@@ -158,6 +158,8 @@ object RedYouTube {
 
     fun iniciar(contexto: Context) {
         AjustesTube.iniciar(contexto)
+        ImagenesEnDisco.iniciar(contexto)
+        GenerosEnLinea.iniciar(contexto)
         ArtistasSeguidos.iniciar(contexto)
         MixesEnLinea.iniciar(contexto)
         RedDelMovil.iniciar(contexto)

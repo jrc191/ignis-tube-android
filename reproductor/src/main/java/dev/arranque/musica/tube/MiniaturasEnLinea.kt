@@ -28,7 +28,6 @@ object MiniaturasEnLinea {
      */
     fun cargarBanner(url: String, ancho: Int): Bitmap? {
         val politica = RedYouTube.politica
-        if (!politica.permitida()) return null
         val w = if (politica.ahorro) ancho / 2 else ancho
         val pedida = url.replace(Regex("=w\\d+-h\\d+"), "=w$w-h${w * 5 / 12}")
         val bytes = descargar(pedida) ?: return null
@@ -38,10 +37,8 @@ object MiniaturasEnLinea {
 
     /** Imagen https (miniatura de un vídeo, portada de un álbum, foto de un artista) en cuadrado de `maxLado` píxeles. */
     fun cargarUrl(url: String, maxLado: Int): Bitmap? {
-        // «Solo con Wi-Fi»: tampoco se descargan imágenes; con ahorro, la miniatura pequeña.
-        val politica = RedYouTube.politica
-        if (!politica.permitida()) return null
-        val bytes = descargar(ReglasRed.miniatura(url, politica.ahorro)) ?: return null
+        // Con ahorro de datos, la miniatura pequeña.
+        val bytes = descargar(ReglasRed.miniatura(url, RedYouTube.politica.ahorro)) ?: return null
         val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, dev.arranque.musica.tele.opcionesImagen()) ?: return null
         // Las de i.ytimg.com son 4:3 con franjas negras arriba y abajo (vídeo 16:9): se recorta solo la imagen.
         val lado = minOf(b.width, b.height, if ("i.ytimg.com" in url) b.width * 9 / 16 else Int.MAX_VALUE)
@@ -49,21 +46,24 @@ object MiniaturasEnLinea {
         return if (lado > maxLado) Bitmap.createScaledBitmap(cuadrada, maxLado, maxLado, true) else cuadrada
     }
 
+    /** Del disco si ya se había visto; si no, se baja (con «Solo con Wi-Fi» y sin Wi-Fi, no) y se guarda. */
     private fun descargar(url: String): ByteArray? {
         if (!url.startsWith("https://")) return null
+        ImagenesEnDisco.leer(url)?.let { return it.takeIf { b -> b.isNotEmpty() } }
+        if (!RedYouTube.politica.permitida()) return null
+        return bajar(url)?.also { ImagenesEnDisco.guardar(url, it) }
+    }
+
+    private fun bajar(url: String): ByteArray? {
         return try {
             val con = URL(url).openConnection() as HttpURLConnection
             con.connectTimeout = 10_000
             con.readTimeout = 15_000
-            try {
-                if (con.responseCode != 200 || con.contentLengthLong > MAX_BYTES) return null
-                con.inputStream.use { entrada ->
-                    val bytes = entrada.readNBytesCompat(MAX_BYTES + 1)
-                    bytes.takeIf { it.size <= MAX_BYTES }
-                }
-            } finally {
-                con.disconnect()
-            }
+            // La grande de algunos vídeos no existe: se apunta vacía para no preguntar cada vez.
+            if (con.responseCode == 404) { con.disconnect(); ImagenesEnDisco.guardar(url, ByteArray(0)); return null }
+            if (con.responseCode != 200 || con.contentLengthLong > MAX_BYTES) { con.disconnect(); return null }
+            // Leída entera, la conexión se queda abierta para la siguiente imagen: abrir una cuesta más que bajarla.
+            con.inputStream.use { entrada -> entrada.readNBytesCompat(MAX_BYTES + 1) }.takeIf { it.size <= MAX_BYTES }
         } catch (_: IOException) {
             null
         }

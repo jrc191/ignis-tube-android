@@ -28,6 +28,8 @@ import dev.arranque.musica.tube.ListasActuales
 import dev.arranque.musica.tube.rememberNovedades
 import dev.arranque.musica.tube.rememberYouTubePermitido
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /** La imagen de una tarjeta: la portada de una canción (uri) o una imagen de YouTube Music (url). */
 internal sealed interface Imagen {
@@ -50,7 +52,7 @@ internal class Tarjeta(
 )
 
 /** Una fila de tarjetas de Inicio. Qué lleva cada una es igual en el móvil, la tele y los tres estilos; cómo se ve, no. */
-internal class FilaInicio(val seccion: SeccionInicio, val titulo: String, val tarjetas: List<Tarjeta>)
+internal data class FilaInicio(val seccion: SeccionInicio, val titulo: String, val tarjetas: List<Tarjeta>)
 
 /** Lo de YouTube Music que sale en Inicio; vacío sin red permitida. */
 @Immutable
@@ -91,10 +93,12 @@ internal fun rememberInicioDeYouTube(masEscuchados: List<String>): InicioDeYouTu
     val artistas by produceState(remember { enMemoria(semillas) }, semillas, permitido) {
         if (!permitido) return@produceState
         value = enMemoria(semillas)
-        for (s in semillas) {
-            if (s in value) continue
-            val a = try { ArtistasEnLinea.obtener(s) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: continue
-            value = value + (s to a)
+        // Todos a la vez: de uno en uno, las últimas fotos tardaban varios segundos en salir.
+        coroutineScope {
+            for (s in semillas) if (s !in value) launch {
+                val a = try { ArtistasEnLinea.obtener(s) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                if (a != null) value = value + (s to a)
+            }
         }
     }
     val listas by produceState(ListasActuales.guardadas.orEmpty(), permitido) {
