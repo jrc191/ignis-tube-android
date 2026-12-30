@@ -1,5 +1,6 @@
 package dev.arranque.musica.escritorio
 
+import dev.arranque.musica.escritorio.motor.MotorEscritorio
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.escritorio.motor.LibMpv
 import dev.arranque.musica.escritorio.motor.Mpv
@@ -28,6 +29,7 @@ internal object Comprobacion {
             runBlocking { withTimeout(20_000) { motor.estado.first { it.reproduciendo && it.infoAudio?.contains("kHz") == true } } }
             apuntar("Suena: ${motor.estado.value.infoAudio}")
             runBlocking { apuntar("Biblioteca: ${app.contenedor.biblioteca.canciones.first().size} canciones") }
+            if (MotorEscritorio.esWindows) AccesosWindows.ponerLosDeLaApp().let { apuntar("Accesos: ${it ?: "puestos"}"); check(it == null) }
             app.cerrar()
             apuntar("BIEN")
             0

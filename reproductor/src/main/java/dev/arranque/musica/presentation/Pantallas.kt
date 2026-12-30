@@ -1062,6 +1062,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     opciones?.let { (c, acciones) -> HojaOpciones(c, acciones) { opciones = null } }
     compartiendo?.let { c -> dev.arranque.musica.compartir.HojaCompartir(c, dev.arranque.musica.escena.rememberVideoclip(c), if (c.id == estado.actual?.id) rep.desfaseMs.value else 0) { compartiendo = null } }
     info?.let { c -> DialogoInfo(c) { info = null } }
+    VentanaImportar(bib)
     eligiendoVersion?.let { yt ->
         DialogoVersion(yt, { eligiendoVersion = null }) { eleccion ->
             eligiendoVersion = null
@@ -1249,12 +1250,25 @@ private fun PestanaListas(
                 Text("Agrupa tus canciones para cada momento", fontSize = 12.sp, color = Paleta.TextoSec)
             }
         }
+        val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+        val ambito = rememberCoroutineScope()
+        var explicar by remember { mutableStateOf(false) }
         val importar = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) bib.importarM3u(uri.toString(), Uri.decode(uri.toString()).substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.').ifBlank { "Lista importada" })
+            if (uri != null) ambito.launch { if (!dev.arranque.musica.tube.ImportarLista.abrir(ctx, uri)) bib.importarM3u(uri.toString(), dev.arranque.musica.tube.ImportarLista.nombreDe(ctx, uri)) }
         }
         Row(Modifier.padding(horizontal = 8.dp)) {
             TextButton(onClick = { editor = EdicionReglas(null) }) { Text("Nueva por reglas", color = Paleta.Secundario) }
-            TextButton(onClick = { importar.launch(arrayOf("*/*")) }) { Text("Importar lista .m3u", color = Paleta.Secundario) }
+            TextButton(onClick = { explicar = true }) { Text("Importar lista", color = Paleta.Secundario) }
+        }
+        if (explicar) Ventana("Importar lista", { explicar = false }, botones = {
+            TextButton(onClick = { explicar = false }) { Text("Cancelar") }
+            TextButton(onClick = { explicar = false; importar.launch(arrayOf("*/*")) }) { Text("Elegir archivo", fontWeight = FontWeight.Bold) }
+        }) {
+            Text("De Spotify", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Saca la lista en un archivo .csv con Exportify y elígelo aquí. De cada canción se pone tu archivo, si lo tienes, o la de YouTube Music.", Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = Paleta.TextoSec)
+            TextButton(onClick = { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://exportify.app")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }) { Text("Abrir exportify.app") }
+            Text("De otro reproductor", Modifier.padding(top = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Un archivo .m3u con canciones que estén en tu biblioteca.", Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = Paleta.TextoSec)
         }
         if (listas.isEmpty() && automaticas.isEmpty() && porReglas.isEmpty()) EstadoVacio(Iconos.ColaMusica, "Sin listas de reproducción", "Organiza tu música en listas personalizadas para tus sesiones de escucha.", "+ Crear lista", alCrear)
         else LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior()) {

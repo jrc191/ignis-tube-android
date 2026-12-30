@@ -21,18 +21,24 @@ import kotlin.concurrent.thread
 internal object AccesosWindows {
     const val OPCION = "--acceso="
 
-    fun iniciar() {
-        if (!MotorEscritorio.esWindows) return
-        val exe = System.getProperty("jpackage.app-path")?.let(::File)?.takeIf { it.isFile } ?: return
-        thread(isDaemon = true, name = "accesos") { poner(exe, Aperturas.Acceso.entries.map { it.etiqueta to OPCION + it.name }) }
+    fun iniciar() { if (MotorEscritorio.esWindows) thread(isDaemon = true, name = "accesos") { ponerLosDeLaApp() } }
+
+    /** Los de la app. null si han quedado puestos. */
+    fun ponerLosDeLaApp(): String? {
+        val exe = System.getProperty("jpackage.app-path")?.let(::File)?.takeIf { it.isFile } ?: return "no es el programa instalado"
+        return poner(exe, Aperturas.Acceso.entries.map { it.etiqueta to OPCION + it.name })
     }
 
-    /** null si ha ido bien; si no, qué ha fallado. Sin accesos la app funciona igual, así que nadie lo enseña. */
-    fun poner(exe: File, accesos: List<Pair<String, String>>): String? = try {
+    /**
+     * null si ha ido bien; si no, qué ha fallado. Sin accesos la app funciona igual, así que nadie lo enseña. `programa`: a quién se
+     * le ponen; null = al que se ejecuta (a `java.exe` Windows no le deja).
+     */
+    fun poner(exe: File, accesos: List<Pair<String, String>>, programa: String? = null): String? = try {
         // 2 = COINIT_APARTMENTTHREADED: la shell lo pide así.
         val iniciado = ole32.CoInitializeEx(null, 2)
         try {
             crear(LISTA_DESTINOS, I_LISTA_DESTINOS).use { lista ->
+                if (programa != null) lista.pedir("SetAppID", 3, WString(programa))
                 val quitados = PointerByReference()
                 lista.pedir("BeginList", 4, IntByReference(), guid(I_ARRAY), quitados)
                 Com(quitados.value).close()

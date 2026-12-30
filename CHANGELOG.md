@@ -65,6 +65,9 @@ lo anterior está en su CHANGELOG.
   «Rock desde 2010», «añadidas hace menos de 30 días» o «favoritas que hace un mes que no suenan». Se mira artista, género, álbum,
   título, carpeta, año, duración, cuándo se añadió, cuánto y cuándo la has oído, favoritas, sin pérdida y si es de YouTube Music.
   Pueden cumplirse todas o alguna, con su orden y su límite. Van en la copia de seguridad. En el móvil y en el PC.
+- **Importar listas de Spotify** (Biblioteca → Listas → «Importar lista»): con el .csv que saca Exportify, o el de otras apps, se
+  crea la lista aquí. De cada canción se pone tu archivo si lo tienes y, si no, la de YouTube Music, solo si es la misma; las que
+  no se encuentran se eligen a mano. En el móvil y en el PC.
 - **Accesos en el icono de la app**: al mantenerlo pulsado, «Seguir escuchando», «Tu mix», «Tus favoritas» y «Buscar». En Windows
   salen con el botón derecho en la barra de tareas, y también junto al reloj.
 - **Botón en los ajustes rápidos** del móvil: pausa o sigue la música, también con la app cerrada, y dice qué suena.
