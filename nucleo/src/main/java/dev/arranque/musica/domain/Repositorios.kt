@@ -184,6 +184,14 @@ interface ListasRepositorio {
     suspend fun mover(listaId: Long, desde: Int, hasta: Int)
 }
 
+/** Las listas que se rellenan solas ([ListaPorReglas]): aquí solo se guardan sus condiciones. */
+interface ReglasRepositorio {
+    val porReglas: Flow<List<ListaPorReglas>>
+    /** La crea o, si ya hay una con ese id, la cambia. */
+    suspend fun guardarReglas(l: ListaPorReglas)
+    suspend fun borrarReglas(id: String)
+}
+
 interface ReproductorControl {
     val estado: StateFlow<EstadoReproductor>
     /** Ecualizador y demás ajustes de sonido. */

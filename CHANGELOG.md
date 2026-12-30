@@ -61,6 +61,10 @@ lo anterior está en su CHANGELOG.
 - **Buscar por una frase de la letra**: en el buscador de la biblioteca, escribe lo que recuerdes y salen las canciones que lo
   dicen, con el verso resaltado y un botón para oírlas desde ahí. Mira las letras guardadas, también de lo que has oído en YouTube
   Music, y los `.lrc` de tus carpetas; sin tildes ni signos y sin conexión. En el móvil y en el PC.
+- **Listas por reglas** (Biblioteca → Listas → «Nueva por reglas»): se rellenan solas con lo que cumple tus condiciones, como
+  «Rock desde 2010», «añadidas hace menos de 30 días» o «favoritas que hace un mes que no suenan». Se mira artista, género, álbum,
+  título, carpeta, año, duración, cuándo se añadió, cuánto y cuándo la has oído, favoritas, sin pérdida y si es de YouTube Music.
+  Pueden cumplirse todas o alguna, con su orden y su límite. Van en la copia de seguridad. En el móvil y en el PC.
 - **Elegir qué lleva la tarjeta**: logo y nombre de la app, solo el logo o ninguno, y con o sin el texto «Vídeo musical». Se recuerda.
 
 ### Cambiado

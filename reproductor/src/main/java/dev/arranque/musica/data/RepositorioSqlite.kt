@@ -52,7 +52,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /** Biblioteca y listas sobre SQLite. Todo el acceso a disco va en `Dispatchers.IO`. */
-class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio, TransicionesRepositorio, dev.arranque.musica.domain.VersionesRepositorio, MezclasRepositorio, DescartesRepositorio {
+class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio, TransicionesRepositorio, dev.arranque.musica.domain.VersionesRepositorio, dev.arranque.musica.domain.ReglasRepositorio, MezclasRepositorio, DescartesRepositorio {
     private val cambios = MutableStateFlow(0)
     private val exclusion = Mutex()
     private val _escaneando = MutableStateFlow(false)
@@ -855,6 +855,31 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
             } finally {
                 db.endTransaction()
             }
+        }
+        avisar()
+    }
+
+    // ---------- Listas por reglas ----------
+
+    override val porReglas: Flow<List<dev.arranque.musica.domain.ListaPorReglas>> = cambios.map {
+        base.readableDatabase.rawQuery("SELECT datos FROM listas_reglas", null).use { c -> buildList { while (c.moveToNext()) dev.arranque.musica.domain.ListaPorReglas.leer(c.getString(0))?.let(::add) } }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.nombre })
+    }.flowOn(Dispatchers.IO).conflate().distinctUntilChanged()
+
+    override suspend fun guardarReglas(l: dev.arranque.musica.domain.ListaPorReglas) {
+        withContext(Dispatchers.IO) {
+            base.writableDatabase.insertWithOnConflict(
+                "listas_reglas", null, ContentValues().apply { put("id", l.id); put("datos", dev.arranque.musica.domain.ListaPorReglas.escribir(l)) }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        avisar()
+    }
+
+    override suspend fun borrarReglas(id: String) {
+        withContext(Dispatchers.IO) {
+            base.writableDatabase.delete("listas_reglas", "id=?", arrayOf(id))
+            // Y su mezcla guardada, que ya no la usa nadie.
+            base.writableDatabase.delete("mezclas_mix", "clave=?", arrayOf(dev.arranque.musica.domain.ListaPorReglas.CLAVE + id))
         }
         avisar()
     }

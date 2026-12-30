@@ -93,13 +93,16 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
             consulta("SELECT cancion_id,dia,hora,veces,ms FROM escuchas_dia") {
                 ref(it.getString(0)); dias.put(JSONObject().put("id", it.getString(0)).put("d", it.getLong(1)).put("h", it.getInt(2)).put("v", it.getInt(3)).put("ms", it.getLong(4)))
             }
+            // Las listas por reglas no nombran canciones: van tal cual.
+            val reglas = JSONArray()
+            consulta("SELECT datos FROM listas_reglas") { reglas.put(it.getString(0)) }
             val letras = JSONArray()
             consulta("SELECT cancion_id,texto FROM letras") { ref(it.getString(0)); letras.put(JSONObject().put("id", it.getString(0)).put("texto", it.getString(1))) }
 
             val raiz = JSONObject().put("app", "IgnisMusica").put("version", 2).put("fecha", System.currentTimeMillis())
                 .put("canciones", refs).put("listas", listas).put("favoritos", favoritos).put("ocultas", ocultas)
                 .put("etiquetas", etiquetas).put("escuchas", escuchas).put("escuchas_dia", dias).put("letras", letras)
-                .put("mezclas_mix", mezclasMix).put("transiciones", transiciones).put("versiones", versiones)
+                .put("mezclas_mix", mezclasMix).put("transiciones", transiciones).put("versiones", versiones).put("listas_reglas", reglas)
             contexto.contentResolver.openOutputStream(destino, "wt")?.use { it.write(raiz.toString().toByteArray(Charsets.UTF_8)) } ?: return@withContext false
             true
         } catch (_: Exception) {
@@ -197,6 +200,9 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
                 val v = a.getJSONObject(i)
                 val id = if (v.isNull("id")) null else mapear(v.getString("id")) ?: continue
                 db.insertWithOnConflict("versiones_elegidas", null, ContentValues().apply { put("enlinea_id", v.getString("enlinea")); put("cancion_id", id) }, SQLiteIgnore)
+            } }
+            raiz.optJSONArray("listas_reglas")?.let { a -> for (i in 0 until a.length()) dev.arranque.musica.domain.ListaPorReglas.leer(a.getString(i))?.let { l ->
+                db.insertWithOnConflict("listas_reglas", null, ContentValues().apply { put("id", l.id); put("datos", a.getString(i)) }, SQLiteIgnore)
             } }
             raiz.optJSONArray("favoritos")?.let { a -> for (i in 0 until a.length()) mapear(a.getString(i))?.let { m ->
                 if (db.insertWithOnConflict("favoritos", null, ContentValues().apply { put("cancion_id", m); put("fecha", System.currentTimeMillis()) }, SQLiteIgnore) != -1L) nFav++

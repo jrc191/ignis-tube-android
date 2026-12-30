@@ -25,6 +25,9 @@ verlas, también las de YouTube Music) y los `.lrc` que tengas junto a tus archi
 ## Listas y mezclas
 
 - Una lista admite archivos tuyos y canciones de YouTube Music.
+- **Nueva por reglas** crea una lista que se rellena sola: eliges condiciones (género, año, cuánto la escuchas, cuándo la añadiste…),
+  si se cumplen todas o alguna, el orden y cuántas como mucho. Cambia sola con tu música, y con «Guardar como lista» se queda
+  como está. Cada aparato tiene las suyas.
 - **Mezclar** ordena una lista por tempo y tonalidad. El editor deja elegir cada transición.
 - **Mixes** automáticos en Inicio: el tuyo, de los artistas que más escuchas, por género y **según tu ánimo** (con energía, de
   fiesta, de buen humor, para relajarte, para concentrarte, romántico y para días grises). Dan prioridad a lo que más pones

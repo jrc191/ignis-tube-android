@@ -311,6 +311,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     val mixes by bib.mixes.collectAsState()
     dev.arranque.musica.tube.PonerAlDiaMixes(bib.artistasDeMixes.collectAsState().value)
     val automaticas by bib.automaticas.collectAsState()
+    val porReglas by bib.porReglas.collectAsState()
+    /** Un mix de Inicio o una lista por reglas, que comparten ficha. */
+    fun mixDe(clave: String): Mix? = mixes.firstOrNull { it.clave == clave } ?: porReglas.firstOrNull { it.lista.clave == clave }?.mix
     val resumen by bib.resumen.collectAsState()
     val favoritos by bib.favoritos.collectAsState()
     val orden by bib.orden.collectAsState()
@@ -609,7 +612,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 is Destino.EditorMezcla -> "Editor de mezcla"
                                 is Destino.EditorTransicion -> "Transición"
                                 is Destino.Descubrir -> "Descubrir"
-                                is Destino.Mix -> mixes.firstOrNull { it.clave == d.clave }?.titulo ?: "Mix"
+                                is Destino.Mix -> mixDe(d.clave)?.titulo ?: if (d.clave.startsWith(dev.arranque.musica.domain.ListaPorReglas.CLAVE)) "Lista" else "Mix"
                                 is Destino.Carpeta -> d.ruta.nombre
                                 Destino.Ecualizador -> "Ecualizador"; Destino.Estadisticas -> "Estadísticas de escucha"; Destino.Historial -> "Historial"
                                 Destino.Ajustes -> "Ajustes"; Destino.AjustesApariencia -> "Apariencia"
@@ -811,14 +814,21 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                             Destino.AjustesYouTube -> PantallaAjustesYouTube { abrir(Destino.Artista(it)) }
                             Destino.AjustesAnimaciones -> PantallaAjustesAnimaciones()
                             is Destino.Mix -> {
-                                val mix = mixes.firstOrNull { it.clave == d.clave }
+                                val mix = mixDe(d.clave)
+                                val deReglas = porReglas.firstOrNull { it.lista.clave == d.clave }?.lista
+                                var editarReglas by remember(d.clave) { mutableStateOf(false) }
+                                if (editarReglas && deReglas != null) EditorReglas(deReglas, bib) { editarReglas = false }
                                 if (mix == null) EstadoVacio(Iconos.Aleatorio, "Mix no disponible", "Vuelve a Inicio para ver tus mixes.")
                                 else {
                                     // Los mixes automáticos también tienen su mezcla guardada y su editor, como las listas.
                                     val clave = dev.arranque.musica.domain.ClaveMezcla.mix(mix.clave)
                                     DetalleColeccion(
-                                        titulo = mix.titulo, subtitulo = mix.subtitulo, canciones = mix.canciones, rep = rep, numerar = false, alMenu = { abrirOpciones(it) }, enlace = null, tipoOrigen = TipoOrigen.MIX,
+                                        titulo = mix.titulo, subtitulo = mix.subtitulo, canciones = mix.canciones, rep = rep, numerar = false, alMenu = { abrirOpciones(it) }, enlace = null, tipoOrigen = if (deReglas != null) TipoOrigen.LISTA else TipoOrigen.MIX,
                                         debajo = {
+                                            if (deReglas != null) {
+                                                BotonContorno(onClick = { editarReglas = true }) { Icon(Iconos.Editar, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Editar reglas") }
+                                                Spacer(Modifier.height(10.dp))
+                                            }
                                             MezclaDeLaColeccion(clave, mix.canciones, rep) { abrir(Destino.EditorMezcla(clave)) }
                                             // Ignis Tube: si un mix gusta, se guarda como lista y se le van añadiendo canciones.
                                             Spacer(Modifier.height(10.dp))
@@ -875,7 +885,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 // null mientras se leen las canciones: así no se prepara una mezcla vacía.
                                 val deLista by remember(listaId) { listaId?.let { bib.cancionesDeLista(it) } ?: kotlinx.coroutines.flow.flowOf(null) }
                                     .collectAsState(initial = null as List<Cancion>?)
-                                val cs = if (mixClave != null) mixes.firstOrNull { it.clave == mixClave }?.canciones else deLista
+                                val cs = if (mixClave != null) mixDe(mixClave)?.canciones else deLista
                                 if (cs != null) PantallaEditorMezcla(d.clave, cs, rep) { de, a -> abrir(Destino.EditorTransicion(de.id, a.id)) }
                                 else if (mixClave != null) EstadoVacio(Iconos.Aleatorio, "Mix no disponible", "Vuelve a Inicio para ver tus mixes.")
                             }
@@ -1187,6 +1197,9 @@ private fun PestanaArtistas(todas: List<Cancion>, alAbrir: (String) -> Unit) {
     }
 }
 
+/** Lo que se está editando: `lista` null es una nueva. */
+private class EdicionReglas(val lista: dev.arranque.musica.domain.ListaPorReglas?)
+
 @Composable
 private fun PestanaListas(
     listas: List<ListaReproduccion>, alAbrir: (ListaReproduccion) -> Unit, alCrear: () -> Unit, bib: BibliotecaViewModel,
@@ -1194,6 +1207,9 @@ private fun PestanaListas(
 ) {
     var renombrar by remember { mutableStateOf<ListaReproduccion?>(null) }
     var borrar by remember { mutableStateOf<ListaReproduccion?>(null) }
+    val porReglas by bib.porReglas.collectAsState()
+    var editor by remember { mutableStateOf<EdicionReglas?>(null) }
+    var borrarReglas by remember { mutableStateOf<dev.arranque.musica.domain.ListaPorReglas?>(null) }
     Column(Modifier.fillMaxSize()) {
         Text("${listas.size} listas · Almacenamiento local", Modifier.padding(horizontal = 20.dp), color = Paleta.TextoSec, fontSize = 14.sp)
         Spacer(Modifier.height(10.dp))
@@ -1212,8 +1228,11 @@ private fun PestanaListas(
         val importar = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) bib.importarM3u(uri.toString(), Uri.decode(uri.toString()).substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.').ifBlank { "Lista importada" })
         }
-        TextButton(onClick = { importar.launch(arrayOf("*/*")) }, Modifier.padding(horizontal = 8.dp)) { Text("Importar lista .m3u", color = Paleta.Secundario) }
-        if (listas.isEmpty() && automaticas.isEmpty()) EstadoVacio(Iconos.ColaMusica, "Sin listas de reproducción", "Organiza tu música en listas personalizadas para tus sesiones de escucha.", "+ Crear lista", alCrear)
+        Row(Modifier.padding(horizontal = 8.dp)) {
+            TextButton(onClick = { editor = EdicionReglas(null) }) { Text("Nueva por reglas", color = Paleta.Secundario) }
+            TextButton(onClick = { importar.launch(arrayOf("*/*")) }) { Text("Importar lista .m3u", color = Paleta.Secundario) }
+        }
+        if (listas.isEmpty() && automaticas.isEmpty() && porReglas.isEmpty()) EstadoVacio(Iconos.ColaMusica, "Sin listas de reproducción", "Organiza tu música en listas personalizadas para tus sesiones de escucha.", "+ Crear lista", alCrear)
         else LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior()) {
             if (automaticas.isNotEmpty()) {
                 item { Text("AUTOMÁTICAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
@@ -1228,8 +1247,30 @@ private fun PestanaListas(
                         }
                     }
                 }
-                item { Text("TUS LISTAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             }
+            if (porReglas.isNotEmpty()) {
+                item { Text("POR REGLAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                items(porReglas.size, key = { porReglas[it].lista.clave }) { i ->
+                    val l = porReglas[i]
+                    var menu by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth().height(64.dp).clickable { alMix(l.mix) }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Portada(l.mix.portadaUri, 44.dp, lado = 96, esquina = 10.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(l.lista.nombre, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
+                            Text("${l.mix.canciones.size} canciones · ${l.lista.resumen}", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
+                        }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Iconos.Mas3, "Opciones de ${l.lista.nombre}", tint = Paleta.TextoSec) }
+                            Menu(menu, { menu = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
+                                DropdownMenuItem(text = { Text("Editar reglas") }, onClick = { menu = false; editor = EdicionReglas(l.lista) })
+                                DropdownMenuItem(text = { Text("Eliminar") }, onClick = { menu = false; borrarReglas = l.lista })
+                            }
+                        }
+                    }
+                }
+            }
+            if ((automaticas.isNotEmpty() || porReglas.isNotEmpty()) && listas.isNotEmpty()) item { Text("TUS LISTAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             itemsIndexed(listas, key = { _, l -> l.id }, contentType = { _, _ -> "lista" }) { _, l ->
                 var menu by remember { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().height(68.dp).clickable { alAbrir(l) }.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1257,6 +1298,15 @@ private fun PestanaListas(
                 HorizontalDivider(color = Paleta.Borde.copy(alpha = 0.35f), modifier = Modifier.padding(start = 72.dp))
             }
         }
+    }
+    editor?.let { EditorReglas(it.lista, bib) { editor = null } }
+    borrarReglas?.let { l ->
+        Dialogo(
+            onDismissRequest = { borrarReglas = null }, containerColor = Paleta.Elevada, title = { Text("¿Eliminar «${l.nombre}»?") },
+            text = { Text("Las canciones no se borran, solo la lista.") },
+            confirmButton = { TextButton(onClick = { bib.borrarReglas(l); borrarReglas = null }) { Text("Eliminar", color = Paleta.Error) } },
+            dismissButton = { TextButton(onClick = { borrarReglas = null }) { Text("Cancelar") } },
+        )
     }
     renombrar?.let { l -> DialogoTexto("Renombrar lista", "Nombre", l.nombre, { renombrar = null }) { bib.renombrarLista(l.id, it); renombrar = null } }
     borrar?.let { l ->
