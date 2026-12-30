@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,8 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -31,9 +34,12 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSpec
+import dev.arranque.musica.domain.CalidadVideo
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.Franjas
 import dev.arranque.musica.domain.VideoEnDisco
+import dev.arranque.musica.tube.AjustesTube
+import dev.arranque.musica.tube.RedDelMovil
 
 /** Lee el vídeo del archivo en el que se va descargando. */
 @OptIn(UnstableApi::class)
@@ -60,7 +66,8 @@ internal class DatosVideo(private val video: VideoEnDisco) : BaseDataSource(fals
 }
 
 /**
- * El videoclip de la canción en el reproductor, sin sonido y recortado para llenar su sitio.
+ * El videoclip de la canción en el reproductor, sin sonido y recortado para llenar su sitio o, con `entero`, sin recortar y con
+ * la portada desenfocada en lo que sobra.
  * `v` sale de [rememberVideoclip] (nunca con ahorro de datos y, con «Solo con Wi-Fi», solo en una red sin coste). De
  * descargarlo y llevarlo al compás se encarga [VideoAlCompas]. Aparece fundido cuando ya hay imagen; si no hay vídeo o
  * falla, no se ve nada y queda lo de debajo.
@@ -68,15 +75,21 @@ internal class DatosVideo(private val video: VideoEnDisco) : BaseDataSource(fals
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, velocidad: Float, posicion: () -> Long, modifier: Modifier = Modifier, franjas: Franjas = Franjas.NINGUNA, alVerse: (Boolean) -> Unit = {}) {
+fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, velocidad: Float, posicion: () -> Long, modifier: Modifier = Modifier, franjas: Franjas = Franjas.NINGUNA, entero: Boolean = false, alVerse: (Boolean) -> Unit = {}) {
     val ctx = LocalContext.current
-    val clip = remember(v) { VideoAlCompas(ctx, v) }
+    // Otra resolución es otra descarga: al cambiarla en Ajustes, o si en automático no puede con ella, se empieza de nuevo.
+    val calidad = AjustesTube.calidadVideo
+    val tope = if (calidad == CalidadVideo.AUTOMATICA) AjustesTube.topeVideo else CalidadVideo.MAXIMA
+    val clip = remember(v, calidad, tope) {
+        val altura = calidad.altura(RedDelMovil.actual(), RedDelMovil.kbps(), ctx.resources.run { configuration.smallestScreenWidthDp * displayMetrics.density }.toInt(), tope)
+        VideoAlCompas(ctx, v, altura) { if (calidad == CalidadVideo.AUTOMATICA) CalidadVideo.menor(altura)?.let { AjustesTube.topeVideo = it } }
+    }
     val avisar by rememberUpdatedState(alVerse)
     val seVe by clip.seVe.collectAsState()
     val aspecto by clip.aspecto.collectAsState()
     LaunchedEffect(seVe) { avisar(seVe) }
-    DisposableEffect(v) { onDispose { avisar(false); clip.close() } }
-    LaunchedEffect(v) { clip.descargar(c.titulo) }
+    DisposableEffect(clip) { onDispose { avisar(false); clip.close() } }
+    LaunchedEffect(clip) { clip.descargar(c.titulo) }
     // Fuera de la app (o con la pantalla apagada) no se decodifica nada.
     var enPrimerPlano by remember { mutableStateOf(true) }
     val ciclo = LocalLifecycleOwner.current.lifecycle
@@ -95,21 +108,25 @@ fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, 
     LaunchedEffect(clip, c.id) { clip.acompasar(c, { sonando }, { duracion }, { velocidadCancion }, { posicionActual() }) }
     // Entra despacio, pero en un corte se quita enseguida: la escena de antes ya no toca.
     val alfa by animateFloatAsState(if (seVe) 1f else 0f, tween(if (seVe) 500 else 150), label = "video-fondo")
-    Box(modifier.fillMaxSize().clipToBounds().graphicsLayer { alpha = alfa }) {
-        AndroidView(
+    // La proporción de la imagen de verdad, sin las franjas negras que traiga grabadas.
+    val util = aspecto * (1f - 2 * franjas.ancho) / (1f - 2 * franjas.alto)
+    var sitio by remember { mutableStateOf(IntSize.Zero) }
+    Box(modifier.fillMaxSize().onSizeChanged { sitio = it }.clipToBounds().graphicsLayer { alpha = alfa }, contentAlignment = Alignment.Center) {
+        if (entero) DetrasDelVideo(c)
+        // La caja toma la forma del vídeo o la de todo el sitio, y el vídeo siempre la llena: es el mismo reproductor en los dos casos.
+        Box((if (entero) Modifier.aspectRatio(util).fundirBordes { sitio } else Modifier.fillMaxSize()).clipToBounds()) { AndroidView(
             factory = { TextureView(it).also(clip.jugador::setVideoTextureView) },
             modifier = Modifier.align(Alignment.Center).layout { m, r ->
                 // Recorta para llenar la caja (como ContentScale.Crop) manteniendo la proporción del vídeo. Lo que la llena es la
                 // imagen de verdad: las franjas negras que traiga grabadas quedan fuera.
                 val w = r.maxWidth.toFloat(); val h = r.maxHeight.toFloat()
                 val altoUtil = 1f - 2 * franjas.alto; val anchoUtil = 1f - 2 * franjas.ancho
-                val util = aspecto * anchoUtil / altoUtil
                 val ancho = (if (w / h > util) w else h * util) / anchoUtil
                 val alto = ancho / aspecto
                 val p = m.measure(Constraints.fixed(ancho.toInt(), alto.toInt()))
                 layout(r.maxWidth, r.maxHeight) { p.place(((w - ancho) / 2).toInt(), ((h - alto) / 2).toInt()) }
             },
             update = { clip.jugador.setVideoTextureView(it) },
-        )
+        ) }
     }
 }

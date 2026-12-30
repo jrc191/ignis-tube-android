@@ -92,6 +92,8 @@ class ClienteMovil(val base: String, private val token: String?) {
         var total = 0L
         while (true) { val n = de.read(bufer); if (n < 0) return total; a.write(bufer, 0, n); total += n; alLeer(n) }
     }
+    /** Null si el móvil tiene una versión que aún no las manda (404). */
+    fun versiones(): List<dev.arranque.musica.red.VersionRed>? = siExiste { pedir(ContratoRed.Rutas.VERSIONES, ListSerializer(dev.arranque.musica.red.VersionRed.serializer())) }
 
     /** Null si la canción no tiene letra (404). */
     fun letra(id: String): LetraRed? = siExiste { pedir(ContratoRed.Rutas.letra(codificar(id)), LetraRed.serializer()) }

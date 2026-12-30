@@ -26,7 +26,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -71,6 +70,8 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.escena.BotonTemporizador
+import dev.arranque.musica.escena.BotonVideoEntero
+import dev.arranque.musica.escena.CabeceraCentrada
 import dev.arranque.musica.escena.MarcoReproductor
 import dev.arranque.musica.escena.PrimeraPantalla
 import dev.arranque.musica.escena.RotuloOrigen
@@ -495,7 +496,7 @@ private fun Principal(
         Box(m) {
             // Sin videoclip, lo que llena la pantalla es la portada.
             if (aFondo) PortadaLlena(c.uri, Modifier.fillMaxSize())
-            dev.arranque.musica.escena.CapaVideoclip(c, e, rep, videoclip) { conVideo = it }
+            dev.arranque.musica.escena.CapaVideoclip(c, e, rep, videoclip, entero = aFondo && Ajustes.videoEntero) { conVideo = it }
             Box(Modifier.fillMaxSize().drawBehind { if (conVideo || aFondo) drawRect(Paleta.Lienzo, alpha = velo) })
         }
     }
@@ -512,7 +513,7 @@ private fun Principal(
             else Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp).aspectRatio(1f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(20.dp)))
                 .then(fuenteVidrio),
         )
-        if (aFondo) PrincipalSobreVideo(c, e, rep, letraVisible, barraVisible, alBarra, conVidrio, alCerrar, alCola, alArtista, alMenu, alTemporizador, alCompartir, alLetra, alSalida) { LetraConHoja { letra(true, 44.dp) } }
+        if (aFondo) PrincipalSobreVideo(c, e, rep, videoclip != null, letraVisible, barraVisible, alBarra, conVidrio, alCerrar, alCola, alArtista, alMenu, alTemporizador, alCompartir, alLetra, alSalida) { LetraConHoja { letra(true, 44.dp) } }
         // Apaisado: portada (o letra) a la izquierda y todos los controles a la derecha, sin que nada se salga de la pantalla.
         else Row(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -531,23 +532,27 @@ private fun Principal(
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
                 // Los iconos, arriba; el título, debajo: entre ellos no cabía y se cortaba.
                 Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
-                    RotuloOrigen(e, rep, Modifier.weight(1f))
-                    BotonTemporizador(e, alTemporizador)
-                    IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
-                    IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
-                }
+                CabeceraCentrada(
+                    Modifier.fillMaxWidth().height(48.dp),
+                    izquierda = {
+                        IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
+                        BotonTemporizador(e, alTemporizador)
+                    },
+                    derecha = {
+                        IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
+                        IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
+                    },
+                ) { RotuloOrigen(e, rep) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 BotonCompartir(LocalContentColor.current, alCompartir)
                 Column(Modifier.weight(1f)) {
                 TextoCambiante(c, Modifier.fillMaxWidth()) { cc ->
                     Text(
-                        cc.titulo, Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500),
+                        cc.titulo, Modifier.fillMaxWidth().marquesina(),
                         fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
                     )
                 }
-                Text(c.artista, Modifier.fillMaxWidth().clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista).basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 14.sp, color = Paleta.TextoSec, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+                Text(c.artista, Modifier.fillMaxWidth().clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista).marquesina(), fontSize = 14.sp, color = Paleta.TextoSec, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
                 }
                 val favs by rep.favoritos.collectAsState()
                 BotonFavorito(c.id in favs, LocalContentColor.current) { rep.alternarFavorito(c.id) }
@@ -605,18 +610,19 @@ private fun Principal(
             // Cabecera con velo oscuro detrás: se lee bien sobre cualquier portada o letra, también las claras.
             androidx.compose.animation.AnimatedVisibility(barraVisible, enter = fadeIn(tween(ms(180))) + slideInVertically(tween(ms(220))) { -it }, exit = fadeOut(tween(ms(160))) + slideOutVertically(tween(ms(200))) { -it }) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
-            Row(
+            CabeceraCentrada(
                 Modifier.fillMaxWidth()
                     .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.7f), 0.65f to Color.Black.copy(alpha = 0.5f), 1f to Color.Transparent))
                     .statusBarsPadding().height(72.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
-                RotuloOrigen(e, rep, Modifier.weight(1f))
-                BotonTemporizador(e, alTemporizador)
-                IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
-                IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
-            }
+                izquierda = {
+                    IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
+                    BotonTemporizador(e, alTemporizador)
+                },
+                derecha = {
+                    IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
+                    IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
+                },
+            ) { RotuloOrigen(e, rep) }
             }
             }
         }
@@ -655,7 +661,7 @@ internal fun BotonSobreImagen(icono: androidx.compose.ui.graphics.vector.ImageVe
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun PrincipalSobreVideo(
-    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, barraVisible: Boolean, alBarra: (Boolean) -> Unit, conVidrio: @Composable (@Composable () -> Unit) -> Unit,
+    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, hayVideoclip: Boolean, letraVisible: Boolean, barraVisible: Boolean, alBarra: (Boolean) -> Unit, conVidrio: @Composable (@Composable () -> Unit) -> Unit,
     alCerrar: () -> Unit, alCola: () -> Unit, alArtista: () -> Unit, alMenu: () -> Unit, alTemporizador: () -> Unit, alCompartir: () -> Unit,
     alLetra: (PasoLetra) -> Unit, alSalida: () -> Unit, letra: @Composable () -> Unit,
 ) {
@@ -678,15 +684,20 @@ private fun PrincipalSobreVideo(
                 // Se esconde sola, como en vertical, y vuelve deslizando hacia abajo desde arriba o tocando el vídeo.
                 Box(Modifier.fillMaxWidth().height(48.dp)) {
                 androidx.compose.animation.AnimatedVisibility(barraVisible, enter = fadeIn(tween(ms(180))) + slideInVertically(tween(ms(220))) { -it }, exit = fadeOut(tween(ms(160))) + slideOutVertically(tween(ms(200))) { -it }) {
-                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
-                    RotuloOrigen(e, rep, Modifier.weight(1f))
-                    IconButton(onClick = { Ajustes.fijarVideoDeFondo(false) }) { Icon(Iconos.Reducir, "Poner el vídeo a un lado") }
-                    BotonFavorito(c.id in favs, Color.White) { rep.alternarFavorito(c.id) }
-                    BotonTemporizador(e, alTemporizador)
-                    IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
-                    IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
-                }
+                CabeceraCentrada(
+                    Modifier.fillMaxSize(),
+                    izquierda = {
+                        IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
+                        BotonTemporizador(e, alTemporizador)
+                        if (hayVideoclip) BotonVideoEntero()
+                    },
+                    derecha = {
+                        IconButton(onClick = { Ajustes.fijarVideoDeFondo(false) }) { Icon(Iconos.Reducir, "Poner el vídeo a un lado") }
+                        BotonFavorito(c.id in favs, Color.White) { rep.alternarFavorito(c.id) }
+                        IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
+                        IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
+                    },
+                ) { RotuloOrigen(e, rep) }
                 }
                 }
             }
@@ -710,7 +721,7 @@ private fun PrincipalSobreVideo(
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                             TextoCambiante(c, Modifier.weight(1f)) { cc ->
                                 Column(Modifier.padding(start = 4.dp, end = 12.dp)) {
-                                    Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), color = colorLibre ?: Paleta.Texto, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
+                                    Text(cc.titulo, Modifier.marquesina(), color = colorLibre ?: Paleta.Texto, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
                                     Text(cc.artista, Modifier.clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 14.sp, color = colorLibre?.copy(alpha = 0.85f) ?: Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -752,7 +763,7 @@ private fun ControlesCristal(c: Cancion, e: EstadoReproductor, rep: ReproductorV
         Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             TextoCambiante(c, Modifier.weight(1f)) { cc ->
                 Column {
-                    Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
+                    Text(cc.titulo, Modifier.marquesina(), fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
                     Text(cc.artista, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 15.sp, color = colorSecundario, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -785,7 +796,7 @@ private fun ControlesPrincipal(c: Cancion, e: EstadoReproductor, rep: Reproducto
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextoCambiante(c, Modifier.weight(1f)) { cc ->
                 Column {
-                    Text(cc.titulo, Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1500, repeatDelayMillis = 1500), fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
+                    Text(cc.titulo, Modifier.marquesina(), fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 1, softWrap = false)
                     Text(cc.artista, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 17.sp, color = colorSecundario, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -825,7 +836,9 @@ private fun TextoCambiante(c: Cancion, modifier: Modifier, contenido: @Composabl
         c, modifier, contentKey = { it.id }, label = "titulo-cancion",
         transitionSpec = {
             (fadeIn(tween(ms(220), delayMillis = ms(60))) + slideInVertically(tween(ms(220))) { it / 5 }) togetherWith
-                (fadeOut(tween(ms(120))) + slideOutVertically(tween(ms(120))) { -it / 6 })
+                (fadeOut(tween(ms(120))) + slideOutVertically(tween(ms(120))) { -it / 6 }) using
+                // Sin recortar: los extremos desvanecidos del título sobresalen de su sitio.
+                androidx.compose.animation.SizeTransform(clip = false)
         },
     ) { Box(Modifier.entradaDesenfocada(it.id)) { contenido(it) } }
 }
@@ -1304,14 +1317,17 @@ private fun DialogoBuscarLetra(c: Cancion, rep: ReproductorViewModel, alEscribir
 
 /**
  * Las colas guardadas, en fila: tocar otra la pone a sonar donde se quedó; tocar la activa abre su menú (renombrar,
- * borrar). «Nueva» empieza otra cola con la canción que suena, sin cortarla.
+ * borrar). «Nueva» empieza otra cola con la canción que suena, sin cortarla. «Recuperar anterior» vuelve a la que había
+ * antes de poner otra cosa o de limpiarla.
  */
 @Composable
 private fun SelectorColas(e: EstadoReproductor, rep: ReproductorViewModel) {
     val v = Colas.estado
     var menu by remember { mutableStateOf(false) }
     var renombrando by remember { mutableStateOf(false) }
+    val anterior by rep.colaAnterior.collectAsState()
     FilaDeslizante(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        anterior?.let { a -> item(key = "anterior") { ChipFiltro("Recuperar anterior · ${a.canciones.size}", false, Iconos.Deshacer) { rep.recuperarCola() } } }
         items(v.colas, key = { it.id }) { cola ->
             val activa = cola.id == v.activa
             val n = if (activa) e.cola.size else cola.ids.size

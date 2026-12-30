@@ -90,6 +90,14 @@ y el mini controlador flotante. Y tres se adaptan:
 La ventana se adapta a cualquier tamaño: estrecha se ve como el móvil en vertical y ancha, como en horizontal. Las filas se
 arrastran con el ratón y, con los controles escondidos, moverlo los devuelve.
 
+Lo de la caché, el adelanto y la resolución del vídeo se elige en **Ajustes → YouTube Music**, como en el móvil. De serie se guardan
+hasta 1 GB de canciones ya oídas, y el videoclip va a 1080p.
+
+Al volver a abrir la app está la cola que había, en pausa donde se quedó, y también la anterior por si quieres recuperarla.
+
+Si de una canción de YouTube Music suena un archivo que no es el mismo, se corrige en su menú ⋮. Lo que elijas en el PC se queda en
+el PC; lo que elijas en el móvil llega también aquí.
+
 ## Formatos
 
 Los del móvil y además Monkey's Audio, WavPack, TTA, TAK, DSD, WMA y Musepack.

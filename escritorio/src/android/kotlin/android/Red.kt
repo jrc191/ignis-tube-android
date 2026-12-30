@@ -30,6 +30,8 @@ class Uri private constructor(private val texto: String) {
 
 class Network
 class NetworkCapabilities {
+    /** No se sabe. */
+    val linkDownstreamBandwidthKbps: Int get() = 0
     fun hasCapability(c: Int) = true
     companion object { const val NET_CAPABILITY_INTERNET = 12; const val NET_CAPABILITY_NOT_METERED = 11 }
 }

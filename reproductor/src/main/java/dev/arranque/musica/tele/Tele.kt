@@ -197,11 +197,13 @@ object Tele : FuenteRemota {
         }
     }
 
-    override suspend fun despuesDeSincronizar(listas: ListasRepositorio, transiciones: TransicionesRepositorio) {
+    override suspend fun despuesDeSincronizar(listas: ListasRepositorio, transiciones: TransicionesRepositorio, versiones: dev.arranque.musica.domain.VersionesRepositorio) {
         val c = cliente() ?: return
         try {
             withContext(Dispatchers.IO) {
                 for (t in c.transiciones()) t.aDominio()?.let { transiciones.guardar(t.de, t.a, it) }
+                // Null en un móvil con una versión anterior: se deja lo que haya.
+                c.versiones()?.let { l -> seguirVersiones(l.associate { it.enLinea to it.cancion }, versiones) }
                 // Las listas son las mismas en todos los aparatos; con un móvil sin actualizar, se copian las suyas.
                 val e = _emparejado.value ?: return@withContext
                 if (sincronia?.con(c, e.id, copiadas()) != true) copiarListas(c, listas)
@@ -220,6 +222,16 @@ object Tele : FuenteRemota {
 
     /** En el PC: se pone a copiar lo que falte en cada uno, si está activado (y si no, lo para). */
     fun copiarMusica() { cliente()?.let { dev.arranque.musica.presentation.ContenedorMusica.existente()?.copia?.empezar(it) } }
+
+    /** Lo corregido en el móvil, salvo lo que se haya cambiado aquí (en el PC también se puede elegir la versión que suena). */
+    private suspend fun seguirVersiones(delMovil: Map<String, String?>, versiones: dev.arranque.musica.domain.VersionesRepositorio) {
+        if (activa) { versiones.sustituirElegidas(delMovil); return }   // en la tele no se elige
+        val json = kotlinx.serialization.json.Json
+        val forma = kotlinx.serialization.builtins.ListSerializer(dev.arranque.musica.red.VersionRed.serializer())
+        val antes = prefs.getString("versiones", null)?.let { t -> runCatching { json.decodeFromString(forma, t) }.getOrNull() }.orEmpty().associate { it.enLinea to it.cancion }
+        versiones.sustituirElegidas(dev.arranque.musica.domain.VersionesLocales.juntarElegidas(versiones.elegidas.first(), antes, delMovil))
+        if (delMovil != antes) prefs.edit().putString("versiones", json.encodeToString(forma, delMovil.map { (y, c) -> dev.arranque.musica.red.VersionRed(y, c) })).apply()
+    }
 
     /**
      * Las listas del móvil, copiadas en la tele (cada una enlazada con la suya por su id del móvil). Solo se reescriben

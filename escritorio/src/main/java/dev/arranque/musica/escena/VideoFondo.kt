@@ -4,24 +4,31 @@ import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.LifecycleEventObserver
+import dev.arranque.musica.domain.CalidadVideo
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.Franjas
 import dev.arranque.musica.domain.SincroniaVideo
@@ -30,6 +37,7 @@ import dev.arranque.musica.domain.VideoEnDisco
 import dev.arranque.musica.enlinea.YouTubeMusic
 import dev.arranque.musica.escritorio.motor.PantallaMpv
 import dev.arranque.musica.tube.AjustesTube
+import dev.arranque.musica.tube.RedDelMovil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -49,14 +57,20 @@ private val franjasVistas = java.util.concurrent.ConcurrentHashMap<String, Franj
 
 /** El videoclip de la canción detrás del reproductor, como en el móvil; aquí lo decodifica mpv y lo pinta Compose. */
 @Composable
-fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, velocidad: Float, posicion: () -> Long, modifier: Modifier = Modifier, franjas: Franjas = Franjas.NINGUNA, alVerse: (Boolean) -> Unit = {}) {
+fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, velocidad: Float, posicion: () -> Long, modifier: Modifier = Modifier, franjas: Franjas = Franjas.NINGUNA, entero: Boolean = false, alVerse: (Boolean) -> Unit = {}) {
     val ctx = LocalContext.current
-    val clip = remember(v) { VideoAlCompas(ctx, v) }
+    // Otra resolución es otra descarga: al cambiarla en Ajustes, o si en automático el PC no puede con ella, se empieza de nuevo.
+    val calidad = AjustesTube.calidadVideo
+    val tope = if (calidad == CalidadVideo.AUTOMATICA) AjustesTube.topeVideo else CalidadVideo.MAXIMA
+    val clip = remember(v, calidad, tope) {
+        val altura = calidad.altura(RedDelMovil.actual(), RedDelMovil.kbps(), CalidadVideo.MAXIMA, tope)
+        VideoAlCompas(ctx, v, altura) { if (calidad == CalidadVideo.AUTOMATICA) CalidadVideo.menor(altura)?.let { AjustesTube.topeVideo = it } }
+    }
     val avisar by rememberUpdatedState(alVerse)
     val seVe by clip.seVe.collectAsState()
     LaunchedEffect(seVe) { avisar(seVe) }
-    DisposableEffect(v) { onDispose { avisar(false); clip.close() } }
-    LaunchedEffect(v) { clip.descargar(c.titulo) }
+    DisposableEffect(clip) { onDispose { avisar(false); clip.close() } }
+    LaunchedEffect(clip) { clip.descargar(c.titulo) }
     // Con la ventana minimizada no se decodifica nada.
     var delante by remember { mutableStateOf(true) }
     val ciclo = LocalLifecycleOwner.current.lifecycle
@@ -73,7 +87,18 @@ fun VideoFondo(v: String, c: Cancion, reproduciendo: Boolean, duracionMs: Long, 
     val medidas by clip.franjas.collectAsState()
     LaunchedEffect(medidas) { medidas?.let { franjasVistas[v] = it } }
     val alfa by animateFloatAsState(if (seVe) 1f else 0f, tween(if (seVe) 500 else 150), label = "video-fondo")
-    Fotograma(clip.imagen, modifier.graphicsLayer { alpha = alfa }, medidas ?: franjasVistas[v] ?: franjas, clip.fondo)
+    val bordes = medidas ?: franjasVistas[v] ?: franjas
+    if (!entero) { Fotograma(clip.imagen, modifier.graphicsLayer { alpha = alfa }, bordes, clip.fondo); return }
+    val imagen by clip.imagen.collectAsState()
+    // La proporción de la imagen de verdad, sin las franjas negras que traiga grabadas.
+    val util = imagen?.let { it.width * (1f - 2 * bordes.ancho) / (it.height * (1f - 2 * bordes.alto)) }
+    var ultima by remember(clip) { mutableStateOf(16f / 9) }
+    SideEffect { if (util != null) ultima = util }
+    var sitio by remember { mutableStateOf(IntSize.Zero) }
+    Box(modifier.fillMaxSize().onSizeChanged { sitio = it }.clipToBounds().graphicsLayer { alpha = alfa }, contentAlignment = Alignment.Center) {
+        DetrasDelVideo(c)
+        Fotograma(clip.imagen, Modifier.aspectRatio(util ?: ultima).fundirBordes { sitio }, bordes)
+    }
 }
 
 /** Lo que se ve de un vídeo en su sitio, sin las franjas negras que traiga grabadas; con `fondo`, sin recortarlo de más ([encajar]). */
@@ -89,7 +114,7 @@ internal fun Fotograma(imagen: StateFlow<ImageBitmap?>, modifier: Modifier, fran
  * El videoclip `v` sin sonido y al compás de la canción: se descarga según se ve y, comparando los dos audios ([EncajeVideo]), se
  * sabe qué escena toca. Mientras se calcula, o donde no encaja, no se ve; sin «Solo si va al compás» va en bucle por su cuenta.
  */
-internal class VideoAlCompas(contexto: Context, private val v: String) : Closeable {
+internal class VideoAlCompas(contexto: Context, private val v: String, private val altura: Int = CalidadVideo.BASE, private val alNoPoder: () -> Unit = {}) : Closeable {
     private val app = contexto.applicationContext
     private val video = VideoEnDisco(File.createTempFile("videoclip", null, app.cacheDir))
     private val visto = AtomicLong()
@@ -142,9 +167,9 @@ internal class VideoAlCompas(contexto: Context, private val v: String) : Closeab
                     m.poner("speed", "1")
                     enSitio = true; corre = true
                 } else enSitio = false
-                // Un PC que no llega a mover el vídeo a esta calidad: los siguientes se piden más pequeños.
+                // Un PC (o una red) que no llega a mover el vídeo a esta resolución: se baja un escalón.
                 if (!corre || enSitio || !sonando()) intentando = 0L else if (intentando == 0L) intentando = System.currentTimeMillis()
-                else if (System.currentTimeMillis() - intentando > 15_000) YouTubeMusic.alturaVideo = 480
+                else if (System.currentTimeMillis() - intentando > 15_000) { intentando = 0L; alNoPoder() }
                 pantalla.mostrar = enSitio
                 _seVe.value = enSitio && imagen.value != null
                 visto.set((toca ?: aqui).coerceAtLeast(0))
@@ -161,7 +186,7 @@ internal class VideoAlCompas(contexto: Context, private val v: String) : Closeab
             withContext(Dispatchers.IO) {
                 val viejo = System.currentTimeMillis() - 3_600_000
                 app.cacheDir.listFiles { f -> f.name.startsWith("videoclip") && f.lastModified() < viejo }?.forEach { it.delete() }
-                YouTubeMusic.descargarVideo(v, video, visto::get)
+                YouTubeMusic.descargarVideo(v, video, altura, visto::get)
             }
             video.terminar(entero = true)
         } catch (e: CancellationException) { throw e } catch (e: Exception) {

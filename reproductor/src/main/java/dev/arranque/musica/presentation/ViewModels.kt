@@ -102,6 +102,7 @@ class ContenedorMusica private constructor(private val contexto: Context) {
     val estadisticas: EstadisticasRepositorio = repo
     val analisis: dev.arranque.musica.domain.AnalisisRepositorio = repo
     val transiciones: dev.arranque.musica.domain.TransicionesRepositorio = repo
+    val versiones: dev.arranque.musica.domain.VersionesRepositorio = repo
     val ordenarParaMezclar = dev.arranque.musica.domain.OrdenarParaMezclar(motor, analisis)
     /** Una tanda de análisis ahora (si la batería no está baja), tras añadir canciones. */
     fun analizarNuevas() = dev.arranque.musica.trabajo.AnalisisBiblioteca.analizarNuevas(contexto)
@@ -156,7 +157,11 @@ class ContenedorMusica private constructor(private val contexto: Context) {
         motor.transiciones = repo
         motor.letras = ::letraLista
         // Lo que suena (cola, mini reproductor, notificación) refleja siempre las etiquetas actuales de la biblioteca.
-        ambito.launch { biblioteca.canciones.collect { dev.arranque.musica.tube.Aparatos.biblioteca = it.associateBy(Cancion::id) + repo.gemelas(); motor.actualizarCanciones(it) } }
+        // Tras poner la cola guardada, para que también ella se ponga al día.
+        motor.conLaCola { ambito.launch { biblioteca.canciones.collect { dev.arranque.musica.tube.Aparatos.biblioteca = it.associateBy(Cancion::id) + repo.gemelas(); motor.actualizarCanciones(it) } } }
+        // Ignis Tube: de las canciones de YouTube que ya están en la biblioteca suena tu archivo.
+        ambito.launch { dev.arranque.musica.tube.CopiasLocales.seguir(biblioteca.canciones) }
+        ambito.launch { dev.arranque.musica.tube.CopiasLocales.seguirElegidas(versiones.elegidas) }
         // Ignis Tube: las de YouTube que suenan se guardan (sin salir en la biblioteca) para que cuenten en las
         // estadísticas: más escuchados, recientes y las radios de Inicio.
         ambito.launch {
@@ -211,13 +216,34 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     val ignorarCortas: StateFlow<Boolean> = c.biblioteca.ignorarCortas
     val ultimoEscaneo: StateFlow<Long> = c.biblioteca.ultimoEscaneo
     val resumen: StateFlow<ResumenEscucha> = c.estadisticas.resumen.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ResumenEscucha())
-    /** Mixes locales; salen igual durante todo el día. */
-    val mixes: StateFlow<List<Mix>> = combine(canciones, c.estadisticas.escuchas, c.biblioteca.favoritos) { lista, esc, favs ->
-        val dia = java.time.LocalDate.now().toEpochDay()
-        val base = GeneradorMixes.generar(lista, dia)
-        // «Tu mix» primero, luego las listas que se arman con lo que escuchas, luego los mixes por artista y género.
-        val autos = dev.arranque.musica.domain.ListasAutomaticas.generar(lista, esc, favs, java.time.LocalTime.now().hour, System.currentTimeMillis(), dia)
-        base.take(1) + autos + base.drop(1)
+
+    /** Historial por días compartido por los mixes, el recap y las estadísticas ampliadas. */
+    private val historial = c.estadisticas.historial.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
+    // Con las de YouTube Music, que no son de la biblioteca: sin ellas, lo escuchado de YouTube no salía.
+    private val porId = c.estadisticas.escuchables.map { l -> l.associateBy { it.id } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
+
+    private val gustos = combine(historial, porId, c.biblioteca.favoritos, dev.arranque.musica.tube.ArtistasSeguidos.lista) { filas, ids, favs, seguidos ->
+        dev.arranque.musica.domain.GustosMusicales.calcular(filas, ids, favs, seguidos, java.time.LocalDate.now().toEpochDay())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
+    /** Los artistas que más escuchas últimamente (y los que sigues), para pedir a YouTube la música de los mixes; null hasta saberlo. */
+    val artistasDeMixes: StateFlow<List<String>?> = gustos.map { it.topArtistas.take(dev.arranque.musica.tube.MixesEnLinea.MAX_ENTORNO) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val deYouTube = porId.map { ids -> ids.values.filter { it.origen == dev.arranque.musica.domain.Origen.YOUTUBE } }.distinctUntilChanged()
+    private val automaticos = combine(canciones, deYouTube, c.estadisticas.escuchas, c.biblioteca.favoritos) { lista, yt, esc, favs ->
+        dev.arranque.musica.domain.ListasAutomaticas.generar(
+            lista, esc, favs, java.time.LocalTime.now().hour, System.currentTimeMillis(), java.time.LocalDate.now().toEpochDay(), yt,
+        )
+    }
+    private val generados = combine(canciones, deYouTube, gustos, dev.arranque.musica.tube.MixesEnLinea.catalogo) { lista, yt, g, catalogo ->
+        GeneradorMixes.generar(lista + yt, java.time.LocalDate.now().toEpochDay(), g, c.analisis.todosGuardados(), catalogo)
+    }
+    /** Los mixes de Inicio, según lo que más escuchas; salen igual durante todo el día. */
+    val mixes: StateFlow<List<Mix>> = combine(generados, automaticos) { base, autos ->
+        // «Tu mix» y los de tus artistas primero, luego las listas que se arman con lo que escuchas y los demás.
+        val (delante, detras) = base.partition { it.clave == "todo" || it.clave.startsWith("artista:") }
+        delante + autos + detras
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     /** Solo las listas automáticas (favoritas, más escuchadas…), para mostrarlas en Listas. */
     val automaticas: StateFlow<List<Mix>> = mixes.map { l -> l.filter { it.clave.startsWith("auto:") } }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -234,11 +260,6 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     @OptIn(ExperimentalCoroutinesApi::class)
     val resumenPeriodo: StateFlow<ResumenEscucha> = periodo.flatMapLatest { c.estadisticas.resumenDe(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ResumenEscucha())
-
-    /** Historial por días compartido por el recap y las estadísticas ampliadas; solo se lee con esas pantallas abiertas. */
-    private val historial = c.estadisticas.historial.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
-    // Con las de YouTube Music, que no son de la biblioteca: sin ellas, lo escuchado de YouTube no salía.
-    private val porId = c.estadisticas.escuchables.map { l -> l.associateBy { it.id } }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     /** Estadísticas ampliadas (géneros, horas, meses…) del periodo elegido en Estadísticas. */
     val recapPeriodo: StateFlow<dev.arranque.musica.domain.Recap?> = combine(historial, porId, periodo) { f, ids, p ->
@@ -654,15 +675,70 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     var origenElegido by mutableStateOf<OrigenElegido?>(null)
         private set
 
-    fun reproducir(lista: List<Cancion>, indice: Int, origen: OrigenCola? = null) {
-        origenElegido = origen?.let { OrigenElegido(it, lista) }
-        desfaseMs.value = 0; c.reproducir(lista, indice)
+    /** El de la cola que se puede recuperar. */
+    private var origenAnterior: OrigenElegido? = null
+    /** La cola que se puede recuperar tras poner otra o limpiarla. */
+    val colaAnterior = c.reproductor.colaAnterior
+    private val _avisosCola = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+    /** Se perdió de vista una cola que se puede recuperar: se avisa con «Deshacer». */
+    val avisosCola: kotlinx.coroutines.flow.SharedFlow<String> = _avisosCola
+
+    /** Hace algo que cambia la cola; si deja una que recuperar, apunta de dónde salía y avisa si se había preparado a mano. */
+    private inline fun cambiandoCola(aviso: String, siempre: Boolean = false, hacer: () -> Unit) {
+        val antes = colaAnterior.value
+        val origen = origenElegido
+        esperaCola?.cancel()
+        hacer()
+        // En el móvil ya ha cambiado; el motor del PC lo hace en su hilo, un momento después.
+        esperaCola = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            val ahora = kotlinx.coroutines.withTimeoutOrNull(1_500) { colaAnterior.first { it !== antes } } ?: return@launch
+            origenAnterior = origen
+            if (siempre || ahora.tocada) _avisosCola.tryEmit(aviso)
+        }
     }
+    private var esperaCola: kotlinx.coroutines.Job? = null
+
+    fun recuperarCola() {
+        val vuelve = colaAnterior.value ?: return
+        if (vuelve.canciones[vuelve.indice].id != estado.value.actual?.id) desfaseMs.value = 0
+        esperaCola?.cancel()
+        c.reproductor.recuperarCola()
+        origenElegido = origenAnterior.also { origenAnterior = origenElegido }
+    }
+
+    fun reproducir(pedidas: List<Cancion>, pulsada: Int, origen: OrigenCola? = null) =
+        cambiandoCola("Cola sustituida") { poner(pedidas, pulsada, origen) }
+
+    private fun poner(pedidas: List<Cancion>, pulsada: Int, origen: OrigenCola? = null) {
+        // Con tus copias ya puestas: así también valen para «Reproduciendo desde…» y para lo que se manda a la tele.
+        val (lista, indice) = conCopias(pedidas, pulsada)
+        origenElegido = origen?.let { OrigenElegido(it, lista) }
+        // Van las pedidas: el motor de donde suene (este u otro aparato) pone sus copias y recuerda cuáles eran de YouTube.
+        desfaseMs.value = 0; c.reproducir(pedidas, pulsada)
+    }
+    private fun conCopias(lista: List<Cancion>, indice: Int) =
+        dev.arranque.musica.domain.VersionesLocales.cambiar(lista, indice, dev.arranque.musica.player.FuentesEnLinea::preferirLocal)
+
+    /** La de YouTube Music de la que se puede elegir versión: ella misma, o la que se pidió si suena tu archivo en su lugar. */
+    fun enLineaDe(c: Cancion): Cancion? = if (c.origen == dev.arranque.musica.domain.Origen.YOUTUBE) c else this.c.reproductor.enLineaDe(c.id)
+
+    /** Corrige a mano qué suena al pedir `enLinea`, también en la cola de ahora. */
+    fun elegirVersion(enLinea: Cancion, eleccion: EleccionVersion) {
+        val copias = dev.arranque.musica.tube.CopiasLocales
+        val antes = copias.indice.elegidas
+        val id = (eleccion as? EleccionVersion.Archivo)?.cancion?.id
+        copias.poner(if (eleccion == EleccionVersion.Automatica) antes - enLinea.id else antes + (enLinea.id to id))
+        // Elegido a propósito: se vuelve a probar aunque antes no se pudiera abrir.
+        if (id != null) dev.arranque.musica.player.FuentesEnLinea.fallidas -= id
+        c.reproductor.cambiarVersion(enLinea.id)
+        viewModelScope.launch { if (eleccion == EleccionVersion.Automatica) c.versiones.olvidarEleccion(enLinea.id) else c.versiones.elegir(enLinea.id, id) }
+    }
+
     fun alCola(cancion: Cancion, tras: Boolean) = c.reproductor.anadirALaCola(cancion, tras)
     fun quitarDeCola(i: Int) = c.reproductor.quitarDeCola(i)
     fun insertarEnCola(i: Int, cancion: Cancion) = c.reproductor.insertarEnCola(i, cancion)
     fun moverEnCola(desde: Int, hasta: Int) = c.reproductor.moverEnCola(desde, hasta)
-    fun limpiarCola() = c.reproductor.limpiarCola()
+    fun limpiarCola() = cambiandoCola("Cola vaciada", siempre = true) { c.reproductor.limpiarCola() }
 
     // ---------- Varias colas ----------
 
@@ -670,7 +746,8 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
     private fun guardarColaActual() {
         if (c.reproductor.otro != null) return   // lo que se ve es la cola de otro aparato
         val e = estado.value
-        Colas.cambiar(Colas.estado.guardarActual(e.cola.map { it.id }, e.indice, e.posicionMs))
+        // Con la app recién abierta el reproductor está vacío: no se borra lo que tenía guardado.
+        if (e.cola.isNotEmpty()) Colas.cambiar(Colas.estado.guardarActual(e.cola, e.indice, e.posicionMs))
     }
 
     /** Guarda la cola que suena y empieza otra con estas canciones. */
@@ -678,7 +755,8 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         if (lista.isEmpty() || !Colas.estado.caben) return
         guardarColaActual()
         Colas.cambiar(Colas.estado.nueva())
-        reproducir(lista, indice)
+        poner(lista, indice)
+        c.reproductor.olvidarColaAnterior()   // la de antes está guardada como otra cola
     }
 
     /** Cola nueva que empieza con la canción que suena, sin cortarla: a partir de ahí se le añade lo que se quiera. */
@@ -689,7 +767,8 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         val pos = e.posicionMs
         guardarColaActual()
         Colas.cambiar(Colas.estado.nueva())
-        reproducir(listOf(actual), 0)
+        poner(listOf(actual), 0)
+        c.reproductor.olvidarColaAnterior()
         buscar(pos)
     }
 
@@ -701,10 +780,12 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         val destino = Colas.estado.activar(id)
         Colas.cambiar(destino)
         viewModelScope.launch {
-            val biblioteca = c.biblioteca.canciones.first().associateBy { it.id }
+            // Con las de YouTube Music que ya sonaron: las colas guardadas por versiones anteriores solo tienen su id.
+            val biblioteca = c.estadisticas.escuchables.first().associateBy { it.id }
             val (canciones, i) = dev.arranque.musica.domain.VariasColas.resolver(destino.actual, biblioteca)
-            if (canciones.isEmpty()) { c.reproductor.limpiarCola(); return@launch }
-            reproducir(canciones, i)
+            if (canciones.isEmpty()) { c.reproductor.limpiarCola(); c.reproductor.olvidarColaAnterior(); return@launch }
+            poner(canciones, i)
+            c.reproductor.olvidarColaAnterior()
             if (canciones[i].id == destino.actual.ids.getOrNull(destino.actual.indice)) buscar(destino.actual.posicionMs)
         }
     }
@@ -797,9 +878,9 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
         preparandoMezcla.value = 0 to 0
         viewModelScope.launch {
             try {
-                val orden = c.mezclaDeLista(clave, canciones) { h, t -> preparandoMezcla.value = h to t }
+                val orden = c.mezclaDeLista(clave, conCopias(canciones, 0).first) { h, t -> preparandoMezcla.value = h to t }
                 c.reproductor.aleatorio(false)
-                c.reproductor.reproducir(orden, 0)
+                cambiandoCola("Cola sustituida") { c.reproductor.reproducir(orden, 0) }
                 c.reproductor.fijarMezclaAutomatica(true)
             } catch (_: Exception) {
                 mensajeMezcla.value = "No se pudo preparar la mezcla"

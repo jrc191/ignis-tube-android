@@ -72,6 +72,12 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
                         .put("salida", largo(4)).put("entrada", largo(5)).put("duracion", largo(6)).put("curvas", it.getString(7) ?: JSONObject.NULL)
                 )
             }
+            // Archivos elegidos a mano para canciones de YouTube Music (sin archivo: siempre la de YouTube).
+            val versiones = JSONArray()
+            consulta("SELECT enlinea_id,cancion_id FROM versiones_elegidas") {
+                if (!it.isNull(1)) ref(it.getString(1))
+                versiones.put(JSONObject().put("enlinea", it.getString(0)).put("id", it.getString(1) ?: JSONObject.NULL))
+            }
             val favoritos = JSONArray(); consulta("SELECT cancion_id FROM favoritos") { favoritos.put(it.getString(0)); ref(it.getString(0)) }
             val ocultas = JSONArray(); consulta("SELECT cancion_id FROM ocultas") { ocultas.put(it.getString(0)); ref(it.getString(0)) }
             val etiquetas = JSONArray()
@@ -93,7 +99,7 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
             val raiz = JSONObject().put("app", "IgnisMusica").put("version", 2).put("fecha", System.currentTimeMillis())
                 .put("canciones", refs).put("listas", listas).put("favoritos", favoritos).put("ocultas", ocultas)
                 .put("etiquetas", etiquetas).put("escuchas", escuchas).put("escuchas_dia", dias).put("letras", letras)
-                .put("mezclas_mix", mezclasMix).put("transiciones", transiciones)
+                .put("mezclas_mix", mezclasMix).put("transiciones", transiciones).put("versiones", versiones)
             contexto.contentResolver.openOutputStream(destino, "wt")?.use { it.write(raiz.toString().toByteArray(Charsets.UTF_8)) } ?: return@withContext false
             true
         } catch (_: Exception) {
@@ -186,6 +192,11 @@ class CopiaSeguridad(private val contexto: Context, private val base: BaseMusica
                 }
                 // Si este móvil ya tiene una elegida para esa pareja, se queda la suya.
                 if (db.insertWithOnConflict("transiciones", null, v, SQLiteIgnore) != -1L) nTransiciones++
+            } }
+            raiz.optJSONArray("versiones")?.let { a -> for (i in 0 until a.length()) {
+                val v = a.getJSONObject(i)
+                val id = if (v.isNull("id")) null else mapear(v.getString("id")) ?: continue
+                db.insertWithOnConflict("versiones_elegidas", null, ContentValues().apply { put("enlinea_id", v.getString("enlinea")); put("cancion_id", id) }, SQLiteIgnore)
             } }
             raiz.optJSONArray("favoritos")?.let { a -> for (i in 0 until a.length()) mapear(a.getString(i))?.let { m ->
                 if (db.insertWithOnConflict("favoritos", null, ContentValues().apply { put("cancion_id", m); put("fecha", System.currentTimeMillis()) }, SQLiteIgnore) != -1L) nFav++

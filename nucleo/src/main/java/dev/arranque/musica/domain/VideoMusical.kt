@@ -77,10 +77,51 @@ interface VideosEnLinea {
     /** El id del videoclip de la canción en el catálogo, o null si no tiene. */
     suspend fun videoMusical(titulo: String, artistas: List<String>): String?
     /**
-     * Descarga el vídeo (sin sonido) de `videoId` en `destino`, según se va viendo: `posicion` dice por dónde va. Acaba
-     * cuando está entero; si el catálogo lo corta antes, lanza una excepción y lo guardado sigue valiendo.
+     * Descarga el vídeo (sin sonido) de `videoId` en `destino`, según se va viendo: `posicion` dice por dónde va. Como mucho
+     * de `altura` puntos ([CalidadVideo]); si no lo hay tan grande, el mayor que haya. Acaba cuando está entero; si el catálogo lo corta antes, lanza una excepción y lo guardado sigue valiendo.
      */
-    suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, posicion: () -> Long)
+    suspend fun descargarVideo(videoId: String, destino: VideoEnDisco, altura: Int, posicion: () -> Long)
     /** Descarga entero el audio de `videoId` para compararlo, no para oírlo: en la calidad más baja o, con `alta`, en la normal. */
     suspend fun descargarAudio(videoId: String, destino: java.io.File, alta: Boolean = false)
+}
+
+/**
+ * A qué resolución se pide el videoclip. En automático la decide [altura] según la pantalla y la red, y baja un escalón si
+ * el móvil o la conexión no pueden con ella.
+ */
+enum class CalidadVideo(val etiqueta: String, val puntos: Int?) {
+    AUTOMATICA("Automática", null), P480("480p", 480), P720("720p", 720), P1080("1080p", 1080);
+
+    /**
+     * La altura que se pide. `ladoCorto`: puntos del lado corto de la pantalla (un vídeo apaisado a pantalla completa no
+     * enseña más). `kbps`: la velocidad que calcula el sistema (0 = no se sabe). `tope`: lo más con lo que ha podido el móvil.
+     */
+    fun altura(red: EstadoRed, kbps: Int, ladoCorto: Int, tope: Int = MAXIMA): Int = puntos ?: when {
+        // Con datos móviles, lo justo: 1080p gasta varias veces más.
+        red.dePago || kbps in 1 until KBPS_720 -> BASE
+        ladoCorto < PANTALLA_1080 || kbps in 1 until KBPS_1080 -> 720
+        else -> MAXIMA
+    }.coerceAtMost(tope)
+
+    companion object {
+        const val BASE = 480
+        const val MAXIMA = 1080
+        /** Con margen: el sistema da la pantalla en dp y al pasarla a puntos se pierde alguno (1079 en vez de 1080). */
+        private const val PANTALLA_1080 = 1000
+        private const val KBPS_720 = 6_000
+        private const val KBPS_1080 = 12_000
+
+        /** El escalón siguiente hacia abajo, o null si ya es el último. */
+        fun menor(altura: Int): Int? = entries.mapNotNull { it.puntos }.filter { it < altura }.maxOrNull()
+
+        /** Lo que se espera a la parte que toca antes de pensar en bajar de resolución. */
+        private const val ESPERA_MS = 10_000L
+
+        /**
+         * Si la descarga no da para esta resolución: lleva `esperaMs` esperando a la parte que toca y, al ritmo con que han
+         * llegado `llegadoMs` de vídeo, para los `faltanMs` que quedan hasta ella aún hay para rato.
+         */
+        fun noLlega(esperaMs: Long, llegadoMs: Long, faltanMs: Long): Boolean =
+            esperaMs >= ESPERA_MS && (llegadoMs <= 0 || faltanMs.toDouble() * esperaMs / llegadoMs > ESPERA_MS)
+    }
 }

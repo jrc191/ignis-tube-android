@@ -51,8 +51,9 @@ class ReceptorControlWidget : BroadcastReceiver() {
     override fun onReceive(contexto: Context, intent: Intent) {
         val motor = MotorMusica.existente()
         if (motor == null || motor.estado.value.cola.isEmpty()) {
-            // Nada cargado (la app se había cerrado): se abre la app para elegir qué sonar.
-            try { contexto.startActivity(abrirApp(contexto).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+            // La app se había cerrado: se sigue la cola guardada. Si no la hay, se abre la app para elegir qué sonar.
+            if (intent.action in SIGUEN && MotorMusica.hayColaGuardada(contexto)) seguir(contexto, intent.action)
+            else try { contexto.startActivity(abrirApp(contexto).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
             return
         }
         val e = motor.estado.value
@@ -72,7 +73,21 @@ class ReceptorControlWidget : BroadcastReceiver() {
         }
     }
 
+    private fun seguir(contexto: Context, accion: String?) {
+        val fin = goAsync()   // el proceso no se cierra hasta que la cola esté puesta
+        dev.arranque.musica.presentation.Ajustes.iniciar(contexto)
+        // Con el contenedor: sin él no se contarían las escuchas ni habría transiciones.
+        dev.arranque.musica.presentation.ContenedorMusica.obtener(contexto)
+        val motor = MotorMusica.obtener(contexto)
+        motor.conLaCola {
+            if (accion == ACCION_ANTERIOR) motor.anterior() else if (accion == ACCION_SIGUIENTE) motor.siguiente()
+            if (!motor.estado.value.reproduciendo) motor.alternar()
+            fin.finish()
+        }
+    }
+
     companion object {
+        private val SIGUEN get() = setOf(ACCION_ALTERNAR, ACCION_ANTERIOR, ACCION_SIGUIENTE)
         const val ACCION_ALTERNAR = "dev.arranque.musica.widget.ALTERNAR"
         const val ACCION_ANTERIOR = "dev.arranque.musica.widget.ANTERIOR"
         const val ACCION_SIGUIENTE = "dev.arranque.musica.widget.SIGUIENTE"

@@ -95,6 +95,11 @@ object Ajustes {
         letraSobreVideoOtros = prefs.getBoolean("letra_sobre_video_otros", true)
         videoDeFondoEscena = prefs.getBoolean("video_de_fondo_escena", true)
         videoDeFondoOtros = prefs.getBoolean("video_de_fondo", false)
+        pieTarjeta = dev.arranque.musica.compartir.PieTarjeta(
+            dev.arranque.musica.compartir.MarcaTarjeta.entries.firstOrNull { it.name == prefs.getString("tarjeta_marca", null) } ?: dev.arranque.musica.compartir.MarcaTarjeta.COMPLETA,
+            prefs.getBoolean("tarjeta_rotulo", true), prefs.getBoolean("tarjeta_letra", true),
+        )
+        videoEntero = prefs.getBoolean("video_entero", false)
         controlesTransparentes = prefs.getBoolean("controles_transparentes", false)
         letraAlineacion = AlineacionLetra.entries.firstOrNull { it.name == prefs.getString("letra_alineacion", null) } ?: AlineacionLetra.ESTILO
         pistasMover = prefs.getInt("pistas_mover", 0)
@@ -103,6 +108,7 @@ object Ajustes {
             ?.let { sitios[k] = androidx.compose.ui.geometry.Offset(it[0], it[1]) }
         letraNetease = prefs.getBoolean("letra_netease", true)
         botonAuriculares = prefs.getBoolean("boton_auriculares", true)
+        seguirCerrada = prefs.getBoolean("seguir_cerrada", true)
         avisarVersiones = prefs.getBoolean("avisar_versiones", contexto.packageName.startsWith("dev.arranque.tube.pc"))   // en el PC no hay tienda que las traiga
         versionOmitida = prefs.getString("version_omitida", null)
         ultimaComprobacionVersiones = prefs.getLong("ultima_comprobacion_versiones", 0L)
@@ -213,6 +219,15 @@ object Ajustes {
     val videoDeFondo: Boolean get() = if (esEscena) videoDeFondoEscena else videoDeFondoOtros
     private var videoDeFondoEscena by mutableStateOf(true)
     private var videoDeFondoOtros by mutableStateOf(false)
+    /** En horizontal con el vídeo de fondo: entero, con la portada desenfocada a los lados, o recortado para llenar la pantalla. */
+    var videoEntero by mutableStateOf(false); private set
+    fun fijarVideoEntero(v: Boolean) { videoEntero = v; prefs.edit().putBoolean("video_entero", v).apply() }
+    /** Qué lleva abajo la tarjeta de compartir: el logo, el nombre de la app, el texto «Vídeo musical» y la letra. */
+    var pieTarjeta by mutableStateOf(dev.arranque.musica.compartir.PieTarjeta()); private set
+    fun fijarPieTarjeta(v: dev.arranque.musica.compartir.PieTarjeta) {
+        pieTarjeta = v
+        prefs.edit().putString("tarjeta_marca", v.marca.name).putBoolean("tarjeta_rotulo", v.rotulo).putBoolean("tarjeta_letra", v.letra).apply()
+    }
     fun fijarVideoDeFondo(v: Boolean) {
         if (esEscena) videoDeFondoEscena = v else videoDeFondoOtros = v
         prefs.edit().putBoolean(if (esEscena) "video_de_fondo_escena" else "video_de_fondo", v).apply()
@@ -222,6 +237,9 @@ object Ajustes {
     /** Si LRCLIB no tiene la letra sincronizada, se prueba también en NetEase Cloud Music (solo título, artista y duración). */
     var letraNetease by mutableStateOf(true); private set
 
+    /** «Reproducir» desde los auriculares o el coche sigue la música aunque la app esté cerrada. */
+    var seguirCerrada by mutableStateOf(true); private set
+    fun fijarSeguirCerrada(v: Boolean) { seguirCerrada = v; prefs.edit().putBoolean("seguir_cerrada", v).apply() }
     /** El botón de los auriculares cuenta pulsaciones (1, 2 o 3) y hace lo elegido para cada una. */
     var botonAuriculares by mutableStateOf(true); private set
     fun fijarBotonAuriculares(v: Boolean) { botonAuriculares = v; prefs.edit().putBoolean("boton_auriculares", v).apply() }

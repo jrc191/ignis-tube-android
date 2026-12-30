@@ -40,7 +40,7 @@ import java.io.IOException
 object VideoTarjeta {
     private const val MINIMO_MS = 3_000L
 
-    suspend fun crear(ctx: Context, descarga: DescargaTarjeta, inicioMs: Long, marco: Bitmap, alAvanzar: (Float) -> Unit): File {
+    internal suspend fun crear(ctx: Context, descarga: DescargaTarjeta, inicioMs: Long, marco: Bitmap, letra: (Long, Long) -> CapaLetra?, alAvanzar: (Float) -> Unit): File {
         val dir = File(ctx.cacheDir, "compartir").apply { mkdirs() }
         dir.listFiles { f -> f.name.startsWith("cancion-") }?.forEach { it.delete() }
         val salida = File(dir, "cancion-${System.currentTimeMillis()}.mp4")
@@ -53,23 +53,26 @@ object VideoTarjeta {
         if (fin - inicio < MINIMO_MS) throw IOException("YouTube no ha dado el vídeo")
         var bien = false
         try {
-            withContext(Dispatchers.IO) { montar(dir, descarga.bruto, inicio, fin, marco, salida) { alAvanzar(0.5f + it * 0.5f) } }
+            withContext(Dispatchers.IO) { montar(dir, descarga.bruto, inicio, fin, marco, letra(inicio, fin), salida) { alAvanzar(0.5f + it * 0.5f) } }
             bien = true
             return salida
         } finally { if (!bien) salida.delete() }
     }
 
-    internal suspend fun montar(dir: File, bruto: File, inicio: Long, fin: Long, marco: Bitmap, salida: File, alAvanzar: (Float) -> Unit) {
+    internal suspend fun montar(dir: File, bruto: File, inicio: Long, fin: Long, marco: Bitmap, letra: CapaLetra?, salida: File, alAvanzar: (Float) -> Unit) {
         val h = TarjetaCancion.HUECO_VIDEO
         fun par(x: Float) = x.toInt() / 2 * 2
         val w = par(h.width()); val a = par(h.height())
         val png = File(dir, "marco.png").apply { outputStream().use { marco.compress(Bitmap.CompressFormat.PNG, 100, it) } }
         // Va entre comillas simples: dentro, «:» y «'» llevan una barra y la comilla, además, sale y vuelve a entrar.
-        val ruta = png.path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'\\''")
-        val grafo = "scale=$w:$a:force_original_aspect_ratio=increase,crop=$w:$a,pad=${TarjetaCancion.ANCHO}:${TarjetaCancion.ALTO}:${par(h.left)}:${par(h.top)},setsar=1[v];movie='$ruta'[m];[v][m]overlay=0:0,format=yuv420p"
+        fun ruta(f: File) = f.path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'\\''")
+        fun s(ms: Long) = "%.3f".format(java.util.Locale.ROOT, ms / 1000.0)
+        // La letra es otro vídeo, transparente y del ancho de la tarjeta, que se pone encima. mpv cuenta el tiempo desde el principio del videoclip.
+        val deLetra = letra?.let { l -> File(dir, "letra.png").also { l.escribir(it, fin - inicio) } }
+        val encima = if (deLetra == null) "" else "[t];movie=filename='${ruta(deLetra)}':format_name=png_pipe,setpts=(N/${CapaLetra.POR_SEGUNDO}+${s(inicio)})/TB[l];[t][l]overlay=0:${letra.arriba.toInt()}"
+        val grafo = "scale=$w:$a:force_original_aspect_ratio=increase,crop=$w:$a,pad=${TarjetaCancion.ANCHO}:${TarjetaCancion.ALTO}:${par(h.left)}:${par(h.top)},setsar=1[v];movie='${ruta(png)}'[m];[v][m]overlay=0:0$encima,format=yuv420p"
         val filtro = "lavfi=graph=%${grafo.toByteArray().size}%$grafo"
         val acabado = CompletableDeferred<String?>()
-        fun s(ms: Long) = "%.3f".format(java.util.Locale.ROOT, ms / 1000.0)
         Mpv(
             mapOf("o" to salida.path, "of" to "mp4", "ovc" to "libx264", "ovcopts" to "crf=20,preset=veryfast", "aid" to "no", "sid" to "no", "vf" to filtro, "start" to s(inicio), "end" to s(fin), "config" to "no", "terminal" to "no", "idle" to "yes", "ytdl" to "no"),
         ) { if (it is EventoMpv.Fin) acabado.complete(it.error) }.use { m ->
@@ -77,13 +80,14 @@ object VideoTarjeta {
             while (!acabado.isCompleted) { m.ms("time-pos")?.let { alAvanzar(((it - inicio) / (fin - inicio).toFloat()).coerceIn(0f, 1f)) }; delay(150) }
             acabado.await()?.let { throw IOException(it) }
         }
+        deLetra?.delete()
         if (salida.length() < 10_000) throw IOException("no se pudo montar")
     }
 }
 
 /** El trozo elegido, en bucle y dentro del hueco de la tarjeta, sin esperar a que esté montado. */
 @Composable
-internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Modifier, alDurar: (Long) -> Unit) {
+internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Modifier, alIr: (Long) -> Unit, alDurar: (Long) -> Unit) {
     val pantalla = remember(descarga) { PantallaMpv(descarga.video) }
     DisposableEffect(pantalla) { onDispose { pantalla.close() } }
     val inicio by rememberUpdatedState(inicioMs)
@@ -104,6 +108,8 @@ internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Mod
             delay(120)
         }
     }
+    val ir by rememberUpdatedState(alIr)
+    LaunchedEffect(pantalla) { while (true) { androidx.compose.runtime.withFrameMillis { pantalla.mpv.ms("time-pos")?.let { ir(it - inicio) } }; delay(15) } }
     val alfa by animateFloatAsState(if (listo) 1f else 0f, label = "trozo")
     Box(modifier, contentAlignment = Alignment.Center) {
         Fotograma(pantalla.imagen, Modifier.graphicsLayer { alpha = alfa })

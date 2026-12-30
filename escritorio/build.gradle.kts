@@ -20,12 +20,12 @@ java {
 // del móvil) o se hace de otra forma: eso está en src/main con el mismo nombre.
 val compartido = tasks.register<Sync>("compartido") {
     from("../enlinea/src/main/java")
-    from("../motor/src/main/java") { include("dev/arranque/musica/data/AudioJson.kt") }
+    from("../motor/src/main/java") { include("dev/arranque/musica/data/AudioJson.kt", "dev/arranque/musica/data/ColaEnDisco.kt") }
     from("../reproductor/src/main/java") {
         val m = "dev/arranque/musica"
         exclude("$m/widget/**", "$m/overlay/**", "$m/player/**")
         exclude("$m/presentation/AppMusica.kt", "$m/presentation/MusicaActivity.kt", "$m/presentation/PreviewRecap.kt")
-        exclude("$m/compartir/Servi*.kt", "$m/compartir/RutasCentro.kt", "$m/compartir/SesionPropia.kt", "$m/compartir/VideoTarjeta.kt", "$m/compartir/EnviarCancion.kt", "$m/compartir/AlmacenCopias.kt")
+        exclude("$m/compartir/Servi*.kt", "$m/compartir/RutasCentro.kt", "$m/compartir/SesionPropia.kt", "$m/compartir/VideoTarjeta.kt", "$m/compartir/CapaLetra.kt", "$m/compartir/EnviarCancion.kt", "$m/compartir/AlmacenCopias.kt")
         exclude("$m/data/DecodificadorAudio.kt", "$m/data/EscanerSaf.kt", "$m/data/EtiquetasAudio.kt", "$m/data/EtiquetasAiff.kt", "$m/data/Id3Anio.kt")
         exclude("$m/escena/VideoFondo.kt", "$m/escena/VideoAlCompas.kt", "$m/intro/SonidoIntro.kt")
         exclude("$m/tele/BuscadorMoviles.kt", "$m/tele/Dictado.kt", "$m/tele/InformeFallo.kt", "$m/tele/MandoTele.kt", "$m/tele/ServidorRelevo.kt")
@@ -55,7 +55,7 @@ val dePrueba = providers.gradleProperty("prueba").isPresent
 
 // Las mismas versiones que :enlinea.
 val innerTubeX = "96a4731632ef132eee52c8bdfd028c2dd62e194a"
-val ktor = "3.6.2"
+val ktor = "3.6.3"
 
 dependencies {
     implementation(project(":nucleo"))

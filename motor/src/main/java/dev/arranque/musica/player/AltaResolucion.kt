@@ -46,7 +46,7 @@ internal fun crearSalida(contexto: Context, proc: ProcesadorAudio): AudioSink {
     val cadena = CadenaIgnis(proc)
     val sink = DefaultAudioSink.Builder(contexto).setAudioProcessorChain(cadena)
         .setAudioOutputProvider(SalidaFlotante(AudioTrackAudioOutputProvider.Builder(contexto).build())).build()
-    return SalidaAltaResolucion(sink, cadena)
+    return SalidaAltaResolucion(sink, cadena, proc.escucha)
 }
 
 /** Bytes por muestra si se puede empaquetar como 16 bits (la trama tiene que ser un número entero de muestras de 16); si no, 0. */
@@ -57,7 +57,20 @@ private fun bytesEmpaquetables(encoding: Int, canales: Int): Int {
 }
 
 @UnstableApi
-internal class SalidaAltaResolucion(sink: AudioSink, private val cadena: CadenaIgnis) : ForwardingAudioSink(sink) {
+internal class SalidaAltaResolucion(sink: AudioSink, private val cadena: CadenaIgnis, private val escucha: EscuchaPcm) : ForwardingAudioSink(sink) {
+    override fun handleBuffer(buffer: java.nio.ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+        escucha.recibir(buffer, presentationTimeUs)
+        return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+    }
+
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long = super.getCurrentPositionUs(sourceEnded).also(escucha::posicion)
+
+    override fun flush() {
+        escucha.vaciar()
+        super.flush()
+        escucha.olvidarPosicion()
+    }
+
     override fun getFormatSupport(format: Format): Int {
         // Con «directo», los decodificadores (el de Android y FFmpeg) entregan coma flotante en lugar de 16 bits.
         if (AltaResolucion.activa && format.sampleMimeType == MimeTypes.AUDIO_RAW && format.pcmEncoding == C.ENCODING_PCM_FLOAT && bytesEmpaquetables(format.pcmEncoding, format.channelCount) > 0) {
@@ -71,6 +84,7 @@ internal class SalidaAltaResolucion(sink: AudioSink, private val cadena: CadenaI
 
     override fun configure(config: AudioSink.AudioSinkConfig) {
         val f = config.format
+        escucha.formato(f)
         val bytes = if (AltaResolucion.activa && f.sampleMimeType == MimeTypes.AUDIO_RAW) bytesEmpaquetables(f.pcmEncoding, f.channelCount) else 0
         if (bytes == 0) { cadena.juntar.siguiente = null; super.configure(config); return }
         cadena.juntar.siguiente = f.pcmEncoding to f.channelCount

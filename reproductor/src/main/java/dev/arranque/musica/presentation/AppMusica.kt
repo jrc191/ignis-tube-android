@@ -41,7 +41,7 @@ private object IntegracionesMovil : IntegracionesMotor {
     private var controlador: ListenableFuture<MediaController>? = null
 
     override fun alNecesitarServicio(contexto: Context) {
-        try { ContextCompat.startForegroundService(contexto, Intent(contexto, ServicioMusica::class.java)) } catch (_: Exception) {}
+        try { ContextCompat.startForegroundService(contexto, Intent(contexto, ServicioMusica::class.java).putExtra(ServicioMusica.EXTRA_ARRANQUE, true)) } catch (_: Exception) {}
         // Un controlador enlazado mantiene el servicio y su notificación mientras la app esté viva (recomendado por Media3).
         if (controlador == null) {
             val token = SessionToken(contexto, ComponentName(contexto, ServicioMusica::class.java))

@@ -21,8 +21,8 @@ interface FuenteRemota {
 
     /** La biblioteca entera si cambió; null si no cambió o el móvil no responde (se conserva la guardada). */
     suspend fun canciones(): List<Cancion>?
-    /** Tras guardar las canciones: listas y transiciones del móvil. */
-    suspend fun despuesDeSincronizar(listas: ListasRepositorio, transiciones: TransicionesRepositorio)
+    /** Tras guardar las canciones: listas, transiciones y versiones elegidas del móvil. */
+    suspend fun despuesDeSincronizar(listas: ListasRepositorio, transiciones: TransicionesRepositorio, versiones: dev.arranque.musica.domain.VersionesRepositorio)
     suspend fun letra(c: Cancion): Letra?
     suspend fun analisis(c: Cancion): AnalisisCancion?
     /** Portada de una de sus canciones (por la uri del audio), o null. Bloquea: desde un hilo de fondo. */

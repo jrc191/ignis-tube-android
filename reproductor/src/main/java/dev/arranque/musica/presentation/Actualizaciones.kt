@@ -3,27 +3,18 @@ package dev.arranque.musica.presentation
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.arranque.musica.tele.Tele
 import dev.arranque.musica.domain.ArchivoPublicado
 import dev.arranque.musica.domain.Publicacion
 import dev.arranque.musica.domain.Versiones
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.net.HttpURLConnection
@@ -31,7 +22,7 @@ import java.net.URL
 
 /**
  * Avisos de nuevas versiones (Ajustes → Novedades, apagado de serie). Solo pide a GitHub la lista pública de versiones
- * publicadas de Ignis Tube: no envía nada del móvil ni de la música. Con la app a la vista sale un diálogo; si no, una
+ * publicadas de Ignis Tube: no envía nada del móvil ni de la música. Con la app a la vista sale un diálogo ([AvisoActualizacion]); si no, una
  * notificación ([dev.arranque.musica.trabajo.AvisoVersiones]).
  *
  * Ignis Tube: las versiones están en un repo público aparte, solo con los APK (el del código es privado y GitHub no
@@ -64,7 +55,7 @@ object Actualizaciones {
 
     private fun dePc(ctx: Context) = ctx.packageName.startsWith("dev.arranque.tube.pc")
 
-    private fun dePrueba(ctx: Context) = ctx.packageName.endsWith(".prueba")
+    internal fun dePrueba(ctx: Context) = ctx.packageName.endsWith(".prueba")
 
     /** Cada compilación de prueba cuenta como una versión; por eso se mira más a menudo. */
     private fun cadaMs(ctx: Context) = if (dePrueba(ctx)) 30L * 60 * 1000 else 6L * 60 * 60 * 1000
@@ -161,61 +152,6 @@ object Actualizaciones {
 }
 
 /**
- * Diálogo con la versión nueva: novedades, tamaño del APK y «Descargar e instalar» (se descarga aquí y se abre el
- * instalador de Android; sin pasar el APK a mano, también en la tele).
- */
-@Composable
-fun AvisoActualizacion() {
-    val p = Actualizaciones.disponible ?: return
-    val ctx = LocalContext.current
-    val ambito = androidx.compose.runtime.rememberCoroutineScope()
-    val apk = Actualizaciones.apk ?: if (Tele.enPc) Versiones.instalador(p) else Versiones.apk(p)
-    val progreso = Instalador.progreso
-    var aviso by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
-    fun abrir(url: String) {
-        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-    }
-    Dialogo(
-        onDismissRequest = { Actualizaciones.cerrar() },
-        title = { Text("Ignis Tube ${p.version ?: p.etiqueta}", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
-                Text(
-                    buildString {
-                        append("Tienes la ${Actualizaciones.versionInstalada(ctx)}")
-                        if (apk != null && apk.bytes > 0) append(if (Tele.enPc) " · " else " · APK de ").append(Versiones.tamano(apk.bytes))
-                        if (p.previa) append(" · versión de prueba")
-                    },
-                    fontSize = 13.sp, color = Paleta.TextoSec,
-                )
-                if (progreso != null) {
-                    LinearProgressIndicator(progress = { progreso }, Modifier.padding(top = 12.dp))
-                    Text(if (Tele.enPc && progreso >= 1f) "Instalando…" else "Descargando… ${(progreso * 100).toInt()} %", Modifier.padding(top = 6.dp), fontSize = 13.sp, color = Paleta.TextoSec)
-                }
-                if (Tele.enPc && apk != null) Text("Ignis Tube se cierra unos segundos y se vuelve a abrir sola, ya actualizada.", Modifier.padding(top = 10.dp), fontSize = 13.sp, color = Paleta.TextoSec)
-                aviso?.let { Text(it, Modifier.padding(top = 10.dp), fontSize = 13.sp, color = Paleta.Primario) }
-                val notas = Versiones.notasLegibles(p.notas)
-                if (notas.isNotEmpty()) Text(notas, Modifier.padding(top = 12.dp), fontSize = 14.sp, color = Paleta.Texto)
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    if (apk == null) { abrir(p.url); Actualizaciones.cerrar() }
-                    else ambito.launch { aviso = Instalador.instalar(ctx, apk) }
-                },
-                enabled = progreso == null,
-            ) {
-                Text(if (apk != null && Tele.enPc) "Actualizar" else if (apk != null) "Descargar e instalar" else "Ver en GitHub", color = Paleta.Primario, fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { Actualizaciones.omitir() }) { Text("Omitir esta versión", color = Paleta.TextoSec) }
-        },
-    )
-}
-
-/**
  * Descarga el APK de una actualización y abre el instalador de Android, que pide confirmarla. La primera vez Android pide
  * permitir que Ignis Tube instale apps (en la tele: Ajustes → Apps → Seguridad → Fuentes desconocidas). Android solo deja
  * instalar encima si el APK está firmado con la misma clave.
@@ -223,6 +159,8 @@ fun AvisoActualizacion() {
 object Instalador {
     /** Avance de la descarga (0–1), o null si no se descarga nada. */
     var progreso by mutableStateOf<Float?>(null); private set
+    /** El APK que ya está descargado entero: si se cerró el instalador sin confirmar, se abre otra vez sin volver a bajarlo. */
+    var listo by mutableStateOf<String?>(null); private set
 
     /** Null si se abrió el instalador; si no, qué hacer, para enseñarlo. */
     suspend fun instalar(ctx: Context, a: ArchivoPublicado): String? {
@@ -236,9 +174,10 @@ object Instalador {
             }
             return "Permite que Ignis Tube instale apps (en la tele: Ajustes → Apps → Seguridad → Fuentes desconocidas) y vuelve a pulsar"
         }
-        progreso = 0f
         return try {
-            val archivo = withContext(Dispatchers.IO) { descargar(ctx, a) }
+            val archivo = archivoDe(ctx).takeIf { listo == a.nombre && it.length() == a.bytes }
+                ?: run { listo = null; progreso = 0f; bajar(ctx, a) }
+            listo = a.nombre
             val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.compartir", archivo)
             ctx.startActivity(
                 Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
@@ -255,9 +194,19 @@ object Instalador {
     }
 
     /** En la carpeta «compartir» de la caché: la única que el FileProvider deja abrir al instalador. */
-    private fun descargar(ctx: Context, a: ArchivoPublicado): java.io.File {
-        val dir = java.io.File(ctx.cacheDir, "compartir").apply { mkdirs() }
-        val destino = java.io.File(dir, if (Tele.enPc) "actualizacion.msi" else "actualizacion.apk")
+    private fun archivoDe(ctx: Context) = java.io.File(java.io.File(ctx.cacheDir, "compartir").apply { mkdirs() }, if (Tele.enPc) "actualizacion.msi" else "actualizacion.apk")
+
+    /**
+     * Descarga aparte de quien la pide, para que al cancelar se suelte en el acto: una lectura de una red parada no se puede
+     * interrumpir y tarda hasta medio minuto en caducar. La que queda suelta no escribe nada más.
+     */
+    private suspend fun bajar(ctx: Context, a: ArchivoPublicado): java.io.File {
+        val tarea = CoroutineScope(Dispatchers.IO).async { descargar(ctx, a) }
+        try { return tarea.await() } finally { tarea.cancel() }
+    }
+
+    private suspend fun descargar(ctx: Context, a: ArchivoPublicado): java.io.File {
+        val destino = archivoDe(ctx)
         val c = URL(a.url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 15_000
@@ -273,6 +222,7 @@ object Instalador {
                     val buf = ByteArray(64 * 1024)
                     while (true) {
                         val n = entrada.read(buf)
+                        currentCoroutineContext().ensureActive()
                         if (n < 0) break
                         salida.write(buf, 0, n)
                         huella.update(buf, 0, n)

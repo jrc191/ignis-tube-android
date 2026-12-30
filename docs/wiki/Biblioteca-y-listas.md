@@ -13,11 +13,17 @@ Los audios de menos de 30 segundos se omiten, salvo que lo cambies.
 
 Se puede ver por álbumes, artistas, listas y carpetas, y filtrar por formato.
 
+Un álbum del que solo tienes algunas canciones sale completo: las demás son de YouTube Music. Sin conexión se ven en gris, si antes
+abriste el álbum con conexión.
+
 ## Listas y mezclas
 
 - Una lista admite archivos tuyos y canciones de YouTube Music.
 - **Mezclar** ordena una lista por tempo y tonalidad. El editor deja elegir cada transición.
-- **Mixes** automáticos por artista y género en Inicio.
+- **Mixes** automáticos en Inicio: el tuyo, de los artistas que más escuchas, por género y **según tu ánimo** (con energía, de
+  fiesta, de buen humor, para relajarte, para concentrarte, romántico y para días grises). Dan prioridad a lo que más pones
+  últimamente, tus favoritas y los artistas que sigues, y cambian cada día. Con YouTube Music suman artistas parecidos y listas
+  que pegan contigo; los primeros días van afinando cuáles.
 
 Con la tele o el PC conectados, las listas y las favoritas [son las mismas en todos](Windows#las-mismas-listas-en-todos).
 
@@ -28,5 +34,5 @@ y géneros, y desde ahí se abren **tu año en música** y el resumen del mes pa
 
 ## Copia de seguridad
 
-En Ajustes → Librería local. Guarda listas, mezclas, transiciones, favoritas, etiquetas corregidas, estadísticas y letras. Al
-restaurarla se suma a lo que ya tienes. No incluye los archivos de audio.
+En Ajustes → Librería local. Guarda listas, mezclas, transiciones, favoritas, etiquetas corregidas, versiones elegidas de
+canciones de YouTube Music, estadísticas y letras. Al restaurarla se suma a lo que ya tienes. No incluye los archivos de audio.

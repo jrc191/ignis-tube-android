@@ -133,7 +133,7 @@ fun formatearTiempo(ms: Long): String {
     else String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
 }
 
-/** Un mix hecho con tu biblioteca: no usa internet, solo mezcla lo que tienes. */
+/** Un mix automático: lo tuyo y, con YouTube Music a mano, algo de su catálogo ([GeneradorMixes], [ListasAutomaticas]). */
 class Mix(val clave: String, val titulo: String, val subtitulo: String, val canciones: List<Cancion>) {
     val portadaUri: String? get() = canciones.firstOrNull()?.uri
 }

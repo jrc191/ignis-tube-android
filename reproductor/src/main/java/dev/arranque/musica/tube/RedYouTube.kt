@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.arranque.musica.domain.EstadoRed
@@ -33,8 +34,18 @@ object AjustesTube {
     /** Al acabar la cola sigue sonando música parecida a la última canción de YouTube. */
     var radioAutomatica by mutableStateOf(true); private set
 
+    /** Lo que puede ocupar el audio de YouTube Music ya oído, en MB; 0 = no se guarda. */
+    var espacioCacheMb by mutableIntStateOf(512); private set
+    /** Cuándo se baja entera la que suena y la siguiente (nunca con ahorro de datos). */
+    var adelanto by mutableStateOf(dev.arranque.musica.domain.ModoAdelanto.SIEMPRE); private set
+
     /** Estilo Escena: cuándo va el videoclip detrás del reproductor del móvil (nunca con ahorro de datos). */
     var modoVideo by mutableStateOf(dev.arranque.musica.domain.ModoVideo.CON_WIFI); private set
+
+    /** A qué resolución se pide el videoclip. */
+    var calidadVideo by mutableStateOf(dev.arranque.musica.domain.CalidadVideo.AUTOMATICA); private set
+    /** En automático, lo más con lo que han podido el móvil y la red desde que se abrió la app. */
+    var topeVideo by mutableIntStateOf(dev.arranque.musica.domain.CalidadVideo.MAXIMA)
 
     /** El videoclip solo se enseña si va al compás de la canción; si no se puede encajar, queda la portada. */
     var soloAlCompas by mutableStateOf(true); private set
@@ -53,15 +64,31 @@ object AjustesTube {
         ahorroDatos = !enTele && prefs.getBoolean("ahorro_datos", false)
         soloWifi = !enTele && prefs.getBoolean("solo_wifi", false)
         radioAutomatica = prefs.getBoolean("radio_automatica", true)
+        // Las teles van justas de espacio; un PC, sobrado.
+        espacioCacheMb = prefs.getInt("cache_audio_mb", if (enTele) 256 else if (dev.arranque.musica.tele.Tele.enPc) 1024 else 512)
+        adelanto = dev.arranque.musica.domain.ModoAdelanto.entries.firstOrNull { it.name == prefs.getString("adelanto", null) } ?: dev.arranque.musica.domain.ModoAdelanto.SIEMPRE
         modoVideo = dev.arranque.musica.domain.ModoVideo.entries.firstOrNull { it.name == prefs.getString("modo_video", null) }
             ?: dev.arranque.musica.domain.ModoVideo.CON_WIFI
+        calidadVideo = dev.arranque.musica.domain.CalidadVideo.entries.firstOrNull { it.name == prefs.getString("calidad_video", null) }
+            ?: dev.arranque.musica.domain.CalidadVideo.AUTOMATICA
         soloAlCompas = prefs.getBoolean("video_al_compas", true)
         ajusteVideoMs = prefs.getInt("ajuste_video", 0)
     }
 
     fun fijarAhorroDatos(v: Boolean) { if (enTele) return; ahorroDatos = v; prefs.edit().putBoolean("ahorro_datos", v).apply() }
     fun fijarSoloWifi(v: Boolean) { if (enTele) return; soloWifi = v; prefs.edit().putBoolean("solo_wifi", v).apply() }
+    fun fijarEspacioCache(mb: Int) {
+        espacioCacheMb = mb; prefs.edit().putInt("cache_audio_mb", mb).apply()
+        kotlin.concurrent.thread { dev.arranque.musica.player.CacheAudio.recortar() }
+    }
+    fun fijarAdelanto(v: dev.arranque.musica.domain.ModoAdelanto) { adelanto = v; prefs.edit().putString("adelanto", v.name).apply() }
     fun fijarModoVideo(v: dev.arranque.musica.domain.ModoVideo) { modoVideo = v; prefs.edit().putString("modo_video", v.name).apply() }
+    fun fijarCalidadVideo(v: dev.arranque.musica.domain.CalidadVideo) {
+        calidadVideo = v
+        // Volver a «Automática» es darle otra oportunidad.
+        topeVideo = dev.arranque.musica.domain.CalidadVideo.MAXIMA
+        prefs.edit().putString("calidad_video", v.name).apply()
+    }
     fun fijarSoloAlCompas(v: Boolean) { soloAlCompas = v; prefs.edit().putBoolean("video_al_compas", v).apply() }
     fun fijarAjusteVideo(ms: Int) { ajusteVideoMs = ms.coerceIn(-1_000, 1_000); prefs.edit().putInt("ajuste_video", ajusteVideoMs).apply() }
     fun fijarRadioAutomatica(v: Boolean) { radioAutomatica = v; prefs.edit().putBoolean("radio_automatica", v).apply() }
@@ -102,6 +129,11 @@ object RedDelMovil {
      */
     fun actual(): EstadoRed = if (conAvisos) _estado.value else preguntar()
 
+    /** La velocidad de bajada que calcula el sistema, en kbps; 0 si no la da. */
+    fun kbps(): Int = try {
+        cm?.run { getNetworkCapabilities(activeNetwork)?.linkDownstreamBandwidthKbps } ?: 0
+    } catch (_: RuntimeException) { 0 }
+
     private fun preguntar(): EstadoRed {
         val c = cm ?: return _estado.value
         return try {
@@ -127,9 +159,16 @@ object RedYouTube {
     fun iniciar(contexto: Context) {
         AjustesTube.iniciar(contexto)
         ArtistasSeguidos.iniciar(contexto)
+        MixesEnLinea.iniciar(contexto)
         RedDelMovil.iniciar(contexto)
         dev.arranque.musica.enlinea.YouTubeMusic.politica = politica
         dev.arranque.musica.player.FuentesEnLinea.politica = politica
+        dev.arranque.musica.player.FuentesEnLinea.adelantar = {
+            dev.arranque.musica.domain.ReglasCache.adelanta(AjustesTube.adelanto, AjustesTube.espacioCacheMb, politica.ahorro, RedDelMovil.actual().dePago)
+        }
+        kotlin.concurrent.thread {
+            dev.arranque.musica.player.CacheAudio.iniciar(java.io.File(contexto.cacheDir, "audio")) { AjustesTube.espacioCacheMb * 1024L * 1024 }
+        }
         // Portada de la notificación: la miniatura (pequeña con ahorro); con «Solo con Wi-Fi» y sin Wi-Fi, ninguna.
         dev.arranque.musica.player.FuentesEnLinea.radio = { semilla ->
             val id = dev.arranque.musica.domain.UriEnLinea.videoId(semilla.uri)
@@ -148,6 +187,10 @@ fun rememberYouTubeDisponible(): Boolean {
     val red by RedDelMovil.estado.collectAsState()
     return ReglasRed.disponible(AjustesTube.soloWifi, red)
 }
+
+/** Las de YouTube Music guardadas enteras, que suenan también sin conexión; se redibuja si cambian. */
+@Composable
+fun rememberGuardadas(): Set<String> = dev.arranque.musica.player.CacheAudio.guardadas.collectAsState().value
 
 /** Si ahora se puede usar YouTube Music; se redibuja al cambiar la red o el ajuste «Solo con Wi-Fi». */
 @Composable

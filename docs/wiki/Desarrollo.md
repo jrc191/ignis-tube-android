@@ -44,6 +44,7 @@ Para abrirla: `compilar-windows.bat` (con `instalador`, crea el `.msi`). En Linu
 - Una canción de YouTube Music es una `Cancion` con uri `yt://<id>`. El enlace del audio se pide justo al reproducir, porque
   caduca.
 - Lo que cambie en un estilo tiene que funcionar en los tres, en vertical y en horizontal.
+- Lo nuevo del móvil va también en Windows, en el mismo cambio. Lo compartido sale solo; el sonido y el vídeo se hacen en `escritorio`.
 - Un ajuste nuevo va también en `IndiceAjustes.kt`; si no, el buscador de ajustes no lo encuentra.
 - Todo el movimiento pasa por `Animacion`, para poder apagarlo. Detalle en
   [ANIMACIONES](https://github.com/jrc191/ignis-tube-android/blob/main/docs/ANIMACIONES.md).

@@ -5,7 +5,9 @@ import android.net.Uri
 import dev.arranque.musica.domain.AudioEnLinea
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.UriEnLinea
-import dev.arranque.musica.escritorio.motor.CacheAudio
+import dev.arranque.musica.domain.ReglasCache
+import dev.arranque.musica.player.CacheAudio
+import dev.arranque.musica.tube.AjustesTube
 import dev.arranque.musica.escritorio.motor.Flujo
 import dev.arranque.musica.escritorio.motor.Flujos
 import dev.arranque.musica.escritorio.motor.NoReintentar
@@ -14,7 +16,12 @@ import dev.arranque.musica.escritorio.motor.PantallaMpv
 import dev.arranque.musica.player.FuentesEnLinea
 import dev.arranque.musica.red.ContratoRed
 import dev.arranque.musica.tele.Tele
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -25,11 +32,9 @@ import java.util.concurrent.TimeUnit
 /** De dónde sale el sonido de cada canción: un archivo, YouTube Music o el móvil emparejado. */
 object Fuentes {
     private val http = OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
-    private lateinit var cache: CacheAudio
 
     fun iniciar(contexto: Context) {
-        if (::cache.isInitialized) return
-        cache = CacheAudio(File(contexto.cacheDir, "audio")) { MAX_CACHE }
+        CacheAudio.iniciar(File(contexto.cacheDir, "audio")) { AjustesTube.espacioCacheMb * 1024L * 1024 }
         Flujos.abridor = { uri -> if (uri.startsWith("${Flujos.PROTOCOLO}://video/")) PantallaMpv.flujo(uri.substringAfterLast('/')) else abrir(uri) }
     }
 
@@ -47,13 +52,32 @@ object Fuentes {
     }
 
     private fun delMovil(id: String): Pair<String, Map<String, String>>? = Tele.emparejado.value?.let { e -> (e.base + ContratoRed.Rutas.audio(id)).let { it to Tele.cabeceras(it) } }
-    private const val MAX_CACHE = 1024L * 1024 * 1024
+
+    /** Con «Ahorro de datos» suena la versión ligera, pero si ya está la buena se aprovecha; y sin conexión vale la que haya. */
+    private fun claveYt(id: String): String {
+        val buena = CacheAudio.CLAVE_YT + id; val ligera = buena + CacheAudio.LIGERA
+        val ahorro = FuentesEnLinea.politica?.ahorro == true
+        return when {
+            CacheAudio.cache.tiene(buena) -> buena
+            ahorro || CacheAudio.cache.tiene(ligera) && ReglasCache.sirve(true, false, FuentesEnLinea.politica?.disponible() != false) -> ligera
+            else -> buena
+        }
+    }
+
+    /** Baja la siguiente cuando la que suena ya ha llegado entera. */
+    suspend fun adelantar(actual: Cancion, siguiente: Cancion) {
+        val id = UriEnLinea.videoId(siguiente.uri) ?: return
+        while (FuentesEnLinea.adelantar?.invoke() != true || FuentesEnLinea.politica?.disponible() == false || UriEnLinea.videoId(actual.uri)?.let { !CacheAudio.cache.tiene(claveYt(it)) } == true) delay(5_000)
+        val trabajo = currentCoroutineContext()[Job]
+        withContext(Dispatchers.IO) { CacheAudio.cache.bajar(claveYt(id), { DeYouTube(id) }) { trabajo?.isActive != false } }
+    }
+
 
     fun abrir(uri: String): Flujo? {
         val (tipo, id) = uri.removePrefix("${Flujos.PROTOCOLO}://").split('/', limit = 2).takeIf { it.size == 2 } ?: return null
         return when (tipo) {
-            "yt" -> cache.abrir("yt-$id" + if (FuentesEnLinea.politica?.ahorro == true) "-ahorro" else "") { DeYouTube(id) }
-            "movil" -> cache.abrir("movil-$id") { DelMovil(id) }
+            "yt" -> CacheAudio.cache.abrir(claveYt(id)) { DeYouTube(id) }
+            "movil" -> CacheAudio.cache.abrir("movil-$id") { DelMovil(id) }
             else -> null
         }
     }

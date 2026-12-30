@@ -343,6 +343,7 @@ private fun iconoDe(s: dev.arranque.musica.domain.SeccionInicio): ImageVector = 
     dev.arranque.musica.domain.SeccionInicio.SEGUIR -> Iconos.Reproducir
     dev.arranque.musica.domain.SeccionInicio.RECIENTES -> Iconos.Historial
     dev.arranque.musica.domain.SeccionInicio.MIXES -> Iconos.Aleatorio
+    dev.arranque.musica.domain.SeccionInicio.ANIMOS -> Iconos.Corazon
     dev.arranque.musica.domain.SeccionInicio.NOVEDADES -> Iconos.Disco
     dev.arranque.musica.domain.SeccionInicio.RADIOS -> dev.arranque.musica.tube.IconosTube.Radio
     dev.arranque.musica.domain.SeccionInicio.LISTAS -> Iconos.ColaMusica
@@ -685,6 +686,11 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
                     a.igualarTempo,
                 ) { v -> rep.cambiarAudio { it.copy(igualarTempo = v) } }
                 FilaInterruptor(Iconos.Reloj, "Apagado suave del temporizador", "El último medio minuto baja el volumen en vez de cortar de golpe", a.apagadoSuave) { v -> rep.cambiarAudio { it.copy(apagadoSuave = v) } }
+                // Como en el videoclip: discreto, para buscar el fallo si una transición no suena.
+                val motor = remember { dev.arranque.musica.player.MotorMusica.existente() }
+                motor?.detalleMezcla?.collectAsState()?.value?.let {
+                    Text("Detalle técnico de la última transición: $it", Modifier.padding(horizontal = 16.dp, vertical = 8.dp).alpha(0.7f), fontSize = 11.sp, color = Paleta.TextoSec)
+                }
             }
         }
         item { Seccion("Reproducción") }
@@ -711,6 +717,11 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
         item { Seccion("Botón de los auriculares") }
         item {
             Tarjeta {
+                if (!dev.arranque.musica.tele.Tele.activa) FilaInterruptor(
+                    Iconos.Refrescar, "Seguir con la app cerrada",
+                    "Al darle a reproducir en los auriculares, el coche o el reloj, la música sigue donde la dejaste aunque la app esté cerrada. Apágalo si tu coche la pone solo y no quieres",
+                    Ajustes.seguirCerrada, Ajustes::fijarSeguirCerrada,
+                )
                 FilaInterruptor(
                     Iconos.Auriculares, "Varias pulsaciones",
                     "Cuenta las pulsaciones seguidas del botón de los auriculares (con cable o Bluetooth) y hace lo que elijas abajo. Apagado, el botón solo pausa y reanuda",
@@ -1020,7 +1031,7 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
             Tarjeta {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        "El videoclip de la canción va sin sonido en el reproductor (hasta ${if (dev.arranque.musica.tele.Tele.enPc) 1080 else 480}p): a pantalla completa en Escena y Cristal, y en el sitio de la portada en Material. Si no hay o YouTube no lo da, queda la portada. Con «Ahorro de datos» no se pone nunca.",
+                        "El videoclip de la canción va sin sonido en el reproductor: a pantalla completa en Escena y Cristal, y en el sitio de la portada en Material. Si no hay o YouTube no lo da, queda la portada. Con «Ahorro de datos» no se pone nunca.",
                         fontSize = 13.sp, color = Paleta.TextoSec,
                     )
                     Spacer(Modifier.height(12.dp))
@@ -1037,6 +1048,18 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
                     // El motivo técnico, aparte y más discreto: sirve para buscar el fallo, no para entender qué pasa.
                     dev.arranque.musica.escena.EstadoVideo.detalle?.takeIf { motivo != null && !t.ahorroDatos }?.let {
                         Text("Detalle técnico: $it", Modifier.padding(top = 4.dp).alpha(0.7f), fontSize = 11.sp, color = Paleta.TextoSec)
+                    }
+                }
+                if (t.modoVideo != dev.arranque.musica.domain.ModoVideo.NUNCA) Column(Modifier.fillMaxWidth().resaltable("Resolución del vídeo").padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text("Resolución del vídeo", fontSize = 15.sp)
+                    Text(
+                        (if (dev.arranque.musica.tele.Tele.enPc) "La automática empieza en 1080p y baja si el PC o la red no pueden." else "La automática llega a 1080p con Wi-Fi si el móvil puede, y se queda en 480p con datos móviles.") +
+                            " A 1080p gasta de 3 a 5 veces más que a 480p. Si YouTube no la tiene, va la mayor que haya",
+                        fontSize = 12.sp, color = Paleta.TextoSec,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dev.arranque.musica.domain.CalidadVideo.entries.forEach { q -> ChipFiltro(q.etiqueta, t.calidadVideo == q) { t.fijarCalidadVideo(q) } }
                     }
                 }
                 FilaInterruptorSimple(
@@ -1060,9 +1083,48 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
                 )
             }
         }
+        item { Seccion("Sin conexión") }
+        item {
+            Tarjeta {
+                val guardadas = dev.arranque.musica.tube.rememberGuardadas()
+                val ocupado by androidx.compose.runtime.produceState(0L, guardadas) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.arranque.musica.player.CacheAudio.ocupado() }
+                }
+                Column(Modifier.fillMaxWidth().resaltable("Guardar lo que ya ha sonado").padding(16.dp)) {
+                    Text("Guardar lo que ya ha sonado", fontSize = 15.sp)
+                    Text(
+                        "Las canciones de YouTube Music que oyes enteras vuelven a sonar sin gastar datos y sin conexión. Al llenarse, se borran las que hace más que no suenan",
+                        fontSize = 12.sp, color = Paleta.TextoSec,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dev.arranque.musica.domain.ReglasCache.ESPACIOS.forEach { mb ->
+                            ChipFiltro(if (mb == 0) "No guardar" else if (mb < 1024) "$mb MB" else "${mb / 1024} GB", t.espacioCacheMb == mb) { t.fijarEspacioCache(mb) }
+                        }
+                    }
+                }
+                if (guardadas.isNotEmpty()) FilaAjuste(Iconos.Borrar, "Vaciar", "${guardadas.size} ${if (guardadas.size == 1) "canción" else "canciones"} · ${(ocupado + 524_288) / 1_048_576} MB") {
+                    kotlin.concurrent.thread { dev.arranque.musica.player.CacheAudio.vaciar() }
+                }
+                Column(Modifier.fillMaxWidth().resaltable("Bajar por adelantado").padding(16.dp)) {
+                    Text("Bajar por adelantado", fontSize = 15.sp)
+                    Text(
+                        "Baja enteras la que suena y la siguiente, para que un corte de red no pare la música. Gasta lo mismo, salvo que te saltes la siguiente" +
+                            if (t.ahorroDatos) ". Con «Ahorro de datos» activado no se hace" else "",
+                        fontSize = 12.sp, color = Paleta.TextoSec,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dev.arranque.musica.domain.ModoAdelanto.entries.filter { !t.enTele || it != dev.arranque.musica.domain.ModoAdelanto.CON_WIFI }.forEach { m ->
+                            ChipFiltro(m.etiqueta, t.adelanto == m) { t.fijarAdelanto(m) }
+                        }
+                    }
+                }
+            }
+        }
         item {
             Text(
-                "Si se pierde el Wi-Fi a mitad de una canción de YouTube, suena lo que ya se ha descargado y luego se pausa con un aviso.",
+                "Si se pierde el Wi-Fi a mitad de una canción de YouTube, suena lo que ya se ha descargado y luego se pausa con un aviso. Las que están guardadas enteras suenan siempre.",
                 Modifier.padding(16.dp), fontSize = 12.sp, color = Paleta.TextoSec,
             )
         }

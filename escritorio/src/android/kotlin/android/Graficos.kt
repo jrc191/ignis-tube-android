@@ -130,6 +130,7 @@ object Color {
 
 class Rect(var left: Int, var top: Int, var right: Int, var bottom: Int) { constructor() : this(0, 0, 0, 0); fun width() = right - left; fun height() = bottom - top }
 class RectF(var left: Float, var top: Float, var right: Float, var bottom: Float) {
+    constructor(r: RectF) : this(r.left, r.top, r.right, r.bottom)
     fun width() = right - left
     fun height() = bottom - top
     internal val sk get() = org.jetbrains.skia.Rect.makeLTRB(left, top, right, bottom)
@@ -209,6 +210,9 @@ open class Paint(banderas: Int = 0) {
     /** «'wght' 800»: el eje de las fuentes variables. */
     var fontVariationSettings: String? = null
 
+    internal var sombra: org.jetbrains.skia.paragraph.Shadow? = null
+    fun setShadowLayer(radio: Float, x: Float, y: Float, c: Int) { sombra = org.jetbrains.skia.paragraph.Shadow(c, x, y, radio * 0.57735 + 0.5) }
+
     internal fun <T> usar(f: (org.jetbrains.skia.Paint) -> T): T = org.jetbrains.skia.Paint().use { p ->
         p.isAntiAlias = true
         p.color = this.color
@@ -244,6 +248,7 @@ class Canvas(private val sk: SkCanvas) {
     fun drawLines(l: FloatArray, desde: Int, n: Int, p: Paint) { p.usar { sk.drawLines(if (desde == 0 && n == l.size) l else l.copyOfRange(desde, desde + n), it) } }
     fun save() = sk.save()
     fun restore() { sk.restore() }
+    fun saveLayerAlpha(r: RectF, alfa: Int): Int = org.jetbrains.skia.Paint().use { p -> p.alpha = alfa; sk.saveLayer(r.sk, p) }
     fun clipPath(p: Path) { sk.clipPath(p.sk.snapshot(), true) }
     fun drawColor(c: Int) { sk.drawPaint(org.jetbrains.skia.Paint().apply { color = c }) }
     fun drawCircle(x: Float, y: Float, r: Float, p: Paint) { p.usar { sk.drawCircle(x, y, r, it) } }

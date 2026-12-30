@@ -24,6 +24,15 @@ llega una notificación cuando saca algo nuevo.
 
 - Inicio propone radios de lo que escuchas y las listas del momento.
 - Cualquier mix, radio o lista se puede **guardar como lista** tuya.
+- Si una canción ya está en tu biblioteca, suena tu archivo aunque la pongas desde YouTube Music. Esas llevan una carpeta en las listas.
+  Si la app se equivoca de archivo o no lo encuentra, en el menú ⋮ de la canción, **Elegir la versión que suena…**: tu archivo, siempre
+  la de YouTube Music o lo automático. Vale también para la que está sonando, se guarda en la copia de seguridad y la tele lo recibe
+  del móvil. Se elige canción por canción: el videoclip y el audio de la misma cuentan como dos.
+- Las canciones que se oyen enteras **se guardan** y vuelven a sonar sin conexión y sin gastar datos, también con «Solo con Wi-Fi». En
+  las listas no salen en gris. Ocupan hasta 512 MB (256 en la tele): se cambia en Ajustes → YouTube Music → Sin conexión. No son
+  descargas: al llenarse se borran las que hace más que no suenan, y Android puede vaciarlas si le falta sitio.
+- Mientras suena una canción se baja entera y, después, la siguiente, para que un corte de red no pare la música. Empieza a los 15
+  segundos, por si vas pasando canciones. Con «Ahorro de datos» no se hace.
 - Al acabar la cola se añaden canciones parecidas. Se apaga en Ajustes → YouTube Music.
 
 ## Datos móviles

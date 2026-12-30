@@ -205,7 +205,7 @@ pantallas, estética y funciones, en horizontal (la app ya pone las pestañas en
 
 - [x] F0 · Base
 - [ ] F1 · Reproducir sin cuenta: hecho buscar, reproducir, portadas (también en la notificación), ahorro de datos y
-  «Solo con Wi-Fi» (tarea B); probado en un móvil (suena, con letras). Falta la caché de audio en disco.
+  «Solo con Wi-Fi» (tarea B); probado en un móvil (suena, con letras). La caché de audio en disco (`CacheAudio`) guarda las canciones enteras.
 - [ ] F2 · Catálogo: hechas la pestaña Explorar (buscador, recientes, sugerencias, menú de las canciones de YouTube),
   la página de artista unificada (tarea A), la radio al acabar la cola y el Inicio sin biblioteca que lleva a
   Explorar. Falta el contenido de Explorar (inicio de YouTube Music) y las páginas de álbum y lista.

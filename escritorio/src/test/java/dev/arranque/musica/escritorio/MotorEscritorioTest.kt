@@ -43,6 +43,9 @@ class MotorEscritorioTest {
     @get:Rule val tmp = TemporaryFolder()
     private val guardado = ConcurrentHashMap<String, String>()
     private lateinit var motor: MotorEscritorio
+    /** Tus archivos de las de YouTube, por el id de estas. */
+    private val copias = ConcurrentHashMap<String, Cancion>()
+    private val fallidas = HashSet<String>()
 
     private fun tono(n: Int, seg: Double): Cancion {
         val f = File(tmp.root, "t$n.wav")
@@ -58,6 +61,8 @@ class MotorEscritorioTest {
         override fun direccion(c: Cancion) = c.uri
         override suspend fun radio(semilla: Cancion) = emptyList<Cancion>()
         override fun escuchado(c: Cancion, ms: Long, nueva: Boolean) {}
+        override fun preferirLocal(c: Cancion) = copias[c.id]?.takeIf { it.id !in fallidas } ?: c
+        override fun fallida(c: Cancion) { fallidas += c.id }
     }, a, { "" }, mapOf("ao" to "null")).also { motor = it }
 
     private suspend fun esperar(ms: Long = 8_000, cond: (EstadoReproductor) -> Boolean) = try {
@@ -226,5 +231,68 @@ class MotorEscritorioTest {
         m.reproducir(listOf(c), 0)
         esperar { it.reproduciendo && it.duracionMs == 6000L }
         assertEquals(antes, pedidos)
+    }
+
+    private fun ids() = motor.estado.value.cola.map { it.id }
+
+    @Test fun laColaDeAntesSeRecupera() = runBlocking {
+        val m = crear()
+        val a = listOf(tono(0, 20.0), tono(1, 20.0), tono(2, 20.0)); val b = listOf(tono(3, 20.0), tono(4, 20.0))
+        m.reproducir(a, 1); esperar { it.indice == 1 && it.reproduciendo && it.duracionMs > 0 }
+        m.buscar(5_000); m.moverEnCola(0, 2); delay(400)
+        m.reproducir(b, 0); esperar { it.actual?.id == "t3" && it.reproduciendo && it.duracionMs > 0 }
+        val antes = m.colaAnterior.value!!
+        assertEquals(listOf("t1", "t2", "t0"), antes.canciones.map { it.id }); assertTrue(antes.tocada); assertTrue("${antes.posicionMs}", antes.posicionMs in 5_000..7_000)
+        m.recuperarCola()
+        esperar { it.actual?.id == "t1" && it.reproduciendo && it.posicionMs >= 5_000 }
+        assertEquals(listOf("t1", "t2", "t0"), ids())
+        // Y se puede volver a la otra.
+        assertEquals(listOf("t3", "t4"), m.colaAnterior.value!!.canciones.map { it.id })
+        // Al limpiar y deshacer, la que suena no se corta.
+        m.buscar(9_000); delay(300)
+        m.limpiarCola(); esperar { it.cola.size == 1 }
+        m.recuperarCola(); esperar { it.cola.size == 3 }
+        m.refrescarPosicion(); delay(50)
+        assertTrue("${m.estado.value.posicionMs}", m.estado.value.posicionMs >= 9_000); assertTrue(m.estado.value.reproduciendo)
+        m.olvidarColaAnterior(); delay(100); assertNull(m.colaAnterior.value)
+    }
+
+    @Test fun suenaTuCopiaYSeCambiaDeVersion() = runBlocking {
+        val m = crear()
+        val yt = tono(5, 20.0).copy(id = "yt5"); val mia = tono(6, 20.0)
+        copias["yt5"] = mia
+        m.reproducir(listOf(yt, tono(7, 20.0)), 0)
+        esperar { it.actual?.id == "t6" && it.reproduciendo && it.duracionMs > 0 }
+        assertEquals("yt5", m.enLineaDe("t6")?.id)
+        m.buscar(8_000); delay(300)
+        copias.clear(); m.cambiarVersion("yt5")
+        esperar { it.actual?.id == "yt5" && it.reproduciendo && it.posicionMs >= 8_000 }
+        copias["yt5"] = mia; m.cambiarVersion("yt5")
+        esperar { it.actual?.id == "t6" && it.reproduciendo && it.posicionMs >= 8_000 }
+        assertEquals(listOf("t6", "t7"), ids())
+    }
+
+    @Test fun siTuArchivoFallaSuenaLaDeYouTube() = runBlocking {
+        val m = crear()
+        val yt = tono(5, 20.0).copy(id = "yt5")
+        copias["yt5"] = tono(6, 20.0).copy(uri = File(tmp.root, "no-existe.flac").path)
+        m.reproducir(listOf(yt), 0)
+        esperar { it.actual?.id == "yt5" && it.reproduciendo && it.duracionMs > 0 }
+        assertTrue("t6" in fallidas)
+    }
+
+    @Test fun laColaVuelveAlAbrirLaApp() = runBlocking {
+        val m = crear()
+        var guardada: String? = null
+        m.alCambiarCola = { guardada = it.escribir() }
+        val yt = tono(5, 20.0).copy(id = "yt5"); copias["yt5"] = tono(6, 20.0)
+        m.reproducir(listOf(tono(0, 5.0), tono(1, 5.0)), 0); m.reproducir(listOf(yt, tono(2, 20.0)), 0)
+        esperar { it.actual?.id == "t6" && it.reproduciendo }
+        withTimeout(3_000) { while (guardada?.contains("\"yt5\"") != true) delay(20) }
+        val g = dev.arranque.musica.data.ColaEnDisco.leer(guardada!!)!!
+        m.cerrar()
+        val n = crear(); n.restaurar(g, 1, 4_000)
+        esperar { it.actual?.id == "t2" && !it.reproduciendo && it.posicionMs in 3_900..4_100 && it.duracionMs > 0 }
+        assertEquals("yt5", n.enLineaDe("t6")?.id); assertEquals(listOf("t0", "t1"), n.colaAnterior.value!!.canciones.map { it.id })
     }
 }

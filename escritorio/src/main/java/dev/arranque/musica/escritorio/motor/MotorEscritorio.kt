@@ -1,7 +1,11 @@
 package dev.arranque.musica.escritorio.motor
 
 import dev.arranque.musica.domain.AjustesAudio
+import dev.arranque.musica.data.ColaEnDisco
 import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.ColaAnterior
+import dev.arranque.musica.domain.ReglasCache
+import dev.arranque.musica.domain.VersionesLocales
 import dev.arranque.musica.domain.EstadoReproductor
 import dev.arranque.musica.domain.Origen
 import dev.arranque.musica.domain.RadioAutomatica
@@ -52,6 +56,12 @@ interface EntornoMotor {
     suspend fun radio(semilla: Cancion): List<Cancion>
     /** La misma canción en YouTube Music, para cuando su archivo no se puede oír; null si no se encuentra. */
     suspend fun respaldo(c: Cancion): Cancion? = null
+    /** Lo que suena al pedir `c`: tu archivo, si la de YouTube Music ya está en la biblioteca; si no, la misma. */
+    fun preferirLocal(c: Cancion): Cancion = c
+    /** Ese archivo no se ha podido abrir: de esa canción suena desde ahora la de YouTube. */
+    fun fallida(c: Cancion) {}
+    /** Baja entera a la caché la de YouTube que va detrás, si se puede y no está ya. */
+    suspend fun adelantar(actual: Cancion, siguiente: Cancion) {}
     /** Se sabe ya que su archivo no va a llegar (el móvil no está): no se espera a que falle. */
     fun inalcanzable(c: Cancion): Boolean = false
     /** Con «Ahorro de datos» no se preescucha nada de YouTube. */
@@ -267,7 +277,7 @@ class MotorEscritorio(
             // Si lo que falló es la encadenada, mpv ya había pasado a ella.
             // En pausa (la cola de la última vez, recién abierta la app) no se salta: al darle a reproducir se vuelve a intentar.
             if (p.mpv.leer("pause") == "yes") { p.parar(); publicar(); return }
-            if (c != null && buscarRespaldo(c)) return
+            if (c != null && (volverAYouTube(c) || buscarRespaldo(c))) return
             saltosSeguidos++
             val sig = cola.siguiente(if (repetir == Repetir.UNA) Repetir.NO else repetir)
             if (sig == null || sig == cola.indice || saltosSeguidos > MAX_SALTOS) {
@@ -336,7 +346,10 @@ class MotorEscritorio(
         cola = cola.en(indice)
         val c = cola.actual ?: return
         limpiarBucle()
-        if (!pausa && entorno.inalcanzable(c) && buscarRespaldo(c)) { activa?.parar(); publicar(); return }
+        if (!pausa && entorno.inalcanzable(c)) {
+            if (volverAYouTube(c)) return
+            if (buscarRespaldo(c)) { activa?.parar(); publicar(); return }
+        }
         val p = platina()
         p.nivel = 1.0; p.volumen()
         val guardada = if (desdeMs == 0L && _audio.value.recordarPosicion) entorno.leer("pos_${c.id}")?.toLongOrNull() ?: 0L else desdeMs
@@ -359,40 +372,137 @@ class MotorEscritorio(
 
     override fun reproducir(canciones: List<Cancion>, indice: Int) = hacer {
         if (canciones.isEmpty()) return@hacer
+        val antes = retrato()
+        val copiasDeAntes = HashMap(deYouTube)
         mezclaAutomatica = false; recargar()
-        conRespaldo.clear()
-        cola = ColaReproduccion.de(canciones.take(MAX_COLA), indice, cola.aleatorio)
+        conRespaldo.clear(); deYouTube.clear()
+        // De las que ya tienes en la biblioteca suena tu archivo, vengan de donde vengan.
+        val (lista, desde) = VersionesLocales.cambiar(canciones.take(MAX_COLA), indice, ::conCopia)
+        if (ColaAnterior.merece(cola.canciones, lista)) { deYouTubeAnterior = copiasDeAntes; _colaAnterior.value = antes }
+        colaTocada = false
+        cola = ColaReproduccion.de(lista, desde, cola.aleatorio)
         radioPara = null; saltosSeguidos = 0
         irA(cola.indice)
         guardarCola()
     }
 
     /** La cola de la sesión anterior, en pausa donde se quedó. */
-    fun restaurar(canciones: List<Cancion>, indice: Int, posicionMs: Long) = hacer {
-        if (canciones.isEmpty() || cola.canciones.isNotEmpty()) return@hacer
-        cola = ColaReproduccion.de(canciones, indice, cola.aleatorio)
+    fun restaurar(g: ColaEnDisco, indice: Int, posicionMs: Long) = hacer {
+        if (cola.canciones.isNotEmpty()) return@hacer
+        cola = ColaReproduccion.de(g.canciones, indice, cola.aleatorio)
+        deYouTube.putAll(g.copias); colaTocada = g.tocada; mezclaAutomatica = g.mezcla
+        deYouTubeAnterior = g.copiasAnterior; _colaAnterior.value = g.anterior
         irA(cola.indice, posicionMs, pausa = true)
     }
 
     private fun trasCambiarCola() { encadenar(); olvidarPreparada(); publicar(); guardarCola(); quizaRadio() }
 
     override fun anadirALaCola(cancion: Cancion, tras: Boolean) = hacer {
-        if (cola.canciones.isEmpty()) { cola = ColaReproduccion.de(listOf(cancion), 0, cola.aleatorio); irA(0); guardarCola(); return@hacer }
-        cola = cola.insertar(if (tras) cola.indice + 1 else cola.canciones.size, listOf(cancion)); trasCambiarCola()
+        val suena = conCopia(cancion)
+        if (cola.canciones.isEmpty()) { cola = ColaReproduccion.de(listOf(suena), 0, cola.aleatorio); colaTocada = false; irA(0); guardarCola(); return@hacer }
+        cola = cola.insertar(if (tras) cola.indice + 1 else cola.canciones.size, listOf(suena)); colaTocada = true; trasCambiarCola()
     }
-    override fun insertarEnCola(posicion: Int, cancion: Cancion) = hacer { cola = cola.insertar(posicion, listOf(cancion)); trasCambiarCola() }
-    override fun moverEnCola(desde: Int, hasta: Int) = hacer { cola = cola.mover(desde, hasta); trasCambiarCola() }
-    override fun limpiarCola() = hacer { cola = cola.soloActual(); trasCambiarCola() }
+    override fun insertarEnCola(posicion: Int, cancion: Cancion) = hacer { cola = cola.insertar(posicion, listOf(conCopia(cancion))); trasCambiarCola() }
+    override fun moverEnCola(desde: Int, hasta: Int) = hacer { cola = cola.mover(desde, hasta); colaTocada = true; trasCambiarCola() }
+    override fun limpiarCola() = hacer {
+        recordarCola(listOfNotNull(cola.actual))
+        cola = cola.soloActual(); colaTocada = false; trasCambiarCola()
+    }
     override fun quitarDeCola(indice: Int) = hacer {
         val era = indice == cola.indice
-        cola = cola.quitar(indice)
+        cola = cola.quitar(indice); colaTocada = true
         if (cola.actual == null) { cortarFundido(); activa?.parar() } else if (era) irA(cola.indice, pausa = !_estado.value.reproduciendo)
         trasCambiarCola()
     }
 
-    private fun guardarCola() { alCambiarCola?.invoke(cola.canciones, cola.indice) }
+    private fun guardarCola() { alCambiarCola?.invoke(ColaEnDisco(cola.canciones, mezclaAutomatica, colaTocada, HashMap(deYouTube), _colaAnterior.value, deYouTubeAnterior)) }
     /** La app la guarda para la próxima vez. */
-    var alCambiarCola: ((List<Cancion>, Int) -> Unit)? = null
+    @Volatile var alCambiarCola: ((ColaEnDisco) -> Unit)? = null
+
+    // ---------- Tus copias de las canciones de YouTube Music ----------
+
+    /** Las de YouTube Music en cuyo lugar suena tu copia, por el id de la copia: siguen dando radio, y suenan si tu archivo falla. */
+    private val deYouTube = java.util.concurrent.ConcurrentHashMap<String, Cancion>()
+
+    private fun conCopia(c: Cancion): Cancion = entorno.preferirLocal(c).also { if (it.id != c.id) deYouTube[it.id] = c }
+
+    /** Tu copia no se puede abrir: suena la de YouTube Music que se había pedido. false si no la hay. */
+    private fun volverAYouTube(copia: Cancion): Boolean {
+        val yt = deYouTube.remove(copia.id) ?: return false
+        entorno.fallida(copia)
+        cola = cola.cambiarActual(yt)
+        irA(cola.indice); guardarCola()
+        return true
+    }
+
+    override fun enLineaDe(cancionId: String): Cancion? = deYouTube[cancionId]
+
+    override fun cambiarVersion(enLineaId: String) = hacer {
+        for (i in cola.canciones.indices) {
+            val antes = cola.canciones[i]
+            val yt = if (antes.id == enLineaId) antes else deYouTube[antes.id]?.takeIf { it.id == enLineaId } ?: continue
+            val suena = entorno.preferirLocal(yt)
+            if (suena.id == antes.id) continue
+            val pos = posicion()
+            val sonando = _estado.value.reproduciendo
+            cola = cola.cambiar(i, suena)
+            if (cola.canciones.none { it.id == antes.id }) deYouTube.remove(antes.id)
+            if (suena.id != yt.id) deYouTube[suena.id] = yt
+            // Una versión más corta puede no llegar a ese punto: entonces, desde el principio.
+            if (i == cola.indice) irA(i, if (suena.duracionMs in 1..pos) 0 else pos, pausa = !sonando)
+        }
+        trasCambiarCola()
+    }
+
+    // ---------- La cola de antes ----------
+
+    private val _colaAnterior = MutableStateFlow<ColaAnterior?>(null)
+    override val colaAnterior: StateFlow<ColaAnterior?> = _colaAnterior
+    private var deYouTubeAnterior: Map<String, Cancion> = emptyMap()
+    /** Se añadió, quitó o movió algo en la cola que suena desde que se puso. */
+    private var colaTocada = false
+
+    private fun retrato() = ColaAnterior(cola.canciones, cola.indice.coerceAtLeast(0), posicion(), mezclaAutomatica, colaTocada)
+
+    private fun recordarCola(nueva: List<Cancion>) {
+        if (!ColaAnterior.merece(cola.canciones, nueva)) return
+        deYouTubeAnterior = HashMap(deYouTube); _colaAnterior.value = retrato()
+    }
+
+    private fun olvidar() { _colaAnterior.value = null; deYouTubeAnterior = emptyMap() }
+    override fun olvidarColaAnterior() = hacer { olvidar(); guardarCola() }
+
+    override fun recuperarCola() = hacer {
+        val vuelve = _colaAnterior.value ?: return@hacer
+        val copias = deYouTubeAnterior
+        olvidar()
+        recordarCola(vuelve.canciones)
+        val sigue = activa?.cargada != null && activa?.cargada == vuelve.canciones[vuelve.indice].id && cola.actual?.id == activa?.cargada
+        val sonando = _estado.value.reproduciendo
+        cola = ColaReproduccion.de(vuelve.canciones, vuelve.indice, cola.aleatorio)
+        colaTocada = vuelve.tocada; mezclaAutomatica = vuelve.mezcla; recargar()
+        deYouTube.clear(); deYouTube.putAll(copias)
+        // La misma canción (se limpió la cola, por ejemplo): se cambia lo de alrededor y ella no se corta.
+        if (!sigue) irA(cola.indice, vuelve.posicionMs, pausa = !sonando)
+        trasCambiarCola()
+    }
+
+    // ---------- Lo que viene, por adelantado ----------
+
+    private var adelanto: Job? = null
+    private var adelantando: String? = null
+    private var adelantadaMs = 0L
+
+    /** Cuando la canción lleva un poco, se baja entera la siguiente: un corte de red no la para. Si se pasa a otra cosa, se deja. */
+    private fun adelantar() {
+        val c = cola.actual ?: return
+        val sig = cola.siguiente(repetir)?.let { cola.canciones[it] }
+        if (adelantando != null && sig?.id != adelantando) { adelanto?.cancel(); adelanto = null; adelantando = null }
+        val ahora = System.currentTimeMillis()
+        if (sig == null || adelanto?.isActive == true || posicion() < ReglasCache.ESPERA_MS || (adelantando == sig.id && ahora - adelantadaMs < REINTENTO_ADELANTO_MS)) return
+        adelantando = sig.id; adelantadaMs = ahora
+        adelanto = ambito.launch { try { entorno.adelantar(c, sig) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {} }
+    }
 
     override fun saltarError() = hacer { _estado.update { it.copy(error = null) }; saltosSeguidos = 0; pasar(false) }
     override fun saltarA(indice: Int) = hacer { if (indice in cola.canciones.indices) irA(indice) }
@@ -537,7 +647,7 @@ class MotorEscritorio(
     /** En una cola mezclada, la transición automática por tempo y tonalidad donde no se eligió otra. */
     private var mezclaAutomatica = false
 
-    override fun fijarMezclaAutomatica(activa: Boolean) = hacer { if (activa != mezclaAutomatica) { mezclaAutomatica = activa; recargar(); encadenar() } }
+    override fun fijarMezclaAutomatica(activa: Boolean) = hacer { if (activa != mezclaAutomatica) { mezclaAutomatica = activa; recargar(); encadenar(); guardarCola() } }
     override fun recargarTransiciones() = hacer { recargar(); encadenar() }
     private fun recargar() { parPedido = null; parListo = null }
 
@@ -615,14 +725,14 @@ class MotorEscritorio(
 
     private fun quizaRadio() {
         if (!RadioAutomatica.toca(true, cola.siguiente(repetir) != null, repetir != Repetir.NO)) return
-        val semilla = RadioAutomatica.semilla(cola.canciones, cola.indice) ?: return
+        val semilla = RadioAutomatica.semilla(cola.canciones.map { deYouTube[it.id] ?: it }, cola.indice) ?: return
         if (radioPara == semilla.id) return
         radioPara = semilla.id
         ambito.launch {
             val propuestas = try { withContext(Dispatchers.IO) { entorno.radio(semilla) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { radioPara = null; emptyList() }
             // Mientras se pedía pudo cambiar la cola.
             if (cola.siguiente(repetir) != null) return@launch
-            val nuevas = RadioAutomatica.nuevas(cola.canciones, propuestas)
+            val nuevas = RadioAutomatica.nuevas(cola.canciones, propuestas.map(::conCopia))
             if (nuevas.isNotEmpty()) { cola = cola.insertar(cola.canciones.size, nuevas); trasCambiarCola() }
         }
     }
@@ -766,6 +876,7 @@ class MotorEscritorio(
             if (!_estado.value.reproduciendo || activa?.listo != true) continue
             if (c.id != id) { id = c.id; ms = 0 }
             ms += CUENTA_MS
+            adelantar()
             entorno.escuchado(c, CUENTA_MS, nueva = ms == 2 * CUENTA_MS)
             val dur = duracion()
             if (_audio.value.recordarPosicion && dur >= LARGA_MS) entorno.guardar("pos_${c.id}", if (dur - posicion() < 15_000) "" else posicion().toString())
@@ -853,7 +964,8 @@ class MotorEscritorio(
         val dur = cancion.duracionMs.takeIf { it > 0 } ?: Long.MAX_VALUE
         val desde = desdeMs.coerceIn(0, (dur - 5_000).coerceAtLeast(0))
         val largo = (minOf(desde + duracionMs, dur) - desde).coerceAtLeast(1_000).toFloat()
-        p.suena(cancion, desde)
+        val suena = entorno.preferirLocal(cancion)
+        p.suena(suena, desde)
         _preescucha.value = 0f
         tareaPreescucha = ambito.launch {
             if (!esperar(p)) { _preescucha.value = null; return@launch }
@@ -861,7 +973,7 @@ class MotorEscritorio(
             // Entra y sale suave y, al acabar, vuelve a empezar mientras la tarjeta siga a la vista.
             while (true) {
                 val pos = ((p.mpv.ms("time-pos") ?: desde) - desde).toFloat()
-                if (p.acabada) p.suena(cancion, desde).also { esperar(p); p.mpv.poner("pause", "no") }
+                if (p.acabada) p.suena(suena, desde).also { esperar(p); p.mpv.poner("pause", "no") }
                 else if (pos >= largo) p.saltar(desde)
                 else { p.nivel = minOf(pos / 400f, (largo - pos) / 1_500f).coerceIn(0f, 1f).toDouble(); p.volumen(); _preescucha.value = (pos / largo).coerceIn(0f, 1f) }
                 delay(30)
@@ -897,6 +1009,7 @@ class MotorEscritorio(
         private const val CORTE_CON_PUNTOS_MS = 120L
         private const val PREESCUCHA_MS = 5_000L
         private const val CUENTA_MS = 5_000L
+        private const val REINTENTO_ADELANTO_MS = 60_000L
         private const val LARGA_MS = 20 * 60_000L
 
         /** mpv para música: sin vídeo ni ventana, sin guiones ni archivos de configuración, y con poca memoria reservada. */

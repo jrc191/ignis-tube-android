@@ -22,3 +22,14 @@ open class LruCache<K : Any, V : Any>(private val max: Int) {
 }
 
 object Log { fun w(t: String, m: String, e: Throwable? = null): Int = 0; fun e(t: String, m: String, e: Throwable? = null): Int = 0; fun d(t: String, m: String): Int = 0; fun i(t: String, m: String): Int = 0 }
+
+/** Un archivo que se cambia de una vez: si algo falla a medias, queda el de antes. */
+class AtomicFile(private val f: java.io.File) {
+    private val nuevo = java.io.File(f.path + ".new")
+    fun openRead() = f.inputStream()
+    fun readFully(): ByteArray = f.readBytes()
+    fun delete() { f.delete(); nuevo.delete() }
+    fun startWrite() = nuevo.outputStream()
+    fun finishWrite(s: java.io.FileOutputStream) { s.close(); java.nio.file.Files.move(nuevo.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+    fun failWrite(s: java.io.FileOutputStream) { s.close(); nuevo.delete() }
+}

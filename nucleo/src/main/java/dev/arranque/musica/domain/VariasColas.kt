@@ -1,7 +1,13 @@
 package dev.arranque.musica.domain
 
-/** Una cola guardada: sus canciones (por id), la que sonaba y por dónde iba. */
-data class ColaGuardada(val id: Long, val nombre: String, val ids: List<String> = emptyList(), val indice: Int = 0, val posicionMs: Long = 0)
+/**
+ * Una cola guardada: sus canciones (por id), la que sonaba y por dónde iba. Las de YouTube Music van enteras en
+ * `enLinea`: no son de la biblioteca y las que aún no sonaron no están guardadas en ningún otro sitio.
+ */
+data class ColaGuardada(
+    val id: Long, val nombre: String, val ids: List<String> = emptyList(), val indice: Int = 0, val posicionMs: Long = 0,
+    val enLinea: List<Cancion> = emptyList(),
+)
 
 /**
  * Varias colas, como en Musicolet: la que suena es una de ellas y las demás esperan con su canción y su posición.
@@ -12,9 +18,15 @@ data class VariasColas(val colas: List<ColaGuardada> = listOf(ColaGuardada(1, "C
     val caben: Boolean get() = colas.size < MAX
 
     /** Apunta en la cola activa lo que está sonando ahora. */
-    fun guardarActual(ids: List<String>, indice: Int, posicionMs: Long) = copy(
-        colas = colas.map { if (it.id == activa) it.copy(ids = ids.take(MAX_CANCIONES), indice = indice.coerceAtLeast(0), posicionMs = posicionMs.coerceAtLeast(0)) else it },
-    )
+    fun guardarActual(canciones: List<Cancion>, indice: Int, posicionMs: Long): VariasColas {
+        val caben = canciones.take(MAX_CANCIONES)
+        val enLinea = caben.filter { UriEnLinea.origen(it.uri) == Origen.YOUTUBE }.distinctBy { it.id }
+        return copy(
+            colas = colas.map {
+                if (it.id == activa) it.copy(ids = caben.map(Cancion::id), indice = indice.coerceAtLeast(0), posicionMs = posicionMs.coerceAtLeast(0), enLinea = enLinea) else it
+            },
+        )
+    }
 
     /** Crea una cola vacía y la deja activa (con el primer nombre «Cola N» libre). Si no caben más, no cambia nada. */
     fun nueva(): VariasColas {
@@ -42,12 +54,13 @@ data class VariasColas(val colas: List<ColaGuardada> = listOf(ColaGuardada(1, "C
         const val MAX = 10
         const val MAX_CANCIONES = 5000
 
-        /** Las canciones de una cola guardada que siguen en la biblioteca, y dónde queda la que sonaba. */
+        /** Las canciones de una cola guardada que siguen en la biblioteca (o son de YouTube Music), y dónde queda la que sonaba. */
         fun resolver(cola: ColaGuardada, biblioteca: Map<String, Cancion>): Pair<List<Cancion>, Int> {
-            val cs = cola.ids.mapNotNull(biblioteca::get)
-            val sonaba = cola.ids.getOrNull(cola.indice)
-            val i = cs.indexOfFirst { it.id == sonaba }.takeIf { it >= 0 }
-                ?: cola.ids.take(cola.indice).count { it in biblioteca }.coerceAtMost((cs.size - 1).coerceAtLeast(0))
+            val deYouTube = cola.enLinea.associateBy { it.id }
+            fun cancion(id: String) = biblioteca[id] ?: deYouTube[id]
+            val cs = cola.ids.mapNotNull(::cancion)
+            // Las que quedan antes de la que sonaba dicen su sitio, también si está repetida o ya no está.
+            val i = cola.ids.take(cola.indice).count { cancion(it) != null }.coerceAtMost((cs.size - 1).coerceAtLeast(0))
             return cs to i
         }
     }

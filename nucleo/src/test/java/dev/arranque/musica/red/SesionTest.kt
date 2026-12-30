@@ -155,8 +155,9 @@ class SesionTest {
 
     private val llamadas = ArrayList<String>()
     private val estadoLocal = MutableStateFlow(EstadoReproductor(cola = listOf(yt[0]), indice = 0))
+    private val anterior = MutableStateFlow<dev.arranque.musica.domain.ColaAnterior?>(null)
     private val local = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ReproductorControl::class.java)) { _, m, a ->
-        when (m.name) { "getEstado" -> estadoLocal; "saltarA" -> { estadoLocal.value = estadoLocal.value.copy(indice = a[0] as Int); null }; else -> { llamadas += m.name; null } }
+        when (m.name) { "getEstado" -> estadoLocal; "getColaAnterior" -> anterior; "saltarA" -> { estadoLocal.value = estadoLocal.value.copy(indice = a[0] as Int); null }; else -> { llamadas += m.name; null } }
     } as ReproductorControl
     private val vista = MutableStateFlow<SesionVista?>(null)
     private val rep = ReproductorConectado(local, object : EnlaceSesion {

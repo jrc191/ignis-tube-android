@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.arranque.musica.domain.CalidadVideo
 import dev.arranque.musica.domain.TrozoVideo
 import dev.arranque.musica.domain.VideoEnDisco
 import dev.arranque.musica.domain.formatearTiempo
@@ -75,7 +76,7 @@ class DescargaTarjeta(ctx: Context, private val videoclip: String) : Closeable {
     suspend fun descargar() = withContext(Dispatchers.IO) {
         try {
             // Mientras falte lo pedido, como si se fuera viendo justo por detrás de lo que llega; luego, parado: no se baja de más.
-            YouTubeMusic.descargarVideo(videoclip, video) {
+            YouTubeMusic.descargarVideo(videoclip, video, CalidadVideo.BASE) {
                 (if (video.hastaMs < meta.get()) video.hastaMs - 5_000 else meta.get() - TrozoVideo.DURACION_MS).coerceAtLeast(0)
             }
             video.terminar(entero = true)

@@ -1,6 +1,7 @@
 package dev.arranque.musica.red
 
 import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.ColaAnterior
 import dev.arranque.musica.domain.EstadoReproductor
 import dev.arranque.musica.domain.Repetir
 import dev.arranque.musica.domain.ReproductorControl
@@ -34,7 +35,9 @@ interface EnlaceSesion {
 class ReproductorConectado(private val local: ReproductorControl, private val enlace: EnlaceSesion, ambito: CoroutineScope, private val reloj: () -> Long = System::currentTimeMillis) :
     ReproductorControl by local {
     private val _estado = MutableStateFlow(local.estado.value)
+    private val _colaAnterior = MutableStateFlow(local.colaAnterior.value)
     override val estado: StateFlow<EstadoReproductor> = _estado.asStateFlow()
+    override val colaAnterior: StateFlow<ColaAnterior?> = _colaAnterior.asStateFlow()
 
     /** El otro aparato en el que se escucha, o null si es aquí. */
     val otro: AparatoRed? get() = enlace.vista.value?.sesion?.let { s -> if (s.activo == null || s.activo == enlace.yo) null else s.de(s.activo) }
@@ -42,7 +45,8 @@ class ReproductorConectado(private val local: ReproductorControl, private val en
     init {
         // Sin pasar por otro hilo: quien pide algo al local y mira el estado después lo ve ya cambiado, como siempre.
         ambito.launch(Dispatchers.Unconfined) { local.estado.collect { if (otro == null) _estado.value = it } }
-        ambito.launch(Dispatchers.Unconfined) { enlace.vista.collect { recalcular() } }
+        ambito.launch(Dispatchers.Unconfined) { enlace.vista.collect { recalcular(); verAnterior() } }
+        ambito.launch(Dispatchers.Unconfined) { local.colaAnterior.collect { verAnterior() } }
     }
 
     private var colaVista: List<CancionMando> = emptyList()
@@ -106,6 +110,12 @@ class ReproductorConectado(private val local: ReproductorControl, private val en
     override fun buscar(ms: Long) { if (!mandar(OrdenRed(0, TipoOrden.BUSCAR.name, ms = ms))) local.buscar(ms) }
     override fun aleatorio(activo: Boolean) { if (!mandar(OrdenRed(0, TipoOrden.ALEATORIO.name, valor = if (activo) 1 else 0))) local.aleatorio(activo) }
     override fun repetir(modo: Repetir) { if (!mandar(OrdenRed(0, TipoOrden.REPETIR.name, texto = modo.name))) local.repetir(modo) }
+
+    // La cola de antes y las copias que suenan son las de este aparato: con la música en otro, no hay nada que recuperar ni que corregir.
+    private fun verAnterior() { _colaAnterior.value = if (otro == null) local.colaAnterior.value else null }
+    override fun recuperarCola() { if (otro == null) local.recuperarCola() }
+    override fun olvidarColaAnterior() { if (otro == null) local.olvidarColaAnterior() }
+    override fun enLineaDe(cancionId: String): Cancion? = if (otro == null) local.enLineaDe(cancionId) else null
 
     /** El volumen del otro aparato; false si se escucha aquí o no lo deja cambiar. */
     fun volumenDelOtro(v: Int): Boolean = otro?.estado?.volumen != null && mandar(OrdenRed(0, TipoOrden.VOLUMEN.name, valor = v.coerceIn(0, 100)))

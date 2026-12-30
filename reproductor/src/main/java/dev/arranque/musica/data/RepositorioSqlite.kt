@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -51,7 +52,7 @@ import java.io.File
 import java.security.MessageDigest
 
 /** Biblioteca y listas sobre SQLite. Todo el acceso a disco va en `Dispatchers.IO`. */
-class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio, TransicionesRepositorio, MezclasRepositorio, DescartesRepositorio {
+class RepositorioSqlite(private val contexto: Context, private val base: BaseMusica) : BibliotecaRepositorio, ListasRepositorio, EstadisticasRepositorio, AnalisisRepositorio, TransicionesRepositorio, dev.arranque.musica.domain.VersionesRepositorio, MezclasRepositorio, DescartesRepositorio {
     private val cambios = MutableStateFlow(0)
     private val exclusion = Mutex()
     private val _escaneando = MutableStateFlow(false)
@@ -200,7 +201,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         prefs.edit().putLong("ultimo_escaneo", ahora).apply()
         _ultimoEscaneo.value = ahora
         avisar()
-        f.despuesDeSincronizar(this, this)
+        f.despuesDeSincronizar(this, this, this)
         return listOf(resultado)
     }
 
@@ -811,6 +812,43 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
                 }
             }
         }
+    }
+
+    // ---------- Versión elegida de cada canción de YouTube Music ----------
+
+    override val elegidas: Flow<Map<String, String?>> = cambios.map {
+        base.readableDatabase.rawQuery("SELECT enlinea_id, cancion_id FROM versiones_elegidas", null).use { c ->
+            buildMap<String, String?> { while (c.moveToNext()) put(c.getString(0), if (c.isNull(1)) null else c.getString(1)) }
+        }
+    }.flowOn(Dispatchers.IO).conflate().distinctUntilChanged()
+
+    private fun anotarVersion(db: android.database.sqlite.SQLiteDatabase, enLineaId: String, cancionId: String?) =
+        db.insertWithOnConflict("versiones_elegidas", null, ContentValues().apply { put("enlinea_id", enLineaId); put("cancion_id", cancionId) }, android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
+
+    override suspend fun elegir(enLineaId: String, cancionId: String?) {
+        withContext(Dispatchers.IO) { anotarVersion(base.writableDatabase, enLineaId, cancionId) }
+        avisar()
+    }
+
+    override suspend fun olvidarEleccion(enLineaId: String) {
+        withContext(Dispatchers.IO) { base.writableDatabase.delete("versiones_elegidas", "enlinea_id=?", arrayOf(enLineaId)) }
+        avisar()
+    }
+
+    override suspend fun sustituirElegidas(todas: Map<String, String?>) {
+        if (todas == elegidas.first()) return
+        withContext(Dispatchers.IO) {
+            val db = base.writableDatabase
+            db.beginTransaction()
+            try {
+                db.delete("versiones_elegidas", null, null)
+                for ((enLinea, cancion) in todas) anotarVersion(db, enLinea, cancion)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+        avisar()
     }
 
     // ---------- Mezcla guardada de cada lista ----------

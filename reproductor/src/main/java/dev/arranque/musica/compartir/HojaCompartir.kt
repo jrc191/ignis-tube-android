@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -52,9 +54,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -68,11 +73,21 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import dev.arranque.musica.presentation.deslizableEnFila
 import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.domain.Letra
+import dev.arranque.musica.domain.LetraEnVideo
 import dev.arranque.musica.domain.ReglasVideo
+import dev.arranque.musica.domain.SincroniaVideo
+import dev.arranque.musica.domain.TramoVideo
 import dev.arranque.musica.domain.TrozoVideo
+import dev.arranque.musica.domain.formatearTiempo
+import dev.arranque.musica.escena.EncajeVideo
+import dev.arranque.musica.presentation.Ajustes
 import dev.arranque.musica.presentation.BarraProgreso
+import dev.arranque.musica.presentation.BotonSobreImagen
+import dev.arranque.musica.presentation.ChipFiltro
 import dev.arranque.musica.presentation.CachePortadas
 import dev.arranque.musica.presentation.ColorPortada
+import dev.arranque.musica.presentation.ContenedorMusica
 import dev.arranque.musica.presentation.Hoja
 import dev.arranque.musica.presentation.Iconos
 import dev.arranque.musica.presentation.Paleta
@@ -90,11 +105,12 @@ import java.io.File
 /**
  * Compartir una canción como en las apps de música: arriba la tarjeta tal como saldrá (la canción o su videoclip) con
  * varios fondos para elegir, también una foto propia; abajo, a dónde mandarla: copiar el enlace, WhatsApp, Instagram
- * Stories, SMS, la galería o cualquier otra app. Solo salen las apps instaladas.
+ * Stories, SMS, la galería o cualquier otra app. Solo salen las apps instaladas. El vídeo lleva debajo la letra, a su tiempo;
+ * `desfaseLetraMs` es lo que se ha adelantado a mano en el reproductor.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
+fun HojaCompartir(c: Cancion, videoclip: String?, desfaseLetraMs: Long = 0, alCerrar: () -> Unit) {
     val ctx = LocalContext.current
     val ambito = rememberCoroutineScope()
     val envio = remember { EnviarCancion(ctx) }
@@ -114,9 +130,10 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
         if (value == null) value = con(null)
         value = con(videoclip?.let { imagenApaisada(ReglasVideo.miniatura(it)) } ?: value?.imagen)
     }
-    val tarjeta by produceState<Bitmap?>(null, datos, fondo, esVideo) {
+    val pie = Ajustes.pieTarjeta
+    val tarjeta by produceState<Bitmap?>(null, datos, fondo, esVideo, pie) {
         val d = datos ?: return@produceState
-        value = withContext(Dispatchers.Default) { if (esVideo) TarjetaCancion.video(ctx, d) else TarjetaCancion.cancion(ctx, d, fondo) }
+        value = withContext(Dispatchers.Default) { if (esVideo) TarjetaCancion.video(ctx, d, pie) else TarjetaCancion.cancion(ctx, d, fondo, pie) }
     }
     // El vídeo se prepara al elegir «Vídeo musical», para que al pulsar un destino ya esté; al cerrar la hoja se deja.
     var pedido by remember { mutableStateOf(false) }
@@ -129,15 +146,27 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
     var inicio by remember(videoclip) { mutableLongStateOf(TrozoVideo.INICIO_MS) }
     var total by remember(videoclip) { mutableLongStateOf(0L) }
     val desde = TrozoVideo.inicio(inicio, total)
+    // La letra y cómo encaja el vídeo con la canción: si suena, suele estar ya calculado (null = aún no se sabe).
+    val letraVideo by produceState<LetraVideo?>(null, c.id, videoclip, pedido) {
+        value = null
+        if (videoclip != null && pedido) value = buscarLetra(ctx, c, videoclip)
+    }
+    val conLetra = if (pie.letra) letraVideo else LetraVideo.NINGUNA
+    val versosVista = remember(conLetra, desde, desfaseLetraMs) { conLetra?.trozo(desde, desde + TrozoVideo.DURACION_MS, desfaseLetraMs)?.let { LetraTarjeta(ctx, it) } }
+    /** A qué parte de la canción corresponde el trozo, si lleva letra. */
+    val enCancion = conLetra?.let { SincroniaVideo.enCancion(it.tramos, desde) }
     // Se monta al dejar quieta la barra un momento: así al pulsar un destino suele estar ya.
-    val clip by produceState(EstadoVideoTarjeta(), c.id, descarga, hayDatos, desde) {
+    val clip by produceState(EstadoVideoTarjeta(), c.id, descarga, hayDatos, desde, pie, conLetra) {
         value = EstadoVideoTarjeta()
         val d = datos
-        if (descarga == null || d == null) return@produceState
+        // Hasta saber si lleva letra no se monta: habría que hacerlo dos veces.
+        if (descarga == null || d == null || conLetra == null) return@produceState
         delay(900)
         value = try {
-            val marco = withContext(Dispatchers.Default) { TarjetaCancion.marcoVideo(ctx, d) }
-            EstadoVideoTarjeta(1f, VideoTarjeta.crear(ctx, descarga, desde, marco) { value = EstadoVideoTarjeta(it) })
+            val marco = withContext(Dispatchers.Default) { TarjetaCancion.marcoVideo(ctx, d, pie) }
+            EstadoVideoTarjeta(1f, VideoTarjeta.crear(ctx, descarga, desde, marco, { i, f ->
+                LetraTarjeta(ctx, conLetra.trozo(i, f, desfaseLetraMs)).takeIf { !it.vacia }?.let { CapaLetra(it, TarjetaCancion.arribaLetra(pie)) }
+            }) { value = EstadoVideoTarjeta(it) })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -164,20 +193,34 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
         }
     }
 
+    var ampliada by remember { mutableStateOf(false) }
+    /** Por dónde va la vista previa dentro del trozo. */
+    var enTrozo by remember { mutableLongStateOf(0L) }
+    /** La tarjeta tal como saldrá, con el vídeo en marcha en su hueco. */
+    val vista: @Composable () -> Unit = {
+        val b = tarjeta
+        if (b == null) BarraProgreso(Modifier.width(90.dp))
+        else Crossfade(b, label = "tarjeta") { Image(it.asImageBitmap(), "Así se verá al compartir", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        if (esVideo && descarga != null && b != null) BoxWithConstraints(Modifier.fillMaxSize()) {
+            // En el mismo sitio en el que irá al montarlo.
+            val h = TarjetaCancion.HUECO_VIDEO; val e = maxWidth / TarjetaCancion.ANCHO
+            VistaTrozo(descarga, desde, Modifier.offset(e * h.left, e * h.top).size(e * h.width(), e * h.height()).clip(RoundedCornerShape(e * 22f)), { enTrozo = it }) { total = it }
+            if (versosVista != null && !versosVista.vacia) Canvas(Modifier.offset(y = e * TarjetaCancion.arribaLetra(pie)).size(maxWidth, e * LetraTarjeta.ALTO.toFloat())) {
+                scale(size.width / TarjetaCancion.ANCHO, Offset.Zero) { versosVista.pintar(drawContext.canvas.nativeCanvas, enTrozo) }
+            }
+        }
+    }
+    if (ampliada) TarjetaAmpliada(if (esVideo) TarjetaCancion.HUECO_VIDEO else TarjetaCancion.CAJA_CANCION, { ampliada = false }, vista)
+
     Hoja(onDismissRequest = alCerrar, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             TituloHoja("Compartir")
             val alto = (LocalConfiguration.current.screenHeightDp * 0.46f).dp
             Box(Modifier.fillMaxWidth().height(alto), contentAlignment = Alignment.Center) {
-                Box(Modifier.height(alto).aspectRatio(9f / 16f).clip(RoundedCornerShape(16.dp)).background(Paleta.Tonal), contentAlignment = Alignment.Center) {
-                    val b = tarjeta
-                    if (b == null) BarraProgreso(Modifier.width(90.dp))
-                    else Crossfade(b, label = "tarjeta") { Image(it.asImageBitmap(), "Así se verá al compartir", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-                    if (esVideo && descarga != null && b != null) BoxWithConstraints(Modifier.fillMaxSize()) {
-                        // En el mismo sitio en el que irá al montarlo.
-                        val h = TarjetaCancion.HUECO_VIDEO; val e = maxWidth / TarjetaCancion.ANCHO
-                        VistaTrozo(descarga, desde, Modifier.offset(e * h.left, e * h.top).size(e * h.width(), e * h.height()).clip(RoundedCornerShape(e * 22f))) { total = it }
-                    }
+                Box(Modifier.height(alto).aspectRatio(9f / 16f).clip(RoundedCornerShape(16.dp)).background(Paleta.Tonal).clickable(onClickLabel = "Ampliar") { ampliada = true }, contentAlignment = Alignment.Center) {
+                    // Ampliada, el vídeo solo se decodifica una vez.
+                    if (!ampliada) vista()
+                    BotonSobreImagen(Iconos.Ampliar, "Ampliar", Modifier.align(Alignment.TopEnd).padding(8.dp)) { ampliada = true }
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -185,12 +228,14 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
                 listOf(false to "Canción", true to "Vídeo musical"), esVideo, Modifier.padding(horizontal = 48.dp),
             ) { esVideo = it }
             if (esVideo && clip.fallo == null) SelectorTrozo(desde, total, Modifier.padding(horizontal = 24.dp).padding(top = 16.dp)) { inicio = it }
+            // El vídeo va sin sonido: para que la letra cuadre, en el sticker de música hay que elegir esta misma parte.
+            if (esVideo && enCancion != null) Text("En la canción, desde ${formatearTiempo(enCancion)}: empieza ahí el sticker de música", Modifier.fillMaxWidth().padding(horizontal = 24.dp), fontSize = 12.sp, color = Paleta.TextoSec, textAlign = TextAlign.Center)
             // El alto no cambia al acabar: la barra no se mueve bajo el dedo.
             if (esVideo) Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (clip.archivo != null) Text("Listo para compartir", Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Paleta.TextoSec)
                 else if (clip.fallo == null) {
                     BarraProgreso({ clip.progreso }, Modifier.width(180.dp))
-                    Text(if (esperando) "En cuanto esté el vídeo, se envía…" else "Preparando el vídeo…", Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Paleta.TextoSec)
+                    Text(if (conLetra == null) "Encajando la letra con el vídeo…" else if (esperando) "En cuanto esté el vídeo, se envía…" else "Preparando el vídeo…", Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Paleta.TextoSec)
                 } else Text("No se pudo preparar el vídeo: se compartirá la imagen\n(${clip.fallo})", fontSize = 13.sp, color = Paleta.TextoSec, textAlign = TextAlign.Center)
             }
             if (!esVideo) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
@@ -204,6 +249,17 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
                     else fondo = it
                 }
             }
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MarcaTarjeta.entries.forEach { m -> ChipFiltro(m.etiqueta, pie.marca == m) { Ajustes.fijarPieTarjeta(pie.copy(marca = m)) } }
+                if (esVideo) ChipFiltro("Texto «Vídeo musical»", pie.rotulo) { Ajustes.fijarPieTarjeta(pie.copy(rotulo = !pie.rotulo)) }
+                if (esVideo && letraVideo?.motivo == null) ChipFiltro("Letra", pie.letra) { Ajustes.fijarPieTarjeta(pie.copy(letra = !pie.letra)) }
+            }
+            if (esVideo && pie.letra) letraVideo?.motivo?.let {
+                Text("Va sin letra: $it", Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp), fontSize = 12.sp, color = Paleta.TextoSec, textAlign = TextAlign.Center)
+            }
             HorizontalDivider(Modifier.padding(top = 18.dp), color = Paleta.Borde.copy(alpha = 0.6f))
             Row(
                 Modifier.fillMaxWidth().deslizableEnFila().padding(horizontal = 12.dp, vertical = 16.dp),
@@ -211,7 +267,7 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
             ) {
                 DestinoEnvio("Copiar enlace", Iconos.Enlace) { envio.copiar(enlace); if (Build.VERSION.SDK_INT < 33) aviso("Enlace copiado"); alCerrar() }
                 envio.instagram?.let { p ->
-                    DestinoEnvio("Stories", null, p) { mandar { f -> envio.copiar(enlace); envio.aStories(f).also { if (it) aviso(if (f.extension == "mp4") "Enlace copiado. Añade la canción con el sticker de música" else "Enlace copiado: pégalo con el sticker de enlace") } } }
+                    DestinoEnvio("Stories", null, p) { mandar { f -> envio.copiar(enlace); envio.aStories(f).also { if (it) aviso(if (f.extension == "mp4") "Enlace copiado. Añade la canción con el sticker de música" + (enCancion?.let { t -> ", desde ${formatearTiempo(t)}" } ?: "") else "Enlace copiado: pégalo con el sticker de enlace") } } }
                 }
                 envio.whatsapp?.let { p -> DestinoEnvio("WhatsApp", Iconos.Mensaje, p) { mandar { envio.aWhatsApp(it, envio.texto(c, enlace)) } } }
                 DestinoEnvio("SMS", Iconos.Mensaje) { if (envio.porSms(envio.texto(c, enlace))) alCerrar() else aviso("No hay app de mensajes") }
@@ -229,6 +285,27 @@ fun HojaCompartir(c: Cancion, videoclip: String?, alCerrar: () -> Unit) {
             Spacer(Modifier.height(12.dp))
         }
     }
+}
+
+/** La letra de la canción y los tramos en que encaja con el vídeo; `motivo` dice por qué no se puede poner. */
+private class LetraVideo(val letra: Letra?, val tramos: List<TramoVideo>, val motivo: String?) {
+    fun trozo(inicioMs: Long, finMs: Long, desfaseMs: Long) = if (letra == null) emptyList() else LetraEnVideo.versos(letra, tramos, inicioMs, finMs, desfaseMs)
+
+    companion object { val NINGUNA = LetraVideo(null, emptyList(), null) }
+}
+
+private suspend fun buscarLetra(ctx: android.content.Context, c: Cancion, videoclip: String): LetraVideo {
+    fun sin(motivo: String) = LetraVideo(null, emptyList(), motivo)
+    val letra = ContenedorMusica.obtener(ctx).letraLista(c) ?: return sin("esta canción no tiene letra guardada")
+    if (!letra.sincronizada) return sin("la letra de esta canción no está sincronizada")
+    val tramos = try {
+        EncajeVideo.obtener(ctx, c, videoclip)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        return sin("no se ha podido encajar con el vídeo")
+    }
+    return if (tramos.isEmpty()) sin("este vídeo lleva otra versión de la canción") else LetraVideo(letra, tramos, null)
 }
 
 /** Una foto de la galería, reducida a lo que cabe en la tarjeta y girada como toca. */

@@ -4,7 +4,7 @@ import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import dev.arranque.musica.domain.Cancion
+import dev.arranque.musica.data.ColaEnDisco
 import dev.arranque.musica.domain.Letra
 import dev.arranque.musica.enlinea.YouTubeMusic
 import dev.arranque.musica.player.FuentesEnLinea
@@ -19,14 +19,13 @@ import dev.arranque.musica.trabajo.AvisoVersiones
 import dev.arranque.musica.tube.Aperturas
 import dev.arranque.musica.tube.RedYouTube
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import java.awt.Desktop
 import java.io.File
 import java.net.URI
@@ -67,7 +66,6 @@ internal class App {
         Migracion.hacer(contexto)
         Ajustes.iniciar(contexto)
         FuentesEnLinea.resolutor = YouTubeMusic
-        YouTubeMusic.alturaVideo = 1080
         RedYouTube.iniciar(contexto)
         Tele.iniciar(contexto)
         contenedor = ContenedorMusica.obtener(contexto)
@@ -122,37 +120,31 @@ internal class App {
     companion object { fun alNotificar(f: (titulo: String, texto: String, abrir: Intent?) -> Unit) { NotificationManager.alAvisar = { f(it.titulo, it.texto, it.abrir) } } }
 }
 
-/** La cola con la que se cerró la app: al volver está en pausa donde se quedó. */
+/** La cola con la que se cerró la app: al volver está en pausa donde se quedó, y con la de antes por si se quiere recuperar. */
 internal class UltimaCola(private val contexto: Context, private val motor: MotorMusica, ambito: CoroutineScope) {
-    @Serializable
-    private data class Guardada(
-        val id: String, val uri: String, val titulo: String, val artista: String, val album: String, val duracionMs: Long, val pista: Int, val formato: String, val carpeta: String, val anio: Int = 0, val genero: String = "",
-    ) {
-        fun aCancion() = Cancion(id, uri, titulo, artista, album, duracionMs, pista, formato, carpeta, null, 0, anio, genero)
-    }
-    @Serializable
-    private data class Cola(val canciones: List<Guardada>, val indice: Int)
-
     private val archivo = File(contexto.filesDir, "cola.json")
+    private var tarea: Job? = null
 
     init {
         try {
-            if (archivo.isFile) Json.decodeFromString(Cola.serializer(), archivo.readText()).let { c ->
+            if (archivo.isFile) ColaEnDisco.leer(archivo.readText())?.let { g ->
                 val prefs = contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                val i = prefs.getInt("indice", c.indice)
-                motor.pc.restaurar(c.canciones.map { it.aCancion() }, i, prefs.getLong("posicion", 0))
+                val id = prefs.getString("id", null)
+                val apuntada = prefs.getInt("indice", 0)
+                val i = if (g.canciones.getOrNull(apuntada)?.id == id) apuntada else g.canciones.indexOfFirst { it.id == id }
+                motor.pc.restaurar(g, i.coerceAtLeast(0), if (i >= 0) prefs.getLong("posicion", 0) else 0)
             }
-        } catch (_: Exception) {}
-        motor.pc.alCambiarCola = { l, i -> ambito.launch(Dispatchers.IO) { guardar(l, i) } }
+        } catch (_: java.io.IOException) {}
+        // Un momento después de cambiar: al ordenarla cambia muchas veces seguidas.
+        motor.pc.alCambiarCola = { g -> synchronized(this) { tarea?.cancel(); tarea = ambito.launch(Dispatchers.IO) { delay(400); guardar(g) } } }
+        motor.colaPuesta()
         // Por si Windows se apaga con la app abierta.
         ambito.launch { while (true) { delay(20_000); if (motor.estado.value.reproduciendo) guardarPosicion(contexto, motor) } }
     }
 
     @Synchronized
-    private fun guardar(l: List<Cancion>, i: Int) {
-        val desde = (i - 50).coerceAtLeast(0)
-        val c = Cola(l.drop(desde).take(500).map { Guardada(it.id, it.uri, it.titulo, it.artista, it.album, it.duracionMs, it.pista, it.formato, it.carpeta, it.anio, it.genero) }, i - desde)
-        try { archivo.writeText(Json.encodeToString(Cola.serializer(), c)) } catch (_: Exception) {}
+    private fun guardar(g: ColaEnDisco) {
+        try { if (g.canciones.isEmpty()) archivo.delete() else archivo.writeText(g.escribir()) } catch (_: java.io.IOException) {}
         guardarPosicion(contexto, motor)
     }
 
@@ -160,7 +152,8 @@ internal class UltimaCola(private val contexto: Context, private val motor: Moto
         private const val PREFS = "cola"
         fun guardarPosicion(contexto: Context, motor: MotorMusica) {
             val e = motor.estado.value
-            contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("indice", (e.indice - (e.indice - 50).coerceAtLeast(0)).coerceAtLeast(0)).putLong("posicion", e.posicionMs).apply()
+            val id = e.actual?.id ?: return
+            contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("id", id).putInt("indice", e.indice).putLong("posicion", e.posicionMs).apply()
         }
     }
 }

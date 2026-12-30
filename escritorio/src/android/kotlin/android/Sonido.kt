@@ -48,3 +48,11 @@ class AudioManager {
         @Volatile var puente: Puente? = null
     }
 }
+
+/** Aquí no hace falta: el decodificador del PC no reserva memoria de más por pedirle un tramo largo. */
+class MediaMetadataRetriever {
+    fun setDataSource(c: android.content.Context, u: android.net.Uri) {}
+    fun extractMetadata(que: Int): String? = null
+    fun release() {}
+    companion object { const val METADATA_KEY_DURATION = 9 }
+}
