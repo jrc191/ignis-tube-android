@@ -1,5 +1,6 @@
 package dev.arranque.musica.inicio
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import dev.arranque.musica.domain.AccesoInicio
 import dev.arranque.musica.domain.AccesosInicio
@@ -48,6 +51,7 @@ fun saludo(): String = when (java.time.LocalTime.now().hour) {
  * - Escena: como las apps de música, con los accesos en rejilla arriba y filas de portadas grandes.
  * - Cristal: como Apple Music, con lo destacado en tarjetas altas y los atajos en botones redondos.
  * - Material: expresivo, con lo que suena en grande, los mixes en carrusel y lo reciente en columnas.
+ * En una ventana ancha (el PC o una tableta), lo de arriba se junta en [PortadaAnchaInicio] y las tarjetas llenan el ancho.
  */
 @Composable
 fun PantallaInicio(
@@ -83,18 +87,41 @@ fun PantallaInicio(
     val sonando = estado.actual != null && estado.reproduciendo
     val conAtajos = f != FiltroInicio.DESCUBRIR
 
+    val config = LocalConfiguration.current
+    val ancha = config.screenWidthDp >= 840 && config.screenHeightDp >= 560
+    // Junto a lo destacado: los mixes y los accesos rápidos. Lo que no cabe baja a sus filas de siempre.
+    val mixesArriba = remember(mixes, ocultas, f) { if (visible(SeccionInicio.MIXES)) mixes.filterNot { it.clave.startsWith(dev.arranque.musica.domain.Animo.PREFIJO) } else emptyList() }
+    val grande = if (seguir == null) mixesArriba.firstOrNull() else null
+    val losetas = remember(mixesArriba, grande, accesos, ocultas, f) {
+        val rapidos = if (visible(SeccionInicio.ACCESOS)) accesos else emptyList()
+        val clavesRapidas = rapidos.mapNotNullTo(HashSet()) { (it as? AccesoInicio.DeMix)?.mix?.clave }
+        val todos = mixesArriba.filter { it !== grande && it.clave !in clavesRapidas }.map { AccesoInicio.DeMix(it) } + rapidos.filterNot { it is AccesoInicio.DeMix && it.mix.clave == grande?.clave }
+        // Hasta seis, y que la última fila no quede coja.
+        todos.take(if (todos.size == 5) 4 else 6)
+    }
+
+    val yaArriba = remember(losetas, grande) { (losetas.mapNotNull { (it as? AccesoInicio.DeMix)?.mix } + listOfNotNull(grande)).mapTo(HashSet()) { "mix-${it.clave}" } }
+
     // Lo de arriba puede llegar un momento después que el resto; estando al principio, la lista no se queda a mitad.
     val lista = rememberLazyListState()
     remember(accesos, filas, seguir, conFiltro) {
         Snapshot.withoutReadObservation { if (lista.firstVisibleItemIndex == 0 && lista.firstVisibleItemScrollOffset == 0) lista.requestScrollToItem(0) }
     }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalAnchoInicio provides if (ancha) maxWidth else null) {
     LazyColumn(Modifier.fillMaxSize(), state = lista, contentPadding = conInferior(PaddingValues(bottom = 24.dp))) {
-        if (conFiltro) item(key = "filtro") { FiltrosInicio(filtro) { filtro = it } }
+        if (ancha) item(key = "filtro") { FiltroYAtajos(filtro.takeIf { conFiltro }, if (conAtajos) atajos else emptyList()) { filtro = it } }
+        else if (conFiltro) item(key = "filtro") { FiltrosInicio(filtro) { filtro = it } }
         if (todas.isEmpty() && !escaneando) item(key = "bienvenida") { Bienvenida(alExplorar, alCarpetas) }
 
         // Lo de arriba es lo que más distingue a cada estilo; las filas de después van en el mismo orden.
         val mix = filas[SeccionInicio.MIXES]
         when {
+            ancha -> {
+                if (seguir != null || grande != null || losetas.isNotEmpty()) item(key = "destacado") {
+                    PortadaAnchaInicio(seguir, sonando, grande, losetas, estado.actual?.let { { ProgresoActual(rep) } }, alSeguir, alReproducir, acciones)
+                }
+            }
             esCristal -> {
                 if (seguir != null || mix != null) item(key = "destacado") {
                     DestacadoCristal(seguir, sonando, mix?.tarjetas.orEmpty(), estado.actual?.let { { ProgresoActual(rep) } }, alSeguir, alReproducir)
@@ -115,7 +142,7 @@ fun PantallaInicio(
             }
         }
         for (s in SeccionInicio.entries) {
-            if (s == SeccionInicio.MIXES && !esEscena) continue
+            if (s == SeccionInicio.MIXES && !ancha && !esEscena) continue
             if (s == SeccionInicio.CIFRAS) {
                 if (visible(s) && resumen.reproducciones > 0) item(key = "cifras") {
                     Column {
@@ -127,13 +154,19 @@ fun PantallaInicio(
                 }
                 continue
             }
-            val fila = filas[s] ?: continue
+            var fila = filas[s] ?: continue
+            if (s == SeccionInicio.MIXES && ancha) {
+                fila = fila.copy(tarjetas = fila.tarjetas.filterNot { it.clave in yaArriba })
+                if (fila.tarjetas.isEmpty()) continue
+            }
             item(key = "fila-${s.name}") {
                 Column {
                     TituloInicio(fila.titulo)
-                    if (s == SeccionInicio.RECIENTES && !esCristal && !esEscena) ColumnasMaterial(fila.tarjetas) else FilaTarjetas(fila.tarjetas)
+                    if (s == SeccionInicio.RECIENTES && !ancha && !esCristal && !esEscena) ColumnasMaterial(fila.tarjetas) else FilaTarjetas(fila.tarjetas)
                 }
             }
         }
+    }
+    }
     }
 }

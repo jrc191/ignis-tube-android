@@ -1,6 +1,30 @@
 package dev.arranque.musica.presentation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.ScrollableState
@@ -75,13 +99,38 @@ fun Modifier.alMoverRaton(hacer: () -> Unit): Modifier {
     }
 }
 
-/** [LazyRow] que en el PC se puede arrastrar con el ratón. */
+/** [LazyRow] que en el PC se puede arrastrar con el ratón y, al pasar por encima, enseña flechas para avanzar (en las filas de tarjetas). */
 @Composable
 fun FilaDeslizante(
     modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(), contentPadding: PaddingValues = PaddingValues(0.dp),
     horizontalArrangement: Arrangement.Horizontal = Arrangement.Start, verticalAlignment: Alignment.Vertical = Alignment.Top,
     flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(), content: LazyListScope.() -> Unit,
-) = LazyRow(modifier.arrastrarConRaton(state), state, contentPadding, horizontalArrangement = horizontalArrangement, verticalAlignment = verticalAlignment, flingBehavior = flingBehavior, content = content)
+) {
+    if (!Tele.enPc) {
+        LazyRow(modifier, state, contentPadding, horizontalArrangement = horizontalArrangement, verticalAlignment = verticalAlignment, flingBehavior = flingBehavior, content = content)
+        return
+    }
+    val encima = remember { MutableInteractionSource() }
+    val dentro by encima.collectIsHoveredAsState()
+    var alta by remember { mutableStateOf(false) }
+    val minimo = with(LocalDensity.current) { 100.dp.roundToPx() }
+    val ambito = rememberCoroutineScope()
+    Box(modifier.hoverable(encima).onSizeChanged { alta = it.height >= minimo }) {
+        LazyRow(Modifier.arrastrarConRaton(state), state, contentPadding, horizontalArrangement = horizontalArrangement, verticalAlignment = verticalAlignment, flingBehavior = flingBehavior, content = content)
+        @Composable fun flecha(adelante: Boolean, sitio: Alignment) = AnimatedVisibility(
+            dentro && alta && (if (adelante) state.canScrollForward else state.canScrollBackward), Modifier.align(sitio).padding(horizontal = 6.dp), enter = fadeIn(tween(120)), exit = fadeOut(tween(120)),
+        ) {
+            Box(
+                Modifier.size(42.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(Paleta.Elevada).clickable(role = Role.Button, onClickLabel = if (adelante) "Ver más" else "Volver") {
+                    ambito.launch { state.animateScrollBy((if (adelante) 1 else -1) * state.layoutInfo.viewportSize.width * 0.8f, tween(ms(380))) }
+                },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Iconos.Chevron, if (adelante) "Ver más" else "Volver", Modifier.size(26.dp).rotate(if (adelante) 0f else 180f), tint = Paleta.Texto) }
+        }
+        flecha(false, Alignment.CenterStart)
+        flecha(true, Alignment.CenterEnd)
+    }
+}
 
 /** `horizontalScroll` que en el PC se puede arrastrar con el ratón. */
 @Composable

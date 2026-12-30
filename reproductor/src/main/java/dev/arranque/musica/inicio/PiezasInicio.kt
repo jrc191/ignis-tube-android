@@ -35,6 +35,7 @@ import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -127,10 +128,11 @@ internal fun AtajosInicio(atajos: List<Atajo>) {
     }
 }
 
-/** Los accesos rápidos, de dos en dos (de cuatro en cuatro en horizontal). */
+/** Los accesos rápidos, de dos en dos (tres o cuatro por fila en horizontal). */
 @Composable
 internal fun RejillaAccesos(accesos: List<AccesoInicio>, a: AccionesInicio) = BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (esEscena) 0.dp else 18.dp)) {
-    val columnas = if (maxWidth > 600.dp) 4 else 2
+    // Que la última fila no quede con un hueco: dos accesos llenan el ancho en vez de media fila.
+    val columnas = if (maxWidth <= 600.dp) 2 else when (accesos.size) { 1, 2 -> 2; 3, 5, 6 -> 3; else -> 4 }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         accesos.chunked(columnas).forEach { par ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -142,9 +144,8 @@ internal fun RejillaAccesos(accesos: List<AccesoInicio>, a: AccionesInicio) = Bo
 }
 
 @Composable
-private fun AccesoRapido(x: AccesoInicio, modifier: Modifier, a: AccionesInicio) {
+private fun AccesoRapido(x: AccesoInicio, modifier: Modifier, a: AccionesInicio, alto: Dp = if (esEscena) 56.dp else if (esCristal) 60.dp else 64.dp) {
     val cristal = esCristal
-    val alto = if (esEscena) 56.dp else if (cristal) 60.dp else 64.dp
     val margen = if (cristal) 8.dp else 0.dp
     val lado = alto - margen * 2
     val esquina = if (cristal) 8.dp else 0.dp
@@ -160,22 +161,126 @@ private fun AccesoRapido(x: AccesoInicio, modifier: Modifier, a: AccionesInicio)
         when (x) {
             is AccesoInicio.DeMix -> if (x.mix.clave == "auto:favoritas") Box(
                 Modifier.size(lado).clip(RoundedCornerShape(esquina)).background(Brush.linearGradient(listOf(Paleta.Primario, Paleta.Primario.copy(alpha = 0.45f)))), contentAlignment = Alignment.Center,
-            ) { Icon(Iconos.Corazon, null, Modifier.size(22.dp), tint = Paleta.SobrePrimario) } else Portada(x.mix.portadaUri, lado, lado = 160, esquina = esquina)
+            ) { Icon(Iconos.Corazon, null, Modifier.size(22.dp), tint = Paleta.SobrePrimario) } else Portada(x.mix.portadaUri, lado, lado = if (alto > 70.dp) 320 else 160, esquina = esquina)
             is AccesoInicio.DeLista -> MiniaturaLista(x.lista, lado, esquina)
-            is AccesoInicio.DeAlbum -> Portada(x.uri, lado, lado = 160, esquina = esquina)
-            is AccesoInicio.DeArtista -> Box(Modifier.size(lado), contentAlignment = Alignment.Center) { Portada(x.uri, if (cristal) lado else lado - 14.dp, lado = 160, esquina = lado / 2) }
+            is AccesoInicio.DeAlbum -> Portada(x.uri, lado, lado = if (alto > 70.dp) 320 else 160, esquina = esquina)
+            is AccesoInicio.DeArtista -> Box(Modifier.size(lado), contentAlignment = Alignment.Center) { Portada(x.uri, if (cristal) lado else lado - 14.dp, lado = if (alto > 70.dp) 320 else 160, esquina = lado / 2) }
         }
-        Text(
-            titulo, Modifier.weight(1f).padding(horizontal = 10.dp), fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            fontWeight = if (esEscena) FontWeight.Bold else FontWeight.SemiBold,
-        )
+        // Con más sitio (junto a lo destacado, en una ventana ancha), también qué es.
+        val amplio = alto >= 70.dp
+        Column(Modifier.weight(1f).padding(horizontal = if (amplio) 14.dp else 10.dp)) {
+            Text(
+                titulo, fontSize = if (amplio) 15.sp else 13.sp, lineHeight = if (amplio) 19.sp else 16.sp, maxLines = if (amplio && alto < 100.dp) 1 else 2, overflow = TextOverflow.Ellipsis,
+                fontWeight = if (esEscena) FontWeight.Bold else FontWeight.SemiBold,
+            )
+            if (amplio) Text(
+                when (x) { is AccesoInicio.DeMix -> x.mix.subtitulo; is AccesoInicio.DeLista -> "Lista"; is AccesoInicio.DeAlbum -> "Álbum"; is AccesoInicio.DeArtista -> "Artista" },
+                fontSize = 13.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Arriba en una ventana ancha: qué se ve, a la izquierda, y los atajos, a la derecha. Repartidos por todo el ancho se perdían. */
+@Composable
+internal fun FiltroYAtajos(elegido: FiltroInicio?, atajos: List<Atajo>, alElegir: (FiltroInicio) -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    if (elegido != null) {
+        if (esCristal) SelectorSegmentado(FiltroInicio.entries.map { it to it.titulo }, elegido, Modifier.width(360.dp), alElegir)
+        else FiltroInicio.entries.forEach { f -> ChipFiltro(f.titulo, f == elegido) { alElegir(f) } }
+    }
+    Row(Modifier.weight(1f).deslizableEnFila(), horizontalArrangement = Arrangement.spacedBy(8.dp, if (elegido != null) Alignment.End else Alignment.Start)) {
+        atajos.forEach { a ->
+            Row(
+                Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (esEscena) Color.White.copy(alpha = 0.1f) else if (esCristal) Paleta.Superficie else Paleta.Tonal)
+                    .clickable(role = Role.Button, onClick = a.alPulsar).padding(start = 12.dp, end = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Icon(a.icono, null, Modifier.size(18.dp), tint = if (esEscena) Paleta.Texto else Paleta.Primario)
+                Text(a.texto, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    }
+}
+
+/**
+ * Lo primero de Inicio en una ventana ancha: a la izquierda, en grande, lo que suena (o el primer mix); a la derecha, los mixes y
+ * los accesos en losetas que llenan la misma altura, haya los que haya.
+ */
+@Composable
+internal fun PortadaAnchaInicio(
+    seguir: Cancion?, sonando: Boolean, mix: dev.arranque.musica.domain.Mix?, losetas: List<AccesoInicio>, progreso: (@Composable () -> Unit)?,
+    alSeguir: () -> Unit, alReproducir: () -> Unit, a: AccionesInicio,
+) {
+    val alto = 240.dp
+    val hueco = if (esEscena) 8.dp else 12.dp
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(alto), horizontalArrangement = Arrangement.spacedBy(hueco)) {
+        if (seguir != null) Destacado("Seguir escuchando", seguir.titulo, seguir.artista, seguir.uri, alto, Modifier.weight(1f), alSeguir, progreso) { BotonPlay(sonando, 56, alReproducir) }
+        else if (mix != null) Destacado("Mixes para ti", mix.titulo, mix.subtitulo, mix.portadaUri, alto, Modifier.weight(1f), { a.abrirMix(mix) })
+        if (losetas.isNotEmpty()) {
+            val columnas = if (losetas.size > 3 || (seguir == null && mix == null && losetas.size > 1)) 2 else 1
+            val filas = losetas.chunked(columnas)
+            val suAlto = (alto - hueco * (filas.size - 1)) / filas.size
+            Column(Modifier.weight(if (columnas == 2) 1.15f else 0.8f), verticalArrangement = Arrangement.spacedBy(hueco)) {
+                for (fila in filas) Row(horizontalArrangement = Arrangement.spacedBy(hueco)) {
+                    fila.forEach { AccesoRapido(it, Modifier.weight(1f), a, suAlto) }
+                    repeat(columnas - fila.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+/** La pieza grande: la portada entera y, al lado, su color fundiéndose hacia el de la tarjeta. */
+@Composable
+private fun Destacado(
+    etiqueta: String, titulo: String, subtitulo: String, uri: String?, alto: Dp, modifier: Modifier, alPulsar: () -> Unit,
+    progreso: (@Composable () -> Unit)? = null, boton: (@Composable () -> Unit)? = null,
+) {
+    val base = colorDePortada(uri)
+    val forma = RoundedCornerShape(if (esEscena) 8.dp else if (esCristal) 24.dp else 32.dp)
+    Row(
+        modifier.fillMaxHeight().clip(forma).background(Paleta.Superficie).background(Brush.horizontalGradient(listOf(base.copy(alpha = 0.6f), base.copy(alpha = 0.18f))))
+            .clickable(role = Role.Button, onClickLabel = titulo, onClick = alPulsar),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Portada(uri, alto, lado = 600, esquina = 0.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 24.dp)) {
+            Text(etiqueta, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Paleta.Texto.copy(alpha = 0.7f), maxLines = 1)
+            Text(
+                titulo, Modifier.padding(top = 4.dp), fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, letterSpacing = (-0.5).sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(subtitulo, Modifier.padding(top = 2.dp), fontSize = 15.sp, color = Paleta.Texto.copy(alpha = 0.75f), maxLines = if (boton == null) 2 else 1, overflow = TextOverflow.Ellipsis)
+            progreso?.invoke()
+            if (boton != null) { Spacer(Modifier.height(14.dp)); boton() }
+        }
     }
 }
 
 /** Una fila de tarjetas que se desliza de lado. */
 @Composable
 internal fun FilaTarjetas(tarjetas: List<Tarjeta>) = FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(if (esEscena) 16.dp else 12.dp)) {
-    items(tarjetas, key = { it.clave }, contentType = { "tarjeta" }) { TarjetaInicio(it) }
+    items(tarjetas, key = { it.clave }, contentType = { "tarjeta" }) { TarjetaInicio(it, tarjetas.size) }
+}
+
+/** El ancho de Inicio cuando la ventana es ancha; null en el móvil, donde todo tiene su tamaño fijo. */
+internal val LocalAnchoInicio = compositionLocalOf<Dp?> { null }
+
+/**
+ * El lado de las tarjetas de una fila de `cuantas`. En una ventana ancha se estiran para llenarla: si caben todas, justo hasta el
+ * borde; si no, las que quepan enteras y un trozo de la siguiente, que dice que hay más.
+ */
+@Composable
+private fun ladoTarjeta(cuantas: Int): Dp {
+    val base = if (esCristal) 156.dp else 148.dp
+    val ancho = LocalAnchoInicio.current ?: return base
+    val hueco = if (esEscena) 16.dp else 12.dp
+    val libre = ancho - 32.dp
+    val justo = (libre - hueco * (cuantas - 1)) / cuantas
+    if (justo >= base) return justo.coerceAtMost(212.dp)
+    val enteras = ((libre + hueco) / (184.dp + hueco)).toInt().coerceAtLeast(1)
+    return (libre - hueco * enteras) / (enteras + 0.35f)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -188,8 +293,8 @@ internal fun formaTarjeta(redonda: Boolean): Shape = when {
 }
 
 @Composable
-private fun TarjetaInicio(t: Tarjeta) {
-    val lado = if (esCristal) 156.dp else 148.dp
+private fun TarjetaInicio(t: Tarjeta, cuantas: Int) {
+    val lado = ladoTarjeta(cuantas)
     val centrada = t.redonda && !esCristal
     Column(Modifier.width(lado).pulsacionTarjeta(t.titulo, t.alMantener, t.alPulsar), horizontalAlignment = if (centrada) Alignment.CenterHorizontally else Alignment.Start) {
         ImagenDe(t, lado, formaTarjeta(t.redonda))
@@ -205,7 +310,7 @@ private fun ImagenDe(t: Tarjeta, lado: Dp, forma: Shape) {
     val i = t.imagen
     Box(Modifier.size(lado).clip(forma).background(Paleta.Elevada), contentAlignment = Alignment.Center) {
         when {
-            i is Imagen.DeCancion -> Portada(i.uri, lado, lado = 320, esquina = 0.dp)
+            i is Imagen.DeCancion -> Portada(i.uri, lado, lado = if (lado > 160.dp) 400 else 320, esquina = 0.dp)
             i is Imagen.DeUrl && i.url != null -> ImagenEnLinea(i.url, lado, RectangleShape, null)
             // Mientras llega la foto del artista, su inicial.
             t.redonda -> Text(t.titulo.take(1).uppercase(), fontSize = 52.sp, fontWeight = FontWeight.Bold, color = Paleta.Secundario)

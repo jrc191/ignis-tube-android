@@ -726,8 +726,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
             ) { m ->
                 CompositionLocalProvider(LocalRellenoInferior provides m.calculateBottomPadding()) {
                 Box(Modifier.fillMaxSize()) {
+                val bajada = remember { BajadaLista() }.also { it.fijarVista(pestanaVista, destino, buscandoAhora) }
                 // La página de artista va a pantalla completa, con la foto bajo la barra de estado.
-                Column(Modifier.padding(top = if (destino is Destino.Artista || destino is Destino.GeneroEnLinea || (tele && ((destino == null && !buscando) || destino.esColeccion))) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal && !tele) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier)) {
+                Column(Modifier.padding(top = if (destino is Destino.Artista || destino is Destino.GeneroEnLinea || (tele && ((destino == null && !buscando) || destino.esColeccion))) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal && !tele) Modifier.hazeSource(vidrio).nestedScroll(plegado).nestedScroll(bajada) else Modifier)) {
                     // Avisos superiores: con la animación activa aparecen y se van plegándose, sin empujar la lista de golpe.
                     val bAnim = Animacion.BANNERS
                     val bEntra = expandVertically(bAnim.specFinita(tween(ms(200)))) + fadeIn(bAnim.specFinita(tween(ms(160))))
@@ -1002,7 +1003,9 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                     } }
                 }
                 // Cristal: las listas se difuminan poco a poco al llegar bajo la barra superior.
-                Box(Modifier.padding(top = m.calculateTopPadding()).fillMaxWidth().height(26.dp).bordeDesenfocado(haciaArriba = true))
+                // Al principio no: ahí no hay nada pasando por debajo y emborronaba lo primero (el filtro de Inicio, el título de un disco).
+                // En Explorar tampoco: el buscador se queda fijo arriba y ya funde él lo que pasa por detrás.
+                if (!(pestanaVista == PESTANA_EXPLORAR && destino == null && !buscandoAhora)) FranjaArriba(bajada, Modifier.padding(top = m.calculateTopPadding()))
                 }
                 }
             }
