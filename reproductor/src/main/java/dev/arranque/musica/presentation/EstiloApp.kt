@@ -24,6 +24,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,6 +32,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.BottomSheetDefaults
@@ -42,6 +45,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -62,12 +66,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
 
 /*
@@ -338,6 +348,42 @@ fun CampoTexto(
         keyboardOptions = if (tele) keyboardOptions.copy(showKeyboardOnFocus = false) else keyboardOptions, keyboardActions = keyboardActions, singleLine = singleLine, maxLines = maxLines, minLines = minLines,
         shape = forma, colors = if (tele) colores.copy(focusedIndicatorColor = Paleta.Primario) else colores,
     )
+}
+
+/**
+ * Buscador de una línea, más bajo que [CampoTexto]: el campo de Material no baja de 56 dp sin recortar el texto. Crece con el
+ * tamaño de letra del sistema.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CampoBusqueda(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    shape: Shape,
+    colors: TextFieldColors,
+    modifier: Modifier = Modifier,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    val interaccion = remember { MutableInteractionSource() }
+    val alto = 44.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val letra = LocalTextStyle.current.copy(fontSize = 15.sp)
+    BasicTextField(
+        value = value, onValueChange = onValueChange, modifier = modifier.height(alto), singleLine = true,
+        textStyle = letra.copy(color = Paleta.Texto), cursorBrush = SolidColor(Paleta.Primario),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = keyboardActions,
+        interactionSource = interaccion,
+    ) { campo ->
+        OutlinedTextFieldDefaults.DecorationBox(
+            value = value, innerTextField = campo, enabled = true, singleLine = true,
+            visualTransformation = VisualTransformation.None, interactionSource = interaccion,
+            placeholder = { Text(placeholder, style = letra, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Iconos.Buscar, null, Modifier.size(20.dp), tint = Paleta.TextoSec) },
+            trailingIcon = trailingIcon, colors = colors, contentPadding = PaddingValues(horizontal = 12.dp),
+            container = { OutlinedTextFieldDefaults.Container(enabled = true, isError = false, interactionSource = interaccion, colors = colors, shape = shape) },
+        )
+    }
 }
 
 /** Deslizador. En Cristal, pista fina y redondeada con el punto blanco, como en iOS; en Escena, aún más fina y con el punto pequeño. */

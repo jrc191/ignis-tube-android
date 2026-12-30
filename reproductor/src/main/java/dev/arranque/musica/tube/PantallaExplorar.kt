@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -55,13 +54,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.arranque.musica.presentation.FilaDeslizante
 import dev.arranque.musica.domain.Cancion
-import dev.arranque.musica.presentation.CampoTexto
+import dev.arranque.musica.presentation.CampoBusqueda
 import dev.arranque.musica.presentation.EstadoVacio
 import dev.arranque.musica.presentation.Iconos
 import dev.arranque.musica.presentation.Paleta
@@ -232,7 +230,7 @@ fun PantallaExplorar(
     Row(Modifier.fillMaxWidth().weight(1f)) {
     if (tele && !esCristal) buscador(Modifier.width(if (esEscena) 400.dp else 460.dp).fillMaxHeight())
     Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = if (tele && esCristal) 12.dp else 0.dp)) {
-        LazyColumn(Modifier.fillMaxSize().then(if (tele) Modifier.focusRequester(focoResultados).focusGroup() else Modifier), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (tele) 28.dp else altoCampo - 4.dp, bottom = 16.dp))) {
+        LazyColumn(Modifier.fillMaxSize().then(if (tele) Modifier.focusRequester(focoResultados).focusGroup() else Modifier), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (tele) 28.dp else altoCampo - 8.dp, bottom = 16.dp))) {
             // En la tele, las sugerencias en una línea y sin el lápiz: un solo botón por cada una.
             if (tele && sugerencias.isNotEmpty()) item(key = "sugerencias-tele") {
                 FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -301,17 +299,16 @@ fun PantallaExplorar(
         }
         if (!tele) Box(
             Modifier.fillMaxWidth()
-                .background(Brush.verticalGradient(0f to Paleta.Lienzo, 0.72f to Paleta.Lienzo, 1f to Color.Transparent))
+                // Liso hasta 10 dp por debajo del campo: la lista se desvanece antes de tocarlo, no detrás de él.
+                .background(Brush.verticalGradient(0f to Paleta.Lienzo, 1f - 16.dp / altoCampo to Paleta.Lienzo, 1f to Color.Transparent))
                 .onSizeChanged { altoCampo = with(densidad) { it.height.toDp() } }
-                .padding(bottom = 10.dp),
+                .padding(bottom = 22.dp),
         ) {
-            CampoTexto(
+            CampoBusqueda(
                 consulta, { sugerir = true; alCambiar(it) },
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).focusRequester(focoCampo).onFocusChanged { enfocado = it.hasFocus }, singleLine = true,
-                placeholder = { Text("Buscar en YouTube Music", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(Iconos.Buscar, null, tint = Paleta.TextoSec) },
+                placeholder = "Buscar en YouTube Music",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).focusRequester(focoCampo).onFocusChanged { enfocado = it.hasFocus },
                 trailingIcon = { if (consulta.isNotEmpty()) IconButton(onClick = { alCambiar("") }) { Icon(Iconos.Cerrar, "Borrar texto") } },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
                     sugerir = false; recientes.anotar(consulta); soltarTeclado()
                 }),

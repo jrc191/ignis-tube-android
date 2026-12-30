@@ -100,6 +100,8 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **El buscador de Explorar ocupa menos y ya no va pegado a lo de debajo**: la barra es más baja y los géneros y resultados se
+  desvanecen antes de llegar a ella, en los tres estilos y también en el PC.
 - En Cristal, el difuminado de la cabecera ya no tapa los filtros de Biblioteca ni los del buscador.
 - **La app ya no puede cerrarse al recuperar la cola en pausa**, ni al pedir sin conexión una canción que no llega a sonar: el
   servicio de música solo se arranca al ir a sonar, y si al final no suena, se quita solo.
