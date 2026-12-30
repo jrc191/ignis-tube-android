@@ -32,5 +32,5 @@ y géneros, y desde ahí se abren **tu año en música** y el resumen del mes pa
 
 ## Copia de seguridad
 
-En Ajustes → Librería local. Guarda listas, mezclas, transiciones, favoritas, etiquetas corregidas, estadísticas y letras. Al
-restaurarla se suma a lo que ya tienes. No incluye los archivos de audio.
+En Ajustes → Librería local. Guarda listas, mezclas, transiciones, favoritas, etiquetas corregidas, versiones elegidas de
+canciones de YouTube Music, estadísticas y letras. Al restaurarla se suma a lo que ya tienes. No incluye los archivos de audio.

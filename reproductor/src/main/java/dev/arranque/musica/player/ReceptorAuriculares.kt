@@ -16,12 +16,7 @@ class ReceptorAuriculares : MediaButtonReceiver() {
     override fun shouldStartForegroundService(context: Context, intent: Intent): Boolean {
         Ajustes.iniciar(context)
         if (!Ajustes.seguirCerrada || !MotorMusica.hayColaGuardada(context)) return false
-        intent.putExtra(EXTRA, true)
+        intent.putExtra(ServicioMusica.EXTRA_ARRANQUE, true)
         return true
-    }
-
-    companion object {
-        /** El servicio lo ha arrancado este receptor: tiene unos segundos para ponerse en primer plano. */
-        const val EXTRA = "dev.arranque.musica.SEGUIR"
     }
 }

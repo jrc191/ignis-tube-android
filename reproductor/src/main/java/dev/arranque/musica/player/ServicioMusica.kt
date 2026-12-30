@@ -86,13 +86,16 @@ class ServicioMusica : MediaSessionService() {
 
     private val hilo = android.os.Handler(android.os.Looper.getMainLooper())
 
+    private var arrancado = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.getBooleanExtra(ReceptorAuriculares.EXTRA, false) == true) enPrimerPlano()
+        // Solo la primera vez: luego ya está la notificación de Media3.
+        if (!arrancado && intent?.getBooleanExtra(EXTRA_ARRANQUE, false) == true) { arrancado = true; enPrimerPlano() }
         return super.onStartCommand(intent, flags, startId)
     }
 
     /**
-     * Arrancado desde los auriculares con la app cerrada: Android da unos segundos para enseñar la notificación y, si no
+     * Recién arrancado, desde la app o desde los auriculares con ella cerrada: Android da unos segundos para enseñar la notificación y, si no
      * sale, cierra la app con un error. Sale esta enseguida y la de Media3 ocupa su sitio al empezar la música. Si no
      * empieza (sin conexión, el archivo ya no está…), se quita.
      */
@@ -101,7 +104,7 @@ class ServicioMusica : MediaSessionService() {
         val avisos = getSystemService(android.app.NotificationManager::class.java)
         avisos.createNotificationChannel(android.app.NotificationChannel(CANAL, getString(dev.arranque.musica.R.string.canal_reproduccion), android.app.NotificationManager.IMPORTANCE_LOW))
         val aviso = androidx.core.app.NotificationCompat.Builder(this, CANAL)
-            .setSmallIcon(dev.arranque.musica.R.drawable.ic_notificacion).setContentTitle("Siguiendo donde lo dejaste…").setSilent(true).build()
+            .setSmallIcon(dev.arranque.musica.R.drawable.ic_notificacion).setContentTitle("Preparando la música…").setSilent(true).build()
         androidx.core.app.ServiceCompat.startForeground(
             this, androidx.media3.session.DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, aviso,
             if (android.os.Build.VERSION.SDK_INT >= 29) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0,
@@ -142,6 +145,8 @@ class ServicioMusica : MediaSessionService() {
 
     companion object {
         private const val CANAL = "reproduccion"
+        /** Lo ha arrancado la app (o su receptor): tiene unos segundos para ponerse en primer plano. */
+        const val EXTRA_ARRANQUE = "dev.arranque.musica.ARRANQUE"
         /** Clave del estilo de los widgets en los extras de la sesión (la lee Ignis Island). */
         const val EXTRA_ESTILO_WIDGET = "dev.arranque.musica.ESTILO_WIDGET"
     }
