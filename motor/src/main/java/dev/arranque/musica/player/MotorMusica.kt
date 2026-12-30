@@ -387,11 +387,11 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
     /** Hace algo cuando la cola guardada ya está puesta (al momento, si la app llevaba un rato abierta). Hilo principal. */
     fun conLaCola(hacer: () -> Unit) { ambito.launch { colaMirada.await(); hacer() } }
 
-    /** Parado y sin cargar: recién puesta la cola guardada, o tras un fallo. */
+    /** Antes de sonar, si estaba parado y sin cargar (recién puesta la cola guardada, o tras un fallo) o aún sin servicio. */
     private fun despertar() {
-        if (player.playbackState != Player.STATE_IDLE) return
-        player.prepare()
-        asegurarServicio()
+        val parado = player.playbackState == Player.STATE_IDLE
+        if (parado) player.prepare()
+        if (parado || sinServicio) asegurarServicio()
     }
 
     private var firmaWidget = ""
@@ -606,7 +606,12 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         .build()
 
     /** El servicio de medios (de cada app) mantiene el audio vivo con la pantalla apagada y muestra la notificación. */
-    private fun asegurarServicio() = integraciones?.alNecesitarServicio(contexto)
+    private fun asegurarServicio() {
+        sinServicio = false
+        integraciones?.alNecesitarServicio(contexto)
+    }
+    /** Aún no se ha pedido el servicio. Solo se pide al ir a sonar: en pausa, Android cierra la app por arrancarlo para nada. */
+    private var sinServicio = true
 
     // ---------- Reproductor ----------
 
@@ -697,7 +702,7 @@ class MotorMusica private constructor(private val contexto: Context) : Reproduct
         }
         fijarMezclaAutomatica(vuelve.mezcla)
         ajustarDespertar()
-        asegurarServicio()
+        if (player.playWhenReady) asegurarServicio()
         _estado.update { it.copy(error = null) }
         publicar()
     }

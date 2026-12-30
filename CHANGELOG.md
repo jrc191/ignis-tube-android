@@ -57,6 +57,8 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **La app ya no puede cerrarse al recuperar la cola en pausa**, ni al pedir sin conexión una canción que no llega a sonar: el
+  servicio de música solo se arranca al ir a sonar, y si al final no suena, se quita solo.
 - **Las colas guardadas ya no pierden las canciones de YouTube Music** al cambiar de una a otra. Tampoco se vacía la que tenías al
   empezar una cola nueva con la app recién abierta.
 - **La última palabra ya no se repite al mezclar dos canciones**: para la mezcla, un segundo reproductor retoma el final de la que se
