@@ -1063,7 +1063,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
     }
 
     opciones?.let { (c, acciones) -> HojaOpciones(c, acciones) { opciones = null } }
-    compartiendo?.let { c -> dev.arranque.musica.compartir.HojaCompartir(c, dev.arranque.musica.escena.rememberVideoclip(c), if (c.id == estado.actual?.id) rep.desfaseMs.value else 0) { compartiendo = null } }
+    compartiendo?.let { c -> dev.arranque.musica.compartir.HojaCompartir(c, dev.arranque.musica.escena.rememberVideoclip(c), if (c.id == estado.actual?.id) rep.desfaseMs.value else 0, { rep.estado.value.let { e -> e.posicionMs.takeIf { e.actual?.id == c.id } } }) { compartiendo = null } }
     info?.let { c -> DialogoInfo(c) { info = null } }
     VentanaImportar(bib)
     eligiendoVersion?.let { yt ->

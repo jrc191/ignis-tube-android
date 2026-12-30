@@ -129,7 +129,7 @@ fun MarcoReproductor(
     }
     val videoclip = rememberVideoclip(c)
     var compartiendo by remember { mutableStateOf(false) }
-    if (compartiendo) HojaCompartir(c, videoclip, rep.desfaseMs.value) { compartiendo = false }
+    if (compartiendo) HojaCompartir(c, videoclip, rep.desfaseMs.value, { rep.estado.value.posicionMs }) { compartiendo = false }
 
     BoxWithConstraints(Modifier.fillMaxSize().then(if (esEscena) Modifier.background(Paleta.Lienzo) else Modifier)) {
         val alto = maxHeight

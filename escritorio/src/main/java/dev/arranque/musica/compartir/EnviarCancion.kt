@@ -12,10 +12,10 @@ import java.io.File
 
 /** Compartir una canción desde el PC: el enlace, y la tarjeta o el vídeo guardados en Imágenes o Vídeos. */
 class EnviarCancion(private val ctx: Context) {
-    fun enlace(c: Cancion, videoclip: String?, esVideo: Boolean): String {
+    fun enlace(c: Cancion, videoclip: String?, esVideo: Boolean, desdeMs: Long = 0): String {
         val propio = UriEnLinea.videoId(c.uri)
         return when {
-            esVideo && videoclip != null -> "https://youtu.be/$videoclip"
+            esVideo && videoclip != null -> "https://youtu.be/$videoclip" + (if (desdeMs >= 1_000) "?t=${desdeMs / 1000}" else "")
             propio != null -> "https://music.youtube.com/watch?v=$propio"
             videoclip != null -> "https://music.youtube.com/watch?v=$videoclip"
             else -> "https://music.youtube.com/search?q=" + Uri.encode("${c.titulo} ${c.artista}")
