@@ -38,7 +38,8 @@ object ImagenesEnDisco {
         try {
             val parte = File.createTempFile("img", ".parte", f.parentFile)
             parte.writeBytes(bytes)
-            if (!parte.renameTo(f)) parte.delete()
+            // En Windows, renombrar no sustituye al que ya hubiera.
+            java.nio.file.Files.move(parte.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         } catch (_: IOException) {
         }
     }
