@@ -24,6 +24,8 @@ interface FuenteRemota {
     /** Tras guardar las canciones: listas, transiciones y versiones elegidas del móvil. */
     suspend fun despuesDeSincronizar(listas: ListasRepositorio, transiciones: TransicionesRepositorio, versiones: dev.arranque.musica.domain.VersionesRepositorio)
     suspend fun letra(c: Cancion): Letra?
+    /** Las suyas cuya letra lleva esa frase; vacía si no responde o aún no sabe buscarlas. */
+    suspend fun buscarEnLetras(frase: String): List<dev.arranque.musica.red.LetraHalladaRed> = emptyList()
     suspend fun analisis(c: Cancion): AnalisisCancion?
     /** Portada de una de sus canciones (por la uri del audio), o null. Bloquea: desde un hilo de fondo. */
     fun portada(uri: String, lado: Int): Bitmap?

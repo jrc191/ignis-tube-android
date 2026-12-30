@@ -16,6 +16,12 @@ Se puede ver por álbumes, artistas, listas y carpetas, y filtrar por formato.
 Un álbum del que solo tienes algunas canciones sale completo: las demás son de YouTube Music. Sin conexión se ven en gris, si antes
 abriste el álbum con conexión.
 
+## Buscar
+
+El buscador encuentra canciones, artistas y álbumes, y también **una frase de la letra**: sale el verso y, si la letra está
+sincronizada, un botón para oírla desde ahí. Vale escribirla sin tildes ni signos. Mira las letras que ya están guardadas (se guardan al
+verlas, también las de YouTube Music) y los `.lrc` que tengas junto a tus archivos.
+
 ## Listas y mezclas
 
 - Una lista admite archivos tuyos y canciones de YouTube Music.

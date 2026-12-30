@@ -333,7 +333,7 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
             v.put("cancion_id", cancion.id); v.put("texto", texto)
             db.insertWithOnConflict("letras", null, v, 5)
         }
-        Unit
+        indiceLetras.cambiada(cancion.id)
     }
 
     override suspend fun letraYaBuscada(cancionId: String): Boolean = withContext(Dispatchers.IO) {
@@ -352,8 +352,16 @@ class RepositorioSqlite(private val contexto: Context, private val base: BaseMus
         if (propia != null) return@withContext LectorLrc.leer(propia)
         // Ignis Tube TV: la letra de las canciones del móvil la da el móvil.
         FuenteRemota.actual?.takeIf { it.esSuya(cancion) }?.let { return@withContext it.letra(cancion) }
-        val uri = cancion.lrcUri ?: return@withContext null
-        try {
+        cancion.lrcUri?.let(::leerLrc)
+    }
+
+    private val indiceLetras = IndiceLetras(base, ::leerLrc)
+
+    override fun buscarEnLetras(frase: String): Flow<List<dev.arranque.musica.domain.LetraEncontrada>> =
+        kotlinx.coroutines.flow.flow { indiceLetras.buscar(frase, consultarCanciones(null, conEnLinea = true)).collect { emit(it) } }.flowOn(Dispatchers.IO)
+
+    private fun leerLrc(uri: String): Letra? {
+        return try {
             contexto.contentResolver.openInputStream(Uri.parse(uri))?.use { s ->
                 LectorLrc.leer(String(s.leerHasta(256 * 1024), Charsets.UTF_8))
             }

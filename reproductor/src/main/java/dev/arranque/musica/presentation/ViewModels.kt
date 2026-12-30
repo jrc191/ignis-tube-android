@@ -296,6 +296,12 @@ class BibliotecaViewModel(private val c: ContenedorMusica) : ViewModel() {
     val busquedaAplicada: StateFlow<String> = busqueda.debounce { if (it.isBlank()) 0L else 150L }
         .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
+    /** Las que tienen lo escrito en su letra guardada. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val enLetras: StateFlow<List<dev.arranque.musica.domain.LetraEncontrada>> = busquedaAplicada
+        .flatMapLatest { q -> if (q.isBlank()) kotlinx.coroutines.flow.flowOf(emptyList()) else c.biblioteca.buscarEnLetras(q) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(1_000), emptyList())
+
     /**
      * Canciones tras aplicar búsqueda, filtro de formato y orden. Se calcula fuera del hilo principal, y los órdenes
      * por texto comparan sin mayúsculas sin crear una cadena nueva en cada comparación.
@@ -708,6 +714,12 @@ class ReproductorViewModel(private val c: ContenedorMusica) : ViewModel() {
 
     fun reproducir(pedidas: List<Cancion>, pulsada: Int, origen: OrigenCola? = null) =
         cambiandoCola("Cola sustituida") { poner(pedidas, pulsada, origen) }
+
+    /** Como [reproducir], pero entrando en `ms` (un segundo antes, para no cortar el principio del verso). */
+    fun reproducirDesde(pedidas: List<Cancion>, pulsada: Int, ms: Long) {
+        reproducir(pedidas, pulsada)
+        c.reproductor.buscar((ms - 1_000).coerceAtLeast(0))
+    }
 
     private fun poner(pedidas: List<Cancion>, pulsada: Int, origen: OrigenCola? = null) {
         // Con tus copias ya puestas: así también valen para «Reproduciendo desde…» y para lo que se manda a la tele.

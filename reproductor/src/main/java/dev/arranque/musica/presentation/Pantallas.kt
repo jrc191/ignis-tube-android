@@ -901,7 +901,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                                 }
                             }
                             null -> if (v.buscar) PantallaBusqueda(
-                                busquedaAplicada, canciones, todas, rep, seleccion, { seleccion = it }, { abrirOpciones(it) },
+                                busquedaAplicada, canciones, todas, bib, rep, seleccion, { seleccion = it }, { abrirOpciones(it) },
                                 { abrir(Destino.Album(it)) }, { abrir(Destino.Artista(it)) }, { bib.busqueda.value = "" },
                             ) else {
                             // Lo mismo en el Inicio del móvil y en el de la tele, en cualquier estilo.
@@ -1875,10 +1875,10 @@ private fun SinResultados(consulta: String, alBorrar: () -> Unit) {
     }
 }
 
-/** Resultados de búsqueda con filtros Todo / Canciones / Artistas / Álbumes. */
+/** Resultados de búsqueda con filtros Todo / Canciones / Artistas / Álbumes / En la letra / YouTube. */
 @Composable
 private fun PantallaBusqueda(
-    consulta: String, canciones: List<Cancion>, todas: List<Cancion>, rep: ReproductorViewModel,
+    consulta: String, canciones: List<Cancion>, todas: List<Cancion>, bib: BibliotecaViewModel, rep: ReproductorViewModel,
     seleccion: Set<String>, cambiarSeleccion: (Set<String>) -> Unit, alMenu: (Cancion) -> Unit,
     alAlbum: (String) -> Unit, alArtista: (String) -> Unit, alBorrar: () -> Unit,
 ) {
@@ -1892,6 +1892,9 @@ private fun PantallaBusqueda(
     // Ignis Tube: también se busca en YouTube Music (pestaña «YouTube» y sección al final de «Todo»).
     var reintentoEnLinea by remember { mutableIntStateOf(0) }
     val enLinea = dev.arranque.musica.tube.rememberBusquedaEnLinea(q, reintentoEnLinea)
+    // Por una frase de la letra: las que ya salen por el título no se repiten en «Todo».
+    val halladas by bib.enLetras.collectAsState()
+    val titulos = remember(canciones) { canciones.mapTo(HashSet()) { it.id } }
     val vacio = canciones.isEmpty() && artistas.isEmpty() && albumes.isEmpty() && q.length < 2
     val anim = Animacion.BUSQUEDA
     // Fundido entre «sin resultados» y la lista; dentro, las filas se recolocan al filtrar.
@@ -1901,7 +1904,7 @@ private fun PantallaBusqueda(
     val actual by rep.actualId.collectAsState()
     Column(Modifier.fillMaxSize()) {
         FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Todo", "Canciones (${canciones.size})", "Artistas (${artistas.size})", "Álbumes (${albumes.size})", "YouTube").forEachIndexed { i, t ->
+            listOf("Todo", "Canciones (${canciones.size})", "Artistas (${artistas.size})", "Álbumes (${albumes.size})", "En la letra (${halladas.size})", "YouTube").forEachIndexed { i, t ->
                 item { ChipFiltro(t, tipo == i) { tipo = i } }
             }
         }
@@ -1961,11 +1964,58 @@ private fun PantallaBusqueda(
                     }
                 }
             }
+            if (tipo == 4 && halladas.isEmpty()) item(key = "sin-letra") {
+                Text(
+                    if (q.length < dev.arranque.musica.domain.BuscadorLetras.MINIMO) "Escribe una frase de la canción" else "Ninguna letra guardada lleva «$q». Se guardan al verlas en el reproductor, y también valen los .lrc de tus carpetas",
+                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Paleta.TextoSec, fontSize = 13.sp, lineHeight = 18.sp,
+                )
+            }
             if (tipo == 0 || tipo == 4) {
+                val lista = if (tipo == 0) halladas.filter { it.cancion.id !in titulos }.take(4) else halladas
+                if (lista.isNotEmpty()) item(key = "cab-letra") { Text("EN LA LETRA (${halladas.size})", Modifier.then(if (fila != null) Modifier.animateItem() else Modifier).padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                itemsIndexed(lista, key = { _, h -> "le-" + h.cancion.id }, contentType = { _, _ -> "letra" }) { i, h ->
+                    Box(if (fila != null) Modifier.animateItem() else Modifier) {
+                        FilaLetra(h, q, h.cancion.id == actual, { rep.reproducir(lista.map { it.cancion }, i) }, { ms -> rep.reproducirDesde(lista.map { it.cancion }, i, ms) }, { alMenu(h.cancion) })
+                    }
+                }
+            }
+            if (tipo == 0 || tipo == 5) {
                 resultadosEnLinea(enLinea, resumen = tipo == 0, actual = actual, reproducir = { l, i -> rep.reproducir(l, i) }, reintentar = { reintentoEnLinea++ }, alMenu = alMenu)
             }
         }
     }
+    }
+}
+
+/** Una canción encontrada por su letra: el verso debajo, con lo buscado resaltado, y un botón para oírla desde ahí. */
+@Composable
+private fun FilaLetra(h: dev.arranque.musica.domain.LetraEncontrada, frase: String, sonando: Boolean, alPulsar: () -> Unit, alOirVerso: (Long) -> Unit, alMenu: () -> Unit) {
+    val c = h.cancion
+    val primario = Paleta.Primario
+    val verso = remember(h.verso, frase, primario) {
+        val t = dev.arranque.musica.domain.BuscadorLetras.tramo(h.verso, frase)
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(h.verso)
+            if (t != null) addStyle(androidx.compose.ui.text.SpanStyle(color = primario, fontWeight = FontWeight.SemiBold), t.first, t.last + 1)
+        }
+    }
+    Row(Modifier.fillMaxWidth().clickable(onClick = alPulsar).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Portada(c.uri, 48.dp, lado = 128)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(verso, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("${c.titulo} · ${c.artista}", Modifier.padding(top = 2.dp), fontSize = 12.sp, color = if (sonando) Paleta.Primario else Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        h.ms?.let { ms ->
+            Row(
+                Modifier.padding(start = 8.dp).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "Oírla desde ese verso") { alOirVerso(ms) }.padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Iconos.Reproducir, null, Modifier.size(16.dp), tint = Paleta.Primario)
+                Text(formatearTiempo(ms), Modifier.padding(start = 4.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Paleta.Primario)
+            }
+        }
+        IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones", tint = Paleta.TextoSec) }
     }
 }
 

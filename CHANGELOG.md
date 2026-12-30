@@ -58,6 +58,9 @@ lo anterior está en su CHANGELOG.
 - **La letra en el vídeo que se comparte**: la tarjeta «Vídeo musical» lleva debajo los versos a su tiempo, y palabra a palabra si la letra
   los trae, aunque el videoclip tenga introducción o cortes. Se ve antes de enviar y se quita con «Letra». Dice también en qué segundo de
   la canción empieza, para poner ahí el sticker de música.
+- **Buscar por una frase de la letra**: en el buscador de la biblioteca, escribe lo que recuerdes y salen las canciones que lo
+  dicen, con el verso resaltado y un botón para oírlas desde ahí. Mira las letras guardadas, también de lo que has oído en YouTube
+  Music, y los `.lrc` de tus carpetas; sin tildes ni signos y sin conexión. En el móvil y en el PC.
 - **Elegir qué lleva la tarjeta**: logo y nombre de la app, solo el logo o ninguno, y con o sin el texto «Vídeo musical». Se recuerda.
 
 ### Cambiado

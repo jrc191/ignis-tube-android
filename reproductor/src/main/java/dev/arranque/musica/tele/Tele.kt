@@ -268,6 +268,11 @@ object Tele : FuenteRemota {
         return try { withContext(Dispatchers.IO) { cli.letra(c.id)?.aDominio() } } catch (_: IOException) { null }
     }
 
+    override suspend fun buscarEnLetras(frase: String): List<dev.arranque.musica.red.LetraHalladaRed> {
+        val cli = cliente() ?: return emptyList()
+        return try { withContext(Dispatchers.IO) { cli.buscarEnLetras(frase) }.orEmpty() } catch (_: IOException) { emptyList() }
+    }
+
     override suspend fun analisis(c: Cancion): AnalisisCancion? {
         val cli = cliente()?.takeIf { c.uri.startsWith(it.base) } ?: return null
         return try { withContext(Dispatchers.IO) { cli.analisis(c.id)?.aDominio() } } catch (_: IOException) { null }
