@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.layout
@@ -60,7 +62,7 @@ enum class AlineacionLetra(val etiqueta: String, private val texto: TextAlign?, 
 internal fun claveSitio(que: String): String = que + if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) "_h" else "_v"
 
 /**
- * Mantener pulsado y arrastrar para mover. Mira los toques antes que lo de dentro: hasta que no se cumple el tiempo no toca
+ * Mantener pulsado y arrastrar para mover; con el ratón basta con arrastrar, que nadie espera a que «agarre». Mira los toques antes que lo de dentro: hasta que no se cumple el tiempo no toca
  * nada (se puede pulsar un verso o desplazar la letra), y a partir de ahí lo de dentro ya no los recibe.
  */
 @Composable
@@ -72,7 +74,21 @@ internal fun Modifier.moverPulsando(alEmpezar: () -> Unit, alMover: (Offset) -> 
     return pointerInput(Unit) {
         awaitEachGesture {
             val abajo = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val pulsado = try {
+            val conRaton = abajo.type == PointerType.Mouse
+            // Lo que se ha movido el ratón antes de darlo por arrastrado, para que la letra no se quede atrás.
+            var yaMovido = Offset.Zero
+            val pulsado = if (conRaton) {
+                if (currentEvent.buttons.isSecondaryPressed) return@awaitEachGesture
+                var recorrido = Offset.Zero
+                var agarrado = false
+                while (true) {
+                    val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == abajo.id } ?: break
+                    if (!c.pressed) break
+                    recorrido += c.positionChange()
+                    if (recorrido.getDistance() > 6.dp.toPx()) { c.consume(); yaMovido = recorrido; agarrado = true; break }
+                }
+                agarrado
+            } else try {
                 withTimeout(viewConfiguration.longPressTimeoutMillis) {
                     var recorrido = Offset.Zero
                     while (true) {
@@ -88,6 +104,7 @@ internal fun Modifier.moverPulsando(alEmpezar: () -> Unit, alMover: (Offset) -> 
             if (!pulsado) return@awaitEachGesture
             haptica.vibrar(HapticFeedbackType.LongPress)
             empezar()
+            if (yaMovido != Offset.Zero) mover(yaMovido)
             try {
                 while (true) {
                     val ev = awaitPointerEvent(PointerEventPass.Initial)
@@ -122,7 +139,7 @@ internal fun PistaMover(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { if (visible) { delay(6000); visible = false; Ajustes.pistaMoverVista() } }
     AnimatedVisibility(visible && Ajustes.tocaPistaMover, modifier, enter = fadeIn(), exit = fadeOut()) {
         Text(
-            "Mantén pulsada la letra y arrástrala para moverla",
+            if (dev.arranque.musica.tele.Tele.enPc) "Arrastra la letra para moverla" else "Mantén pulsada la letra y arrástrala para moverla",
             Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp, vertical = 5.dp), fontSize = 12.sp, color = Color.White,
         )
     }

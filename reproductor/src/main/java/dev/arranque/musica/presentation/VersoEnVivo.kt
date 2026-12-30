@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -52,6 +53,15 @@ internal fun versoPorPalabras(linea: LineaLetra, sonadas: Int, claro: Color, apa
         pop()
     }
 }
+
+/** Los versos van directamente sobre la imagen, en blanco y con sombra. */
+private val versosSueltos get() = esEscena || Ajustes.controlesTransparentes || Ajustes.letraSinFondo
+
+/** La letra que va sobre una imagen sin nada detrás: una sombra ancha la separa de lo que haya. */
+internal val sombraLetra = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 1f), 16f))
+
+/** La letra entera va suelta sobre el vídeo o la portada («Letra sin fondo»): en blanco y con sombra. */
+internal val LocalLetraSuelta = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /** Lo que se le pide a la letra del reproductor. */
 enum class PasoLetra { SIGUIENTE, ABRIR, CERRAR }
@@ -103,7 +113,7 @@ internal fun hayVersoEnVivo(rep: ReproductorViewModel): Boolean = puedeHaberVers
 /**
  * Experimental: el verso que suena, con el anterior y el siguiente, sobre el vídeo o la portada del reproductor. Solo con
  * letra sincronizada; tocarlo abre la letra entera. Cada estilo a su manera: en Escena, suelto a la izquierda; en Cristal,
- * centrado sobre vidrio; en Material, en una tarjeta con el siguiente debajo. Con «Controles transparentes», sin vidrio ni tarjeta en los tres. `compacto`: solo el verso que suena.
+ * centrado sobre vidrio; en Material, en una tarjeta con el siguiente debajo. Con «Controles transparentes» o «Letra sin fondo», sin vidrio ni tarjeta en los tres. `compacto`: solo el verso que suena.
  */
 @Composable
 fun VersoEnVivo(rep: ReproductorViewModel, modifier: Modifier = Modifier, compacto: Boolean = false, alAbrir: () -> Unit) {
@@ -116,11 +126,11 @@ fun VersoEnVivo(rep: ReproductorViewModel, modifier: Modifier = Modifier, compac
     val caja = when {
         esEscena -> Modifier
         // A la altura del título.
-        Ajustes.controlesTransparentes -> Modifier.padding(horizontal = 16.dp)
+        versosSueltos -> Modifier.padding(horizontal = 16.dp)
         esCristal -> Modifier.vidrio(RoundedCornerShape(28.dp)).padding(horizontal = 18.dp, vertical = 14.dp)
         else -> Modifier.clip(RoundedCornerShape(20.dp)).background(Paleta.Superficie.copy(alpha = 0.92f)).padding(horizontal = 18.dp, vertical = 14.dp)
     }
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(if (esEscena || Ajustes.controlesTransparentes) 8.dp else 28.dp)).clickable(onClickLabel = "Abrir la letra", onClick = alAbrir).then(caja)) {
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(if (versosSueltos) 8.dp else 28.dp)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, if (versosSueltos) null else androidx.compose.foundation.LocalIndication.current, onClickLabel = "Abrir la letra", onClick = alAbrir).then(caja)) {
         AnimatedContent(
             actual, Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomStart, label = "verso-en-vivo",
             transitionSpec = {
@@ -136,13 +146,14 @@ fun VersoEnVivo(rep: ReproductorViewModel, modifier: Modifier = Modifier, compac
 @Composable
 private fun Versos(l: Letra, i: Int, compacto: Boolean, momento: () -> Long) {
     // Sin caja detrás, en blanco.
-    val suelto = esEscena || Ajustes.controlesTransparentes
+    val suelto = versosSueltos
     val claro = if (suelto) Color.White else Paleta.Texto
-    val apagado = claro.copy(alpha = if (Ajustes.controlesTransparentes) 0.7f else if (esEscena) 0.55f else 0.5f)
+    val apagado = claro.copy(alpha = if (Ajustes.controlesTransparentes || Ajustes.letraSinFondo) 0.7f else if (esEscena) 0.55f else 0.5f)
     // Sueltos van directos sobre la imagen: la sombra los separa de lo que haya detrás.
-    val sombra = if (suelto) TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 14f)) else TextStyle.Default
+    val sombra = if (suelto) (if (Ajustes.letraSinFondo) sombraLetra else TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 14f))) else TextStyle.Default
     val alinear = Ajustes.letraAlineacion.texto(if (esCristal) TextAlign.Center else TextAlign.Start)
-    val escala = Ajustes.letraTamano.coerceAtMost(1.3f)
+    // En una ventana grande se mira de más lejos y sobra sitio.
+    val escala = Ajustes.letraTamano.coerceAtMost(1.3f) * if (ventanaAlta() && LocalConfiguration.current.screenWidthDp >= 840) 1.35f else 1f
     @Composable fun vecino(linea: LineaLetra?) {
         // El hueco se guarda aunque no haya verso: si no, lo demás saltaría.
         Text(

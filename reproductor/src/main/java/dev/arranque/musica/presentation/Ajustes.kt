@@ -92,6 +92,7 @@ object Ajustes {
         versoEnVivo = prefs.getBoolean("verso_en_vivo", false)
         versosVisibles = prefs.getBoolean("versos_visibles", true)
         letraSobreVideoEscena = prefs.getBoolean("letra_sobre_video", false)
+        letraSinFondo = prefs.getBoolean("letra_sin_fondo", dev.arranque.musica.tele.Tele.enPc)
         letraSobreVideoOtros = prefs.getBoolean("letra_sobre_video_otros", true)
         videoDeFondoEscena = prefs.getBoolean("video_de_fondo_escena", true)
         videoDeFondoOtros = prefs.getBoolean("video_de_fondo", false)
@@ -200,6 +201,9 @@ object Ajustes {
     /** Los controles del reproductor y los versos, sin panel, velo ni fondo. */
     var controlesTransparentes by mutableStateOf(false); private set
     fun fijarControlesTransparentes(v: Boolean) { controlesTransparentes = v; prefs.edit().putBoolean("controles_transparentes", v).apply() }
+    /** La letra (los versos y la entera) directamente sobre el vídeo o la portada, sin caja y sin oscurecerlos. En el PC, de fábrica. */
+    var letraSinFondo by mutableStateOf(false); private set
+    fun fijarLetraSinFondo(v: Boolean) { letraSinFondo = v; prefs.edit().putBoolean("letra_sin_fondo", v).apply() }
     var letraAlineacion by mutableStateOf(AlineacionLetra.ESTILO); private set
     fun fijarLetraAlineacion(v: AlineacionLetra) { letraAlineacion = v; prefs.edit().putString("letra_alineacion", v.name).apply() }
     /** Dónde se ha dejado la letra al arrastrarla ([claveSitio]); sin entrada, en su sitio de siempre. */

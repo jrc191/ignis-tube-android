@@ -93,6 +93,7 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.LETRA, "Letra en el título de la ventana", "El verso que suena, en la barra de título y en la de tareas") { Tele.enPc },
     AjusteBuscable(PantallaAjuste.LETRA, "Alineación de la letra", "Izquierda, centrada, derecha o justificada. Justificado, posición"),
     AjusteBuscable(PantallaAjuste.LETRA, "Letra sobre el vídeo", "Encima del videoclip o la portada, en vez de en una hoja aparte"),
+    AjusteBuscable(PantallaAjuste.LETRA, "Letra sin fondo", "Los versos y la letra entera, directamente sobre el videoclip o la portada, sin caja y sin oscurecerlos. Transparente"),
     AjusteBuscable(PantallaAjuste.LETRA, "Versos en el reproductor (experimental)", "El verso que suena sobre el videoclip o la portada"),
     AjusteBuscable(PantallaAjuste.SONIDO, "Normalización de volumen (ReplayGain)", "Iguala el volumen entre canciones"),
     AjusteBuscable(PantallaAjuste.SONIDO, "Fundido entre canciones", "La siguiente entra mientras la anterior se apaga. Crossfade, gapless"),
