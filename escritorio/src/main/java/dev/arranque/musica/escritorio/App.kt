@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import dev.arranque.musica.data.ColaEnDisco
 import dev.arranque.musica.domain.Letra
+import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.enlinea.YouTubeMusic
 import dev.arranque.musica.player.FuentesEnLinea
 import dev.arranque.musica.player.MotorMusica
@@ -18,6 +19,7 @@ import dev.arranque.musica.trabajo.AnalisisBiblioteca
 import dev.arranque.musica.trabajo.AvisoVersiones
 import dev.arranque.musica.tube.Aperturas
 import dev.arranque.musica.tube.RedYouTube
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +79,13 @@ internal class App {
         UltimaCola(contexto, contenedor.motor, ambito)
         ambito.launch { seguirVerso() }
         ambito.launch { delay(2_000); contenedor.biblioteca.sincronizar() }
+        ambito.launch(Dispatchers.IO) { delay(3_000); adelantarLaActual() }
+    }
+
+    /** Pide ya la dirección de la canción con la que se cerró la app: al darle a reproducir, suena sin esperar a YouTube. */
+    private suspend fun adelantarLaActual() {
+        val id = contenedor.motor.estado.value.actual?.uri?.let(UriEnLinea::videoId) ?: return
+        if (RedYouTube.politica.permitida()) try { YouTubeMusic.resolver(id, false) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
 
     private suspend fun seguirVerso() {

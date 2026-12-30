@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -101,12 +102,15 @@ private object UnaSola {
 fun main(args: Array<String>) {
     // Para la CI: cambiarse por ese instalador, como si se hubiera descargado.
     args.firstOrNull { it.startsWith("--instalar=") }?.let { check(Actualizador.preparar(java.io.File(it.substringAfter('=')), false)); return }
+    if (PrepararArranque.OPCION in args) { PrepararArranque.hacer(); return }
     if ("--comprobar" in args) { Comprobacion.hacer(); return }
     val acceso = args.firstOrNull { it.startsWith(AccesosWindows.OPCION) }?.substringAfter('=')
     if (!UnaSola.soyLaPrimera(acceso)) return
     Aperturas.pedir(acceso)
+    PrepararArranque.adelantar()
     AccesosWindows.iniciar()
     val app = App()
+    PrepararArranque.siHaceFalta(app)
     alVolverDeActualizar(args, app)
     Intro.preparar(recreada = false, conDestino = false)
     val marco = Marco(app.contexto)
@@ -142,6 +146,8 @@ fun main(args: Array<String>) {
                 title = verso ?: e.actual?.takeIf { e.reproduciendo }?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube", icon = icono,
                 onPreviewKeyEvent = { teclaSiempre(it, estado) }, onKeyEvent = { atajo(it, app) },
             ) {
+                // Con la escala de Windows al 125 %, entre lo que se pinta y el borde queda a veces un píxel del fondo de la ventana, que es blanco.
+                LaunchedEffect(Paleta.Lienzo) { val f = java.awt.Color(Paleta.Lienzo.toArgb()); for (x in listOf(window, window.rootPane, window.layeredPane, window.contentPane)) x.background = f }
                 LaunchedEffect(Unit) { window.minimumSize = Dimension(360, 480); UnaSola.mostrar.collect { estado.isMinimized = false; window.toFront(); window.requestFocus() } }
                 LaunchedEffect(Paleta.datos.oscuro) { if (MotorEscritorio.esWindows) BarraWindows.oscura(window, Paleta.datos.oscuro) }
                 val vista = remember { View(app.contexto).apply { alEncender = PantallaDespierta::pedir } }
@@ -154,7 +160,7 @@ fun main(args: Array<String>) {
 /** La app del móvil dentro de la ventana, del tamaño que tenga: por debajo de cierta anchura es un móvil en vertical. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Interfaz(app: App, vista: View) = BoxWithConstraints(
+internal fun Interfaz(app: App, vista: View) = BoxWithConstraints(
     Modifier.fillMaxSize().background(Color.Black).onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { if (it.button == PointerButton.Back) Atras.pulsar() },
 ) {
     val oscuro = isSystemInDarkTheme()

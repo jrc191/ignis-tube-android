@@ -99,6 +99,18 @@ jobs:
           Get-ChildItem $msi -Filter *.msi | Remove-Item
           Copy-Item "$env:RUNNER_TEMP/nueva.msi" $nueva
 
+      # Sin el archivo de clases, la ventana tarda el doble y nadie se entera: aquí se comprueba que se crea.
+      - name: Se prepara para abrirse rápido
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem escritorio/build/compose/binaries/main/app -Recurse -Filter *.exe -Depth 1 | Select-Object -First 1
+          $dir = $exe.DirectoryName
+          if (-not (Test-Path "$dir/runtime/bin/server/classes.jsa")) { throw 'Falta classes.jsa' }
+          Remove-Item "$dir/app/ignis.jsa" -Force -ErrorAction Ignore
+          $p = Start-Process $exe.FullName -ArgumentList '--preparar-arranque' -PassThru -Wait
+          if (-not (Test-Path "$dir/app/ignis.jsa")) { throw "No se ha creado ignis.jsa (salida $($p.ExitCode))" }
+          "ignis.jsa: {0:n0} MB" -f ((Get-Item "$dir/app/ignis.jsa").Length / 1MB)
+
       # Cuánto gasta abierto y sin tocar, para notar si un cambio lo dispara. Y una foto, para ver que la ventana se pinta.
       - name: Lo que gasta
         shell: pwsh
