@@ -92,7 +92,7 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
-- En Cristal, el difuminado de la cabecera ya no tapa los filtros de Biblioteca.
+- En Cristal, el difuminado de la cabecera ya no tapa los filtros de Biblioteca ni los del buscador.
 - **La app ya no puede cerrarse al recuperar la cola en pausa**, ni al pedir sin conexión una canción que no llega a sonar: el
   servicio de música solo se arranca al ir a sonar, y si al final no suena, se quita solo.
 - **Las colas guardadas ya no pierden las canciones de YouTube Music** al cambiar de una a otra. Tampoco se vacía la que tenías al

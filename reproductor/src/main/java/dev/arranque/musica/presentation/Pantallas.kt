@@ -1991,6 +1991,7 @@ private fun PantallaBusqueda(
     val fila = if (anim.activa) Modifier else null
     val actual by rep.actualId.collectAsState()
     Column(Modifier.fillMaxSize()) {
+        if (esCristal) Spacer(Modifier.height(22.dp))   // como en Biblioteca: la franja difuminada de arriba tapaba los chips
         FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Todo", "Canciones (${canciones.size})", "Artistas (${artistas.size})", "Álbumes (${albumes.size})", "En la letra (${halladas.size})", "YouTube").forEachIndexed { i, t ->
                 item { ChipFiltro(t, tipo == i) { tipo = i } }
