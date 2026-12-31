@@ -120,6 +120,8 @@ internal class BajadaLista : androidx.compose.ui.input.nestedscroll.NestedScroll
 /** La franja difuminada bajo la barra superior; solo cuando hay algo pasando por debajo. */
 @Composable
 internal fun FranjaArriba(bajada: BajadaLista, modifier: Modifier) {
+    // Prisma: se desvanece, sin emborronarse.
+    if (bajada.hay && esPrisma) { Box(modifier.fillMaxWidth().height(Rejilla.s).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Paleta.Lienzo, Paleta.Lienzo.copy(alpha = 0f))))); return }
     if (bajada.hay) Box(modifier.fillMaxWidth().height(26.dp).bordeDesenfocado(haciaArriba = true))
 }
 
@@ -266,13 +268,14 @@ fun BotonRedondo(icono: ImageVector, descripcion: String, tamano: Dp = 44.dp, al
 /** Control segmentado (Sistema / Claro / Oscuro…): la opción elegida va en una píldora clara que se desliza. */
 @Composable
 fun <T> SelectorSegmentado(opciones: List<Pair<T, String>>, elegida: T, modifier: Modifier = Modifier, alElegir: (T) -> Unit) {
-    BoxWithConstraints(modifier.fillMaxWidth().height(if (esPrisma) Rejilla.toque else 36.dp).clip(CircleShape).background(if (esPrisma) Paleta.Superficie else Paleta.Elevada).padding(if (esPrisma) 0.dp else 2.dp)) {
+    val flota = LocalFiltrosDeCristal.current
+    BoxWithConstraints(modifier.fillMaxWidth().height(if (esPrisma) Rejilla.toque else 36.dp).then(if (flota) Modifier.vidrio(CircleShape) else Modifier.clip(CircleShape).background(if (esPrisma) Paleta.Superficie else Paleta.Elevada)).padding(if (esPrisma) 0.dp else 2.dp)) {
         val ancho = maxWidth / opciones.size.coerceAtLeast(1)
         val indice = opciones.indexOfFirst { it.first == elegida }.coerceAtLeast(0)
         val x by animateDpAsState(ancho * indice, Animacion.AJUSTES_TEMA.spec(androidx.compose.animation.core.tween(ms(220), easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "segmento")
         Box(
             Modifier.offset(x = x).width(ancho).fillMaxHeight().clip(CircleShape)
-                .background(if (esEscena) Color.White else if (!esCristal || esPrisma) Paleta.ContenedorPrimario else if (Paleta.datos.oscuro) Color(0xFF636366) else Color.White),
+                .background(if (flota) Paleta.Texto.copy(alpha = 0.12f) else if (esEscena) Color.White else if (!esCristal || esPrisma) Paleta.ContenedorPrimario else if (Paleta.datos.oscuro) Color(0xFF636366) else Color.White),
         )
         Row(Modifier.fillMaxSize().selectableGroup()) {
             opciones.forEach { (valor, texto) ->

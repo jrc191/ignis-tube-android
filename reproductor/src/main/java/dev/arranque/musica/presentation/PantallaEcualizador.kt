@@ -92,7 +92,7 @@ internal fun VistaEcualizador(rep: ReproductorViewModel) {
         val anim = Animacion.ECUALIZADOR
 
         // Presets: los de serie, los propios y guardar el actual.
-        FilaDeslizante(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilaDeslizante(Modifier.aSangre(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { ChipFiltro("Personalizado", a.preset == PresetsEq.PERSONALIZADO, if (a.preset == PresetsEq.PERSONALIZADO) Iconos.Check else null) {} }
             items(PresetsEq.nombres, key = { "s$it" }) { n ->
                 ChipFiltro(n, a.preset == n, if (a.preset == n) Iconos.Check else null) { rep.cambiarAudio { it.copy(bandas = PresetsEq.bandasDe(n), preset = n, activo = true, preampDb = 0f) } }
