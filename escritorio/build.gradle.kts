@@ -62,7 +62,7 @@ dependencies {
     implementation(compose.desktop.currentOs)   // con el Skia del sistema en que se compila
     implementation("org.jetbrains.compose.material3:material3:1.12.0-alpha03")   // con las formas expresivas, como en el móvil
     // Lo mismo que usa la app del móvil, en su versión para escritorio.
-    implementation("dev.chrisbanes.haze:haze-blur:2.2.0")
+    implementation("dev.chrisbanes.haze:haze-blur:2.3.0")
     implementation("dev.chrisbanes.haze:haze-glass:2.2.0")
     implementation("org.jetbrains.compose.material:material-icons-core:1.7.3")
     implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
