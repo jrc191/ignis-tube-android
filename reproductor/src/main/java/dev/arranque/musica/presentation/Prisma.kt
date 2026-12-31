@@ -33,10 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -48,8 +45,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -65,8 +60,6 @@ import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.hazeGlass
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 
 /*
  * Estilo Prisma (Ajustes → Apariencia → Estilo de la aplicación): lo importante es la música y lo demás se aparta.
@@ -193,28 +186,6 @@ internal fun Modifier.vidrioLiquido(forma: RoundedCornerShape): Modifier {
         }
     }
     return hazeGlass(HazeInput.Sources(estado), estilo).clip(forma)
-}
-
-/** true donde los filtros flotan sobre el contenido: los [ChipFiltro] y el [SelectorSegmentado] van entonces de cristal. */
-internal val LocalFiltrosDeCristal = compositionLocalOf { false }
-
-/**
- * Filtros (o un buscador) de cristal que flotan sobre su contenido: las listas empiezan debajo, pasan por detrás al bajar y se
- * desvanecen poco a poco hasta el título, sin un corte. Las listas tienen que usar [conInferior], que les deja el sitio de arriba.
- */
-@Composable
-internal fun BajoFiltros(filtros: @Composable () -> Unit, contenido: @Composable () -> Unit) {
-    val fuente = rememberHazeState()
-    val densidad = LocalDensity.current
-    var alto by remember { mutableStateOf(Rejilla.toque + Rejilla.s) }
-    Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalRellenoSuperior provides alto) {
-            Box(Modifier.fillMaxSize().hazeSource(fuente).fundirBordes(alto, 0.dp)) { contenido() }
-        }
-        CompositionLocalProvider(LocalVidrio provides fuente, LocalFiltrosDeCristal provides true) {
-            Box(Modifier.fillMaxWidth().onSizeChanged { alto = with(densidad) { it.height.toDp() } }.padding(vertical = Rejilla.xs)) { filtros() }
-        }
-    }
 }
 
 /** Las esquinas de lo que flota y, dentro, las que quedan concéntricas al restarle el margen. */

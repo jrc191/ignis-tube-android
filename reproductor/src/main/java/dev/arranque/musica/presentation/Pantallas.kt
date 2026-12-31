@@ -735,7 +735,7 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                 Box(Modifier.fillMaxSize()) {
                 val bajada = remember { BajadaLista() }.also { it.fijarVista(pestanaVista, destino, buscandoAhora) }
                 // La página de artista va a pantalla completa, con la foto bajo la barra de estado.
-                Column(Modifier.padding(top = if (destino is Destino.Artista || destino is Destino.GeneroEnLinea || (tele && ((destino == null && !buscando) || destino.esColeccion))) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal && !tele) Modifier.hazeSource(vidrio).nestedScroll(plegado).nestedScroll(bajada) else Modifier)) {
+                Column(Modifier.padding(top = if (destino is Destino.Artista || destino is Destino.GeneroEnLinea || (tele && ((destino == null && !buscando) || destino.esColeccion))) 0.dp else m.calculateTopPadding()).fillMaxSize().then(if (esCristal && !tele) Modifier.hazeSource(vidrio).nestedScroll(plegado) else Modifier).then(if (!tele) Modifier.nestedScroll(bajada) else Modifier)) {
                     // Avisos superiores: con la animación activa aparecen y se van plegándose, sin empujar la lista de golpe.
                     val bAnim = Animacion.BANNERS
                     val bEntra = expandVertically(bAnim.specFinita(tween(ms(200)))) + fadeIn(bAnim.specFinita(tween(ms(160))))
@@ -1009,11 +1009,10 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         }
                     } }
                 }
-                // Cristal: las listas se difuminan poco a poco al llegar bajo la barra superior.
+                // Las listas se difuminan (en Cristal) o se desvanecen poco a poco al llegar bajo la barra superior.
                 // Al principio no: ahí no hay nada pasando por debajo y emborronaba lo primero (el filtro de Inicio, el título de un disco).
-                // En Explorar tampoco: el buscador se queda fijo arriba y ya funde él lo que pasa por detrás.
-                // En Prisma, tampoco en Biblioteca ni en el buscador: lo que flota allí ya desvanece lo suyo (ver BajoFiltros).
-                val yaFundida = if (esPrisma && buscandoAhora) destino == null else destino == null && (pestanaVista == PESTANA_EXPLORAR || (esPrisma && pestanaVista == PESTANA_BIBLIOTECA)) && !buscandoAhora
+                // En Explorar, en Biblioteca y al buscar tampoco: lo que flota allí ya desvanece lo suyo (ver BajoFiltros).
+                val yaFundida = tele || (destino == null && (buscandoAhora || pestanaVista == PESTANA_EXPLORAR || pestanaVista == PESTANA_BIBLIOTECA))
                 if (!yaFundida) FranjaArriba(bajada, Modifier.padding(top = m.calculateTopPadding()))
                 }
                 }
@@ -1174,21 +1173,23 @@ private fun PestanaBiblioteca(
             }
         }
     }
-    // Prisma: el selector flota sobre las listas, que pasan por detrás.
-    if (esPrisma && !dev.arranque.musica.tele.Tele.activa) {
-        BajoFiltros({
-            SelectorSegmentado(secciones.mapIndexed { i, (t, _) -> i to t }, seccion, Modifier.padding(horizontal = Rejilla.margen).widthIn(max = 560.dp)) { seccion = it }
-        }, contenido)
-        return
-    }
-    Column(Modifier.fillMaxSize()) {
-        // Cristal: la franja que se difumina bajo la barra superior tapaba los chips.
-        if (esCristal) Spacer(Modifier.height(if (esPrisma) Rejilla.xs else 22.dp))
+    val filtros: @Composable () -> Unit = {
         FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             secciones.forEachIndexed { i, (t, ic) ->
                 item { ChipFiltro(t, seccion == i, ic) { seccion = i } }
             }
         }
+    }
+    // El selector flota sobre las listas, que pasan por detrás. En la tele no: con el mando, el foco tiene que ir por filas.
+    if (!dev.arranque.musica.tele.Tele.activa) {
+        BajoFiltros({
+            if (!esPrisma) filtros()
+            else SelectorSegmentado(secciones.mapIndexed { i, (t, _) -> i to t }, seccion, Modifier.padding(horizontal = Rejilla.margen).widthIn(max = 560.dp)) { seccion = it }
+        }, contenido)
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        filtros()
         Spacer(Modifier.height(8.dp))
         Box(Modifier.weight(1f)) { contenido() }
     }
@@ -1198,8 +1199,8 @@ private fun PestanaBiblioteca(
 private fun PestanaAlbumes(todas: List<Cancion>, bib: BibliotecaViewModel, alAbrir: (String) -> Unit) {
     var f by rememberSaveable { mutableStateOf(FiltroFormato.TODOS) }
     val grupos = remember(todas, f) { todas.filter { f.admite(it) }.groupBy { it.album }.entries.sortedBy { it.key.lowercase() } }
-    // Prisma: cuántos hay y el formato van con los discos y se van al bajar; en los demás, fijos encima.
-    val arriba = !esPrisma || dev.arranque.musica.tele.Tele.activa
+    // Cuántos hay y el formato van con los discos y se van al bajar; en la tele, fijos encima.
+    val arriba = dev.arranque.musica.tele.Tele.activa
     val formatos: @Composable (Modifier) -> Unit = { m ->
         FilaDeslizante(m, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(FiltroFormato.TODOS to "Todos", FiltroFormato.SIN_PERDIDA to "Sin pérdida", FiltroFormato.CON_PERDIDA to "Con pérdida", FiltroFormato.DSD to "DSD").forEach { (fi, t) ->
@@ -1239,10 +1240,11 @@ private fun PestanaArtistas(todas: List<Cancion>, alAbrir: (String) -> Unit) {
     // Cada artista por separado y sin distinguir mayúsculas: «Xiyo, Fernandezz, dn.aire» cuenta para los tres.
     val grupos = remember(todas) { agruparPorArtista(todas) }
     Column(Modifier.fillMaxSize()) {
-        val cuantos: @Composable () -> Unit = { Text("${grupos.size} artistas", Modifier.padding(horizontal = if (esPrisma) 16.dp else 20.dp, vertical = if (esPrisma) 8.dp else 4.dp), color = Paleta.TextoSec, fontSize = 14.sp) }
-        if (!esPrisma) cuantos()
+        val tele = dev.arranque.musica.tele.Tele.activa
+        val cuantos: @Composable () -> Unit = { Text("${grupos.size} artistas", Modifier.padding(horizontal = if (tele) 20.dp else 16.dp, vertical = if (tele) 4.dp else 8.dp), color = Paleta.TextoSec, fontSize = 14.sp) }
+        if (tele) cuantos()
         LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior()) {
-            if (esPrisma) item(key = "cuantos") { cuantos() }
+            if (!tele) item(key = "cuantos") { cuantos() }
             items(grupos.size, key = { grupos[it].clave }, contentType = { "artista" }) { i ->
                 val g = grupos[i]
                 Row(Modifier.fillMaxWidth().height(64.dp).clickable { alAbrir(g.nombre) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1271,9 +1273,10 @@ private fun PestanaListas(
     val porReglas by bib.porReglas.collectAsState()
     var editor by remember { mutableStateOf<EdicionReglas?>(null) }
     var borrarReglas by remember { mutableStateOf<dev.arranque.musica.domain.ListaPorReglas?>(null) }
-    // En Prisma, lo de arriba va con las listas y se va al bajar.
+    // Lo de arriba va con las listas y se va al bajar; en la tele se queda fijo.
+    val tele = dev.arranque.musica.tele.Tele.activa
     val cabecera: @Composable () -> Unit = { Column {
-        Text("${listas.size} listas · Almacenamiento local", Modifier.padding(horizontal = if (esPrisma) 16.dp else 20.dp).padding(top = if (esPrisma) 8.dp else 0.dp), color = Paleta.TextoSec, fontSize = 14.sp)
+        Text("${listas.size} listas · Almacenamiento local", Modifier.padding(horizontal = if (tele) 20.dp else 16.dp).padding(top = if (tele) 0.dp else 8.dp), color = Paleta.TextoSec, fontSize = 14.sp)
         Spacer(Modifier.height(if (esPrisma) Rejilla.xs else 10.dp))
         Row(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie)
@@ -1311,10 +1314,10 @@ private fun PestanaListas(
     Column(Modifier.fillMaxSize()) {
         val sinNada = listas.isEmpty() && automaticas.isEmpty() && porReglas.isEmpty()
         if (sinNada) Spacer(Modifier.height(LocalRellenoSuperior.current))
-        if (sinNada || !esPrisma) cabecera()
+        if (sinNada || tele) cabecera()
         if (sinNada) EstadoVacio(Iconos.ColaMusica, "Sin listas de reproducción", "Organiza tu música en listas personalizadas para tus sesiones de escucha.", "+ Crear lista", alCrear)
         else LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior()) {
-            if (esPrisma) item(key = "cabecera") { cabecera() }
+            if (!tele) item(key = "cabecera") { cabecera() }
             if (automaticas.isNotEmpty()) {
                 item { Text("AUTOMÁTICAS", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Paleta.TextoSec, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 items(automaticas.size, key = { "auto" + automaticas[it].clave }) { i ->
@@ -2123,10 +2126,9 @@ private fun PantallaBusqueda(
             }
         }
     }
-    // En Prisma los filtros flotan sobre los resultados.
-    if (esPrisma && !dev.arranque.musica.tele.Tele.activa) BajoFiltros(filtros, resultados)
+    // Los filtros flotan sobre los resultados.
+    if (!dev.arranque.musica.tele.Tele.activa) BajoFiltros(filtros, resultados)
     else Column(Modifier.fillMaxSize()) {
-        if (esCristal) Spacer(Modifier.height(if (esPrisma) Rejilla.xs else 22.dp))   // como en Biblioteca: la franja difuminada de arriba tapaba los chips
         filtros()
         Spacer(Modifier.height(8.dp))
         resultados()
