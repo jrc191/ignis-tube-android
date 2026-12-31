@@ -45,10 +45,13 @@ import dev.arranque.musica.domain.formatearTiempo
 /** Alto de las barras de abajo: las listas lo suman a su final para que lo último no quede tapado por la barra translúcida. */
 val LocalRellenoInferior = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
+/** Alto de lo que flota arriba en Prisma (ver [BajoFiltros]): las listas lo suman a su principio y luego pasan por debajo. */
+internal val LocalRellenoSuperior = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
 @Composable
 fun conInferior(p: PaddingValues = PaddingValues()): PaddingValues {
     val d = androidx.compose.ui.platform.LocalLayoutDirection.current
-    return PaddingValues(p.calculateStartPadding(d), p.calculateTopPadding(), p.calculateEndPadding(d), p.calculateBottomPadding() + LocalRellenoInferior.current)
+    return PaddingValues(p.calculateStartPadding(d), p.calculateTopPadding() + LocalRellenoSuperior.current, p.calculateEndPadding(d), p.calculateBottomPadding() + LocalRellenoInferior.current)
 }
 
 /**
@@ -224,8 +227,9 @@ fun ChipFiltro(texto: String, seleccionado: Boolean, icono: ImageVector? = null,
     val escena = esEscena
     // Prisma: sin borde; el elegido, sobre un gris más claro y con el texto en el acento.
     val prisma = esPrisma && !relleno
+    val flota = prisma && LocalFiltrosDeCristal.current
     val fondo by androidx.compose.animation.animateColorAsState(
-        if (prisma) (if (seleccionado) Paleta.ContenedorPrimario else Paleta.Superficie) else if (relleno || (escena && seleccionado)) Paleta.Primario else if (escena) Paleta.Tonal else Paleta.Superficie, t, label = "chip-fondo",
+        if (flota) Paleta.Texto.copy(alpha = if (seleccionado) 0.08f else 0f) else if (prisma) (if (seleccionado) Paleta.ContenedorPrimario else Paleta.Superficie) else if (relleno || (escena && seleccionado)) Paleta.Primario else if (escena) Paleta.Tonal else Paleta.Superficie, t, label = "chip-fondo",
     )
     val color by androidx.compose.animation.animateColorAsState(
         if (prisma) (if (seleccionado) Paleta.Primario else Paleta.Texto) else if (relleno || (escena && seleccionado)) Paleta.SobrePrimario else if (seleccionado || escena) Paleta.Texto else Paleta.TextoSec, t, label = "chip-texto",
@@ -234,7 +238,7 @@ fun ChipFiltro(texto: String, seleccionado: Boolean, icono: ImageVector? = null,
         if (escena || prisma) Color.Transparent else if (seleccionado && !relleno) Paleta.Primario else Paleta.Borde.copy(alpha = if (relleno) 0f else 0.7f), t, label = "chip-borde",
     )
     Row(
-        Modifier.height(if (esPrisma) Rejilla.toque else 36.dp).clip(forma).background(fondo)
+        Modifier.height(if (esPrisma) Rejilla.toque else 36.dp).then(if (flota) Modifier.vidrio(forma) else Modifier.clip(forma)).background(fondo)
             .border(1.dp, borde, forma)
             .clickable(onClick = alPulsar).padding(horizontal = if (esPrisma) Rejilla.s else 14.dp),
         verticalAlignment = Alignment.CenterVertically,

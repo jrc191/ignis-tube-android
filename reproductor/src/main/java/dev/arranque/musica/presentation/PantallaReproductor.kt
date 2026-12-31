@@ -1431,7 +1431,7 @@ private fun SelectorColas(e: EstadoReproductor, rep: ReproductorViewModel) {
     var menu by remember { mutableStateOf(false) }
     var renombrando by remember { mutableStateOf(false) }
     val anterior by rep.colaAnterior.collectAsState()
-    FilaDeslizante(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FilaDeslizante(Modifier.aSangre().padding(vertical = 4.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         anterior?.let { a -> item(key = "anterior") { ChipFiltro("Recuperar anterior · ${a.canciones.size}", false, Iconos.Deshacer) { rep.recuperarCola() } } }
         items(v.colas, key = { it.id }) { cola ->
             val activa = cola.id == v.activa
@@ -1487,7 +1487,9 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
         SelectorColas(e, rep)
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("${e.cola.size} canciones · ${formatearDuracionLarga(e.cola.sumOf { it.duracionMs })} ", fontSize = 12.sp, color = Paleta.TextoSec)
+                val duracion = formatearDuracionLarga(e.cola.sumOf { it.duracionMs })
+                // En Prisma no cabe junto a los botones: en dos líneas enteras, y no partido por donde caiga.
+                Text("${e.cola.size} canciones${if (esPrisma) "\n" else " · "}$duracion ", fontSize = 12.sp, color = Paleta.TextoSec)
             }
             // Ordena lo que queda por tonalidad y tempo para que las mezclas suenen como las de un DJ.
             BotonContorno(onClick = rep::ordenarParaMezclar, enabled = ordenando == null && e.cola.size - e.indice > 2) {
@@ -1506,7 +1508,11 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
         if (ordenando == null) mensaje?.let { Text(it, Modifier.padding(bottom = 8.dp), fontSize = 12.sp, color = Paleta.Secundario) }
         val colaSize by rememberUpdatedState(e.cola.size)
         val hapticaCola = androidx.compose.ui.platform.LocalHapticFeedback.current
-        LazyColumn(Modifier.fillMaxSize(), state = estadoLista) {
+        // Prisma: la lista se desvanece bajo los botones y sobre los controles, en vez de cortarse.
+        LazyColumn(
+            Modifier.fillMaxSize().then(if (esPrisma) Modifier.fundirBordes(Rejilla.s, Rejilla.s) else Modifier), state = estadoLista,
+            contentPadding = PaddingValues(vertical = if (esPrisma) Rejilla.xs else 0.dp),
+        ) {
             itemsIndexed(e.cola, key = { i, c -> "${c.id}#${e.cola.take(i).count { it.id == c.id }}" }, contentType = { _, _ -> "cancion-cola" }) { i, c ->
                 val actual = i == e.indice
                 val posicion by rememberUpdatedState(i)
@@ -1524,10 +1530,10 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
                             shadowElevation = 12f * elevacion; shape = RoundedCornerShape(12.dp); clip = elevacion > 0f
                         }
                         .fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp))
-                        .background(if (arrastrando) Paleta.Elevada else if (actual && !esEscena) Paleta.Superficie else Color.Transparent)
+                        .background(if (arrastrando) Paleta.Elevada else if (actual && !esEscena && !esPrisma) Paleta.Superficie else Color.Transparent)
                         // En la tele la fila no es un solo botón: con el mando, lo que hay dentro (quitar, subir, bajar) no
                         // se alcanzaba, porque el foco solo salta a lo que está al lado, no a lo que está dentro.
-                        .then(if (!tele) Modifier.clickable { rep.saltarA(i) } else Modifier).padding(start = 8.dp),
+                        .then(if (!tele) Modifier.clickable { rep.saltarA(i) } else Modifier).padding(start = if (esPrisma) 0.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
@@ -1538,14 +1544,15 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
                         ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                    Portada(c.uri, 44.dp, lado = 96)
-                    Spacer(Modifier.width(12.dp))
+                    Portada(c.uri, if (esPrisma) 48.dp else 44.dp, lado = if (esPrisma) 160 else 96)
+                    Spacer(Modifier.width(if (esPrisma) Rejilla.s else 12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (actual) Paleta.Primario else Paleta.Texto, fontWeight = if (actual) FontWeight.SemiBold else FontWeight.Normal)
                         // Tempo y tonalidad, si ya se analizaron: «Artista · 128 BPM · 8A».
                         val datos = analisis[c.id]?.let { a -> listOfNotNull(a.bpm?.let { "${it.roundToInt()} BPM" }, a.camelot?.toString()) }.orEmpty()
                         Text((listOf(c.artista) + datos).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
                     }
+                    if (esPrisma) Spacer(Modifier.width(Rejilla.xs))
                     Text(formatearTiempo(c.duracionMs), fontSize = 12.sp, color = Paleta.TextoSec)
                     if (tele) Spacer(Modifier.width(8.dp))
                     }
