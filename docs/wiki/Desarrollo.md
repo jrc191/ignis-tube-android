@@ -13,9 +13,9 @@ Kotlin, Jetpack Compose y Media3. Compilar está explicado en el
 | `enlinea` | YouTube Music con InnerTubeX | `nucleo` |
 | `reproductor` | App del móvil: pantallas, datos, widgets y compartir | Todos |
 | `tele` | App de Google TV: compila el código de `reproductor` con su manifiesto | Todos |
-| `escritorio` | App de Windows: compila el código de `reproductor` con Compose para escritorio y libmpv | `nucleo`, y el código de `reproductor` y `enlinea` |
+| `escritorio` | App de Windows y Linux: compila el código de `reproductor` con Compose para escritorio y libmpv | `nucleo`, y el código de `reproductor` y `enlinea` |
 
-## La app de Windows
+## La app de Windows y Linux
 
 `escritorio` es Kotlin para la JVM y compila **las mismas pantallas que el móvil**: la tarea `compartido` de su `build.gradle.kts`
 copia el código de `reproductor` y `enlinea`, menos los archivos que ahí se excluyen. Un cambio en una pantalla sale en las dos apps.
@@ -25,7 +25,8 @@ El sonido y el vídeo los pone libmpv, por JNA: por la JVM no pasa ninguna muest
 |---|---|
 | `src/android` | Lo justo de Android que usa el código compartido (`Context`, `SharedPreferences`, SQLite, `Bitmap`…), sobre la JVM |
 | `src/main/…/musica/{player,data,compartir…}` | Lo que en el PC es distinto: mismo paquete y mismo nombre que el archivo excluido del móvil |
-| `src/main/…/escritorio/motor` | `MotorEscritorio` (el `ReproductorControl` de Windows), libmpv, cola, filtros y caché de audio |
+| `src/main/…/escritorio/motor` | `MotorEscritorio` (el `ReproductorControl` del PC), libmpv, cola, filtros y caché de audio |
+| `src/main/…/escritorio/linux` | Lo que en Linux se pide al escritorio por D-Bus (MPRIS, notificaciones, portales) y sus carpetas |
 | `src/main/…/escritorio/red` | Encontrar el móvil (mDNS), la sesión con él y las fuentes de audio |
 
 En el código compartido, `Tele.enPc` distingue el PC. Si una pantalla usa algo de Android que falta, se añade a `src/android`.
@@ -37,14 +38,18 @@ la lleva), `ReproductorConectado.kt` (el reproductor de las pantallas, que manej
 entre el móvil y el PC, que lleva el PC (`CopiaBiblioteca`).
 
 Para abrirla: `compilar-windows.bat` (con `instalador`, crea el `.msi`). En Linux: `./gradlew :escritorio:run`, con el paquete
-`libmpv2`. La versión de libmpv está fijada en `scripts/libmpv.sh`.
+`libmpv2` o tras compilar la suya con `scripts/libmpv-linux.sh`. La versión de libmpv está fijada en `scripts/libmpv.sh` (Windows,
+ya compilada) y `scripts/libmpv-linux.sh` (se compila: la de las distribuciones arrastra más de 200 MB).
+
+`./gradlew :escritorio:paqueteLinux` crea el `.tar.gz`: la app con su Java, y `escritorio/linux/instalar.sh`, que la pone en el menú.
+`scripts/probar-linux.sh` lo instala, lo actualiza y lo quita en un contenedor de Fedora, o en el propio Bazzite con `IMAGEN=…`.
 
 ## Reglas que conviene saber
 
 - Una canción de YouTube Music es una `Cancion` con uri `yt://<id>`. El enlace del audio se pide justo al reproducir, porque
   caduca.
 - Lo que cambie en un estilo tiene que funcionar en los tres, en vertical y en horizontal.
-- Lo nuevo del móvil va también en Windows, en el mismo cambio. Lo compartido sale solo; el sonido y el vídeo se hacen en `escritorio`.
+- Lo nuevo del móvil va también en el PC, en el mismo cambio. Lo compartido sale solo; el sonido y el vídeo se hacen en `escritorio`.
 - Un ajuste nuevo va también en `IndiceAjustes.kt`; si no, el buscador de ajustes no lo encuentra.
 - Todo el movimiento pasa por `Animacion`, para poder apagarlo. Detalle en
   [ANIMACIONES](https://github.com/jrc191/ignis-tube-android/blob/main/docs/ANIMACIONES.md).
