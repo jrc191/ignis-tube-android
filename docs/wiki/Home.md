@@ -15,7 +15,7 @@ YouTube Music y tu música local en una sola app, para el móvil, Google TV y Wi
 
 ## Usar la app
 
-- [Estilos](Estilos.md): Escena, Material y Cristal.
+- [Estilos](Estilos.md): Escena, Material, Cristal y Prisma.
 - [Reproductor](Reproductor.md): gestos, vídeo, horizontal y opciones.
 - [Letras](Letras.md): formas, posición, alineación y sincronía.
 - [YouTube Music](YouTube-Music.md): explorar, seguir artistas, radios y datos.

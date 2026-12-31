@@ -129,9 +129,11 @@ fun FilaCancion(
     compacta: Boolean = false,
 ) {
     val anim = Animacion.FILA_ACTIVA
-    val fondo by androidx.compose.animation.animateColorAsState(if ((sonando && !esEscena) || seleccionado == true) Paleta.Superficie else Paleta.Superficie.copy(alpha = 0f), anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "fondo-fila")
+    // Escena y Prisma: la que suena se distingue por el título (y las barritas), sin caja ni marca.
+    val sinMarca = esEscena || esPrisma
+    val fondo by androidx.compose.animation.animateColorAsState(if ((sonando && !sinMarca) || seleccionado == true) Paleta.Superficie else Paleta.Superficie.copy(alpha = 0f), anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "fondo-fila")
     val colorTitulo by androidx.compose.animation.animateColorAsState(if (sonando) Paleta.Primario else Paleta.Texto, anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "titulo-fila")
-    val marca by androidx.compose.animation.core.animateFloatAsState(if (sonando && !esEscena) 1f else 0f, anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "marca-fila")
+    val marca by androidx.compose.animation.core.animateFloatAsState(if (sonando && !sinMarca) 1f else 0f, anim.spec(androidx.compose.animation.core.tween(ms(220))), label = "marca-fila")
     // Barritas de audio solo en la que suena y mientras no está en pausa.
     val barritas = sonando && anim.activa && LocalReproduciendo.current
     val tiempo = remember(c.duracionMs) { formatearTiempo(c.duracionMs) }
@@ -162,13 +164,14 @@ fun FilaCancion(
             )
         } else if (!compacta) {
             Box(contentAlignment = Alignment.Center) {
-                Portada(c.uri, 44.dp, lado = 96)
+                val lado = if (esPrisma) 48.dp else 44.dp
+                Portada(c.uri, lado, lado = if (esPrisma) 160 else 96)
                 if (barritas) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f)))
+                    Box(Modifier.size(lado).clip(RoundedCornerShape(if (esPrisma) 8.dp else 10.dp)).background(Color.Black.copy(alpha = 0.45f)))
                     MiniEcualizador(Modifier.size(18.dp), Paleta.Primario)
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(if (esPrisma) Rejilla.s else 12.dp))
         } else if (barritas) {
             MiniEcualizador(Modifier.size(12.dp), Paleta.Primario)
             Spacer(Modifier.width(8.dp))
@@ -181,10 +184,11 @@ fun FilaCancion(
                     val copias = dev.arranque.musica.tube.CopiasLocales.indice
                     val copia = remember(c, copias) { copias.de(c) }
                     if (copia != null) { Icon(Iconos.Carpeta, "En tu biblioteca", Modifier.size(14.dp), tint = Paleta.Secundario); Spacer(Modifier.width(4.dp)) }
-                    Insignia((copia ?: c).etiquetaFormato); Spacer(Modifier.width(6.dp))
+                    // En Prisma el formato va al final, como un dato más: con su caja competía con el título.
+                    if (!esPrisma) { Insignia((copia ?: c).etiquetaFormato); Spacer(Modifier.width(6.dp)) }
                 }
                 Text(
-                    "${c.artista} · $tiempo", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    if (esPrisma && numero == null && !compacta) "${c.artista} · $tiempo · ${c.etiquetaFormato}" else "${c.artista} · $tiempo", maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontSize = 12.sp, color = Paleta.TextoSec,
                 )
             }
@@ -218,24 +222,46 @@ fun ChipFiltro(texto: String, seleccionado: Boolean, icono: ImageVector? = null,
     val t = anim.spec(androidx.compose.animation.core.tween<Color>(ms(180)))
     // Escena: píldoras grises sin borde; la elegida, verde con el texto negro.
     val escena = esEscena
+    // Prisma: sin borde; el elegido, sobre un gris más claro y con el texto en el acento.
+    val prisma = esPrisma && !relleno
     val fondo by androidx.compose.animation.animateColorAsState(
-        if (relleno || (escena && seleccionado)) Paleta.Primario else if (escena) Paleta.Tonal else Paleta.Superficie, t, label = "chip-fondo",
+        if (prisma) (if (seleccionado) Paleta.ContenedorPrimario else Paleta.Superficie) else if (relleno || (escena && seleccionado)) Paleta.Primario else if (escena) Paleta.Tonal else Paleta.Superficie, t, label = "chip-fondo",
     )
     val color by androidx.compose.animation.animateColorAsState(
-        if (relleno || (escena && seleccionado)) Paleta.SobrePrimario else if (seleccionado || escena) Paleta.Texto else Paleta.TextoSec, t, label = "chip-texto",
+        if (prisma) (if (seleccionado) Paleta.Primario else Paleta.Texto) else if (relleno || (escena && seleccionado)) Paleta.SobrePrimario else if (seleccionado || escena) Paleta.Texto else Paleta.TextoSec, t, label = "chip-texto",
     )
     val borde by androidx.compose.animation.animateColorAsState(
-        if (escena) Color.Transparent else if (seleccionado && !relleno) Paleta.Primario else Paleta.Borde.copy(alpha = if (relleno) 0f else 0.7f), t, label = "chip-borde",
+        if (escena || prisma) Color.Transparent else if (seleccionado && !relleno) Paleta.Primario else Paleta.Borde.copy(alpha = if (relleno) 0f else 0.7f), t, label = "chip-borde",
     )
     Row(
-        Modifier.height(36.dp).clip(forma).background(fondo)
+        Modifier.height(if (esPrisma) Rejilla.toque else 36.dp).clip(forma).background(fondo)
             .border(1.dp, borde, forma)
-            .clickable(onClick = alPulsar).padding(horizontal = 14.dp),
+            .clickable(onClick = alPulsar).padding(horizontal = if (esPrisma) Rejilla.s else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icono != null) { Icon(icono, null, Modifier.size(18.dp), tint = color); Spacer(Modifier.width(6.dp)) }
-        Text(texto, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (icono != null) { Icon(icono, null, Modifier.size(if (esPrisma) 24.dp else 18.dp), tint = color); Spacer(Modifier.width(if (esPrisma) Rejilla.xs else 6.dp)) }
+        Text(texto, color = color, fontSize = if (esPrisma) 16.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
+}
+
+/** Chip que abre un menú: con «▾» en el texto o, en Prisma, con su icono y en neutro (abre algo, no está activo). */
+@Composable
+fun ChipMenu(texto: String, icono: ImageVector? = null, alPulsar: () -> Unit) {
+    if (!esPrisma) { ChipFiltro("$texto ▾", true, icono, alPulsar = alPulsar); return }
+    Row(
+        Modifier.height(Rejilla.toque).clip(CircleShape).background(Paleta.Superficie).clickable(onClick = alPulsar).padding(horizontal = Rejilla.s),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Rejilla.xs),
+    ) {
+        if (icono != null) Icon(icono, null, tint = Paleta.TextoSec)
+        Text(texto, fontSize = 16.sp, maxLines = 1)
+        FlechaMenu()
+    }
+}
+
+/** La flecha de lo que despliega un menú. */
+@Composable
+internal fun FlechaMenu() {
+    if (esPrisma) Icon(Iconos.Abajo, null, Modifier.size(24.dp), tint = Paleta.TextoSec) else Text("▾", fontSize = 14.sp, color = Paleta.TextoSec)
 }
 
 /** Índice alfabético lateral: arrastrar o tocar salta a la letra. */
@@ -357,19 +383,23 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
         if (esEscena) Color(tonoEscena.red * 0.42f, tonoEscena.green * 0.42f, tonoEscena.blue * 0.42f) else Color.Transparent,
         androidx.compose.animation.core.tween(ms(450)), label = "mini-escena",
     )
-    val margen = if (esCristal) 20.dp else if (esEscena) 8.dp else 12.dp
+    // Prisma: en vertical va dentro del cristal del muelle, con las pestañas; en horizontal, en el suyo.
+    val enMuelle = LocalEnMuelle.current
+    val margen = if (enMuelle) 0.dp else if (esPrisma) Rejilla.margen else if (esCristal) 20.dp else if (esEscena) 8.dp else 12.dp
     Column(
-        Modifier.padding(horizontal = margen, vertical = 6.dp).fillMaxWidth()
+        Modifier.padding(horizontal = margen, vertical = if (enMuelle) 0.dp else if (esPrisma) Rejilla.xs else 6.dp).fillMaxWidth()
             .graphicsLayer { translationY = desY.value }
-            .estirar(margen) { estiron.value }
+            .then(if (enMuelle) Modifier else Modifier.estirar(margen) { estiron.value })
             // En Cristal, del mismo vidrio que la barra de pestañas; en Material, la tarjeta elevada de siempre.
             .then(
                 if (esEscena) Modifier.clip(RoundedCornerShape(8.dp)).background(fondoEscena)
+                else if (enMuelle) Modifier
+                else if (esPrisma) Modifier.vidrio(Curvas.dentro)
                 else if (esCristal) Modifier.vidrio(RoundedCornerShape(24.dp))
                 else Modifier.clip(RoundedCornerShape(16.dp)).background(Paleta.Elevada.copy(alpha = 0.88f))
                     .filoTarjeta(Paleta.Borde.copy(alpha = 0.6f), RoundedCornerShape(16.dp)),
             )
-            .then(if (esCristal) Modifier.luzDelDedo({ kotlin.math.abs(estiron.value) * 1.6f }) { dedoX } else Modifier)
+            .then(if (esCristal && !esPrisma) Modifier.luzDelDedo({ kotlin.math.abs(estiron.value) * 1.6f }) { dedoX } else Modifier)
             .clickable { rep.abrirReproductor(true) }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
@@ -428,11 +458,11 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
                 }
             },
     ) {
-        BarraProgreso(
+        if (!esPrisma) BarraProgreso(
             progress = { if (e.duracionMs > 0) (posicion().toFloat() / e.duracionMs).coerceIn(0f, 1f) else 0f },
             Modifier.fillMaxWidth().height(3.dp), color = Paleta.Primario, trackColor = Paleta.Borde,
         )
-        Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = if (esPrisma) 8.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
             // Sin recortar aquí: al deslizar, el título pasa por detrás de los botones y solo lo corta el borde de la tarjeta.
             Box(Modifier.weight(1f).onSizeChanged { anchoInfoPx = it.width.toFloat().coerceAtLeast(1f) }) {
                 Row(
@@ -442,31 +472,48 @@ fun MiniReproductor(e: EstadoReproductor, rep: ReproductorViewModel, abierto: Bo
                     },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(44.dp)) { PortadaMini(c.uri, abierto) }
-                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.size(LADO_MINI)) { PortadaMini(c.uri, abierto) }
+                    Spacer(Modifier.width(if (esPrisma) Rejilla.s else 10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Paleta.Primario, fontWeight = FontWeight.SemiBold)
-                        Text(listOfNotNull(c.artista, c.albumConocido).joinToString(" • "), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
+                        Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (esPrisma) Paleta.Texto else Paleta.Primario, fontWeight = FontWeight.SemiBold)
+                        Text(if (esPrisma) c.artista else listOfNotNull(c.artista, c.albumConocido).joinToString(" • "), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
                     }
                 }
             }
-            IconButton(onClick = rep::anterior) { Icon(Iconos.Anterior, "Anterior") }
-            BotonPlay(e.reproduciendo, 44, rep::alternar)
+            // En Prisma, lo justo y sin relleno: la anterior sale deslizando, y está en el reproductor.
+            if (esPrisma) IconButton(onClick = rep::alternar) { Icon(if (e.reproduciendo) Iconos.Pausa else Iconos.Reproducir, if (e.reproduciendo) "Pausa" else "Reproducir") }
+            else {
+                IconButton(onClick = rep::anterior) { Icon(Iconos.Anterior, "Anterior") }
+                BotonPlay(e.reproduciendo, 44, rep::alternar)
+            }
             IconButton(onClick = rep::siguiente) { Icon(Iconos.Siguiente, "Siguiente") }
         }
+        // El avance hace también de separación con las pestañas.
+        if (esPrisma) BarraProgreso(
+            progress = { if (e.duracionMs > 0) (posicion().toFloat() / e.duracionMs).coerceIn(0f, 1f) else 0f },
+            Modifier.fillMaxWidth().padding(horizontal = Rejilla.m).height(2.dp), color = Paleta.Primario, trackColor = Paleta.Borde,
+        )
     }
 }
+
+/** El lado de la portada del mini reproductor. */
+private val LADO_MINI get() = if (esPrisma) 48.dp else 44.dp
 
 /** Portada del mini reproductor; con la animación activa, es la misma pieza que la portada grande del reproductor. */
 @Composable
 private fun PortadaMini(uri: String, abierto: Boolean) {
-    if (!Animacion.MINI_A_COMPLETO.activa || LocalTransicionCompartida.current == null) { Portada(uri, 44.dp, lado = 96); return }
+    if (!Animacion.MINI_A_COMPLETO.activa || LocalTransicionCompartida.current == null) { PortadaDelMini(uri); return }
     androidx.compose.animation.AnimatedVisibility(!abierto, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(ms(120))), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(ms(120)))) {
         androidx.compose.runtime.CompositionLocalProvider(LocalVisibilidadAnimada provides this) {
-            Portada(uri, 44.dp, Modifier.compartido("portada-reproductor"), lado = 96)
+            PortadaDelMini(uri, Modifier.compartido("portada-reproductor"))
         }
     }
 }
+
+@Composable
+private fun PortadaDelMini(uri: String, modifier: Modifier = Modifier) =
+    // En Prisma, a 8 dp del borde de un cristal de 24 o 32: la esquina queda concéntrica.
+    if (esPrisma) Portada(uri, LADO_MINI, modifier, lado = 160, esquina = if (LocalEnMuelle.current) 24.dp else 16.dp) else Portada(uri, LADO_MINI, modifier, lado = 96)
 
 @Composable
 fun BotonPlay(reproduciendo: Boolean, tamano: Int, alPulsar: () -> Unit) {
@@ -486,7 +533,7 @@ fun BotonPlay(reproduciendo: Boolean, tamano: Int, alPulsar: () -> Unit) {
 @Composable
 fun AvisoError(texto: String, alSaltar: () -> Unit) {
     Row(
-        Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.ErrorFondo)
+        Modifier.padding(horizontal = if (esPrisma) Rejilla.margen else 12.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Paleta.ErrorFondo)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -504,6 +551,7 @@ fun AvisoError(texto: String, alSaltar: () -> Unit) {
 
 @Composable
 fun BarraSuperior(titulo: String, alAtras: (() -> Unit)? = null, acciones: @Composable RowScope.() -> Unit = {}) {
+    if (esPrisma) return BarraSuperiorPrisma(titulo, alAtras, acciones)
     if (esCristal) return BarraSuperiorCristal(titulo, alAtras, acciones)
     // Escena, en un álbum o una lista: la barra lleva el color de la portada y el título aparece al bajar.
     val cabecera = esEscena && alAtras != null && dev.arranque.musica.escena.CabeceraEscena.activa
@@ -559,7 +607,7 @@ fun EstadoVacio(icono: ImageVector, titulo: String, texto: String, boton: String
         Spacer(Modifier.height(6.dp))
         Text(texto, color = Paleta.TextoSec, textAlign = TextAlign.Center)
         if (boton != null) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (esPrisma) Rejilla.m else 16.dp))
             Button(onClick = alBoton, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) { Text(boton) }
         }
     }
@@ -591,8 +639,8 @@ fun DeslizadorVertical(valor: Float, rango: ClosedFloatingPointRange<Float>, alC
 /** Forma y fondo de las hojas, menús y avisos: los mismos en toda la app (redondeados y sobre `Paleta.Elevada`). */
 object Flotantes {
     // En Cristal, más redondeadas, como las hojas y menús de iOS.
-    val FormaMenu: RoundedCornerShape get() = RoundedCornerShape(if (esCristal) 22.dp else if (esEscena) 6.dp else 16.dp)
-    val FormaAviso: RoundedCornerShape get() = RoundedCornerShape(if (esCristal) 22.dp else if (esEscena) 6.dp else 16.dp)
+    val FormaMenu: RoundedCornerShape get() = RoundedCornerShape(if (esPrisma) 24.dp else if (esCristal) 22.dp else if (esEscena) 6.dp else 16.dp)
+    val FormaAviso: RoundedCornerShape get() = RoundedCornerShape(if (esPrisma) 24.dp else if (esCristal) 22.dp else if (esEscena) 6.dp else 16.dp)
     val Fondo: Color get() = Paleta.Elevada
 }
 
@@ -600,7 +648,16 @@ object Flotantes {
 @Composable
 fun AvisosInferiores(estado: SnackbarHostState, modifier: Modifier = Modifier) {
     SnackbarHost(estado, modifier) { datos ->
-        Snackbar(
+        // Prisma: sin la sombra que trae el de Material.
+        if (esPrisma) Row(
+            Modifier.padding(horizontal = Rejilla.margen, vertical = Rejilla.xs).fillMaxWidth().clip(Curvas.dentro).background(Paleta.Elevada).border(1.dp, Paleta.Borde, Curvas.dentro)
+                .heightIn(min = 56.dp).padding(start = Rejilla.s, end = Rejilla.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(datos.visuals.message, Modifier.weight(1f).padding(vertical = Rejilla.xs), fontSize = 16.sp)
+            datos.visuals.actionLabel?.let { TextButton(onClick = datos::performAction) { Text(it) } }
+        }
+        else Snackbar(
             datos,
             if (esEscena) Modifier else Modifier.border(1.dp, Paleta.Borde.copy(alpha = 0.6f), Flotantes.FormaAviso),
             shape = Flotantes.FormaAviso,

@@ -697,10 +697,17 @@ fun MusicaApp(bib: BibliotecaViewModel, rep: ReproductorViewModel, alSalir: () -
                         // Ignis Tube: en qué otro aparato suena, o en cuál se puede poner.
                         if (!dev.arranque.musica.tele.Tele.activa) dev.arranque.musica.tube.BarraAparatos(estado.actual != null)
                         // En la tele, lo que suena va en la barra lateral.
-                        AnimatedVisibility(estado.actual != null && !dev.arranque.musica.tele.Tele.activa, enter = expandVertically(tween(ms(200), easing = suavizado)) + fadeIn(tween(ms(150))), exit = shrinkVertically(tween(ms(160))) + fadeOut(tween(ms(100)))) {
+                        // En Prisma, en vertical, lo que suena y las pestañas son una sola pieza de cristal.
+                        val enMuelle = esPrisma && !horizontal
+                        val sonandoAbajo: @Composable () -> Unit = { AnimatedVisibility(estado.actual != null && !dev.arranque.musica.tele.Tele.activa, enter = expandVertically(tween(ms(200), easing = suavizado)) + fadeIn(tween(ms(150))), exit = shrinkVertically(tween(ms(160))) + fadeOut(tween(ms(100)))) {
                             MiniReproductorVivo(rep)
+                        } }
+                        if (!enMuelle) sonandoAbajo()
+                        if (enMuelle) MuellePrisma {
+                            sonandoAbajo()
+                            PestanasPrisma(iconosPestana, titulosPestana, pestanaVista.takeIf { destino == null || it == PESTANA_AJUSTES }) { i -> elegirPestana(i); destino = null; pila.clear(); buscando = false; bib.busqueda.value = "" }
                         }
-                        if (!horizontal && esCristal) BarraPestanasCristal(
+                        else if (!horizontal && esCristal) BarraPestanasCristal(
                             iconosPestana, titulosPestana, pestanaVista.takeIf { destino == null || it == PESTANA_AJUSTES }, pestanaVista, plegado.plegada,
                             alDesplegar = { plegado.plegada = false },
                             alBuscar = if (destino == null && pestanaVista != PESTANA_AJUSTES && pestanaVista != PESTANA_EXPLORAR) ({ buscando = true }) else null,
@@ -1144,7 +1151,7 @@ private fun PestanaBiblioteca(
     var seccion by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         // Cristal: la franja que se difumina bajo la barra superior tapaba los chips.
-        if (esCristal) Spacer(Modifier.height(22.dp))
+        if (esCristal) Spacer(Modifier.height(if (esPrisma) Rejilla.xs else 22.dp))
         FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Álbumes" to Iconos.Disco, "Artistas" to Iconos.Persona, "Listas" to Iconos.ColaMusica, "Carpetas" to Iconos.Carpeta).forEachIndexed { i, (t, ic) ->
                 item { ChipFiltro(t, seccion == i, ic) { seccion = i } }
@@ -1181,7 +1188,7 @@ private fun PestanaAlbumes(todas: List<Cancion>, bib: BibliotecaViewModel, alAbr
     var f by rememberSaveable { mutableStateOf(FiltroFormato.TODOS) }
     val grupos = remember(todas, f) { todas.filter { f.admite(it) }.groupBy { it.album }.entries.sortedBy { it.key.lowercase() } }
     Column(Modifier.fillMaxSize()) {
-        Text("${grupos.size} álbumes", Modifier.padding(horizontal = 20.dp), color = Paleta.TextoSec, fontSize = 14.sp)
+        Text("${grupos.size} álbumes", Modifier.padding(horizontal = if (esPrisma) 16.dp else 20.dp), color = Paleta.TextoSec, fontSize = 14.sp)
         Spacer(Modifier.height(10.dp))
         FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(FiltroFormato.TODOS to "Todos", FiltroFormato.SIN_PERDIDA to "Sin pérdida", FiltroFormato.CON_PERDIDA to "Con pérdida", FiltroFormato.DSD to "DSD").forEach { (fi, t) ->
@@ -1208,7 +1215,7 @@ private fun PestanaArtistas(todas: List<Cancion>, alAbrir: (String) -> Unit) {
     // Cada artista por separado y sin distinguir mayúsculas: «Xiyo, Fernandezz, dn.aire» cuenta para los tres.
     val grupos = remember(todas) { agruparPorArtista(todas) }
     Column(Modifier.fillMaxSize()) {
-        Text("${grupos.size} artistas", Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = Paleta.TextoSec, fontSize = 14.sp)
+        Text("${grupos.size} artistas", Modifier.padding(horizontal = if (esPrisma) 16.dp else 20.dp, vertical = 4.dp), color = Paleta.TextoSec, fontSize = 14.sp)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior()) {
             items(grupos.size, key = { grupos[it].clave }, contentType = { "artista" }) { i ->
                 val g = grupos[i]
@@ -1239,7 +1246,7 @@ private fun PestanaListas(
     var editor by remember { mutableStateOf<EdicionReglas?>(null) }
     var borrarReglas by remember { mutableStateOf<dev.arranque.musica.domain.ListaPorReglas?>(null) }
     Column(Modifier.fillMaxSize()) {
-        Text("${listas.size} listas · Almacenamiento local", Modifier.padding(horizontal = 20.dp), color = Paleta.TextoSec, fontSize = 14.sp)
+        Text("${listas.size} listas · Almacenamiento local", Modifier.padding(horizontal = if (esPrisma) 16.dp else 20.dp), color = Paleta.TextoSec, fontSize = 14.sp)
         Spacer(Modifier.height(10.dp))
         Row(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Paleta.Superficie)
@@ -1421,7 +1428,7 @@ internal fun DetalleColeccion(
     val escena = esEscena && !esArtista && !tele
     val estadoDetalle = androidx.compose.foundation.lazy.rememberLazyListState()
     var altoCabecera by remember { mutableIntStateOf(1) }
-    if (escena) {
+    if (escena || (esPrisma && !tele)) {
         val tono = colorDePortada(ficha.firstOrNull()?.uri)
         val tinte = Color(tono.red * 0.5f, tono.green * 0.5f, tono.blue * 0.5f)
         androidx.compose.runtime.DisposableEffect(Unit) {
@@ -1452,19 +1459,26 @@ internal fun DetalleColeccion(
             )
         }
         if (!escena && !tele) item {
-            ConPortadaAlLado(Modifier.fillMaxWidth().padding(16.dp), Alignment.CenterHorizontally, portada = {
+            ConPortadaAlLado(Modifier.onSizeChanged { altoCabecera = it.height.coerceAtLeast(1) }.fillMaxWidth().padding(16.dp), Alignment.CenterHorizontally, portada = {
                 // La ficha de un artista lleva su foto de perfil, la misma que en el podio de estadísticas.
                 if (portada != null) portada()
                 else if (esArtista) FotoArtista(titulo, 200.dp, respaldo = ficha.firstOrNull()?.uri)
-                else Portada(ficha.firstOrNull()?.uri, 200.dp, lado = 500, esquina = 14.dp)
+                else Portada(ficha.firstOrNull()?.uri, if (esPrisma) 240.dp else 200.dp, lado = 600, esquina = if (esPrisma) 24.dp else 14.dp)
             }) {
-                Text(titulo, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (esPrisma) Spacer(Modifier.height(Rejilla.xs))
+                Text(titulo, fontSize = if (esPrisma) 32.sp else 24.sp, textAlign = if (esPrisma) TextAlign.Center else null, fontWeight = FontWeight.Bold, fontFamily = Manrope, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitulo.isNotEmpty()) Text(subtitulo, color = Paleta.Secundario, fontWeight = FontWeight.SemiBold)
                 Text("${cola.size} canciones · ${formatearDuracionLarga(cola.sumOf { it.duracionMs })}", color = Paleta.TextoSec, fontSize = 13.sp)
                 extra?.invoke(this)
                 InsigniasDetalle(ficha, canciones.size)
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(if (esPrisma) Rejilla.m else 14.dp))
+                if (esPrisma) Row(horizontalArrangement = Arrangement.spacedBy(Rejilla.xs), verticalAlignment = Alignment.CenterVertically) {
+                    BotonPrincipalPrisma(Iconos.Reproducir, "Reproducir") { if (cola.isNotEmpty()) rep.reproducir(suenan, 0, origen) }
+                    BotonTonal(onClick = { if (cola.isNotEmpty()) rep.reproducir(mezclar(suenan), 0, origen) }, Modifier.height(Rejilla.toque)) {
+                        Icon(Iconos.Aleatorio, null); Spacer(Modifier.width(Rejilla.xs)); Text("Aleatorio")
+                    }
+                }
+                else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { if (cola.isNotEmpty()) rep.reproducir(suenan, 0, origen) }, colors = ButtonDefaults.buttonColors(containerColor = Paleta.Primario, contentColor = Paleta.SobrePrimario)) {
                         Icon(Iconos.Reproducir, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Reproducir", fontWeight = FontWeight.Bold)
                     }
@@ -1994,7 +2008,7 @@ private fun PantallaBusqueda(
     val fila = if (anim.activa) Modifier else null
     val actual by rep.actualId.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        if (esCristal) Spacer(Modifier.height(22.dp))   // como en Biblioteca: la franja difuminada de arriba tapaba los chips
+        if (esCristal) Spacer(Modifier.height(if (esPrisma) Rejilla.xs else 22.dp))   // como en Biblioteca: la franja difuminada de arriba tapaba los chips
         FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Todo", "Canciones (${canciones.size})", "Artistas (${artistas.size})", "Álbumes (${albumes.size})", "En la letra (${halladas.size})", "YouTube").forEachIndexed { i, t ->
                 item { ChipFiltro(t, tipo == i) { tipo = i } }

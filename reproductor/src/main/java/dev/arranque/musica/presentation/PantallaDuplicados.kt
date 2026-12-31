@@ -65,7 +65,7 @@ fun PantallaDuplicados(bib: BibliotecaViewModel, rep: ReproductorViewModel) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "Marcadas van las copias que sobran; la que se conserva es la de mejor calidad. Puedes cambiar cualquier marca, " +
-                            "escuchar cada copia con ▶ y decidir qué hacer al final.",
+                            "escuchar cada copia y decidir qué hacer al final.",
                         fontSize = 12.sp, color = Paleta.TextoSec,
                     )
                 }

@@ -332,10 +332,10 @@ private fun PodioArtistas(top: List<Pair<String, Long>>, alArtista: (String) -> 
                 }
                 Box(
                     Modifier.fillMaxWidth().height(alturas[p] * crece.value).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-                        .background(Brush.verticalGradient(listOf(metales[p].copy(alpha = if (dato != null) 0.9f else 0.25f), metales[p].copy(alpha = 0.25f)))),
+                        .then(if (esPrisma) Modifier.background(Paleta.ContenedorPrimario) else Modifier.background(Brush.verticalGradient(listOf(metales[p].copy(alpha = if (dato != null) 0.9f else 0.25f), metales[p].copy(alpha = 0.25f))))),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    Text("${p + 1}", Modifier.padding(top = 6.dp), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, color = Color(0xFF1B1B1F))
+                    Text("${p + 1}", Modifier.padding(top = 6.dp), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, color = if (esPrisma) Paleta.Texto else Color(0xFF1B1B1F))
                 }
             }
         }

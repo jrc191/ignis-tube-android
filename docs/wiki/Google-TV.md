@@ -1,6 +1,6 @@
 # Google TV
 
-**Ignis Tube TV** es otra app, hecha para el mando y con los mismos tres estilos.
+**Ignis Tube TV** es otra app, hecha para el mando y con los mismos cuatro estilos.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/jrc191/ignis-tube-android/main/docs/capturas/tele-inicio-escena.webp" width="400" alt="Inicio en Escena">

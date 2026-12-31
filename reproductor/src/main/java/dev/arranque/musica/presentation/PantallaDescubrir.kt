@@ -229,11 +229,12 @@ private fun CabeceraDescubrir(nombreLista: String, anadidas: Int) {
 private fun TarjetaDescubrir(s: Sugerencia, progreso: Float?, pausado: Boolean, modifier: Modifier) {
     val c = s.cancion
     val nativo = android.os.Build.VERSION.SDK_INT >= 31
-    Box(modifier.shadow(14.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(Paleta.Elevada)) {
+    Box(modifier.shadow(if (esPrisma) 0.dp else 14.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(Paleta.Elevada)) {
         // Sin el difuminado del sistema (Android 11 o menos), una portada diminuta estirada hace de desenfoque.
         PortadaLlena(c.uri, Modifier.fillMaxSize().then(if (nativo) Modifier.blur(48.dp) else Modifier), lado = if (nativo) 160 else 20, fundidoMs = 250)
         Box(
-            Modifier.fillMaxSize().background(
+            if (esPrisma) Modifier.fillMaxSize().background(Paleta.Lienzo.copy(alpha = 0.7f))
+            else Modifier.fillMaxSize().background(
                 Brush.verticalGradient(0f to Paleta.Lienzo.copy(alpha = 0.30f), 0.55f to Paleta.Lienzo.copy(alpha = 0.50f), 1f to Paleta.Lienzo.copy(alpha = 0.92f)),
             ),
         )
@@ -242,7 +243,7 @@ private fun TarjetaDescubrir(s: Sugerencia, progreso: Float?, pausado: Boolean, 
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.weight(0.4f))
                 Box {
-                    Portada(c.uri, lado, Modifier.shadow(18.dp, RoundedCornerShape(18.dp)), lado = 600, esquina = 18.dp)
+                    Portada(c.uri, lado, Modifier.shadow(if (esPrisma) 0.dp else 18.dp, RoundedCornerShape(18.dp)), lado = 600, esquina = 18.dp)
                     if (progreso != null && pausado) {
                         Box(Modifier.size(lado).clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
                             Icon(Iconos.Reproducir, "Seguir escuchando", Modifier.size(56.dp), tint = Color.White)

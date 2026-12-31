@@ -37,7 +37,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.arranque.musica.presentation.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,6 +82,7 @@ import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.bucle
 import dev.arranque.musica.presentation.conInferior
 import dev.arranque.musica.presentation.ms
+import dev.arranque.musica.presentation.esPrisma
 import dev.arranque.musica.presentation.spec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -282,6 +283,8 @@ fun TarjetaGenero(g: GeneroEnLinea, indice: Int, modifier: Modifier = Modifier, 
 
     // Entrada: solo las primeras de la rejilla y una vez por sesión; al desplazarse, las demás salen ya quietas.
     val anima = Animacion.TARJETAS.activa && clave !in GenerosEnLinea.vistas && indice < 12
+    // Prisma: las fotos, en gris. Con un color por género, la rejilla se comía la pantalla.
+    val tono = if (esPrisma) Color(0xFF5A5F66) else color
     val entrada = remember(clave) { Animatable(if (anima) 0f else 1f) }
     LaunchedEffect(clave) {
         if (entrada.value < 1f) {
@@ -305,13 +308,14 @@ fun TarjetaGenero(g: GeneroEnLinea, indice: Int, modifier: Modifier = Modifier, 
             }
             .aspectRatio(1.7f)
             .clip(forma)
-            .background(color),
+            .background(tono),
     ) {
-        if (foto != null) FotoBicolor(foto, inmediata, color, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to sombraDe(color).copy(alpha = 0.7f))))
+        if (foto != null) FotoBicolor(foto, inmediata, tono, Modifier.fillMaxSize())
+        if (esPrisma) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
+        else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to sombraDe(color).copy(alpha = 0.7f))))
         Box(Modifier.fillMaxSize().border(0.5.dp, Color.White.copy(alpha = 0.14f), forma))
         Text(
-            g.titulo, Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+            g.titulo, Modifier.align(Alignment.BottomStart).padding(start = if (esPrisma) 16.dp else 10.dp, end = if (esPrisma) 16.dp else 10.dp, bottom = 8.dp),
             color = Color.White, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, fontFamily = Manrope,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
