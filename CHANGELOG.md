@@ -11,6 +11,10 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Prisma, un estilo nuevo** (Ajustes → Apariencia), en el móvil, el PC y la tele: colores neutros con uno solo de acento, cuatro tamaños
+  de letra, iconos de línea y cristal líquido, que dobla lo que pasa por detrás, solo en lo que flota. Inicio empieza con una sola
+  propuesta en grande y deja las herramientas al final; lo que suena y las pestañas van juntos en una pieza; y en el reproductor la
+  portada llega de borde a borde. En claro y en oscuro.
 - **Ignis Tube para Windows**: la misma app que la del móvil, con las mismas pantallas, los tres estilos (también el cristal
   desenfocado) y los mismos ajustes: Explorar, Descubrir, listas y mezclas, editor de transiciones, letra, videoclip al compás,
   ecualizador, historial, tu año en música y copia de seguridad. Se adapta al tamaño de la ventana. Suena también APE, WavPack, DSD
@@ -100,6 +104,7 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- En Cristal, al cambiar entre claro y oscuro las pestañas ya no se quedan con el color del tema anterior.
 - En Cristal, el difuminado de la cabecera ya no tapa los filtros de Biblioteca ni los del buscador.
 - **La app ya no puede cerrarse al recuperar la cola en pausa**, ni al pedir sin conexión una canción que no llega a sonar: el
   servicio de música solo se arranca al ir a sonar, y si al final no suena, se quita solo.

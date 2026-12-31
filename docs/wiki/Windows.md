@@ -1,7 +1,7 @@
 # Windows
 
 La app de Windows hace lo mismo que la del móvil con ratón y teclado: YouTube Music, tu música local, letra, videoclip,
-ecualizador y los tres estilos. Y todos tus aparatos se manejan entre sí.
+ecualizador y los cuatro estilos. Y todos tus aparatos se manejan entre sí.
 
 ## Instalar
 

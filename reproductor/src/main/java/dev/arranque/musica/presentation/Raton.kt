@@ -121,7 +121,7 @@ fun FilaDeslizante(
             dentro && alta && (if (adelante) state.canScrollForward else state.canScrollBackward), Modifier.align(sitio).padding(horizontal = 6.dp), enter = fadeIn(tween(120)), exit = fadeOut(tween(120)),
         ) {
             Box(
-                Modifier.size(42.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(Paleta.Elevada).clickable(role = Role.Button, onClickLabel = if (adelante) "Ver más" else "Volver") {
+                Modifier.size(42.dp).shadow(if (esPrisma) 0.dp else 8.dp, CircleShape).clip(CircleShape).background(Paleta.Elevada).clickable(role = Role.Button, onClickLabel = if (adelante) "Ver más" else "Volver") {
                     ambito.launch { state.animateScrollBy((if (adelante) 1 else -1) * state.layoutInfo.viewportSize.width * 0.8f, tween(ms(380))) }
                 },
                 contentAlignment = Alignment.Center,

@@ -20,9 +20,10 @@
   <img src="docs/capturas/reproductor-escena.webp" width="250" alt="Reproductor en el estilo Escena">
   <img src="docs/capturas/reproductor-material.webp" width="250" alt="Reproductor en el estilo Material">
   <img src="docs/capturas/reproductor-cristal.webp" width="250" alt="Reproductor en el estilo Cristal">
+  <img src="docs/capturas/reproductor-prisma.webp" width="250" alt="Reproductor en el estilo Prisma">
 </p>
 
-<p align="center"><sub>El mismo reproductor en los tres estilos: Escena, Material y Cristal.</sub></p>
+<p align="center"><sub>El mismo reproductor en los cuatro estilos: Escena, Material, Cristal y Prisma.</sub></p>
 
 > [!WARNING]
 > **En desarrollo.** Todavía no hay inicio de sesión ni descargas ([plan](docs/PLAN.md)). Es una app no oficial, sin
@@ -30,7 +31,7 @@
 
 ## Funciones
 
-### Tres estilos, las mismas funciones
+### Cuatro estilos, las mismas funciones
 
 Cada estilo tiene sus propias pantallas, ventanas y controles, no solo otros colores. Se cambia en Ajustes → Apariencia.
 
@@ -38,6 +39,7 @@ Cada estilo tiene sus propias pantallas, ventanas y controles, no solo otros col
   <img src="docs/capturas/inicio-escena.webp" width="250" alt="Inicio en Escena">
   <img src="docs/capturas/inicio-material.webp" width="250" alt="Inicio en Material">
   <img src="docs/capturas/inicio-cristal.webp" width="250" alt="Inicio en Cristal">
+  <img src="docs/capturas/inicio-prisma.webp" width="250" alt="Inicio en Prisma">
 </p>
 
 ### YouTube Music, sin cuenta
@@ -93,7 +95,7 @@ Cada estilo tiene sus propias pantallas, ventanas y controles, no solo otros col
 
 ## Google TV
 
-**Ignis Tube TV** es otra app, pensada para el mando y con los mismos tres estilos. YouTube Music funciona sola; para oír la
+**Ignis Tube TV** es otra app, pensada para el mando y con los mismos cuatro estilos. YouTube Music funciona sola; para oír la
 biblioteca del móvil se empareja con un código de 6 cifras y la reproduce por tu Wi-Fi. El móvil también hace de mando.
 
 <p align="center">
@@ -162,6 +164,7 @@ Ramas, commits y publicación: [CONTRIBUTING.md](CONTRIBUTING.md). Estructura y 
 [Ignis Música](https://github.com/jrc191/ignis-music-android) (GPL-3.0). Usa
 [InnerTubeX](https://github.com/MetrolistGroup/innertubex) y
 [NextLib](https://github.com/anilbeesetti/nextlib) (GPL-3.0), FFmpeg, [mpv](https://mpv.io) (GPL-2.0 o posterior, en Windows), y Media3 y AndroidX (Apache-2.0). Las fuentes
-[Inter](https://rsms.me/inter/) y [Manrope](https://github.com/sharanda/manrope) llevan la SIL Open Font License 1.1.
+[Inter](https://rsms.me/inter/) y [Manrope](https://github.com/sharanda/manrope) llevan la SIL Open Font License 1.1. Los iconos de
+Prisma son de [Lucide](https://lucide.dev), con licencia ISC.
 
 <sub>Las capturas salen del código de la app con artistas, canciones, portadas y vídeo inventados.</sub>

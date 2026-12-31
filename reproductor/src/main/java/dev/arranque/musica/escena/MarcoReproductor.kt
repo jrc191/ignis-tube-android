@@ -39,11 +39,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import dev.arranque.musica.presentation.Text
 import androidx.compose.material3.LocalContentColor
 import dev.arranque.musica.presentation.BotonFavorito
 import dev.arranque.musica.presentation.esCristal
 import dev.arranque.musica.presentation.esEscena
+import dev.arranque.musica.presentation.esPrisma
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -106,7 +107,7 @@ class PrimeraPantalla(
 )
 
 /**
- * Lo que comparten los reproductores del móvil en los tres estilos: la primera pantalla de cada uno y, al bajar, las tarjetas
+ * Lo que comparten los reproductores del móvil en todos los estilos: la primera pantalla de cada uno y, al bajar, las tarjetas
  * con la letra, el artista, sus conciertos, los créditos y lo que suena a continuación, con una barra arriba de lo que
  * suena. También la hoja de la letra y la de compartir en foto o en vídeo.
  */
@@ -157,16 +158,16 @@ fun MarcoReproductor(
                 }
                 val hueco = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(horizontal = 16.dp).padding(bottom = 24.dp)
                 // En horizontal, en dos columnas.
-                if (apaisado) Row(hueco, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) { primeras() }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) { segundas() }
+                if (apaisado) Row(hueco, horizontalArrangement = Arrangement.spacedBy(if (esPrisma) 16.dp else 14.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (esPrisma) 16.dp else 14.dp)) { primeras() }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (esPrisma) 16.dp else 14.dp)) { segundas() }
                 }
-                else Column(hueco, verticalArrangement = Arrangement.spacedBy(14.dp)) { primeras(); segundas() }
+                else Column(hueco, verticalArrangement = Arrangement.spacedBy(if (esPrisma) 16.dp else 14.dp)) { primeras(); segundas() }
             }
         }
         // Al bajar, una barra del color de la portada con lo que suena.
         AnimatedVisibility(plegada, enter = fadeIn(tween(160)) + slideInVertically { -it / 2 }, exit = fadeOut(tween(120)) + slideOutVertically { -it / 2 }) {
-            BarraPlegada(c, e, rep, tinte)
+            BarraPlegada(c, e, rep, if (esPrisma) Paleta.Superficie else tinte)
         }
         if (letraAbierta && !encima) HojaLetra(c, tinte, altoPx, { alLetra(PasoLetra.CERRAR) }, letra)
     }
@@ -268,23 +269,24 @@ private fun HojaLetra(c: Cancion, tinteEscena: Color, altoPx: Float, alCerrar: (
 /** La barra que se queda arriba al bajar: el color de la portada, título, ⊕, reproducir y una línea de progreso. */
 @Composable
 private fun BarraPlegada(c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, tinte: Color) {
+    val tinta = if (esPrisma) Paleta.Texto else Color.White
     val favoritos by rep.favoritos.collectAsState()
     val posicion by rep.posicion.collectAsState()
     Column(Modifier.fillMaxWidth().background(tinte).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).height(64.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(c.titulo, fontSize = 17.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(c.artista, fontSize = 14.sp, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.titulo, fontSize = 17.sp, color = tinta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.artista, fontSize = 14.sp, color = (if (esPrisma) Paleta.TextoSec else tinta.copy(alpha = 0.72f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (esEscena) BotonFavoritaEscena(c.id in favoritos) { rep.alternarFavorito(c.id) }
-            else BotonFavorito(c.id in favoritos, Color.White) { rep.alternarFavorito(c.id) }
+            else BotonFavorito(c.id in favoritos, tinta) { rep.alternarFavorito(c.id) }
             IconButton(onClick = rep::alternar) {
-                Icon(if (e.reproduciendo) Iconos.Pausa else Iconos.Reproducir, if (e.reproduciendo) "Pausa" else "Reproducir", Modifier.size(30.dp), tint = Color.White)
+                Icon(if (e.reproduciendo) Iconos.Pausa else Iconos.Reproducir, if (e.reproduciendo) "Pausa" else "Reproducir", Modifier.size(30.dp), tint = tinta)
             }
         }
         val f = (posicion.toFloat() / e.duracionMs.coerceAtLeast(1)).coerceIn(0f, 1f)
-        Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.25f))) {
-            Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(Color.White))
+        Box(Modifier.fillMaxWidth().height(2.dp).background(tinta.copy(alpha = 0.25f))) {
+            Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(if (esPrisma) Paleta.Primario else tinta))
         }
     }
 }
@@ -295,8 +297,8 @@ private fun BarraPlegada(c: Cancion, e: EstadoReproductor, rep: ReproductorViewM
  */
 @Composable
 private fun Tarjeta(titulo: String?, fondo: Color? = null, alPulsar: (() -> Unit)? = null, accion: (@Composable () -> Unit)? = null, contenido: @Composable () -> Unit) {
-    val forma = RoundedCornerShape(if (esEscena) 12.dp else if (esCristal) 22.dp else 24.dp)
-    val propio = if (esEscena) Paleta.Neutro else Paleta.Superficie.copy(alpha = if (esCristal) 0.6f else 0.92f)
+    val forma = RoundedCornerShape(if (esEscena) 12.dp else if (esPrisma) 24.dp else if (esCristal) 22.dp else 24.dp)
+    val propio = if (esEscena) Paleta.Neutro else if (esPrisma) Paleta.Superficie else Paleta.Superficie.copy(alpha = if (esCristal) 0.6f else 0.92f)
     Column(
         Modifier.fillMaxWidth().clip(forma).background(fondo ?: propio)
             .then(if (alPulsar != null) Modifier.clickable(onClick = alPulsar) else Modifier),
@@ -315,21 +317,24 @@ private fun TarjetaLetra(rep: ReproductorViewModel, tinte: Color, alAbrir: () ->
     val letra by rep.letra.collectAsState()
     val posicion by rep.posicion.collectAsState()
     val l = letra
+    // En Prisma no toma el color de la portada: es una tarjeta más.
+    val fondo = tinte.takeUnless { esPrisma }
+    val tinta = if (esPrisma) Paleta.Texto else Color.White
     if (l == null) {
-        Tarjeta("Letra", tinte, alBuscar) {
-            Text("Esta canción aún no tiene letra. Toca para buscarla o escribirla.", Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp), fontSize = 15.sp, color = Color.White.copy(alpha = 0.8f))
+        Tarjeta("Letra", fondo, alBuscar) {
+            Text("Esta canción aún no tiene letra. Toca para buscarla o escribirla.", Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp), fontSize = 15.sp, color = if (esPrisma) Paleta.TextoSec else Color.White.copy(alpha = 0.8f))
         }
         return
     }
     val actual = if (l.sincronizada) l.lineas.indexOfLast { it.ms <= posicion }.coerceAtLeast(0) else 0
     val desde = (actual - 1).coerceAtLeast(0)
-    Tarjeta("Letra", tinte, alAbrir) {
+    Tarjeta("Letra", fondo, alAbrir) {
         Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp)) {
             l.lineas.drop(desde).take(6).forEachIndexed { i, linea ->
                 val sonando = l.sincronizada && desde + i == actual
                 Text(
                     linea.texto.ifBlank { "♪" }, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 26.sp,
-                    color = if (sonando || !l.sincronizada) Color.White else Color.White.copy(alpha = 0.45f),
+                    color = if (sonando || !l.sincronizada) tinta else if (esPrisma) Paleta.TextoSec else Color.White.copy(alpha = 0.45f),
                 )
             }
         }
@@ -345,7 +350,7 @@ private fun TarjetaArtista(a: ArtistaEnLinea, alAbrir: () -> Unit) {
         Box(Modifier.fillMaxWidth().height(220.dp)) {
             val foto = a.banner ?: a.foto
             if (foto != null) ImagenLlena(foto, esBanner = a.banner != null)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.4f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().then(if (esPrisma) Modifier.background(Color.Black.copy(alpha = 0.4f)) else Modifier.background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.4f to Color.Transparent))))
             Text("Información sobre el/la artista", Modifier.padding(18.dp), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
         }
         Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
