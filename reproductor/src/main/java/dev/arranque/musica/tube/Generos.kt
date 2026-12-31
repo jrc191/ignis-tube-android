@@ -283,8 +283,8 @@ fun TarjetaGenero(g: GeneroEnLinea, indice: Int, modifier: Modifier = Modifier, 
 
     // Entrada: solo las primeras de la rejilla y una vez por sesión; al desplazarse, las demás salen ya quietas.
     val anima = Animacion.TARJETAS.activa && clave !in GenerosEnLinea.vistas && indice < 12
-    // Prisma: las fotos, en gris. Con un color por género, la rejilla se comía la pantalla.
-    val tono = if (esPrisma) Color(0xFF5A5F66) else color
+    // Prisma: el color de cada género, rebajado con el gris del estilo para que la rejilla no se coma la pantalla.
+    val tono = if (esPrisma) androidx.compose.ui.graphics.lerp(color, Color(0xFF5A5F66), 0.3f) else color
     val entrada = remember(clave) { Animatable(if (anima) 0f else 1f) }
     LaunchedEffect(clave) {
         if (entrada.value < 1f) {
@@ -311,7 +311,7 @@ fun TarjetaGenero(g: GeneroEnLinea, indice: Int, modifier: Modifier = Modifier, 
             .background(tono),
     ) {
         if (foto != null) FotoBicolor(foto, inmediata, tono, Modifier.fillMaxSize())
-        if (esPrisma) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
+        if (esPrisma) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.2f)))
         else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to sombraDe(color).copy(alpha = 0.7f))))
         Box(Modifier.fillMaxSize().border(0.5.dp, Color.White.copy(alpha = 0.14f), forma))
         Text(
