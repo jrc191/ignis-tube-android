@@ -49,6 +49,15 @@ class VersionesTest {
     }
 
     @Test
+    fun cadaSistemaDelPcTieneSuInstalador() {
+        val p = pub("v1.0.0", archivos = listOf("IgnisTube-v1.0.0-linux.tar.gz.sha256", "IgnisTube-v1.0.0-windows.msi", "IgnisTube-v1.0.0-linux.tar.gz", "ignis-1.0.0.apk").map { ArchivoPublicado(it, it, 1) })
+        assertEquals("IgnisTube-v1.0.0-windows.msi", Versiones.instalador(p, linux = false)?.nombre)
+        assertEquals("IgnisTube-v1.0.0-linux.tar.gz", Versiones.instalador(p, linux = true)?.nombre)
+        assertEquals(41, Versiones.numeroPrueba("IgnisTube-linux-prueba-41.tar.gz"))
+        assertEquals(41, Versiones.numeroPrueba("IgnisTube-windows-prueba-41.msi"))
+    }
+
+    @Test
     fun limpiaElMarkdownDeLasNotas() {
         val md = "## Añadido\r\n\r\n\r\n- **Historial** por días\n* Ver [el wiki](https://x)\n"
         val t = Versiones.notasLegibles(md)

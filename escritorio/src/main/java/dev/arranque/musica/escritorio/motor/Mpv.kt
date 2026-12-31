@@ -40,14 +40,14 @@ internal interface LibMpv : Library {
     fun interface AvisoImagen : Callback { fun hay(datos: Pointer?) }
 
     companion object {
-        val NOMBRES = listOf("libmpv-2", "mpv-2", "mpv", "libmpv.so.2")
+        val NOMBRES = listOf("libmpv-2", "mpv-2", "libmpv.so.2", "mpv")
 
         /** La biblioteca nativa: la que va junto a la app (`compose.application.resources.dir`) o, si no, la del sistema. */
         val lib: LibMpv by lazy {
-            System.getProperty("compose.application.resources.dir")?.let { com.sun.jna.NativeLibrary.addSearchPath("libmpv-2", it) }
+            System.getProperty("compose.application.resources.dir")?.let { for (n in NOMBRES) com.sun.jna.NativeLibrary.addSearchPath(n, it) }
             val opciones = mapOf(Library.OPTION_STRING_ENCODING to "UTF-8")
             var fallo: Throwable? = null
-            for (n in NOMBRES) try { return@lazy Native.load(n, LibMpv::class.java, opciones) } catch (e: UnsatisfiedLinkError) { if (fallo == null) fallo = e }
+            for (n in NOMBRES) try { return@lazy Native.load(n, LibMpv::class.java, opciones) } catch (e: UnsatisfiedLinkError) { fallo?.addSuppressed(e) ?: run { fallo = e } }
             throw IllegalStateException("No se encuentra libmpv", fallo)
         }
     }

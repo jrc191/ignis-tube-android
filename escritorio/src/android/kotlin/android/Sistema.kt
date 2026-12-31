@@ -3,7 +3,7 @@
 package android.os
 
 object Build {
-    val MODEL: String = System.getenv("COMPUTERNAME") ?: "PC"
+    val MODEL: String = System.getenv("COMPUTERNAME") ?: dev.arranque.musica.escritorio.linux.Linux.equipo ?: "PC"
     val SUPPORTED_ABIS = arrayOf("x86_64")
     /** 33: con los efectos de Android 12 y 13 (desenfoque y ondas), y sin lo que es de 14 en adelante (USB bit-perfect, que aquí va por WASAPI). */
     object VERSION { const val SDK_INT = 33 }

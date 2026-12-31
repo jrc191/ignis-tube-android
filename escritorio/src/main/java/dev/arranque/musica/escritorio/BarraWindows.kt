@@ -18,7 +18,7 @@ internal object BarraWindows {
     }
 }
 
-/** «Mantener la pantalla encendida»: mientras se pida, Windows no apaga la pantalla. */
+/** «Mantener la pantalla encendida»: mientras se pida, el sistema no apaga la pantalla. */
 internal object PantallaDespierta {
     @Suppress("FunctionName")
     private interface Kernel : Library { fun SetThreadExecutionState(estado: Int): Int }
@@ -26,5 +26,5 @@ internal object PantallaDespierta {
     private const val CONTINUO = 0x80000000.toInt()
     private const val PANTALLA = 0x2
 
-    fun pedir(si: Boolean) { if (dev.arranque.musica.escritorio.motor.MotorEscritorio.esWindows) try { kernel.SetThreadExecutionState(if (si) CONTINUO or PANTALLA else CONTINUO) } catch (_: Throwable) {} }
+    fun pedir(si: Boolean) { if (dev.arranque.musica.escritorio.linux.Linux.es) kotlin.concurrent.thread(isDaemon = true) { dev.arranque.musica.escritorio.linux.Bus.pantallaDespierta(si) } else if (dev.arranque.musica.escritorio.motor.MotorEscritorio.esWindows) try { kernel.SetThreadExecutionState(if (si) CONTINUO or PANTALLA else CONTINUO) } catch (_: Throwable) {} }
 }

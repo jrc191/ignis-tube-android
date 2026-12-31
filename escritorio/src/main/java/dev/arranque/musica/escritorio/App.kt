@@ -5,6 +5,9 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import dev.arranque.musica.data.ColaEnDisco
+import dev.arranque.musica.escritorio.linux.Bus
+import dev.arranque.musica.escritorio.linux.Linux
+import dev.arranque.musica.escritorio.linux.Mpris
 import dev.arranque.musica.domain.Letra
 import dev.arranque.musica.domain.UriEnLinea
 import dev.arranque.musica.enlinea.YouTubeMusic
@@ -36,7 +39,7 @@ import java.net.URI
 val DE_PRUEBA: Boolean = (System.getProperty("ignis.ejecucion")?.toIntOrNull() ?: 0) > 0
 
 /**
- * Dónde guarda la app sus cosas: `%LOCALAPPDATA%\IgnisTube` (o `~/.local/share` al desarrollar en Linux). La de prueba, aparte. Nunca
+ * Dónde guarda la app sus cosas: `%LOCALAPPDATA%\IgnisTube` o, en Linux, `~/.local/share/ignis-tube`. La de prueba, aparte. Nunca
  * donde está instalada (`%LOCALAPPDATA%\Ignis Tube`): al actualizar, Windows vacía esa carpeta.
  */
 internal val CARPETA: File = System.getProperty("ignis.datos")?.let(::File) ?: System.getenv("LOCALAPPDATA")?.let { local ->
@@ -48,7 +51,7 @@ internal val CARPETA: File = System.getProperty("ignis.datos")?.let(::File) ?: S
         for (n in listOf("databases", "shared_prefs", "files", "ignis.db", "ignis-antigua.db")) File(vieja, n).takeIf { it.exists() }?.renameTo(File(nueva, n))
     } catch (_: Exception) {}
     nueva
-} ?: File(System.getProperty("user.home"), ".local/share/ignis-tube")
+} ?: File(System.getenv("XDG_DATA_HOME")?.takeIf { it.startsWith("/") } ?: (System.getProperty("user.home") + "/.local/share"), "ignis-tube/" + if (DE_PRUEBA) "prueba" else "datos")
 
 /** Lo que en el móvil hacen el proceso y la actividad: enciende las piezas de la app en su orden y las apaga al salir. */
 internal class App {
@@ -110,7 +113,11 @@ internal class App {
         when {
             i.action == "abrir" -> { Aperturas.desde(i); if (i.getBooleanExtra(AvisoVersiones.EXTRA, false)) ambito.launch(Dispatchers.Main) { dev.arranque.musica.presentation.Actualizaciones.comprobar(contexto, aMano = true) } }
             // Una versión nueva ya descargada: se instala sola y la app se vuelve a abrir.
-            f != null && f.extension == "msi" && Actualizador.preparar(f, contenedor.motor.estado.value.reproduciendo) -> alSalir()
+            f != null && (f.extension == "msi" || f.name.endsWith(".tar.gz")) && Actualizador.preparar(f, contenedor.motor.estado.value.reproduciendo) -> alSalir()
+            Linux.es && f != null -> if (!Linux.abrir(f.path)) throw ActivityNotFoundException()
+            Linux.es && u != null && u.scheme in setOf("https", "http", "mailto") -> if (!Linux.abrir(u.toString())) throw ActivityNotFoundException()
+            Linux.es && i.action in setOf("android.settings.panel.action.VOLUME", "ms-settings:sound") -> if (!Linux.ajustes("kcm_pulseaudio", "sound")) throw ActivityNotFoundException()
+            Linux.es && i.action?.startsWith("ms-settings:") == true -> if (!Linux.ajustes("kcm_bluetooth", "bluetooth")) throw ActivityNotFoundException()
             f != null -> try { Desktop.getDesktop().open(f) } catch (_: Exception) { throw ActivityNotFoundException() }
             u != null && u.scheme in setOf("https", "http", "mailto") -> try { Desktop.getDesktop().browse(URI(u.toString())) } catch (_: Exception) { throw ActivityNotFoundException() }
             i.action == "android.settings.panel.action.VOLUME" -> abrir(Intent("ms-settings:sound"))
@@ -119,8 +126,12 @@ internal class App {
         }
     }
 
+    /** Las teclas multimedia y la tarjeta de lo que suena, en Linux. */
+    fun enElEscritorio() = Mpris(contexto, contenedor, ambito, ENTRADA, { UnaSola.mostrar.tryEmit(Unit) }, { alSalir() }).iniciar()
+
     fun cerrar() {
         ambito.cancel()
+        if (Linux.es) Bus.cerrar()
         UltimaCola.guardarPosicion(contexto, contenedor.motor)
         contenedor.motor.pc.cerrar()
         android.content.Guardado.terminar()
@@ -147,7 +158,7 @@ internal class UltimaCola(private val contexto: Context, private val motor: Moto
         // Un momento después de cambiar: al ordenarla cambia muchas veces seguidas.
         motor.pc.alCambiarCola = { g -> synchronized(this) { tarea?.cancel(); tarea = ambito.launch(Dispatchers.IO) { delay(400); guardar(g) } } }
         motor.colaPuesta()
-        // Por si Windows se apaga con la app abierta.
+        // Por si el PC se apaga con la app abierta.
         ambito.launch { while (true) { delay(20_000); if (motor.estado.value.reproduciendo) guardarPosicion(contexto, motor) } }
     }
 

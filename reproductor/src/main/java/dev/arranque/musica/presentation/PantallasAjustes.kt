@@ -237,7 +237,7 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                 if (!esCristal) FilaInterruptor(Iconos.Luna, "Oscuro AMOLED", "Fondo negro puro (en tema oscuro)", Ajustes.amoled, Ajustes::fijarAmoled)
                 FilaInterruptor(Iconos.Paleta, "Color según la canción", "El color de acento sigue la portada de lo que suena", Ajustes.colorSegunCancion, Ajustes::fijarColorSegunCancion)
                 if (!esCristal && android.os.Build.VERSION.SDK_INT >= 31)
-                    FilaInterruptor(Iconos.Paleta, "Color dinámico", if (dev.arranque.musica.tele.Tele.enPc) "Usar el color de acento de Windows" else "Usar los colores de tu fondo de pantalla", Ajustes.colorDinamico, Ajustes::fijarColorDinamico)
+                    FilaInterruptor(Iconos.Paleta, "Color dinámico", if (dev.arranque.musica.tele.Tele.enPc) "Usar el color de acento ${dev.arranque.musica.tele.Tele.delSistema}" else "Usar los colores de tu fondo de pantalla", Ajustes.colorDinamico, Ajustes::fijarColorDinamico)
             }
         }
         item { Seccion("Color de acento") }
@@ -758,7 +758,7 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
             Tarjeta {
                 FilaInterruptor(
                     Iconos.Altavoz, "Salida exclusiva (bit-perfect)",
-                    "El audio va directo a la tarjeta de sonido o al DAC, sin pasar por el mezclador de Windows y a su frecuencia original. Mientras suena, las demás apps se quedan sin sonido",
+                    "El audio va directo a la tarjeta de sonido o al DAC, sin pasar por el mezclador ${dev.arranque.musica.tele.Tele.delSistema} y a su frecuencia original. Mientras suena, las demás apps se quedan sin sonido",
                     a.bitPerfectUsb,
                 ) { v -> rep.cambiarAudio { it.copy(bitPerfectUsb = v) } }
             }

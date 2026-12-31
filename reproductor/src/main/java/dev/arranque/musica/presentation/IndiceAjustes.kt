@@ -110,7 +110,7 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.SONIDO, "Varias pulsaciones", "Qué hace el botón de los auriculares al pulsarlo una, dos o tres veces"),
     AjusteBuscable(PantallaAjuste.SONIDO, "Alta resolución", "Los archivos de 24 bits suenan sin bajarlos a 16. Hi-res, sin pérdida, FLAC, ALAC"),
     AjusteBuscable(PantallaAjuste.SONIDO, "USB bit-perfect (experimental)", "Manda el audio sin tocar a un DAC USB") { Build.VERSION.SDK_INT >= 34 },
-    AjusteBuscable(PantallaAjuste.SONIDO, "Salida exclusiva (bit-perfect)", "Directo a la tarjeta de sonido, sin el mezclador de Windows. WASAPI, DAC, USB") { Tele.enPc },
+    AjusteBuscable(PantallaAjuste.SONIDO, "Salida exclusiva (bit-perfect)", "Directo a la tarjeta de sonido, sin el mezclador ${Tele.delSistema}. WASAPI, DAC, USB") { Tele.enPc },
     AjusteBuscable(PantallaAjuste.FLOTANTE, "Mostrar el mini controlador", "Anterior, pausa y siguiente sobre Waze, Google Maps…"),
     AjusteBuscable(PantallaAjuste.FLOTANTE, "Mostrar sobre otras apps", "Permiso de Android"),
     AjusteBuscable(PantallaAjuste.FLOTANTE, "Acceso al uso", "Permiso de Android"),

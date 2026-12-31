@@ -1,8 +1,8 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// Ignis Tube para Windows: Compose para escritorio, con el dominio de :nucleo y el YouTube Music de :enlinea. El sonido lo pone
-// libmpv, que es nativo (scripts/libmpv.sh la descarga en recursos/windows).
+// Ignis Tube para PC (Windows y Linux): Compose para escritorio, con el dominio de :nucleo y el YouTube Music de :enlinea. El sonido lo pone
+// libmpv, que es nativo (scripts/libmpv.sh la descarga en recursos/windows; scripts/libmpv-linux.sh la compila en recursos/linux).
 plugins {
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.kotlin.plugin.serialization")
@@ -52,6 +52,9 @@ val versionApp = Regex("versionName = \"([^\"]+)\"").find(delMovil)!!.groupValue
 val codigoApp = Regex("versionCode = .*\\?: (\\d+)").find(delMovil)!!.groupValues[1].toInt()
 val ejecucion = providers.gradleProperty("codigoVersion").orNull?.toIntOrNull() ?: 0
 val dePrueba = providers.gradleProperty("prueba").isPresent
+val enLinux = System.getProperty("os.name") == "Linux"
+/** El nombre del programa y de su carpeta. En Linux, sin espacios ni mayúsculas, como es costumbre. */
+val programa = if (enLinux) (if (dePrueba) "ignis-tube-prueba" else "ignis-tube") else if (dePrueba) "Ignis Tube Prueba" else "Ignis Tube"
 
 // Las mismas versiones que :enlinea.
 val innerTubeX = "96a4731632ef132eee52c8bdfd028c2dd62e194a"
@@ -73,6 +76,9 @@ dependencies {
     implementation("io.ktor:ktor-client-encoding:$ktor")
     implementation("io.ktor:ktor-serialization-kotlinx-json:$ktor")
     implementation("net.java.dev.jna:jna:5.19.1")
+    // En Linux, para hablar con el escritorio: teclas multimedia, notificaciones y selector de archivos.
+    implementation("com.github.hypfvieh:dbus-java-core:5.2.2")
+    implementation("com.github.hypfvieh:dbus-java-transport-native-unixsocket:5.2.2")
     implementation("org.xerial:sqlite-jdbc:3.50.3.0")
     implementation("net.jthink:jaudiotagger:3.0.1")
     implementation("org.json:json:20250517")
@@ -81,8 +87,8 @@ dependencies {
 }
 
 tasks.test {
-    // En Windows, la libmpv del instalador; en Linux, la del sistema. Sin ninguna, las pruebas del motor se saltan.
-    systemProperty("jna.library.path", file("recursos/windows").path)
+    // La libmpv del instalador o, si no está, la del sistema. Sin ninguna, las pruebas del motor se saltan.
+    systemProperty("jna.library.path", file(if (enLinux) "recursos/linux" else "recursos/windows").path)
 }
 
 compose.desktop {
@@ -96,16 +102,19 @@ compose.desktop {
             "-XX:+AutoCreateSharedArchive", "-XX:SharedArchiveFile=\$APPDIR/ignis.jsa", "-Xlog:cds=off", "-Xlog:cds+dynamic=off",
             "--enable-native-access=ALL-UNNAMED",
         )
+        // Para que la ventana lleve el nombre de su entrada del menú.
+        if (enLinux) jvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
         buildTypes.release.proguard { isEnabled.set(false) }
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
-            packageName = if (dePrueba) "Ignis Tube Prueba" else "Ignis Tube"
+            packageName = programa
             description = "YouTube Music y tu música local, sincronizado con el móvil"
             vendor = "José Ramos Contioso"
             copyright = "© 2026 José Ramos Contioso. GPL-3.0"
             licenseFile.set(rootProject.file("LICENSE"))
             // Solo los módulos de Java que se usan: la app no lleva el JDK entero.
             modules("java.desktop", "java.sql", "java.naming", "jdk.unsupported", "java.logging", "java.net.http", "jdk.crypto.ec")
+            if (enLinux) modules("jdk.security.auth")   // para identificarse en D-Bus
             appResourcesRootDir.set(layout.projectDirectory.dir("recursos"))
             windows {
                 // El instalador solo admite tres números y no instala encima de otra con los mismos: el último lleva el parche y la
@@ -140,4 +149,23 @@ tasks.matching { it.name == "createRuntimeImage" }.configureEach {
         check(salida.waitFor() == 0 && imagen.walk().any { it.name == "classes.jsa" }) { "No se ha creado classes.jsa: ${texto.takeLast(2_000)}" }
         if (prestado) java.delete()
     }
+}
+
+/**
+ * El paquete para Linux: la app con su Java, su libmpv y el guion que la pone en el menú, en una carpeta que vale en cualquier
+ * distribución y no necesita permisos de administrador (en Bazzite y las demás inmutables, el sistema no se toca).
+ */
+if (enLinux) tasks.register<Tar>("paqueteLinux") {
+    dependsOn("createDistributable")
+    val app = layout.buildDirectory.dir("compose/binaries/main/app/$programa")
+    from(app) { exclude("lib/app/ignis.jsa") }
+    from("linux/instalar.sh")
+    from("../docs/icono.svg")
+    into(programa)
+    archiveFileName.set(if (dePrueba) "IgnisTube-linux-prueba-$ejecucion.tar.gz" else "IgnisTube-v$versionApp-linux.tar.gz")
+    destinationDirectory.set(layout.buildDirectory.dir("linux"))
+    compression = Compression.GZIP
+    // De serie, Gradle pone a todos los mismos permisos y fecha: el programa no se podría ejecutar y su archivo de clases no valdría.
+    useFileSystemPermissions()
+    isPreserveFileTimestamps = true
 }

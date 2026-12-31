@@ -45,8 +45,10 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +61,8 @@ import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
+import dev.arranque.musica.escritorio.linux.Bus
+import dev.arranque.musica.escritorio.linux.Linux
 import dev.arranque.musica.escritorio.motor.MotorEscritorio
 import dev.arranque.musica.intro.ConIntro
 import dev.arranque.musica.intro.Intro
@@ -80,8 +84,11 @@ import java.net.ServerSocket
 import java.net.Socket
 import kotlin.concurrent.thread
 
+/** Cómo se llama la app para el escritorio de Linux: su `.desktop` y su icono. */
+internal val ENTRADA = if (DE_PRUEBA) "ignis-tube-prueba" else "ignis-tube"
+
 /** Avisos de otro arranque de la app: se enseña la ventana de la que ya está abierta en vez de abrir otra. */
-private object UnaSola {
+internal object UnaSola {
     private val PUERTO = if (DE_PRUEBA) 47_330 else 47_329
     val mostrar = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -108,9 +115,11 @@ fun main(args: Array<String>) {
     if (!UnaSola.soyLaPrimera(acceso)) return
     Aperturas.pedir(acceso)
     PrepararArranque.adelantar()
+    if (Linux.es) Linux.ponerNombre(ENTRADA)
     AccesosWindows.iniciar()
     val app = App()
     PrepararArranque.siHaceFalta(app)
+    if (Linux.es) thread(isDaemon = true, name = "escritorio") { app.enElEscritorio(); Bus.seguirAspecto() }
     alVolverDeActualizar(args, app)
     Intro.preparar(recreada = false, conDestino = false)
     val marco = Marco(app.contexto)
@@ -125,8 +134,13 @@ fun main(args: Array<String>) {
         val verso by app.verso.collectAsState()
         val rep = app.contenedor.reproductor
         var alPulsarAviso by remember { mutableStateOf<android.content.Intent?>(null) }
-        LaunchedEffect(Unit) { App.alNotificar { t, x, i -> alPulsarAviso = i; bandeja.sendNotification(Notification(t, x)) } }
-        Tray(icono, bandeja, e.actual?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube", onAction = { visible = true; alPulsarAviso?.let(app.contexto::startActivity); alPulsarAviso = null }) {
+        LaunchedEffect(Unit) {
+            App.alNotificar { t, x, i ->
+                if (!Linux.es || !Bus.avisar(t, x, ENTRADA) { visible = true; UnaSola.mostrar.tryEmit(Unit); i?.let(app.contexto::startActivity) }) { alPulsarAviso = i; bandeja.sendNotification(Notification(t, x)) }
+            }
+        }
+        // GNOME no tiene bandeja: al cerrar la ventana, la app se cierra.
+        if (isTraySupported) Tray(icono, bandeja, e.actual?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube", onAction = { visible = true; alPulsarAviso?.let(app.contexto::startActivity); alPulsarAviso = null }) {
             Item("Abrir Ignis Tube") { visible = true }
             Separator()
             Item(if (e.reproduciendo) "Pausa" else "Reproducir", enabled = e.actual != null) { rep.alternar() }
@@ -151,7 +165,8 @@ fun main(args: Array<String>) {
                 LaunchedEffect(Unit) { window.minimumSize = Dimension(360, 480); UnaSola.mostrar.collect { estado.isMinimized = false; window.toFront(); window.requestFocus() } }
                 LaunchedEffect(Paleta.datos.oscuro) { if (MotorEscritorio.esWindows) BarraWindows.oscura(window, Paleta.datos.oscuro) }
                 val vista = remember { View(app.contexto).apply { alEncender = PantallaDespierta::pedir } }
-                Interfaz(app, vista)
+                val d = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides if (Linux.es) Density(d.density * Linux.escala, d.fontScale) else d) { Interfaz(app, vista) }
             }
         }
     }
@@ -163,7 +178,7 @@ fun main(args: Array<String>) {
 internal fun Interfaz(app: App, vista: View) = BoxWithConstraints(
     Modifier.fillMaxSize().background(Color.Black).onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { if (it.button == PointerButton.Back) Atras.pulsar() },
 ) {
-    val oscuro = isSystemInDarkTheme()
+    val oscuro = (if (Linux.es) Bus.oscuro else null) ?: isSystemInDarkTheme()
     val ancho = maxWidth; val alto = maxHeight
     val c = remember(ancho, alto, oscuro) {
         Configuration(
@@ -188,7 +203,7 @@ internal fun Interfaz(app: App, vista: View) = BoxWithConstraints(
     }
 }
 
-/** Si acaba de actualizarse, lo dice y sigue sonando lo que sonaba; si Windows no pudo, ofrece el instalador. */
+/** Si acaba de actualizarse, lo dice y sigue sonando lo que sonaba; si no se pudo, ofrece el instalador. */
 private fun alVolverDeActualizar(args: Array<String>, app: App) {
     val bien = args.firstOrNull { it.startsWith(Actualizador.BIEN) }
     val mal = args.firstOrNull { it.startsWith(Actualizador.MAL) }
@@ -197,7 +212,7 @@ private fun alVolverDeActualizar(args: Array<String>, app: App) {
     thread(isDaemon = true, name = "actualizada") {
         if (bien?.endsWith("1") == true) app.contenedor.reproductor.alternar()
         Thread.sleep(2_500)   // con la ventana ya a la vista
-        val texto = if (bien != null) "Ignis Tube se ha actualizado a la versión ${Actualizaciones.versionInstalada(app.contexto)}" else "No se ha podido actualizar sola (${mal!!.substringAfter('=')}). Sigue los pasos del instalador"
+        val texto = if (bien != null) "Ignis Tube se ha actualizado a la versión ${Actualizaciones.versionInstalada(app.contexto)}" else "No se ha podido actualizar sola (${mal!!.substringAfter('=')}). " + if (Linux.es) "Sigue la versión que tenías" else "Sigue los pasos del instalador"
         Toast.makeText(app.contexto, texto, Toast.LENGTH_LONG).show()
     }
 }

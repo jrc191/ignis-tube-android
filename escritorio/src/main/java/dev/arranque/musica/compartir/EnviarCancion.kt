@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.UriEnLinea
+import dev.arranque.musica.escritorio.linux.Linux
 import java.awt.Desktop
 import java.io.File
 
@@ -29,16 +30,16 @@ class EnviarCancion(private val ctx: Context) {
     val whatsapp: String? = "whatsapp"
     fun aStories(archivo: File): Boolean = false
 
-    /** WhatsApp Web o el de Windows, con el texto escrito; la imagen queda copiada para pegarla. */
+    /** WhatsApp Web o el del PC, con el texto escrito; la imagen queda copiada para pegarla. */
     fun aWhatsApp(archivo: File, texto: String): Boolean = copiarImagen(archivo).let { abrir("https://wa.me/?text=" + Uri.encode(texto)) }
     fun porSms(texto: String): Boolean = abrir("sms:?body=" + Uri.encode(texto))
-    fun aOtras(archivo: File, texto: String): Boolean = try { Desktop.getDesktop().open(archivo.parentFile); true } catch (_: Exception) { false }
+    fun aOtras(archivo: File, texto: String): Boolean = try { if (Linux.es) Linux.abrir(archivo.parent) else { Desktop.getDesktop().open(archivo.parentFile); true } } catch (_: Exception) { false }
 
     fun aGaleria(b: Bitmap, nombre: String): Boolean = guardar("Pictures", nombre, "jpg") { f -> f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 95, it) } }
     fun videoAGaleria(archivo: File, nombre: String): Boolean = guardar("Videos", nombre, "mp4") { archivo.copyTo(it, overwrite = true) }
 
     private fun guardar(carpeta: String, nombre: String, extension: String, f: (File) -> Unit): Boolean = try {
-        val dir = File(System.getProperty("user.home"), "$carpeta/Ignis Tube").apply { mkdirs() }
+        val dir = File(if (Linux.es) Linux.carpeta(carpeta.uppercase(), carpeta) else File(System.getProperty("user.home"), carpeta), "Ignis Tube").apply { mkdirs() }
         f(File(dir, nombre.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "cancion" } + ".$extension"))
         true
     } catch (_: Exception) { false }
@@ -55,5 +56,5 @@ class EnviarCancion(private val ctx: Context) {
         } catch (_: Exception) {}
     }
 
-    private fun abrir(url: String): Boolean = try { Desktop.getDesktop().browse(java.net.URI(url)); true } catch (_: Exception) { false }
+    private fun abrir(url: String): Boolean = try { if (Linux.es) Linux.abrir(url) else { Desktop.getDesktop().browse(java.net.URI(url)); true } } catch (_: Exception) { false }
 }

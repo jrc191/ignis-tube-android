@@ -12,6 +12,6 @@ object Settings {
 }
 object OpenableColumns { const val SIZE = "_size"; const val DISPLAY_NAME = "_display_name" }
 object DocumentsContract {
-    /** A la papelera de Windows, no borrado del todo. */
-    fun deleteDocument(r: ContentResolver, u: Uri): Boolean = u.archivo?.let { java.awt.Desktop.getDesktop().moveToTrash(it) } ?: false
+    /** A la papelera del sistema, no borrado del todo. */
+    fun deleteDocument(r: ContentResolver, u: Uri): Boolean = u.archivo?.let { if (dev.arranque.musica.escritorio.linux.Linux.es) dev.arranque.musica.escritorio.linux.Linux.aLaPapelera(it) else java.awt.Desktop.getDesktop().moveToTrash(it) } ?: false
 }
