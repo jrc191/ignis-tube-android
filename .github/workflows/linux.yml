@@ -1,0 +1,91 @@
+# App de Linux: pruebas, paquete (.tar.gz) y una comprobación con el programa ya instalado en Fedora, la base de Bazzite.
+# Cada push deja el paquete de prueba en la pre-release «linux-prueba» del repo de versiones, con su instalador; se instala junto a la
+# app de siempre, con otro nombre y sin tocar sus datos.
+name: Linux
+
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['**']
+    paths: ['escritorio/**', 'nucleo/**', 'enlinea/**', 'motor/src/main/java/dev/arranque/musica/data/**', 'reproductor/src/main/**', 'scripts/*linux.sh', '.github/workflows/linux.yml', '*.gradle.kts', 'gradle/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # pre-release de prueba en este repo si aún no hay repo de versiones
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Pruebas y paquete
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
+      # Compilar libmpv tarda un cuarto de hora: solo se hace cuando cambia su guion.
+      - uses: actions/cache@v5
+        with:
+          path: escritorio/recursos
+          key: libmpv-linux-${{ hashFiles('scripts/libmpv-linux.sh') }}
+      - run: bash scripts/libmpv-linux.sh --dependencias
+
+      # Las pruebas del motor usan la misma libmpv que va en el paquete.
+      - name: Pruebas
+        run: bash ./gradlew :nucleo:test :escritorio:test --stacktrace
+
+      - name: Informe de pruebas
+        if: failure()
+        run: find escritorio/build/test-results nucleo/build/test-results -name '*.xml' -exec grep -l '<failure' {} + | xargs -r cat | head -200
+
+      # Dos: la de este cambio y la «anterior», para comprobar que se actualiza sola.
+      - name: Paquete
+        run: |
+          bash ./gradlew :escritorio:paqueteLinux -Pprueba -PcodigoVersion=$((GITHUB_RUN_NUMBER - 1)) --stacktrace
+          bash ./gradlew :escritorio:paqueteLinux -Pprueba -PcodigoVersion=$GITHUB_RUN_NUMBER --stacktrace
+          ls -la escritorio/build/linux
+
+      - name: En Fedora se instala, suena, se actualiza sola y se quita
+        run: bash scripts/probar-linux.sh "escritorio/build/linux/IgnisTube-linux-prueba-$GITHUB_RUN_NUMBER.tar.gz" "escritorio/build/linux/IgnisTube-linux-prueba-$((GITHUB_RUN_NUMBER - 1)).tar.gz"
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: foto-linux
+          path: escritorio/build/linux/foto.png
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: Publicar el paquete de prueba
+        env:
+          TOKEN_VERSIONES: ${{ secrets.TOKEN_VERSIONES }}
+          TOKEN_PROPIO: ${{ github.token }}
+          RAMA: ${{ github.ref_name }}
+          N: ${{ github.run_number }}
+        run: |
+          if [ -n "$TOKEN_VERSIONES" ]; then
+            export GH_TOKEN="$TOKEN_VERSIONES" GH_REPO="jrc191/ignis-tube-versiones"
+            destino="$(gh api "repos/$GH_REPO" --jq .default_branch)"
+          else
+            export GH_TOKEN="$TOKEN_PROPIO" GH_REPO="$GITHUB_REPOSITORY"
+            destino="$GITHUB_SHA"
+          fi
+          paquete="escritorio/build/linux/IgnisTube-linux-prueba-$N.tar.gz"
+          sed "s/^CANAL=.*/CANAL=\${CANAL:-prueba}/; s#^REPO=.*#REPO=$GH_REPO#" escritorio/linux/instalar.sh > "$RUNNER_TEMP/instalar.sh"
+          grep -q 'CANAL:-prueba' "$RUNNER_TEMP/instalar.sh"
+          notas="Paquete de prueba de Ignis Tube para Linux. Rama $RAMA, commit ${GITHUB_SHA::7}, ejecución $N. Se sustituye en cada push."
+          if gh release view linux-prueba >/dev/null 2>&1; then
+            for viejo in $(gh release view linux-prueba --json assets -q '.assets[].name'); do gh release delete-asset linux-prueba "$viejo" -y; done
+            gh release upload linux-prueba "$paquete" "$RUNNER_TEMP/instalar.sh"
+            gh release edit linux-prueba --prerelease --notes "$notas"
+          else
+            gh release create linux-prueba "$paquete" "$RUNNER_TEMP/instalar.sh" --prerelease --target "$destino" --title "Ignis Tube para Linux · prueba" --notes "$notas"
+          fi
