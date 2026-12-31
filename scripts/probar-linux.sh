@@ -11,7 +11,8 @@ guion=$(cd "$(dirname "$0")/.." && pwd)/escritorio/linux/instalar.sh
 salida=$(dirname "$nuevo")
 
 # Lo que ya lleva cualquier escritorio y a la imagen pelada le falta.
-printf 'FROM %s\nRUN dnf -y -q install xorg-x11-server-Xvfb xprop xwininfo ImageMagick dbus-daemon procps-ng util-linux tar gzip fontconfig dejavu-sans-fonts libXext libXrender libXtst libXi libXrandr libXcursor mesa-libGL mesa-libEGL mesa-dri-drivers alsa-lib pulseaudio-libs pipewire-libs libva libdrm playerctl xdg-utils\nRUN useradd -m ana 2>/dev/null; [ -s /etc/machine-id ] || dbus-uuidgen > /etc/machine-id\n' "$imagen" | docker build ${DOCKER_ARGS:-} -q -t ignis-prueba-linux - > /dev/null
+montar() { printf 'FROM %s\nRUN dnf -y -q install xorg-x11-server-Xvfb xprop xwininfo ImageMagick dbus-daemon procps-ng util-linux tar gzip fontconfig dejavu-sans-fonts libXext libXrender libXtst libXi libXrandr libXcursor mesa-libGL mesa-libEGL mesa-dri-drivers alsa-lib pulseaudio-libs pipewire-libs libva libdrm playerctl xdg-utils\nRUN useradd -m ana 2>/dev/null; [ -s /etc/machine-id ] || dbus-uuidgen > /etc/machine-id\n' "$imagen" | docker build ${DOCKER_ARGS:-} -q -t ignis-prueba-linux - > /dev/null; }
+montar || { sleep 20; montar; }   # los repos de Fedora fallan de vez en cuando
 
 obra=$(mktemp -d); trap 'rm -rf "$obra"' EXIT
 cat > "$obra/dentro.sh" <<'FIN'
