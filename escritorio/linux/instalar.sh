@@ -11,6 +11,8 @@ set -euo pipefail
 # «prueba» en el que publica la CI con cada cambio; «estable» en el de las versiones.
 CANAL=${CANAL:-estable}
 REPO=jrc191/ignis-tube-versiones
+# En el que se publica junto a un paquete, su dirección: así no hay que preguntar a GitHub cuál es la última.
+DIRECCION=
 
 # Con un paquete ya descargado, lo dice su nombre; dentro del paquete, la carpeta.
 case "${1:-}" in --paquete=*-prueba-*) CANAL=prueba ;; --paquete=*) CANAL=estable ;; esac
@@ -81,11 +83,12 @@ esac
 [ "$(id -u)" != 0 ] || [ -n "${PERMITIR_ROOT:-}" ] || { echo "Sin sudo: se instala para tu usuario." >&2; exit 1; }
 
 obra=$(mktemp -d); trap 'rm -rf "$obra"' EXIT
-paquete=${1#--paquete=}
+paquete=${1:-}; paquete=${paquete#--paquete=}
 if [ -z "$paquete" ]; then
   echo "Buscando la última versión…"
   api="https://api.github.com/repos/$REPO/releases"
-  if [ "$CANAL" = prueba ]; then url=$(curl -fsSL --retry 3 "$api/tags/linux-prueba" | grep -o 'https://[^"]*-linux-prueba-[0-9]*\.tar\.gz' | head -n1 || true)
+  if [ -n "$DIRECCION" ] && [ "$CANAL" = prueba ]; then url=$DIRECCION
+  elif [ "$CANAL" = prueba ]; then url=$(curl -fsSL --retry 3 "$api/tags/linux-prueba" | grep -o 'https://[^"]*-linux-prueba-[0-9]*\.tar\.gz' | head -n1 || true)
   else url=$(curl -fsSL --retry 3 "$api?per_page=30" | grep -o 'https://[^"]*-linux\.tar\.gz' | head -n1 || true); fi
   [ -n "$url" ] || { echo "Todavía no hay ninguna versión para Linux publicada en $REPO." >&2; exit 1; }
   echo "Descargando $(basename "$url")…"

@@ -87,7 +87,8 @@ jobs:
             destino="$GITHUB_SHA"
           fi
           paquete="escritorio/build/linux/IgnisTube-linux-prueba-$N.tar.gz"
-          sed "s/^CANAL=.*/CANAL=\${CANAL:-prueba}/; s#^REPO=.*#REPO=$GH_REPO#" escritorio/linux/instalar.sh > "$RUNNER_TEMP/instalar.sh"
+          sed "s/^CANAL=.*/CANAL=\${CANAL:-prueba}/; s#^REPO=.*#REPO=$GH_REPO#; s#^DIRECCION=.*#DIRECCION=https://github.com/$GH_REPO/releases/download/linux-prueba/$(basename "$paquete")#" escritorio/linux/instalar.sh > "$RUNNER_TEMP/instalar.sh"
+          grep -q '^DIRECCION=https.*tar.gz$' "$RUNNER_TEMP/instalar.sh"
           grep -q 'CANAL:-prueba' "$RUNNER_TEMP/instalar.sh"
           notas="Paquete de prueba de Ignis Tube para Linux. Rama $RAMA, commit ${GITHUB_SHA::7}, ejecución $N. Se sustituye en cada push."
           if gh release view linux-prueba >/dev/null 2>&1; then
@@ -97,3 +98,10 @@ jobs:
           else
             gh release create linux-prueba "$paquete" "$RUNNER_TEMP/instalar.sh" --prerelease --target "$destino" --title "Ignis Tube para Linux · prueba" --notes "$notas"
           fi
+
+      # Tal cual la pega cualquiera en su terminal, con lo que se acaba de publicar.
+      - name: La orden de la guía funciona
+        run: |
+          repo=$([ -n "${{ secrets.TOKEN_VERSIONES }}" ] && echo jrc191/ignis-tube-versiones || echo "$GITHUB_REPOSITORY")
+          docker run --rm -u 1000 -e HOME=/tmp/ana --tmpfs /tmp:mode=1777,exec registry.fedoraproject.org/fedora:43 bash -c "
+            mkdir -p ~; cd ~; curl -fsSL --retry 3 https://github.com/$repo/releases/download/linux-prueba/instalar.sh | bash && test -x ~/.local/bin/ignis-tube-prueba"
