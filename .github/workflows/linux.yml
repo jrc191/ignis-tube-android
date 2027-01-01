@@ -47,7 +47,9 @@ jobs:
 
       # Las pruebas del motor usan la misma libmpv que va en el paquete.
       - name: Pruebas
-        run: bash ./gradlew :nucleo:test :escritorio:test --stacktrace
+        run: |
+          sudo locale-gen es_ES.UTF-8   # hay una que arranca mpv con el sistema en español
+          bash ./gradlew :nucleo:test :escritorio:test --stacktrace
 
       - name: Informe de pruebas
         if: failure()

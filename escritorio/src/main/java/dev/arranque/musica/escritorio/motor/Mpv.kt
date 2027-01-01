@@ -78,7 +78,7 @@ sealed interface EventoMpv {
  */
 class Mpv(opciones: Map<String, String>, observar: List<String> = emptyList(), private val alEvento: (EventoMpv) -> Unit) : java.io.Closeable {
     private val lib = LibMpv.lib
-    internal val ctx: Pointer = lib.mpv_create() ?: error("mpv no arranca")
+    internal val ctx: Pointer = run { dev.arranque.musica.escritorio.linux.Linux.decimalesConPunto(); lib.mpv_create() } ?: error("mpv no arranca")
     private val propiedades = observar.withIndex().associate { (it.index + 1).toLong() to it.value }
     @Volatile private var cerrado = false
 

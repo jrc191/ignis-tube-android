@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +61,9 @@ import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
+import dev.arranque.musica.escritorio.linux.Bandeja
 import dev.arranque.musica.escritorio.linux.Bus
+import dev.arranque.musica.escritorio.linux.LineaBandeja
 import dev.arranque.musica.escritorio.linux.Linux
 import dev.arranque.musica.escritorio.motor.MotorEscritorio
 import dev.arranque.musica.intro.ConIntro
@@ -119,6 +122,7 @@ fun main(args: Array<String>) {
     AccesosWindows.iniciar()
     val app = App()
     PrepararArranque.siHaceFalta(app)
+    if (Linux.es) thread(isDaemon = true, name = "bandeja", block = Bandeja::iniciar)
     if (Linux.es) thread(isDaemon = true, name = "escritorio") { app.enElEscritorio(); Bus.seguirAspecto() }
     alVolverDeActualizar(args, app)
     Intro.preparar(recreada = false, conDestino = false)
@@ -139,24 +143,30 @@ fun main(args: Array<String>) {
                 if (!Linux.es || !Bus.avisar(t, x, ENTRADA) { visible = true; UnaSola.mostrar.tryEmit(Unit); i?.let(app.contexto::startActivity) }) { alPulsarAviso = i; bandeja.sendNotification(Notification(t, x)) }
             }
         }
-        // GNOME no tiene bandeja: al cerrar la ventana, la app se cierra.
-        if (isTraySupported) Tray(icono, bandeja, e.actual?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube", onAction = { visible = true; alPulsarAviso?.let(app.contexto::startActivity); alPulsarAviso = null }) {
-            Item("Abrir Ignis Tube") { visible = true }
-            Separator()
-            Item(if (e.reproduciendo) "Pausa" else "Reproducir", enabled = e.actual != null) { rep.alternar() }
-            Item("Siguiente", enabled = e.actual != null) { rep.siguiente() }
-            Item("Anterior", enabled = e.actual != null) { rep.anterior() }
-            Separator()
+        fun abrir() { visible = true; UnaSola.mostrar.tryEmit(Unit) }
+        val menu = buildList {
+            add(LineaBandeja("Abrir Ignis Tube") { abrir() })
+            add(null)
+            add(LineaBandeja(if (e.reproduciendo) "Pausa" else "Reproducir", e.actual != null) { rep.alternar() })
+            add(LineaBandeja("Siguiente", e.actual != null) { rep.siguiente() })
+            add(LineaBandeja("Anterior", e.actual != null) { rep.anterior() })
+            add(null)
             // Los mismos accesos que con el botón derecho en la barra de tareas; «Seguir» ya es el de arriba.
-            for (a in Aperturas.Acceso.entries) if (a != Aperturas.Acceso.SEGUIR) Item(a.etiqueta) { visible = true; Aperturas.acceso.value = a }
-            Separator()
-            Item("Salir") { salir() }
+            for (a in Aperturas.Acceso.entries) if (a != Aperturas.Acceso.SEGUIR) add(LineaBandeja(a.etiqueta) { abrir(); Aperturas.acceso.value = a })
+            add(null)
+            add(LineaBandeja("Salir") { salir() })
+        }
+        val suena = e.actual?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube"
+        // En Linux, el icono lo pinta el escritorio; el de Java sale recortado y con el fondo negro. Solo queda para los que no tienen otra cosa.
+        if (Linux.es) SideEffect { Bandeja.poner(suena, menu, ::abrir) }
+        if ((!Linux.es || Bandeja.hay == false) && isTraySupported) Tray(icono, bandeja, suena, onAction = { abrir(); alPulsarAviso?.let(app.contexto::startActivity); alPulsarAviso = null }) {
+            for (l in menu) if (l == null) Separator() else Item(l.texto, enabled = l.activa, onClick = l.hacer)
         }
         // Escondida no se compone nada: junto al reloj solo queda el motor.
         if (visible) {
             val estado = remember { marco.estado() }
             Window(
-                onCloseRequest = { marco.guardar(estado); if (!Ajustes.pararAlQuitar && isTraySupported) visible = false else salir() }, state = estado,
+                onCloseRequest = { marco.guardar(estado); if (!Ajustes.pararAlQuitar && (Bandeja.hay == true || isTraySupported)) visible = false else salir() }, state = estado,
                 title = verso ?: e.actual?.takeIf { e.reproduciendo }?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube", icon = icono,
                 onPreviewKeyEvent = { teclaSiempre(it, estado) }, onKeyEvent = { atajo(it, app) },
             ) {

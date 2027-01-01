@@ -24,6 +24,8 @@ casa_datos=${XDG_DATA_HOME:-$HOME/.local/share}
 programa="$HOME/.local/opt/$nombre"
 entrada="$casa_datos/applications/$nombre.desktop"
 icono="$casa_datos/icons/hicolor/scalable/apps/$nombre.svg"
+# El de la bandeja, de un solo color: el escritorio lo pinta como los demás.
+mono="$casa_datos/icons/hicolor/symbolic/apps/$nombre-symbolic.svg"
 
 refrescar() {
   update-desktop-database "$casa_datos/applications" >/dev/null 2>&1 || true
@@ -34,6 +36,7 @@ refrescar() {
 accesos() {
   mkdir -p "$(dirname "$entrada")" "$(dirname "$icono")" "$HOME/.local/bin"
   cp "$programa/icono.svg" "$icono"
+  mkdir -p "$(dirname "$mono")"; cp "$programa/$nombre-symbolic.svg" "$mono"
   ln -sf "$programa/bin/$nombre" "$HOME/.local/bin/$nombre"
   accion() { printf '\n[Desktop Action %s]\nName=%s\nExec="%s" --acceso=%s\n' "$1" "$2" "$programa/bin/$nombre" "$1"; }
   {
@@ -71,7 +74,7 @@ case "${1:-}" in
   --accesos) accesos; exit 0 ;;
   --quitar)
     cerrar
-    rm -rf "$programa"; rm -f "$entrada" "$icono" "$HOME/.local/bin/$nombre"; refrescar
+    rm -rf "$programa"; rm -f "$entrada" "$icono" "$mono" "$HOME/.local/bin/$nombre"; refrescar
     if [ "${2:-}" = --con-datos ]; then rm -rf "$casa_datos/ignis-tube/$datos"; echo "$titulo se ha quitado, con sus datos."
     else echo "$titulo se ha quitado. Tus listas y ajustes siguen en $casa_datos/ignis-tube/$datos."; fi
     exit 0 ;;

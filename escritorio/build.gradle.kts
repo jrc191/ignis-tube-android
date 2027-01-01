@@ -161,6 +161,7 @@ if (enLinux) tasks.register<Tar>("paqueteLinux") {
     val app = layout.buildDirectory.dir("compose/binaries/main/app/$programa")
     from(app) { exclude("lib/app/ignis.jsa") }
     from("linux/instalar.sh")
+    from("linux/icono-symbolic.svg") { rename("icono-symbolic.svg", "$programa-symbolic.svg") }
     from("../docs/icono.svg")
     into(programa)
     archiveFileName.set(if (dePrueba) "IgnisTube-linux-prueba-$ejecucion.tar.gz" else "IgnisTube-v$versionApp-linux.tar.gz")

@@ -40,7 +40,8 @@ Tus listas y ajustes se quedan en `~/.local/share/ignis-tube`. Con `--quitar --c
 - **Tema y color**: el modo oscuro y el color de acento son los de KDE o GNOME.
 - **Botón derecho en el icono**: *Seguir escuchando*, *Tu mix*, *Tus favoritas* y *Buscar*.
 - **Tamaño**: respeta la escala de la pantalla (125 %, 150 %…).
-- **Al cerrar la ventana** sigue en la bandeja del sistema. GNOME no tiene bandeja: ahí, al cerrar, se cierra del todo.
+- **Al cerrar la ventana** sigue en la bandeja del sistema, con su menú. En GNOME hace falta la extensión *AppIndicator*, que Bazzite y
+  Ubuntu ya traen; sin ella, al cerrar se cierra del todo.
 - **Salida exclusiva (bit-perfect)** pide a PipeWire la tarjeta de sonido para ella sola.
 
 ## Si algo falla

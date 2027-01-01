@@ -48,6 +48,27 @@ internal object Linux {
         } catch (_: Throwable) {}
     }
 
+    private interface Libc : Library {
+        fun setlocale(categoria: Int, cual: String?): String?
+        fun setenv(nombre: String, valor: String, encima: Int): Int
+        fun unsetenv(nombre: String): Int
+    }
+
+    /**
+     * mpv no arranca si los decimales van con coma, como en español: Java pone los del idioma del sistema al abrir la primera ventana.
+     * Se cambian solo para el código nativo; lo que escribe la app sigue igual. También en las variables, por si se vuelven a leer.
+     */
+    fun decimalesConPunto() {
+        if (!es) return
+        try {
+            val c = Native.load("c", Libc::class.java)
+            System.getenv("LC_ALL")?.takeIf { it.isNotEmpty() }?.let { c.setenv("LC_CTYPE", it, 1); c.setenv("LANG", it, 1); c.unsetenv("LC_ALL") }
+            c.setenv("LC_NUMERIC", "C", 1)
+            c.setlocale(LC_NUMERIC, "C")
+        } catch (_: Throwable) {}
+    }
+    private const val LC_NUMERIC = 1
+
     @Suppress("FunctionName")
     private interface X11 : Library {
         fun XOpenDisplay(nombre: String?): Pointer?
