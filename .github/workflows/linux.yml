@@ -33,14 +33,14 @@ jobs:
           cache-read-only: false
       # Compilar libmpv tarda un cuarto de hora: solo se hace cuando cambia su guion.
       - id: libmpv
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: escritorio/recursos
           key: libmpv-linux-${{ hashFiles('scripts/libmpv-linux.sh') }}
       - run: bash scripts/libmpv-linux.sh --dependencias
       # Se guarda ya, aunque luego falle algo.
       - if: steps.libmpv.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: escritorio/recursos
           key: libmpv-linux-${{ hashFiles('scripts/libmpv-linux.sh') }}
