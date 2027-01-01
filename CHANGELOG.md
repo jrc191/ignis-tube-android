@@ -78,6 +78,8 @@ lo anterior está en su CHANGELOG.
 - **Elegir qué lleva la tarjeta**: logo y nombre de la app, solo el logo o ninguno, y con o sin el texto «Vídeo musical». Se recuerda.
 - **Letra sin fondo** (Ajustes → Letra, o el botón de la propia letra): los versos y la letra entera van directamente sobre el vídeo o
   la portada, sin caja y sin oscurecerlos, con una sombra para que se lean. En los tres estilos; en el PC viene puesta.
+- **Controles en la notificación con la música en otro aparato**: si suena en el PC o en la tele, el móvil enseña qué suena y dónde en
+  la notificación y en la pantalla de bloqueo, y desde ahí se pausa, se pasa de canción, se adelanta y se cambia su volumen.
 
 ### Cambiado
 
@@ -104,6 +106,9 @@ lo anterior está en su CHANGELOG.
   app, también sin conexión. Se bajan más a la vez, y Explorar recuerda los géneros con su foto.
 - **La app de Windows se abre en la mitad de tiempo**, y gasta menos procesador al hacerlo.
 - **En el PC, la letra se mueve arrastrándola** sin más, sin mantenerla pulsada, y es más grande en ventanas grandes.
+- **El vídeo que se comparte empieza justo donde va la canción**: si suena por 1:36, empieza en 1:36, aunque el videoclip lleve
+  introducción o cortes. Se ve de cerca dónde empieza y dónde acaba, y con los tiradores se recorta o se alarga, de 3 a 30 segundos.
+  En el móvil y en el PC. El enlace del vídeo también se abre por ahí.
 
 ### Corregido
 
@@ -133,6 +138,9 @@ lo anterior está en su CHANGELOG.
   sale cuando hay algo pasando por debajo.
 - En Windows, con la ventana maximizada ya no queda una línea blanca junto a la barra de tareas.
 - Al soltar la letra entera después de moverla, a veces se quedaba descolocada y con el fondo de estar agarrada.
+- Las canciones que están en el móvil y en el PC salen una sola vez aunque cambien el disco, las etiquetas o el nombre del archivo, o
+  aunque se muevan de carpeta en uno de los dos. Si ya se había copiado una que tenías, se quita la copia. Tampoco se repiten en las
+  listas, y el corazón es el mismo en los dos.
 
 ## [0.1.0-beta.1] - 2026-12-23
 

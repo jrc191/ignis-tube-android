@@ -18,6 +18,17 @@ class CopiasTest {
         assertEquals(mapOf("1" to "a", "4" to "d"), Copias.gemelas(mias, suyas).mapValues { it.value.id })
     }
 
+    @Test fun laMismaAunqueCambienElDiscoLasEtiquetasOElNombre() {
+        val mias = listOf(c("a", "Marea", album = "Marea - Single", ms = 181_000), c("b", "Vera - Orilla", "Artista desconocido", "Descargas", 200_000), c("d", "Sal", album = "Faro (En directo)"), c("e", "Marea", album = "Faro", ms = 183_500))
+        val suyas = listOf(
+            c("1", "Marea (Official Audio)", ms = 180_000),          // el single y la del disco: la de duración más parecida
+            c("2", "Orilla", ms = 201_000),                          // aquí sin etiquetas
+            c("3", "Sal", album = "Faro", ms = 181_500),             // la de estudio no es el directo
+            c("4", "Orilla", "Artista desconocido", ms = 200_400), c("5", "Orilla", "Artista desconocido", ms = 201_500),
+        )
+        assertEquals(mapOf("1" to "a", "2" to "b", "4" to "b"), Copias.gemelas(mias, suyas).mapValues { it.value.id })
+    }
+
     @Test fun nombresValidosEnWindows() {
         assertEquals("AC_DC", Copias.nombre("AC/DC")); assertEquals("_Quién_", Copias.nombre("¿Quién?".replace('¿', '?'))); assertEquals("Vol", Copias.nombre("Vol..."))
         assertEquals("_con", Copias.nombre("con")); assertEquals("_", Copias.nombre(" . ")); assertEquals("_.._.._x", Copias.nombre("/../../x"))

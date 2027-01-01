@@ -21,6 +21,8 @@ interface FuenteRemota {
 
     /** La biblioteca entera si cambió; null si no cambió o el móvil no responde (se conserva la guardada). */
     suspend fun canciones(): List<Cancion>?
+    /** Que la próxima vez [canciones] venga entera aunque no haya cambiado. */
+    fun olvidarRevision() {}
     /** Tras guardar las canciones: listas, transiciones y versiones elegidas del móvil. */
     suspend fun despuesDeSincronizar(listas: ListasRepositorio, transiciones: TransicionesRepositorio, versiones: dev.arranque.musica.domain.VersionesRepositorio)
     suspend fun letra(c: Cancion): Letra?

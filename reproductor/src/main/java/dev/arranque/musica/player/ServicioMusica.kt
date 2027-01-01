@@ -6,9 +6,16 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /** Servicio de medios: da la notificación multimedia, el control desde auriculares/pantalla de bloqueo y mantiene el audio vivo. */
 class ServicioMusica : MediaSessionService() {
+    private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var sesion: MediaSession? = null
     private var botones: BotonesSistema? = null
     private var videoIsla: VideoParaIsla? = null
@@ -69,6 +76,7 @@ class ServicioMusica : MediaSessionService() {
         }
         sesion = MediaSession.Builder(this, conLetra).setSessionActivity(abrir).setCallback(alPulsar).build().also { propios.enganchar(it) }
         publicarEstiloWidget()
+        ambito.launch { ControlDelOtro.visible.drop(1).collect { triggerNotificationUpdate() } }
         dev.arranque.musica.widget.ActualizadorWidgets.preferencias(this).registerOnSharedPreferenceChangeListener(alCambiarEstilo)
     }
 
@@ -80,6 +88,13 @@ class ServicioMusica : MediaSessionService() {
     private fun publicarEstiloWidget() {
         val estilo = dev.arranque.musica.widget.ActualizadorWidgets.estilo(this)
         sesion?.setSessionExtras(Bundle().apply { putString(EXTRA_ESTILO_WIDGET, estilo.name) })
+    }
+
+    /** Con la música en otro aparato salen sus controles ([ControlDelOtro]): los de aquí, en pausa, dirían otra canción. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        if (ControlDelOtro.visible.value && !session.player.playWhenReady) androidx.core.app.ServiceCompat.stopForeground(this, androidx.core.app.ServiceCompat.STOP_FOREGROUND_REMOVE)
+        else super.onUpdateNotification(session, startInForegroundRequired)
     }
 
     override fun onGetSession(controlInfo: MediaSession.ControllerInfo): MediaSession? = sesion
@@ -132,6 +147,7 @@ class ServicioMusica : MediaSessionService() {
 
     override fun onDestroy() {
         hilo.removeCallbacksAndMessages(null)
+        ambito.cancel()
         dev.arranque.musica.widget.ActualizadorWidgets.preferencias(this).unregisterOnSharedPreferenceChangeListener(alCambiarEstilo)
         PlayerConLetra.actual = null
         botones?.soltar()

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.arranque.musica.domain.Trozo
 import dev.arranque.musica.domain.TrozoVideo
 import dev.arranque.musica.escena.Fotograma
 import dev.arranque.musica.escritorio.motor.EventoMpv
@@ -38,19 +39,18 @@ import java.io.IOException
 
 /** El vídeo de la tarjeta «Vídeo musical», montado con mpv: el trozo elegido dentro de la tarjeta, sin sonido. */
 object VideoTarjeta {
-    private const val MINIMO_MS = 3_000L
-
-    internal suspend fun crear(ctx: Context, descarga: DescargaTarjeta, inicioMs: Long, marco: Bitmap, letra: (Long, Long) -> CapaLetra?, alAvanzar: (Float) -> Unit): File {
+    internal suspend fun crear(ctx: Context, descarga: DescargaTarjeta, trozo: Trozo, marco: Bitmap, letra: (Long, Long) -> CapaLetra?, alAvanzar: (Float) -> Unit): File {
         val dir = File(ctx.cacheDir, "compartir").apply { mkdirs() }
         dir.listFiles { f -> f.name.startsWith("cancion-") }?.forEach { it.delete() }
         val salida = File(dir, "cancion-${System.currentTimeMillis()}.mp4")
-        val meta = inicioMs + TrozoVideo.DURACION_MS + 1_000
+        val meta = trozo.finMs + 1_000
         descarga.pedirHasta(meta)
         while (!descarga.tiene(meta)) { alAvanzar((descarga.video.hastaMs.toFloat() / meta).coerceIn(0f, 1f) * 0.5f); delay(100) }
         if (descarga.video.hastaMs <= 0) throw descarga.error ?: IOException("YouTube no ha dado el vídeo")
-        val fin = minOf(descarga.video.hastaMs, inicioMs + TrozoVideo.DURACION_MS)
-        val inicio = if (fin - inicioMs >= MINIMO_MS) inicioMs else (fin - TrozoVideo.DURACION_MS).coerceAtLeast(0)
-        if (fin - inicio < MINIMO_MS) throw IOException("YouTube no ha dado el vídeo")
+        val fin = minOf(descarga.video.hastaMs, trozo.finMs)
+        val minimo = minOf(trozo.duraMs, TrozoVideo.MINIMA_MS)
+        val inicio = if (fin - trozo.inicioMs >= minimo) trozo.inicioMs else (fin - trozo.duraMs).coerceAtLeast(0)
+        if (fin - inicio < minimo) throw IOException("YouTube no ha dado el vídeo")
         var bien = false
         try {
             withContext(Dispatchers.IO) { montar(dir, descarga.bruto, inicio, fin, marco, letra(inicio, fin), salida) { alAvanzar(0.5f + it * 0.5f) } }
@@ -87,10 +87,10 @@ object VideoTarjeta {
 
 /** El trozo elegido, en bucle y dentro del hueco de la tarjeta, sin esperar a que esté montado. */
 @Composable
-internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Modifier, alIr: (Long) -> Unit, alDurar: (Long) -> Unit) {
+internal fun VistaTrozo(descarga: DescargaTarjeta, trozo: Trozo, modifier: Modifier, alIr: (Long) -> Unit, alDurar: (Long) -> Unit) {
     val pantalla = remember(descarga) { PantallaMpv(descarga.video) }
     DisposableEffect(pantalla) { onDispose { pantalla.close() } }
-    val inicio by rememberUpdatedState(inicioMs)
+    val elegido by rememberUpdatedState(trozo)
     val durar by rememberUpdatedState(alDurar)
     var listo by remember(descarga) { mutableStateOf(false) }
     LaunchedEffect(pantalla) {
@@ -99,17 +99,17 @@ internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Mod
         while (true) {
             val total = if (descarga.acabada && !descarga.video.entero) descarga.video.hastaMs else m.ms("duration") ?: 0
             if (total > 0) durar(total)
-            val i = TrozoVideo.inicio(inicio, total)
-            descarga.pedirHasta(i + TrozoVideo.DURACION_MS + 1_000)
+            val (i, fin) = TrozoVideo.dentro(elegido, total)
+            descarga.pedirHasta(fin + 1_000)
             if (pantalla.cargado && descarga.video.hastaMs > i + 1_000) {
-                if ((m.ms("time-pos") ?: -1) !in i - 250..i + TrozoVideo.DURACION_MS) m.orden("seek", "%.3f".format(java.util.Locale.ROOT, i / 1000.0), "absolute+exact")
+                if ((m.ms("time-pos") ?: -1) !in i - 250..fin) m.orden("seek", "%.3f".format(java.util.Locale.ROOT, i / 1000.0), "absolute+exact")
                 m.poner("pause", "no"); pantalla.mostrar = true; listo = true
             } else { listo = false; m.poner("pause", "yes") }
             delay(120)
         }
     }
     val ir by rememberUpdatedState(alIr)
-    LaunchedEffect(pantalla) { while (true) { androidx.compose.runtime.withFrameMillis { pantalla.mpv.ms("time-pos")?.let { ir(it - inicio) } }; delay(15) } }
+    LaunchedEffect(pantalla) { while (true) { androidx.compose.runtime.withFrameMillis { pantalla.mpv.ms("time-pos")?.let { ir(it - elegido.inicioMs) } }; delay(15) } }
     val alfa by animateFloatAsState(if (listo) 1f else 0f, label = "trozo")
     Box(modifier, contentAlignment = Alignment.Center) {
         Fotograma(pantalla.imagen, Modifier.graphicsLayer { alpha = alfa })

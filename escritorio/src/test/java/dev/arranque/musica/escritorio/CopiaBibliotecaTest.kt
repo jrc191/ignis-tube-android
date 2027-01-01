@@ -89,4 +89,36 @@ class CopiaBibliotecaTest {
         copia.quitar()
         assertEquals(listOf("Solo aquí"), repo.canciones.first().map { it.titulo }); assertTrue(File(tmp.root, "musica").walk().none { it.isFile } && local.isFile)
     }
+
+    @Test fun laQueEstaEnLosDosSaleUnaVez() = runBlocking {
+        System.setProperty("ignis.datos", tmp.root.path)
+        val contexto = Context(File(tmp.root, "app2"), "dev.arranque.tube.pc.prueba")
+        val base = BaseMusica(contexto); val repo = RepositorioSqlite(contexto, base)
+        fun red(id: String, titulo: String, ms: Long = 180_000) = CancionRed(id, titulo, "Vera", "Faro", ms, 1, "mp3")
+        fun propia(id: String, titulo: String) = base.writableDatabase.insert("canciones", null, android.content.ContentValues().apply {
+            put("id", id); put("uri", "file:///x/$id.mp3"); put("titulo", titulo); put("artista", "Vera"); put("album", "Single"); put("duracion", 181_000L); put("pista", 1); put("formato", "mp3"); put("carpeta", "file:///x"); put("modificado", 1L); put("tamano", 9L); put("anio", 0); put("genero", "")
+        })
+        suspend fun salen() = repo.canciones.first().map { it.id }.sorted()
+        // Se copió del móvil y luego llegó también a una carpeta de aquí: se queda la de aquí y sobra la copia.
+        val copia = File(tmp.newFolder("copiadas"), "m.mp3").apply { writeText("x") }
+        repo.guardarCopia(red("m", "Marea"), Uri.fromFile(copia).toString(), null, 1); repo.guardarCopia(red("o", "Otra"), "file:///y/o.mp3", null, 1)
+        propia("p", "Marea")
+        assertEquals(listOf("m", "o", "p"), salen())
+        repo.casar(null)
+        assertEquals(listOf("o", "p"), salen()); assertTrue(!copia.exists() && "m" in repo.idsConArchivo())
+        // Allí cambió de carpeta: llega con otro id y no se copia otra vez.
+        repo.casar(listOf(red("m", "Marea"), red("o2", "Otra")))
+        assertEquals(listOf("o", "p"), salen()); assertTrue("o2" in repo.idsConArchivo())
+
+        // En una lista en la que cada aparato puso la suya, una vez; y quitarla quita las dos.
+        val lista = repo.crear("Faro")
+        repo.ponerListas(listOf(lista to RepositorioSqlite.ListaGuardada(lista, "Faro", "", listOf("m", "p", "o"))), emptyList(), listOf("m" to 1L), emptyList())
+        assertEquals(listOf("p", "o"), repo.cancionesDe(lista).first().map { it.id }); assertEquals(2, repo.listas.first().single().canciones)
+        assertTrue("p" in repo.favoritos.first())
+        repo.quitar(lista, "p"); assertEquals(listOf("o"), repo.leerListas().single().canciones)
+        repo.alternarFavorito("p"); assertTrue(repo.favoritos.first().isEmpty() && repo.leerFavoritas().isEmpty())
+        // Se borra la de aquí: la del móvil deja de darse por copiada.
+        base.writableDatabase.delete("canciones", "id=?", arrayOf("p")); repo.casar(listOf(red("m", "Marea"), red("o2", "Otra")))
+        assertTrue("m" !in repo.idsConArchivo())
+    }
 }

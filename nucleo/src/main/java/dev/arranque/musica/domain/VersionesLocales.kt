@@ -105,16 +105,16 @@ class VersionesLocales private constructor(private val indice: Indice, val elegi
     fun suena(c: Cancion, actual: String?): Boolean =
         actual != null && (c.id == actual || (c.origen == Origen.YOUTUBE && de(c)?.id == actual))
 
-    /** Un disco en directo o de remezclas trae otra versión aunque el título no lo diga. Sin álbum conocido no se sabe. */
-    private fun mismaVersion(a: Cancion, b: Cancion): Boolean {
-        val albumA = a.albumConocido ?: return true
-        val albumB = b.albumConocido ?: return true
-        return otraVersion.containsMatchIn(NombresMusica.normalizar(albumA)) == otraVersion.containsMatchIn(NombresMusica.normalizar(albumB))
-    }
-
     companion object {
         /** Un videoclip dura más que la canción por la intro o el final; con más diferencia, ya es otra cosa. */
         const val MARGEN_MS = 60_000L
+
+        /** Un disco en directo o de remezclas trae otra versión aunque el título no lo diga. Sin álbum conocido no se sabe. */
+        internal fun mismaVersion(a: Cancion, b: Cancion): Boolean {
+            val albumA = a.albumConocido ?: return true
+            val albumB = b.albumConocido ?: return true
+            return otraVersion.containsMatchIn(NombresMusica.normalizar(albumA)) == otraVersion.containsMatchIn(NombresMusica.normalizar(albumB))
+        }
 
         private val otraVersion = Regex("""\b(?:en vivo|live|en directo|concierto|concert|unplugged|acustic[oa]s?|acoustic|remix(?:es)?|instrumentals?|karaoke)\b""")
 

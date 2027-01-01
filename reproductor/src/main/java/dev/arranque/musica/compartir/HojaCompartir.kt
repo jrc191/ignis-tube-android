@@ -78,6 +78,7 @@ import dev.arranque.musica.domain.LetraEnVideo
 import dev.arranque.musica.domain.ReglasVideo
 import dev.arranque.musica.domain.SincroniaVideo
 import dev.arranque.musica.domain.TramoVideo
+import dev.arranque.musica.domain.Trozo
 import dev.arranque.musica.domain.TrozoVideo
 import dev.arranque.musica.domain.formatearTiempo
 import dev.arranque.musica.escena.EncajeVideo
@@ -106,11 +107,14 @@ import java.io.File
  * Compartir una canción como en las apps de música: arriba la tarjeta tal como saldrá (la canción o su videoclip) con
  * varios fondos para elegir, también una foto propia; abajo, a dónde mandarla: copiar el enlace, WhatsApp, Instagram
  * Stories, SMS, la galería o cualquier otra app. Solo salen las apps instaladas. El vídeo lleva debajo la letra, a su tiempo;
- * `desfaseLetraMs` es lo que se ha adelantado a mano en el reproductor.
+ * `desfaseLetraMs` es lo que se ha adelantado a mano en el reproductor. `sonandoEn`: por dónde va la canción, o null si no es la
+ * que suena; el vídeo empieza justo ahí.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HojaCompartir(c: Cancion, videoclip: String?, desfaseLetraMs: Long = 0, alCerrar: () -> Unit) {
+fun HojaCompartir(c: Cancion, videoclip: String?, desfaseLetraMs: Long = 0, sonandoEn: () -> Long? = { null }, alCerrar: () -> Unit) {
+    // El momento en que se le dio a compartir: la música sigue mientras se elige.
+    val momento = remember { sonandoEn() }
     val ctx = LocalContext.current
     val ambito = rememberCoroutineScope()
     val envio = remember { EnviarCancion(ctx) }
@@ -143,28 +147,32 @@ fun HojaCompartir(c: Cancion, videoclip: String?, desfaseLetraMs: Long = 0, alCe
     DisposableEffect(descarga) { onDispose { descarga?.close() } }
     LaunchedEffect(descarga) { descarga?.descargar() }
     // El trozo del vídeo que se comparte y lo que dura el vídeo (0 = aún no se sabe).
-    var inicio by remember(videoclip) { mutableLongStateOf(TrozoVideo.INICIO_MS) }
+    var elegido by remember(videoclip) { mutableStateOf<Trozo?>(null) }
     var total by remember(videoclip) { mutableLongStateOf(0L) }
-    val desde = TrozoVideo.inicio(inicio, total)
     // La letra y cómo encaja el vídeo con la canción: si suena, suele estar ya calculado (null = aún no se sabe).
     val letraVideo by produceState<LetraVideo?>(null, c.id, videoclip, pedido) {
         value = null
         if (videoclip != null && pedido) value = buscarLetra(ctx, c, videoclip)
     }
+    val tramos = letraVideo?.tramos.orEmpty()
+    // El segundo de la canción no es el del videoclip si este lleva introducción o cortes. Sin saberlo, el mismo.
+    val trozo = elegido?.let { TrozoVideo.dentro(it, total) }
+        ?: TrozoVideo.desde(if (momento == null) TrozoVideo.INICIO_MS else SincroniaVideo.posicion(tramos, momento, 0) ?: momento, total)
+    val desde = trozo.inicioMs
     val conLetra = if (pie.letra) letraVideo else LetraVideo.NINGUNA
-    val versosVista = remember(conLetra, desde, desfaseLetraMs) { conLetra?.trozo(desde, desde + TrozoVideo.DURACION_MS, desfaseLetraMs)?.let { LetraTarjeta(ctx, it) } }
-    /** A qué parte de la canción corresponde el trozo, si lleva letra. */
-    val enCancion = conLetra?.let { SincroniaVideo.enCancion(it.tramos, desde) }
+    val versosVista = remember(conLetra, trozo, desfaseLetraMs) { conLetra?.trozo(desde, trozo.finMs, desfaseLetraMs)?.let { LetraTarjeta(ctx, it) } }
+    /** A qué parte de la canción corresponde el trozo, si se sabe. */
+    val enCancion = SincroniaVideo.enCancion(tramos, desde)
     // Se monta al dejar quieta la barra un momento: así al pulsar un destino suele estar ya.
-    val clip by produceState(EstadoVideoTarjeta(), c.id, descarga, hayDatos, desde, pie, conLetra) {
+    val clip by produceState(EstadoVideoTarjeta(), c.id, descarga, hayDatos, trozo, pie, conLetra, letraVideo == null) {
         value = EstadoVideoTarjeta()
         val d = datos
-        // Hasta saber si lleva letra no se monta: habría que hacerlo dos veces.
-        if (descarga == null || d == null || conLetra == null) return@produceState
+        // Hasta saber si lleva letra y qué parte del vídeo es no se monta: habría que hacerlo dos veces.
+        if (descarga == null || d == null || conLetra == null || letraVideo == null) return@produceState
         delay(900)
         value = try {
             val marco = withContext(Dispatchers.Default) { TarjetaCancion.marcoVideo(ctx, d, pie) }
-            EstadoVideoTarjeta(1f, VideoTarjeta.crear(ctx, descarga, desde, marco, { i, f ->
+            EstadoVideoTarjeta(1f, VideoTarjeta.crear(ctx, descarga, trozo, marco, { i, f ->
                 LetraTarjeta(ctx, conLetra.trozo(i, f, desfaseLetraMs)).takeIf { !it.vacia }?.let { CapaLetra(it, TarjetaCancion.arribaLetra(pie)) }
             }) { value = EstadoVideoTarjeta(it) })
         } catch (e: CancellationException) {
@@ -176,7 +184,7 @@ fun HojaCompartir(c: Cancion, videoclip: String?, desfaseLetraMs: Long = 0, alCe
     val clipActual by rememberUpdatedState(clip)
     var esperando by remember { mutableStateOf(false) }
     fun aviso(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show()
-    val enlace = envio.enlace(c, videoclip, esVideo)
+    val enlace = envio.enlace(c, videoclip, esVideo, desde)
     /** El vídeo cuando esté; null si no se ha podido hacer (y se avisa de que va la imagen). */
     suspend fun esperarVideo(): File? {
         esperando = true
@@ -204,7 +212,7 @@ fun HojaCompartir(c: Cancion, videoclip: String?, desfaseLetraMs: Long = 0, alCe
         if (esVideo && descarga != null && b != null) BoxWithConstraints(Modifier.fillMaxSize()) {
             // En el mismo sitio en el que irá al montarlo.
             val h = TarjetaCancion.HUECO_VIDEO; val e = maxWidth / TarjetaCancion.ANCHO
-            VistaTrozo(descarga, desde, Modifier.offset(e * h.left, e * h.top).size(e * h.width(), e * h.height()).clip(RoundedCornerShape(e * 22f)), { enTrozo = it }) { total = it }
+            VistaTrozo(descarga, trozo, Modifier.offset(e * h.left, e * h.top).size(e * h.width(), e * h.height()).clip(RoundedCornerShape(e * 22f)), { enTrozo = it }) { total = it }
             if (versosVista != null && !versosVista.vacia) Canvas(Modifier.offset(y = e * TarjetaCancion.arribaLetra(pie)).size(maxWidth, e * LetraTarjeta.ALTO.toFloat())) {
                 scale(size.width / TarjetaCancion.ANCHO, Offset.Zero) { versosVista.pintar(drawContext.canvas.nativeCanvas, enTrozo) }
             }
@@ -227,15 +235,16 @@ fun HojaCompartir(c: Cancion, videoclip: String?, desfaseLetraMs: Long = 0, alCe
             if (videoclip != null) SelectorSegmentado(
                 listOf(false to "Canción", true to "Vídeo musical"), esVideo, Modifier.padding(horizontal = 48.dp),
             ) { esVideo = it }
-            if (esVideo && clip.fallo == null) SelectorTrozo(desde, total, Modifier.padding(horizontal = 24.dp).padding(top = 16.dp)) { inicio = it }
+            if (esVideo && clip.fallo == null) SelectorTrozo(trozo, total, tramos, { enTrozo }, Modifier.padding(horizontal = 20.dp).padding(top = 16.dp)) { elegido = it }
             // El vídeo va sin sonido: para que la letra cuadre, en el sticker de música hay que elegir esta misma parte.
-            if (esVideo && enCancion != null) Text("En la canción, desde ${formatearTiempo(enCancion)}: empieza ahí el sticker de música", Modifier.fillMaxWidth().padding(horizontal = 24.dp), fontSize = 12.sp, color = Paleta.TextoSec, textAlign = TextAlign.Center)
+            val sticker = if (esVideo) enCancion else momento
+            if (sticker != null) Text("El sticker de música, desde ${formatearTiempo(sticker)} de la canción", Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = if (esVideo) 4.dp else 14.dp), fontSize = 12.sp, color = Paleta.TextoSec, textAlign = TextAlign.Center)
             // El alto no cambia al acabar: la barra no se mueve bajo el dedo.
             if (esVideo) Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (clip.archivo != null) Text("Listo para compartir", Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Paleta.TextoSec)
                 else if (clip.fallo == null) {
                     BarraProgreso({ clip.progreso }, Modifier.width(180.dp))
-                    Text(if (conLetra == null) "Encajando la letra con el vídeo…" else if (esperando) "En cuanto esté el vídeo, se envía…" else "Preparando el vídeo…", Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Paleta.TextoSec)
+                    Text(if (letraVideo == null) "Encajando la canción con el vídeo…" else if (esperando) "En cuanto esté el vídeo, se envía…" else "Preparando el vídeo…", Modifier.padding(top = 8.dp), fontSize = 13.sp, color = Paleta.TextoSec)
                 } else Text("No se pudo preparar el vídeo: se compartirá la imagen\n(${clip.fallo})", fontSize = 13.sp, color = Paleta.TextoSec, textAlign = TextAlign.Center)
             }
             if (!esVideo) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
@@ -287,7 +296,7 @@ fun HojaCompartir(c: Cancion, videoclip: String?, desfaseLetraMs: Long = 0, alCe
     }
 }
 
-/** La letra de la canción y los tramos en que encaja con el vídeo; `motivo` dice por qué no se puede poner. */
+/** La letra de la canción y los tramos en que encaja con el vídeo (se buscan aunque no haya letra); `motivo` dice por qué no se puede poner. */
 private class LetraVideo(val letra: Letra?, val tramos: List<TramoVideo>, val motivo: String?) {
     fun trozo(inicioMs: Long, finMs: Long, desfaseMs: Long) = if (letra == null) emptyList() else LetraEnVideo.versos(letra, tramos, inicioMs, finMs, desfaseMs)
 
@@ -295,16 +304,17 @@ private class LetraVideo(val letra: Letra?, val tramos: List<TramoVideo>, val mo
 }
 
 private suspend fun buscarLetra(ctx: android.content.Context, c: Cancion, videoclip: String): LetraVideo {
-    fun sin(motivo: String) = LetraVideo(null, emptyList(), motivo)
-    val letra = ContenedorMusica.obtener(ctx).letraLista(c) ?: return sin("esta canción no tiene letra guardada")
-    if (!letra.sincronizada) return sin("la letra de esta canción no está sincronizada")
     val tramos = try {
         EncajeVideo.obtener(ctx, c, videoclip)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
-        return sin("no se ha podido encajar con el vídeo")
+        null
     }
+    fun sin(motivo: String) = LetraVideo(null, tramos.orEmpty(), motivo)
+    val letra = ContenedorMusica.obtener(ctx).letraLista(c) ?: return sin("esta canción no tiene letra guardada")
+    if (!letra.sincronizada) return sin("la letra de esta canción no está sincronizada")
+    if (tramos == null) return sin("no se ha podido encajar con el vídeo")
     return if (tramos.isEmpty()) sin("este vídeo lleva otra versión de la canción") else LetraVideo(letra, tramos, null)
 }
 

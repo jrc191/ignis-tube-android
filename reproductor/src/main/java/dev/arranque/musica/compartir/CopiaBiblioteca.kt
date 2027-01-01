@@ -83,8 +83,7 @@ class CopiaBiblioteca(private val contexto: Context, private val repo: Repositor
         // Las que se borraron de la carpeta dejan de contar.
         repo.quitarCopias(repo.copias().filterNot { AlmacenCopias.existe(contexto, it.uri) }.map { it.id })
         val propias = repo.propias()
-        val gemelas = Copias.gemelas(propias.map { it.first }, suyas.map { it.aDominio(c.base) })
-        repo.marcarGemelas(suyas.mapNotNull { s -> gemelas[s.id]?.let { s to it } })
+        repo.casar(suyas)
         val hay = repo.idsConArchivo()
         val bajar = suyas.filter { it.id !in hay }
 

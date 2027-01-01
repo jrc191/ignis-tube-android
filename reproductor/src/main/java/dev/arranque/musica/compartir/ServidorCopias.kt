@@ -28,8 +28,7 @@ internal class ServidorCopias(private val contexto: Context, private val repo: R
         val faltan = runBlocking {
             // Las que se borraron a mano desde otra app dejan de contar.
             repo.quitarCopias(repo.copias().filterNot { AlmacenCopias.existe(contexto, it.uri) }.map { it.id })
-            val gemelas = Copias.gemelas(repo.propias().map { it.first }, suyas.map { it.aDominio("") })
-            repo.marcarGemelas(suyas.mapNotNull { c -> gemelas[c.id]?.let { c to it } })
+            repo.casar(suyas)
             val hay = repo.idsConArchivo()
             suyas.map { it.id }.filter { it !in hay }
         }
