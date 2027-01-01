@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -54,13 +53,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.arranque.musica.presentation.FilaDeslizante
 import dev.arranque.musica.domain.Cancion
-import dev.arranque.musica.presentation.CampoTexto
+import dev.arranque.musica.presentation.CampoBusqueda
 import dev.arranque.musica.presentation.EstadoVacio
 import dev.arranque.musica.presentation.IconoDeEstilo
 import dev.arranque.musica.presentation.Iconos
@@ -239,7 +237,7 @@ fun PantallaExplorar(
         // El buscador flota y la lista pasa por detrás, desvaneciéndose hasta el título. En Cristal y Prisma es de cristal.
         val deCristal = esCristal && !tele
         val fuente = dev.chrisbanes.haze.rememberHazeState()
-        LazyColumn(Modifier.fillMaxSize().then(if (deCristal) Modifier.hazeSource(fuente).background(Paleta.Lienzo) else Modifier).then(if (tele) Modifier else Modifier.fundirBordes(altoCampo, 0.dp)).then(if (tele) Modifier.focusRequester(focoResultados).focusGroup() else Modifier), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (tele) 28.dp else altoCampo - 4.dp, bottom = 16.dp))) {
+        LazyColumn(Modifier.fillMaxSize().then(if (deCristal) Modifier.hazeSource(fuente).background(Paleta.Lienzo) else Modifier).then(if (tele) Modifier else Modifier.fundirBordes(altoCampo, 0.dp)).then(if (tele) Modifier.focusRequester(focoResultados).focusGroup() else Modifier), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (tele) 28.dp else altoCampo, bottom = 16.dp))) {
             // En la tele, las sugerencias en una línea y sin el lápiz: un solo botón por cada una.
             if (tele && sugerencias.isNotEmpty()) item(key = "sugerencias-tele") {
                 FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -309,15 +307,13 @@ fun PantallaExplorar(
         if (!tele) Box(
             Modifier.fillMaxWidth()
                 .onSizeChanged { altoCampo = with(densidad) { it.height.toDp() } }
-                .padding(bottom = 10.dp),
+                .padding(bottom = 14.dp),
         ) {
-            androidx.compose.runtime.CompositionLocalProvider(dev.arranque.musica.presentation.LocalVidrio provides if (deCristal) fuente else dev.arranque.musica.presentation.LocalVidrio.current) { CampoTexto(
+            androidx.compose.runtime.CompositionLocalProvider(dev.arranque.musica.presentation.LocalVidrio provides if (deCristal) fuente else dev.arranque.musica.presentation.LocalVidrio.current) { CampoBusqueda(
                 consulta, { sugerir = true; alCambiar(it) },
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (esPrisma) 8.dp else 4.dp).then(if (deCristal) Modifier.vidrio(androidx.compose.foundation.shape.CircleShape) else Modifier).focusRequester(focoCampo).onFocusChanged { enfocado = it.hasFocus }, singleLine = true,
-                placeholder = { Text("Buscar en YouTube Music", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(Iconos.Buscar, null, tint = Paleta.TextoSec) },
+                placeholder = "Buscar en YouTube Music",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (esPrisma) 8.dp else 4.dp).then(if (deCristal) Modifier.vidrio(androidx.compose.foundation.shape.CircleShape) else Modifier).focusRequester(focoCampo).onFocusChanged { enfocado = it.hasFocus },
                 trailingIcon = { if (consulta.isNotEmpty()) IconButton(onClick = { alCambiar("") }) { Icon(Iconos.Cerrar, "Borrar texto") } },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
                     sugerir = false; recientes.anotar(consulta); soltarTeclado()
                 }),

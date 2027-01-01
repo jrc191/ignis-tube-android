@@ -116,6 +116,8 @@ lo anterior está en su CHANGELOG.
 
 ### Corregido
 
+- **El buscador de Explorar ocupa menos y ya no va pegado a lo de debajo**: la barra es más baja y los géneros y resultados empiezan
+  un poco más abajo, en los cuatro estilos y también en el PC.
 - En la cola, el ecualizador y las estadísticas, las filas de botones que se deslizan ya no se cortan antes de llegar al borde.
 - En Cristal, al cambiar entre claro y oscuro las pestañas ya no se quedan con el color del tema anterior.
 - En Cristal, el difuminado de la cabecera ya no tapa los filtros de Biblioteca ni los del buscador.
