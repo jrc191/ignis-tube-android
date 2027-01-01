@@ -48,7 +48,8 @@ object ImagenesEnDisco {
 
     private fun recortar(maximo: Long = MAX_BYTES) {
         val todas = carpeta?.listFiles().orEmpty()
-        todas.filter { it.name.endsWith(".parte") }.forEach { it.delete() }
+        // Las de hace poco se están guardando ahora mismo.
+        todas.filter { it.name.endsWith(".parte") && System.currentTimeMillis() - it.lastModified() > UN_DIA }.forEach { it.delete() }
         val porUso = todas.filterNot { it.name.endsWith(".parte") }.map { Triple(it, it.lastModified(), it.length()) }.sortedByDescending { it.second }
         var suma = 0L
         for ((f, _, n) in porUso) { suma += n; if (suma > maximo) f.delete() }
