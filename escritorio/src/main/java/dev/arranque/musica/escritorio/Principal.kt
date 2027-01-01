@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -71,10 +70,11 @@ import dev.arranque.musica.presentation.Actualizaciones
 import dev.arranque.musica.presentation.Ajustes
 import dev.arranque.musica.presentation.AvisoActualizacion
 import dev.arranque.musica.presentation.ColorPortada
-import dev.arranque.musica.presentation.EstiloApp
 import dev.arranque.musica.presentation.MusicaApp
 import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.TemaMusica
+import dev.arranque.musica.presentation.Text
+import dev.arranque.musica.presentation.esCristal
 import dev.arranque.musica.tube.Aperturas
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -192,8 +192,8 @@ internal fun Interfaz(app: App, vista: View) = BoxWithConstraints(
         LaunchedEffect(uri, Ajustes.colorSegunCancion) { acento = if (!Ajustes.colorSegunCancion) null else uri?.let { ColorPortada.deUri(app.contexto, it) } ?: acento.takeIf { uri != null } }
         LaunchedEffect(Unit) { Actualizaciones.enPantalla = true; try { while (true) { Actualizaciones.alVolver(app.contexto); delay(3_600_000) } } finally { Actualizaciones.enPantalla = false } }
         TemaMusica(acento) {
-            // En Cristal, lo que hay detrás de un diálogo o una hoja se ve a través de ellos.
-            val radio by animateDpAsState(if (android.view.Window.detras > 0 && Ajustes.estilo == EstiloApp.CRISTAL) 22.dp else 0.dp, label = "detras")
+            // En Cristal y en Prisma, lo que hay detrás de un diálogo o una hoja se ve a través de ellos.
+            val radio by animateDpAsState(if (android.view.Window.detras > 0 && esCristal) 22.dp else 0.dp, label = "detras")
             Box(Modifier.fillMaxSize().background(Paleta.Lienzo).blur(radio)) {
                 ConIntro(alTerminar = {}) { MusicaApp(app.bib, app.rep, alSalir = {}) }
             }

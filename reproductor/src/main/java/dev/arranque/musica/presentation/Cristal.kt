@@ -1,6 +1,5 @@
 package dev.arranque.musica.presentation
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,7 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import dev.arranque.musica.presentation.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +55,7 @@ private val Filo: Color get() = if (Paleta.datos.oscuro) Color.White else Color.
  */
 @Composable
 fun Modifier.vidrio(forma: Shape): Modifier {
+    if (esPrisma) return vidrioLiquido(forma as? RoundedCornerShape ?: Curvas.flotante)
     val estado = LocalVidrio.current
     // El bloque lee estado de Compose: Haze lo vuelve a resolver solo cuando cambian el ajuste o el tema.
     val estilo = remember {
@@ -81,7 +81,7 @@ fun Modifier.vidrio(forma: Shape): Modifier {
 fun Modifier.bordeDesenfocado(haciaArriba: Boolean): Modifier {
     val estado = LocalVidrio.current
     val activo = if (haciaArriba) Ajustes.desenfoqueArriba else Ajustes.desenfoqueAbajo
-    if (estado == null || !esCristal || !activo || android.os.Build.VERSION.SDK_INT < 31) return this
+    if (estado == null || !esCristal || esPrisma || !activo || android.os.Build.VERSION.SDK_INT < 31) return this
     val estilo = remember(haciaArriba) {
         HazeBlurStyle {
             blurRadius(22.dp)
@@ -117,9 +117,13 @@ internal class BajadaLista : androidx.compose.ui.input.nestedscroll.NestedScroll
     }
 }
 
-/** La franja difuminada bajo la barra superior; solo cuando hay algo pasando por debajo. */
+/** La franja difuminada (o desvanecida) bajo la barra superior; solo cuando hay algo pasando por debajo. */
 @Composable
 internal fun FranjaArriba(bajada: BajadaLista, modifier: Modifier) {
+    // Los demás: se desvanece, sin emborronarse. En un disco o una lista de Escena no: ahí la barra lleva el color de la portada.
+    if (bajada.hay && (!esCristal || esPrisma)) {
+        if (esEscena && dev.arranque.musica.escena.CabeceraEscena.activa) return
+        Box(modifier.fillMaxWidth().height(Rejilla.s).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Paleta.Lienzo, Paleta.Lienzo.copy(alpha = 0f))))); return }
     if (bajada.hay) Box(modifier.fillMaxWidth().height(26.dp).bordeDesenfocado(haciaArriba = true))
 }
 
@@ -165,6 +169,16 @@ fun BarraPestanasCristal(
     }
 }
 
+/**
+ * El color de una pestaña, entre el del texto y el acento. Se anima cuánto está elegida y no el color: si no, al cambiar de tema se
+ * quedaba con el del anterior y las demás pestañas no se veían.
+ */
+@Composable
+internal fun tintePestana(activa: Boolean): Color {
+    val fuerza by androidx.compose.animation.core.animateFloatAsState(if (activa) 1f else 0f, label = "tinte-pestana")
+    return androidx.compose.ui.graphics.lerp(Paleta.Texto, Paleta.Primario, fuerza)
+}
+
 @Composable
 private fun PestanasCompletas(iconos: List<ImageVector>, titulos: List<String>, seleccionada: Int?, alElegir: (Int) -> Unit, modifier: Modifier) {
     BoxWithConstraints(modifier.padding(4.dp)) {
@@ -173,12 +187,12 @@ private fun PestanasCompletas(iconos: List<ImageVector>, titulos: List<String>, 
         val alfa by androidx.compose.animation.core.animateFloatAsState(if (seleccionada != null) 1f else 0f, label = "pastilla-alfa")
         Box(
             Modifier.offset(x = x).width(ancho).fillMaxHeight().clip(CircleShape)
-                .background(Filo.copy(alpha = (if (Paleta.datos.oscuro) 0.14f else 0.08f) * alfa)),
+                .background(Filo.copy(alpha = (if (Paleta.datos.oscuro && !esPrisma) 0.14f else 0.08f) * alfa)),
         )
         Row(Modifier.fillMaxSize().selectableGroup()) {
             iconos.forEachIndexed { i, ic ->
                 val activa = i == seleccionada
-                val tinte by animateColorAsState(if (activa) Paleta.Primario else Paleta.Texto, label = "tinte-pestana")
+                val tinte = tintePestana(activa)
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(activa, role = Role.Tab) { alElegir(i) },
                     verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
@@ -208,12 +222,12 @@ fun RielCristal(iconos: List<ImageVector>, titulos: List<String>, seleccionada: 
             val alfa by androidx.compose.animation.core.animateFloatAsState(if (seleccionada != null) 1f else 0f, label = "pastilla-riel-alfa")
             Box(
                 Modifier.offset(y = y).fillMaxWidth().height(alto).clip(RoundedCornerShape(36.dp))
-                    .background(Filo.copy(alpha = (if (Paleta.datos.oscuro) 0.14f else 0.08f) * alfa)),
+                    .background(Filo.copy(alpha = (if (Paleta.datos.oscuro && !esPrisma) 0.14f else 0.08f) * alfa)),
             )
             Column(Modifier.selectableGroup()) {
                 iconos.forEachIndexed { i, ic ->
                     val activa = i == seleccionada
-                    val tinte by animateColorAsState(if (activa) Paleta.Primario else Paleta.Texto, label = "tinte-riel")
+                    val tinte = tintePestana(activa)
                     Column(
                         Modifier.fillMaxWidth().height(alto).clip(RoundedCornerShape(36.dp)).selectable(activa, role = Role.Tab) { alElegir(i) },
                         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
@@ -244,6 +258,8 @@ class PlegadoBarra : androidx.compose.ui.input.nestedscroll.NestedScrollConnecti
 /** Botón redondo de Cristal (atrás, cerrar, acciones de la barra superior). */
 @Composable
 fun BotonRedondo(icono: ImageVector, descripcion: String, tamano: Dp = 44.dp, alPulsar: () -> Unit) {
+    // En Prisma, el icono suelto: es secundario.
+    if (esPrisma) { androidx.compose.material3.IconButton(alPulsar) { Icon(icono, descripcion, tint = Paleta.Texto) }; return }
     Box(
         Modifier.size(tamano).clip(CircleShape).background(Paleta.Superficie)
             .clickable(role = Role.Button, onClickLabel = descripcion, onClick = alPulsar),
@@ -254,13 +270,14 @@ fun BotonRedondo(icono: ImageVector, descripcion: String, tamano: Dp = 44.dp, al
 /** Control segmentado (Sistema / Claro / Oscuro…): la opción elegida va en una píldora clara que se desliza. */
 @Composable
 fun <T> SelectorSegmentado(opciones: List<Pair<T, String>>, elegida: T, modifier: Modifier = Modifier, alElegir: (T) -> Unit) {
-    BoxWithConstraints(modifier.fillMaxWidth().height(36.dp).clip(CircleShape).background(Paleta.Elevada).padding(2.dp)) {
+    val flota = LocalFiltrosDeCristal.current
+    BoxWithConstraints(modifier.fillMaxWidth().height(if (esPrisma) Rejilla.toque else 36.dp).then(if (flota) Modifier.vidrio(CircleShape) else Modifier.clip(CircleShape).background(if (esPrisma) Paleta.Superficie else Paleta.Elevada)).padding(if (esPrisma) 0.dp else 2.dp)) {
         val ancho = maxWidth / opciones.size.coerceAtLeast(1)
         val indice = opciones.indexOfFirst { it.first == elegida }.coerceAtLeast(0)
         val x by animateDpAsState(ancho * indice, Animacion.AJUSTES_TEMA.spec(androidx.compose.animation.core.tween(ms(220), easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "segmento")
         Box(
             Modifier.offset(x = x).width(ancho).fillMaxHeight().clip(CircleShape)
-                .background(if (esEscena) Color.White else if (!esCristal) Paleta.ContenedorPrimario else if (Paleta.datos.oscuro) Color(0xFF636366) else Color.White),
+                .background(if (flota) Paleta.Texto.copy(alpha = 0.12f) else if (esEscena) Color.White else if (!esCristal || esPrisma) Paleta.ContenedorPrimario else if (Paleta.datos.oscuro) Color(0xFF636366) else Color.White),
         )
         Row(Modifier.fillMaxSize().selectableGroup()) {
             opciones.forEach { (valor, texto) ->
@@ -273,10 +290,13 @@ fun <T> SelectorSegmentado(opciones: List<Pair<T, String>>, elegida: T, modifier
     }
 }
 
-/** Colores de los interruptores de toda la app: verdes y sin borde en Cristal, con el acento en Material y con el acento y el punto blanco en Escena. */
+/** Colores de los interruptores de toda la app: verdes y sin borde en Cristal, con el acento en Material y Prisma y con el acento y el punto blanco en Escena. */
 @Composable
 fun coloresInterruptor(): SwitchColors =
-    if (esCristal) SwitchDefaults.colors(
+    if (esPrisma) SwitchDefaults.colors(
+        checkedTrackColor = Paleta.Primario, checkedThumbColor = Paleta.SobrePrimario, checkedBorderColor = Color.Transparent,
+        uncheckedTrackColor = Paleta.Elevada, uncheckedThumbColor = Paleta.TextoSec, uncheckedBorderColor = Paleta.TextoSec,
+    ) else if (esCristal) SwitchDefaults.colors(
         checkedTrackColor = VerdeInterruptor, checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent,
         uncheckedTrackColor = Paleta.Elevada, uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent,
     ) else if (esEscena) SwitchDefaults.colors(

@@ -92,7 +92,7 @@ internal fun VistaEcualizador(rep: ReproductorViewModel) {
         val anim = Animacion.ECUALIZADOR
 
         // Presets: los de serie, los propios y guardar el actual.
-        FilaDeslizante(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilaDeslizante(Modifier.aSangre(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { ChipFiltro("Personalizado", a.preset == PresetsEq.PERSONALIZADO, if (a.preset == PresetsEq.PERSONALIZADO) Iconos.Check else null) {} }
             items(PresetsEq.nombres, key = { "s$it" }) { n ->
                 ChipFiltro(n, a.preset == n, if (a.preset == n) Iconos.Check else null) { rep.cambiarAudio { it.copy(bandas = PresetsEq.bandasDe(n), preset = n, activo = true, preampDb = 0f) } }
@@ -257,7 +257,7 @@ private fun BandasParametricas(a: AjustesAudio, rep: ReproductorViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Banda ${i + 1}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Box {
-                    ChipFiltro(b.tipo.etiqueta + " ▾", true) { menuTipo = true }
+                    ChipMenu(b.tipo.etiqueta) { menuTipo = true }
                     Menu(menuTipo, { menuTipo = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
                         TipoBanda.entries.forEach { t -> OpcionMenu(t.etiqueta, t == b.tipo) { cambiar(b.copy(tipo = t)); menuTipo = false } }
                     }
