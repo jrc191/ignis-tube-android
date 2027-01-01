@@ -66,7 +66,7 @@ jobs:
       - name: En Fedora se instala, suena, se actualiza sola y se quita
         run: bash scripts/probar-linux.sh "escritorio/build/linux/IgnisTube-linux-prueba-$GITHUB_RUN_NUMBER.tar.gz" "escritorio/build/linux/IgnisTube-linux-prueba-65000.tar.gz"
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: foto-linux
