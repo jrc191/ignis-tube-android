@@ -9,6 +9,7 @@
 - [Sonido y formatos](Sonido-y-formatos.md)
 - [Google TV](Google-TV.md)
 - [Windows](Windows.md)
+- [Linux](Linux.md)
 - [Privacidad](Privacidad.md)
 - [Preguntas frecuentes](Preguntas-frecuentes.md)
 - [Desarrollo](Desarrollo.md)

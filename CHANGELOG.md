@@ -1,6 +1,6 @@
 # Changelog
 
-Todos los cambios relevantes de Ignis Tube para Android, Google TV y Windows.
+Todos los cambios relevantes de Ignis Tube para Android, Google TV, Windows y Linux.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
@@ -19,6 +19,10 @@ lo anterior está en su CHANGELOG.
   desenfocado) y los mismos ajustes: Explorar, Descubrir, listas y mezclas, editor de transiciones, letra, videoclip al compás,
   ecualizador, historial, tu año en música y copia de seguridad. Se adapta al tamaño de la ventana. Suena también APE, WavPack, DSD
   y WMA. Al cerrar la ventana sigue junto al reloj.
+- **Ignis Tube para Linux**, también en Bazzite: la misma app que la de Windows. Se instala con una orden, sin contraseña ni tocar el
+  sistema, y se actualiza sola. Las teclas multimedia, los auriculares y la tarjeta de lo que suena del escritorio la manejan, también
+  cuando suena en el móvil o en la tele. Usa el tema, el color de acento, la escala, las notificaciones y el selector de archivos de
+  KDE y GNOME.
 - **Las mismas listas y favoritas en el móvil, el PC y la tele**: lo que se crea, se cambia o se borra en uno pasa a los demás al
   momento por la Wi-Fi de casa. Lo que se cambia sin conexión se junta al volver. Las canciones que solo están en un aparato no se
   pierden de la lista.

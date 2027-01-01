@@ -12,7 +12,7 @@ import java.io.File
 import kotlin.system.exitProcess
 
 /**
- * `Ignis Tube.exe --comprobar`: arranca sin ventana, reproduce un tono sin tarjeta de sonido y escribe el resultado en
+ * `Ignis Tube.exe --comprobar` (o `ignis-tube --comprobar`): arranca sin ventana, reproduce un tono sin tarjeta de sonido y escribe el resultado en
  * `comprobacion.txt`. La usa la CI para saber que el instalador lleva todo lo que hace falta.
  */
 internal object Comprobacion {

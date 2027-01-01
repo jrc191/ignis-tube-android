@@ -46,9 +46,14 @@ object Tele : FuenteRemota {
     /** Si esta app es la de la tele. */
     @Volatile var activa = false
         private set
-    /** Si es la de Windows: la interfaz y los ajustes del móvil, con sus propias carpetas y, además, la biblioteca del móvil. */
+    /** Si es la de PC (Windows o Linux): la interfaz y los ajustes del móvil, con sus propias carpetas y, además, la biblioteca del móvil. */
     @Volatile var enPc = false
         private set
+    /** La de PC, en Linux. Android también dice que es «Linux», por eso va detrás de [enPc]. */
+    val enLinux: Boolean get() = enPc && System.getProperty("os.name") == "Linux"
+    /** Cómo se llama el sistema del PC en los textos de los ajustes. */
+    val sistemaPc: String get() = if (enLinux) "el sistema" else "Windows"
+    val delSistema: String get() = if (enLinux) "del sistema" else "de Windows"
     override val conCarpetas: Boolean get() = enPc
 
     private lateinit var prefs: SharedPreferences

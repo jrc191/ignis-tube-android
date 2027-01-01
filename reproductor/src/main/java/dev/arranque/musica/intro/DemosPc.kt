@@ -521,7 +521,7 @@ private fun DemoAjustesPc(activa: Boolean) {
                         }
                     }
                 }
-                FilaAjusteDemo(Iconos.Paleta, "Color de acento de Windows", true)
+                FilaAjusteDemo(Iconos.Paleta, "Color de acento ${dev.arranque.musica.tele.Tele.delSistema}", true)
                 FilaAjusteDemo(Iconos.Letra, "Letra en el título de la ventana", seguir)
                 FilaAjusteDemo(Iconos.Cerrar, "Parar al cerrar la ventana", false)
             }

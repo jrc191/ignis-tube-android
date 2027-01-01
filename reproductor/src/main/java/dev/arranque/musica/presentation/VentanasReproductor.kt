@@ -239,12 +239,12 @@ internal fun HojaSalida(seleccion: Int?, alElegir: (Int?) -> Unit, alCerrar: () 
                 }
             }
             GrupoEleccion {
-                FilaEleccion("Automático", if (dev.arranque.musica.tele.Tele.enPc) "La que tenga elegida Windows" else "Como decida Android al conectar algo", seleccion == null, Iconos.Altavoz) { alElegir(null); alCerrar() }
+                FilaEleccion("Automático", if (dev.arranque.musica.tele.Tele.enPc) "La que tenga elegida ${dev.arranque.musica.tele.Tele.sistemaPc}" else "Como decida Android al conectar algo", seleccion == null, Iconos.Altavoz) { alElegir(null); alCerrar() }
                 dispositivos.forEach { d ->
                     val nombre = d.nombreVisible()
                     FilaEleccion(nombre, TIPOS_SALIDA[d.type]?.takeIf { it != nombre }, seleccion == d.id, iconoSalida(d.type)) { alElegir(d.id); alCerrar() }
                 }
-                FilaEleccion("Más opciones del sistema", if (dev.arranque.musica.tele.Tele.enPc) "Los ajustes de sonido de Windows" else "Bluetooth, Cast y otros altavoces", false, Iconos.Ajustes, ultima = true) { masOpciones() }
+                FilaEleccion("Más opciones del sistema", if (dev.arranque.musica.tele.Tele.enPc) "Los ajustes de sonido ${dev.arranque.musica.tele.Tele.delSistema}" else "Bluetooth, Cast y otros altavoces", false, Iconos.Ajustes, ultima = true) { masOpciones() }
             }
             ControlVolumen(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp))
             Spacer(Modifier.height(24.dp))

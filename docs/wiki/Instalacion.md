@@ -22,6 +22,10 @@ Necesitas Android 8.0 o posterior, en el móvil o en la tele.
 2. Pásalo a la tele con una app para enviar archivos o un USB, o con `adb install`.
 3. Ábrela desde «Tus aplicaciones» y sigue con [Google TV](Google-TV.md).
 
+## En el PC
+
+Mira [Windows](Windows.md) o [Linux](Linux.md).
+
 ## Versiones de prueba
 
 `movil-prueba` y `tele-prueba` llevan lo último que se está preparando, y cada compilación sustituye a la anterior. La del móvil

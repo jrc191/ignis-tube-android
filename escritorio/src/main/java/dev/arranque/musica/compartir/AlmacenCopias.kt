@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 
 /** Los archivos que el PC copia del móvil: en su carpeta de Música, ordenados por artista y disco. */
 internal object AlmacenCopias {
-    val carpeta: File by lazy { File(System.getProperty("ignis.datos")?.let { File(it, "musica") } ?: musicaDeWindows() ?: File(System.getProperty("user.home"), "Music"), Copias.EN_PC) }
+    val carpeta: File by lazy { File(System.getProperty("ignis.datos")?.let { File(it, "musica") } ?: musicaDeWindows() ?: dev.arranque.musica.escritorio.linux.Linux.carpeta("MUSIC", "Music"), Copias.EN_PC) }
 
     /** La carpeta Música puede estar en otro disco o en OneDrive: lo dice el registro. */
     private fun musicaDeWindows(): File? {
