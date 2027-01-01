@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -52,6 +53,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.arranque.musica.tele.Tele
 import kotlinx.coroutines.launch
@@ -121,7 +123,7 @@ fun FilaDeslizante(
             dentro && alta && (if (adelante) state.canScrollForward else state.canScrollBackward), Modifier.align(sitio).padding(horizontal = 6.dp), enter = fadeIn(tween(120)), exit = fadeOut(tween(120)),
         ) {
             Box(
-                Modifier.size(42.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(Paleta.Elevada).clickable(role = Role.Button, onClickLabel = if (adelante) "Ver más" else "Volver") {
+                Modifier.size(42.dp).shadow(if (esPrisma) 0.dp else 8.dp, CircleShape).clip(CircleShape).background(Paleta.Elevada).clickable(role = Role.Button, onClickLabel = if (adelante) "Ver más" else "Volver") {
                     ambito.launch { state.animateScrollBy((if (adelante) 1 else -1) * state.layoutInfo.viewportSize.width * 0.8f, tween(ms(380))) }
                 },
                 contentAlignment = Alignment.Center,
@@ -135,3 +137,13 @@ fun FilaDeslizante(
 /** `horizontalScroll` que en el PC se puede arrastrar con el ratón. */
 @Composable
 fun Modifier.deslizableEnFila(estado: ScrollState = rememberScrollState()): Modifier = arrastrarConRaton(estado).horizontalScroll(estado)
+
+/**
+ * Para una fila que se desliza dentro de una pantalla con márgenes: ocupa también los márgenes, así que lo que no cabe se va por el
+ * borde de la pantalla en vez de cortarse antes. La fila deja luego el margen por dentro, con su `contentPadding`.
+ */
+internal fun Modifier.aSangre(margen: Dp = 16.dp): Modifier = layout { m, c ->
+    val e = margen.roundToPx()
+    val p = m.measure(c.copy(minWidth = c.maxWidth + 2 * e, maxWidth = c.maxWidth + 2 * e))
+    layout(p.width - 2 * e, p.height) { p.place(-e, 0) }
+}

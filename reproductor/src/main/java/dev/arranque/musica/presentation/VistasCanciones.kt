@@ -15,7 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import dev.arranque.musica.presentation.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -157,7 +157,7 @@ private fun CancionesAgrupadas(
 fun SelectorVista(vista: VistaCanciones) {
     var menu by remember { mutableStateOf(false) }
     Box {
-        ChipFiltro("Vista: ${vista.etiqueta} ▾", true, Iconos.Cuadricula) { menu = true }
+        ChipMenu("Vista: ${vista.etiqueta}", Iconos.Cuadricula) { menu = true }
         Menu(menu, { menu = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
             VistaCanciones.entries.forEach { v ->
                 OpcionMenu(v.etiqueta, v == vista) { Ajustes.fijarVistaCanciones(v); menu = false }
@@ -191,7 +191,8 @@ fun CabeceraGrupo(g: GrupoVista, abierto: Boolean, alAlternar: () -> Unit, alRep
     ) {
         // El indicador gira de ▸ (plegado) a ▾ (abierto).
         val giro by androidx.compose.animation.core.animateFloatAsState(if (abierto) 90f else 0f, Animacion.VISTAS_CANCIONES.spec(androidx.compose.animation.core.tween(ms(180))), label = "plegado")
-        Text("▸", Modifier.width(18.dp).graphicsLayer { rotationZ = giro }, color = Paleta.Secundario, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (esPrisma) Icon(Iconos.Chevron, null, Modifier.size(24.dp).graphicsLayer { rotationZ = giro }, tint = Paleta.TextoSec)
+        else Text("▸", Modifier.width(18.dp).graphicsLayer { rotationZ = giro }, color = Paleta.Secundario, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         if (g.portadaUri != null) { Portada(g.portadaUri, 52.dp, lado = 120, esquina = 8.dp); Spacer(Modifier.width(12.dp)) }
         Column(Modifier.weight(1f)) {
             Text(g.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Paleta.Secundario)

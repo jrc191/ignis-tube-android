@@ -35,6 +35,7 @@ import dev.arranque.musica.presentation.ReproductorViewModel
 import dev.arranque.musica.presentation.conInferior
 import dev.arranque.musica.presentation.esCristal
 import dev.arranque.musica.presentation.esEscena
+import dev.arranque.musica.presentation.esPrisma
 import dev.arranque.musica.presentation.mezclar
 import dev.arranque.musica.tube.Bienvenida
 
@@ -47,9 +48,10 @@ fun saludo(): String = when (java.time.LocalTime.now().hour) {
 }
 
 /**
- * Inicio del móvil. Lo que hay es igual en los tres estilos ([SeccionInicio]); cambian el orden y cómo se dibuja:
+ * Inicio del móvil. Lo que hay es igual en todos los estilos ([SeccionInicio]); cambian el orden y cómo se dibuja:
  * - Escena: como las apps de música, con los accesos en rejilla arriba y filas de portadas grandes.
  * - Cristal: como Apple Music, con lo destacado en tarjetas altas y los atajos en botones redondos.
+ * - Prisma: una sola pieza grande con la acción principal, los accesos y las filas; las herramientas, al final.
  * - Material: expresivo, con lo que suena en grande, los mixes en carrusel y lo reciente en columnas.
  * En una ventana ancha (el PC o una tableta), lo de arriba se junta en [PortadaAnchaInicio] y las tarjetas llenan el ancho.
  */
@@ -80,8 +82,8 @@ fun PantallaInicio(
         Atajo("Ecualizador", Iconos.Ecualizador, alEcualizador),
         Atajo("Carpetas", Iconos.Carpeta, alCarpetas),
     ).filterNotNull()
-    // Con la barra de abajo enseñando ya la canción, en Escena sería repetirla justo encima.
-    val seguir = (estado.actual ?: resumen.recientes.firstOrNull())?.takeIf { visible(SeccionInicio.SEGUIR) && !(esEscena && estado.actual != null) }
+    // Con la barra de abajo enseñando ya la canción, en Escena y en Prisma sería repetirla justo encima.
+    val seguir = (estado.actual ?: resumen.recientes.firstOrNull())?.takeIf { visible(SeccionInicio.SEGUIR) && !((esEscena || esPrisma) && estado.actual != null) }
     val alSeguir = { if (estado.actual != null) rep.abrirReproductor(true) else rep.reproducir(resumen.recientes, 0) }
     val alReproducir = { if (estado.actual != null) rep.alternar() else rep.reproducir(resumen.recientes, 0) }
     val sonando = estado.actual != null && estado.reproduciendo
@@ -122,6 +124,16 @@ fun PantallaInicio(
                     PortadaAnchaInicio(seguir, sonando, grande, losetas, estado.actual?.let { { ProgresoActual(rep) } }, alSeguir, alReproducir, acciones)
                 }
             }
+            esPrisma -> {
+                // Una acción principal: seguir con lo último o, si ya está en el muelle, el mix de ahora.
+                if (seguir != null) item(key = "destacado") { DestacadoPrisma("Seguir escuchando", seguir.titulo, seguir.artista, seguir.uri, alSeguir, alReproducir) }
+                else if (grande != null) item(key = "destacado") {
+                    DestacadoPrisma("Para ti", grande.titulo, grande.subtitulo, grande.portadaUri, { acciones.abrirMix(grande) }) {
+                        rep.reproducir(grande.canciones, 0, dev.arranque.musica.domain.OrigenCola(dev.arranque.musica.domain.TipoOrigen.MIX, grande.titulo))
+                    }
+                }
+                if (visible(SeccionInicio.ACCESOS) && accesos.isNotEmpty()) item(key = "accesos") { RejillaAccesos(accesos, acciones) }
+            }
             esCristal -> {
                 if (seguir != null || mix != null) item(key = "destacado") {
                     DestacadoCristal(seguir, sonando, mix?.tarjetas.orEmpty(), estado.actual?.let { { ProgresoActual(rep) } }, alSeguir, alReproducir)
@@ -142,7 +154,7 @@ fun PantallaInicio(
             }
         }
         for (s in SeccionInicio.entries) {
-            if (s == SeccionInicio.MIXES && !ancha && !esEscena) continue
+            if (s == SeccionInicio.MIXES && !ancha && !esEscena && !esPrisma) continue
             if (s == SeccionInicio.CIFRAS) {
                 if (visible(s) && resumen.reproducciones > 0) item(key = "cifras") {
                     Column {
@@ -155,8 +167,10 @@ fun PantallaInicio(
                 continue
             }
             var fila = filas[s] ?: continue
-            if (s == SeccionInicio.MIXES && ancha) {
-                fila = fila.copy(tarjetas = fila.tarjetas.filterNot { it.clave in yaArriba })
+            if (s == SeccionInicio.MIXES && (ancha || esPrisma)) {
+                // El que ya va en grande no se repite.
+                val arriba = if (ancha) yaArriba else setOfNotNull(grande?.let { "mix-${it.clave}" })
+                fila = fila.copy(tarjetas = fila.tarjetas.filterNot { it.clave in arriba })
                 if (fila.tarjetas.isEmpty()) continue
             }
             item(key = "fila-${s.name}") {
@@ -166,6 +180,7 @@ fun PantallaInicio(
                 }
             }
         }
+        if (esPrisma && !ancha && conAtajos) item(key = "atajos") { Column { TituloInicio("Herramientas"); HerramientasPrisma(atajos) } }
     }
     }
     }

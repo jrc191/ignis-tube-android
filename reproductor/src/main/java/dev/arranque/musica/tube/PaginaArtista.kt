@@ -35,7 +35,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import dev.arranque.musica.presentation.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -85,6 +85,7 @@ import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.Portada
 import dev.arranque.musica.presentation.ReproductorViewModel
 import dev.arranque.musica.presentation.conInferior
+import dev.arranque.musica.presentation.esPrisma
 import dev.arranque.musica.presentation.mezclar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -361,7 +362,7 @@ private fun Cabecera(
             banner != null -> ImagenLlena(banner, true)
             foto != null -> ImagenLlena(foto, false)
             primeraLocal != null -> Portada(primeraLocal.uri, alto, Modifier.fillMaxWidth(), lado = 800, esquina = 0.dp)
-            else -> Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Paleta.Primario.copy(alpha = 0.5f), Paleta.Lienzo))))
+            else -> Box(Modifier.fillMaxSize().then(if (esPrisma) Modifier.background(Paleta.Elevada) else Modifier.background(Brush.verticalGradient(listOf(Paleta.Primario.copy(alpha = 0.5f), Paleta.Lienzo)))))
         }
         // Arriba, sombra para que se lean la hora y los botones; abajo, la foto se funde con el fondo.
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.25f to Color.Transparent)))

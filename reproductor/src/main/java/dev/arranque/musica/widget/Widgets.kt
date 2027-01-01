@@ -126,7 +126,7 @@ object ActualizadorWidgets {
     /** El elegido en Ajustes; si aún no se ha elegido ninguno, el que pega con la app (vidrio esmerilado con Cristal). */
     fun estilo(contexto: Context): EstiloWidget =
         EstiloWidget.entries.firstOrNull { it.name == preferencias(contexto).getString("estilo", null) }
-            ?: if (contexto.getSharedPreferences("musica_ajustes", Context.MODE_PRIVATE).getString("estilo", null) == "CRISTAL") EstiloWidget.CRISTAL_PORTADA
+            ?: if (contexto.getSharedPreferences("musica_ajustes", Context.MODE_PRIVATE).getString("estilo", null) in setOf("CRISTAL", "PRISMA")) EstiloWidget.CRISTAL_PORTADA
             else EstiloWidget.SOLIDO
 
     /** Preferencias de los widgets (estilo y lo último que sonó). El servicio de medios escucha aquí el estilo. */

@@ -63,7 +63,7 @@ fun PantallaEstadisticas(
     var confirmar by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = conInferior(PaddingValues(16.dp)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            FilaDeslizante(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilaDeslizante(Modifier.aSangre(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(dev.arranque.musica.domain.Periodo.entries.size) { i ->
                     val p = dev.arranque.musica.domain.Periodo.entries[i]
                     ChipFiltro(p.etiqueta, p == periodo) { alPeriodo(p) }
@@ -278,7 +278,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.estadisticasAmpliadas
         item { TituloSeccion("Descubrimientos") }
         item { Text("Artistas que escuchaste por primera vez en este periodo.", color = Paleta.TextoSec, fontSize = 13.sp) }
         item {
-            FilaDeslizante(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilaDeslizante(Modifier.aSangre(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(x.descubrimientos.size) { i ->
                     val (a, _) = x.descubrimientos[i]
                     Column(
@@ -332,10 +332,10 @@ private fun PodioArtistas(top: List<Pair<String, Long>>, alArtista: (String) -> 
                 }
                 Box(
                     Modifier.fillMaxWidth().height(alturas[p] * crece.value).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-                        .background(Brush.verticalGradient(listOf(metales[p].copy(alpha = if (dato != null) 0.9f else 0.25f), metales[p].copy(alpha = 0.25f)))),
+                        .then(if (esPrisma) Modifier.background(Paleta.ContenedorPrimario) else Modifier.background(Brush.verticalGradient(listOf(metales[p].copy(alpha = if (dato != null) 0.9f else 0.25f), metales[p].copy(alpha = 0.25f))))),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    Text("${p + 1}", Modifier.padding(top = 6.dp), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, color = Color(0xFF1B1B1F))
+                    Text("${p + 1}", Modifier.padding(top = 6.dp), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope, color = if (esPrisma) Paleta.Texto else Color(0xFF1B1B1F))
                 }
             }
         }

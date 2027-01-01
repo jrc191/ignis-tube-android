@@ -91,7 +91,7 @@ se apaga en **Ajustes → Sonido → Seguir con la app cerrada**.
 
 ## Compartir
 
-El botón de compartir está en el reproductor de los tres estilos y en el menú de cada canción. La canción se comparte como
+El botón de compartir está en el reproductor de los cuatro estilos y en el menú de cada canción. La canción se comparte como
 **tarjeta para historias**: su portada o un trozo de su videoclip, con el fondo que elijas. En Instagram, la música se añade con su
 sticker, porque el vídeo va sin sonido.
 
