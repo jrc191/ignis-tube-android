@@ -3,8 +3,9 @@ package androidx.compose.material3
 import android.content.Context
 import androidx.compose.ui.graphics.Color
 
-/** El color de acento de Windows en lugar del fondo de pantalla del móvil. */
-private val acento: Color by lazy {
+/** El color de acento del sistema en lugar del fondo de pantalla del móvil. */
+private val acento: Color get() = if (dev.arranque.musica.escritorio.linux.Linux.es) dev.arranque.musica.escritorio.linux.Bus.acento ?: Color(0xFF6750A4) else deWindows
+private val deWindows: Color by lazy {
     try {
         val p = ProcessBuilder("reg", "query", "HKCU\\Software\\Microsoft\\Windows\\DWM", "/v", "AccentColor").redirectErrorStream(true).start()
         // Va como 0xAABBGGRR.

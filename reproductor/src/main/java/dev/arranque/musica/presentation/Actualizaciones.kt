@@ -81,10 +81,10 @@ object Actualizaciones {
         val publicadas = withContext(Dispatchers.IO) { descargar() }
         val tele = deTele(ctx)
         // Canal de pruebas: lo último que compiló la CI para este aparato.
-        if (dePrueba(ctx)) return Versiones.pruebaNueva(codigoInstalado(ctx), publicadas, if (tele) "tele-prueba" else if (dePc(ctx)) "windows-prueba" else "movil-prueba", tele)
+        if (dePrueba(ctx)) return Versiones.pruebaNueva(codigoInstalado(ctx), publicadas, if (tele) "tele-prueba" else if (dePc(ctx)) if (Tele.enLinux) "linux-prueba" else "windows-prueba" else "movil-prueba", tele)
             ?.let { (p, a) -> Nueva(p, a, a.nombre, "Hay una versión de prueba nueva (${Versiones.numeroPrueba(a.nombre)})") }
         return Versiones.novedad(versionInstalada(ctx), publicadas)
-            ?.let { Nueva(it, if (dePc(ctx)) Versiones.instalador(it) else Versiones.apkPara(it, tele, android.os.Build.SUPPORTED_ABIS.toList()), it.etiqueta, "Hay una versión nueva: ${it.etiqueta}") }
+            ?.let { Nueva(it, if (dePc(ctx)) Versiones.instalador(it, Tele.enLinux) else Versiones.apkPara(it, tele, android.os.Build.SUPPORTED_ABIS.toList()), it.etiqueta, "Hay una versión nueva: ${it.etiqueta}") }
     }
 
     suspend fun comprobar(ctx: Context, aMano: Boolean) {
@@ -194,7 +194,7 @@ object Instalador {
     }
 
     /** En la carpeta «compartir» de la caché: la única que el FileProvider deja abrir al instalador. */
-    private fun archivoDe(ctx: Context) = java.io.File(java.io.File(ctx.cacheDir, "compartir").apply { mkdirs() }, if (Tele.enPc) "actualizacion.msi" else "actualizacion.apk")
+    private fun archivoDe(ctx: Context) = java.io.File(java.io.File(ctx.cacheDir, "compartir").apply { mkdirs() }, if (Tele.enLinux) "actualizacion.tar.gz" else if (Tele.enPc) "actualizacion.msi" else "actualizacion.apk")
 
     /**
      * Descarga aparte de quien la pide, para que al cancelar se suelte en el acto: una lectura de una red parada no se puede

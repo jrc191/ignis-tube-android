@@ -27,7 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.arranque.musica.presentation.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,7 +74,7 @@ fun AvisoActualizacion() {
     val p = Actualizaciones.disponible ?: return
     val ctx = LocalContext.current
     val ambito = rememberCoroutineScope()
-    val apk = Actualizaciones.apk ?: if (Tele.enPc) Versiones.instalador(p) else Versiones.apk(p)
+    val apk = Actualizaciones.apk ?: if (Tele.enPc) Versiones.instalador(p, Tele.enLinux) else Versiones.apk(p)
     var aviso by remember { mutableStateOf<String?>(null) }
     var trabajo by remember { mutableStateOf<Job?>(null) }
     val datos = remember(p, apk) {

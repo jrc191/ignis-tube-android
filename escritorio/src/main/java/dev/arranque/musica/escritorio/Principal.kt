@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +45,10 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +61,10 @@ import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
+import dev.arranque.musica.escritorio.linux.Bandeja
+import dev.arranque.musica.escritorio.linux.Bus
+import dev.arranque.musica.escritorio.linux.LineaBandeja
+import dev.arranque.musica.escritorio.linux.Linux
 import dev.arranque.musica.escritorio.motor.MotorEscritorio
 import dev.arranque.musica.intro.ConIntro
 import dev.arranque.musica.intro.Intro
@@ -67,10 +73,11 @@ import dev.arranque.musica.presentation.Actualizaciones
 import dev.arranque.musica.presentation.Ajustes
 import dev.arranque.musica.presentation.AvisoActualizacion
 import dev.arranque.musica.presentation.ColorPortada
-import dev.arranque.musica.presentation.EstiloApp
 import dev.arranque.musica.presentation.MusicaApp
 import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.TemaMusica
+import dev.arranque.musica.presentation.Text
+import dev.arranque.musica.presentation.esCristal
 import dev.arranque.musica.tube.Aperturas
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -80,8 +87,11 @@ import java.net.ServerSocket
 import java.net.Socket
 import kotlin.concurrent.thread
 
+/** Cómo se llama la app para el escritorio de Linux: su `.desktop` y su icono. */
+internal val ENTRADA = if (DE_PRUEBA) "ignis-tube-prueba" else "ignis-tube"
+
 /** Avisos de otro arranque de la app: se enseña la ventana de la que ya está abierta en vez de abrir otra. */
-private object UnaSola {
+internal object UnaSola {
     private val PUERTO = if (DE_PRUEBA) 47_330 else 47_329
     val mostrar = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -108,9 +118,12 @@ fun main(args: Array<String>) {
     if (!UnaSola.soyLaPrimera(acceso)) return
     Aperturas.pedir(acceso)
     PrepararArranque.adelantar()
+    if (Linux.es) Linux.ponerNombre(ENTRADA)
     AccesosWindows.iniciar()
     val app = App()
     PrepararArranque.siHaceFalta(app)
+    if (Linux.es) thread(isDaemon = true, name = "bandeja", block = Bandeja::iniciar)
+    if (Linux.es) thread(isDaemon = true, name = "escritorio") { app.enElEscritorio(); Bus.seguirAspecto() }
     alVolverDeActualizar(args, app)
     Intro.preparar(recreada = false, conDestino = false)
     val marco = Marco(app.contexto)
@@ -125,24 +138,35 @@ fun main(args: Array<String>) {
         val verso by app.verso.collectAsState()
         val rep = app.contenedor.reproductor
         var alPulsarAviso by remember { mutableStateOf<android.content.Intent?>(null) }
-        LaunchedEffect(Unit) { App.alNotificar { t, x, i -> alPulsarAviso = i; bandeja.sendNotification(Notification(t, x)) } }
-        Tray(icono, bandeja, e.actual?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube", onAction = { visible = true; alPulsarAviso?.let(app.contexto::startActivity); alPulsarAviso = null }) {
-            Item("Abrir Ignis Tube") { visible = true }
-            Separator()
-            Item(if (e.reproduciendo) "Pausa" else "Reproducir", enabled = e.actual != null) { rep.alternar() }
-            Item("Siguiente", enabled = e.actual != null) { rep.siguiente() }
-            Item("Anterior", enabled = e.actual != null) { rep.anterior() }
-            Separator()
+        LaunchedEffect(Unit) {
+            App.alNotificar { t, x, i ->
+                if (!Linux.es || !Bus.avisar(t, x, ENTRADA) { visible = true; UnaSola.mostrar.tryEmit(Unit); i?.let(app.contexto::startActivity) }) { alPulsarAviso = i; bandeja.sendNotification(Notification(t, x)) }
+            }
+        }
+        fun abrir() { visible = true; UnaSola.mostrar.tryEmit(Unit) }
+        val menu = buildList {
+            add(LineaBandeja("Abrir Ignis Tube") { abrir() })
+            add(null)
+            add(LineaBandeja(if (e.reproduciendo) "Pausa" else "Reproducir", e.actual != null) { rep.alternar() })
+            add(LineaBandeja("Siguiente", e.actual != null) { rep.siguiente() })
+            add(LineaBandeja("Anterior", e.actual != null) { rep.anterior() })
+            add(null)
             // Los mismos accesos que con el botón derecho en la barra de tareas; «Seguir» ya es el de arriba.
-            for (a in Aperturas.Acceso.entries) if (a != Aperturas.Acceso.SEGUIR) Item(a.etiqueta) { visible = true; Aperturas.acceso.value = a }
-            Separator()
-            Item("Salir") { salir() }
+            for (a in Aperturas.Acceso.entries) if (a != Aperturas.Acceso.SEGUIR) add(LineaBandeja(a.etiqueta) { abrir(); Aperturas.acceso.value = a })
+            add(null)
+            add(LineaBandeja("Salir") { salir() })
+        }
+        val suena = e.actual?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube"
+        // En Linux, el icono lo pinta el escritorio; el de Java sale recortado y con el fondo negro. Solo queda para los que no tienen otra cosa.
+        if (Linux.es) SideEffect { Bandeja.poner(suena, menu, ::abrir) }
+        if ((!Linux.es || Bandeja.hay == false) && isTraySupported) Tray(icono, bandeja, suena, onAction = { abrir(); alPulsarAviso?.let(app.contexto::startActivity); alPulsarAviso = null }) {
+            for (l in menu) if (l == null) Separator() else Item(l.texto, enabled = l.activa, onClick = l.hacer)
         }
         // Escondida no se compone nada: junto al reloj solo queda el motor.
         if (visible) {
             val estado = remember { marco.estado() }
             Window(
-                onCloseRequest = { marco.guardar(estado); if (!Ajustes.pararAlQuitar && isTraySupported) visible = false else salir() }, state = estado,
+                onCloseRequest = { marco.guardar(estado); if (!Ajustes.pararAlQuitar && (Bandeja.hay == true || isTraySupported)) visible = false else salir() }, state = estado,
                 title = verso ?: e.actual?.takeIf { e.reproduciendo }?.let { "${it.titulo} · ${it.artista}" } ?: "Ignis Tube", icon = icono,
                 onPreviewKeyEvent = { teclaSiempre(it, estado) }, onKeyEvent = { atajo(it, app) },
             ) {
@@ -151,7 +175,8 @@ fun main(args: Array<String>) {
                 LaunchedEffect(Unit) { window.minimumSize = Dimension(360, 480); UnaSola.mostrar.collect { estado.isMinimized = false; window.toFront(); window.requestFocus() } }
                 LaunchedEffect(Paleta.datos.oscuro) { if (MotorEscritorio.esWindows) BarraWindows.oscura(window, Paleta.datos.oscuro) }
                 val vista = remember { View(app.contexto).apply { alEncender = PantallaDespierta::pedir } }
-                Interfaz(app, vista)
+                val d = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides if (Linux.es) Density(d.density * Linux.escala, d.fontScale) else d) { Interfaz(app, vista) }
             }
         }
     }
@@ -163,7 +188,7 @@ fun main(args: Array<String>) {
 internal fun Interfaz(app: App, vista: View) = BoxWithConstraints(
     Modifier.fillMaxSize().background(Color.Black).onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { if (it.button == PointerButton.Back) Atras.pulsar() },
 ) {
-    val oscuro = isSystemInDarkTheme()
+    val oscuro = (if (Linux.es) Bus.oscuro else null) ?: isSystemInDarkTheme()
     val ancho = maxWidth; val alto = maxHeight
     val c = remember(ancho, alto, oscuro) {
         Configuration(
@@ -177,8 +202,8 @@ internal fun Interfaz(app: App, vista: View) = BoxWithConstraints(
         LaunchedEffect(uri, Ajustes.colorSegunCancion) { acento = if (!Ajustes.colorSegunCancion) null else uri?.let { ColorPortada.deUri(app.contexto, it) } ?: acento.takeIf { uri != null } }
         LaunchedEffect(Unit) { Actualizaciones.enPantalla = true; try { while (true) { Actualizaciones.alVolver(app.contexto); delay(3_600_000) } } finally { Actualizaciones.enPantalla = false } }
         TemaMusica(acento) {
-            // En Cristal, lo que hay detrás de un diálogo o una hoja se ve a través de ellos.
-            val radio by animateDpAsState(if (android.view.Window.detras > 0 && Ajustes.estilo == EstiloApp.CRISTAL) 22.dp else 0.dp, label = "detras")
+            // En Cristal y en Prisma, lo que hay detrás de un diálogo o una hoja se ve a través de ellos.
+            val radio by animateDpAsState(if (android.view.Window.detras > 0 && esCristal) 22.dp else 0.dp, label = "detras")
             Box(Modifier.fillMaxSize().background(Paleta.Lienzo).blur(radio)) {
                 ConIntro(alTerminar = {}) { MusicaApp(app.bib, app.rep, alSalir = {}) }
             }
@@ -188,7 +213,7 @@ internal fun Interfaz(app: App, vista: View) = BoxWithConstraints(
     }
 }
 
-/** Si acaba de actualizarse, lo dice y sigue sonando lo que sonaba; si Windows no pudo, ofrece el instalador. */
+/** Si acaba de actualizarse, lo dice y sigue sonando lo que sonaba; si no se pudo, ofrece el instalador. */
 private fun alVolverDeActualizar(args: Array<String>, app: App) {
     val bien = args.firstOrNull { it.startsWith(Actualizador.BIEN) }
     val mal = args.firstOrNull { it.startsWith(Actualizador.MAL) }
@@ -197,7 +222,7 @@ private fun alVolverDeActualizar(args: Array<String>, app: App) {
     thread(isDaemon = true, name = "actualizada") {
         if (bien?.endsWith("1") == true) app.contenedor.reproductor.alternar()
         Thread.sleep(2_500)   // con la ventana ya a la vista
-        val texto = if (bien != null) "Ignis Tube se ha actualizado a la versión ${Actualizaciones.versionInstalada(app.contexto)}" else "No se ha podido actualizar sola (${mal!!.substringAfter('=')}). Sigue los pasos del instalador"
+        val texto = if (bien != null) "Ignis Tube se ha actualizado a la versión ${Actualizaciones.versionInstalada(app.contexto)}" else "No se ha podido actualizar sola (${mal!!.substringAfter('=')}). " + if (Linux.es) "Sigue la versión que tenías" else "Sigue los pasos del instalador"
         Toast.makeText(app.contexto, texto, Toast.LENGTH_LONG).show()
     }
 }

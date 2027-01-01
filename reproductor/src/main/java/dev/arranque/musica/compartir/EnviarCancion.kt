@@ -22,12 +22,12 @@ private val WHATSAPP = listOf("com.whatsapp", "com.whatsapp.w4b")
 class EnviarCancion(private val ctx: Context) {
     /**
      * El enlace de la canción: el suyo si es de YouTube Music, el del videoclip si se comparte el vídeo o es lo único que se
-     * sabe, y si no, una búsqueda en YouTube Music.
+     * sabe, y si no, una búsqueda en YouTube Music. El del videoclip se abre por `desdeMs`, donde empieza lo que se comparte.
      */
-    fun enlace(c: Cancion, videoclip: String?, esVideo: Boolean): String {
+    fun enlace(c: Cancion, videoclip: String?, esVideo: Boolean, desdeMs: Long = 0): String {
         val propio = UriEnLinea.videoId(c.uri)
         return when {
-            esVideo && videoclip != null -> "https://youtu.be/$videoclip"
+            esVideo && videoclip != null -> "https://youtu.be/$videoclip" + (if (desdeMs >= 1_000) "?t=${desdeMs / 1000}" else "")
             propio != null -> "https://music.youtube.com/watch?v=$propio"
             videoclip != null -> "https://music.youtube.com/watch?v=$videoclip"
             else -> "https://music.youtube.com/search?q=" + Uri.encode("${c.titulo} ${c.artista}")

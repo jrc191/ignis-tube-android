@@ -17,7 +17,7 @@ class PendingIntent(val intent: Intent) {
 class NotificationChannel(val id: String, val nombre: String, val importancia: Int)
 class Notification(val titulo: String, val texto: String, val abrir: Intent?)
 
-/** Los avisos salen como notificaciones de Windows, desde el icono junto al reloj. */
+/** Los avisos salen como notificaciones del sistema. */
 class NotificationManager {
     fun createNotificationChannel(c: NotificationChannel) {}
     fun notify(id: Int, n: Notification) { alAvisar(n) }

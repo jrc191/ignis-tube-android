@@ -46,6 +46,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,7 +55,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
+import dev.arranque.musica.presentation.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -155,16 +156,21 @@ fun Dialogo(
         )
         return
     }
-    val forma = shape ?: RoundedCornerShape(26.dp)
+    val forma = shape ?: if (esPrisma) Curvas.flotante else RoundedCornerShape(26.dp)
     // El desenfoque va con los botones, que siempre están (el título puede faltar).
     val botones: @Composable () -> Unit = { DesenfocarDetras(); confirmButton() }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismissRequest, confirmButton = botones,
         modifier = modifier.entradaMuelle(origenArriba = false).border(0.5.dp, FiloApp.copy(alpha = 0.16f), forma),
-        dismissButton = dismissButton, title = title, text = text, shape = forma, containerColor = fondoVidrio(), tonalElevation = 0.dp,
+        dismissButton = if (esPrisma && dismissButton != null) ({ SinAcento(dismissButton) }) else dismissButton, title = title, text = text, shape = forma, containerColor = fondoVidrio(), tonalElevation = 0.dp,
         titleContentColor = Paleta.Texto, textContentColor = Paleta.TextoSec,
     )
 }
+
+/** En Prisma, lo que no es la acción principal no lleva el acento, tampoco en los botones de texto. */
+@Composable
+private fun SinAcento(contenido: @Composable () -> Unit) =
+    MaterialTheme(MaterialTheme.colorScheme.copy(primary = Paleta.Texto), content = contenido)
 
 /** Hoja inferior de la app: en Cristal, de vidrio, más redondeada y con un asa fina. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -191,13 +197,16 @@ fun Hoja(
         ModalBottomSheet(onDismissRequest = onDismissRequest, modifier = modifier, sheetState = sheetState, sheetMaxWidth = sheetMaxWidth, containerColor = containerColor, content = content)
         return
     }
-    val forma = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+    val radio = if (esPrisma) 32.dp else 30.dp
+    val forma = RoundedCornerShape(topStart = radio, topEnd = radio)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest, modifier = modifier, sheetState = sheetState, sheetMaxWidth = sheetMaxWidth,
         // La hoja va casi opaca y sin desenfocar la pantalla: si no, no se distingue dónde empieza y dónde acaba.
-        shape = forma, containerColor = Paleta.Elevada.copy(alpha = 0.98f), contentColor = Paleta.Texto, tonalElevation = 0.dp, scrimColor = Color.Black.copy(alpha = 0.45f),
+        // En Prisma es de cristal, y ahí la pantalla sí se desenfoca y se ve a través; el filo de luz marca dónde empieza.
+        shape = forma, containerColor = if (esPrisma) fondoVidrio() else Paleta.Elevada.copy(alpha = 0.98f), contentColor = Paleta.Texto, tonalElevation = 0.dp, scrimColor = Color.Black.copy(alpha = 0.45f),
         dragHandle = {
-            Box(Modifier.padding(top = 8.dp, bottom = 10.dp).width(36.dp).height(5.dp).clip(CircleShape).background(FiloApp.copy(alpha = 0.28f)))
+            if (esPrisma) DesenfocarDetras()
+            Box(Modifier.padding(top = 8.dp, bottom = if (esPrisma) 16.dp else 10.dp).width(36.dp).height(5.dp).clip(CircleShape).background(FiloApp.copy(alpha = 0.28f)))
         },
         content = { Column(Modifier.entradaMuelle(origenArriba = true)) { content() } },
     )
@@ -220,7 +229,7 @@ fun Menu(
     else if (!esCristal) DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest, modifier = modifier, shape = shape, containerColor = containerColor, content = content)
     else DropdownMenu(
         expanded = expanded, onDismissRequest = onDismissRequest, modifier = modifier, shape = shape, containerColor = Paleta.Elevada.copy(alpha = 0.96f),
-        tonalElevation = 0.dp, shadowElevation = 12.dp, border = BorderStroke(0.5.dp, FiloApp.copy(alpha = 0.14f)), content = content,
+        tonalElevation = 0.dp, shadowElevation = if (esPrisma) 0.dp else 12.dp, border = BorderStroke(0.5.dp, FiloApp.copy(alpha = 0.14f)), content = content,
     )
 }
 
@@ -271,7 +280,7 @@ fun BotonContorno(
     Button(
         onClick = onClick, modifier = modifier, enabled = enabled, shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = Paleta.Primario.copy(alpha = 0.14f), contentColor = Paleta.Primario,
+            containerColor = if (esPrisma) Paleta.Tonal else Paleta.Primario.copy(alpha = 0.14f), contentColor = if (esPrisma) Paleta.Texto else Paleta.Primario,
             disabledContainerColor = FiloApp.copy(alpha = 0.06f), disabledContentColor = Paleta.TextoSec.copy(alpha = 0.6f),
         ),
         elevation = null, content = content,
@@ -330,7 +339,7 @@ fun CampoTexto(
     shape: Shape? = null,
     colors: TextFieldColors? = null,
 ) {
-    val forma = shape ?: if (esCristal) RoundedCornerShape(14.dp) else if (esEscena) RoundedCornerShape(6.dp) else OutlinedTextFieldDefaults.shape
+    val forma = shape ?: if (esPrisma && singleLine && label == null) CircleShape else if (esCristal) RoundedCornerShape(if (esPrisma) 16.dp else 14.dp) else if (esEscena) RoundedCornerShape(6.dp) else OutlinedTextFieldDefaults.shape
     val colores = colors ?: if (esCristal) OutlinedTextFieldDefaults.colors(
         focusedContainerColor = FiloApp.copy(alpha = 0.08f), unfocusedContainerColor = FiloApp.copy(alpha = 0.06f),
         focusedBorderColor = Paleta.Primario.copy(alpha = 0.6f), unfocusedBorderColor = Color.Transparent,
@@ -368,7 +377,7 @@ fun CampoBusqueda(
 ) {
     val interaccion = remember { MutableInteractionSource() }
     val alto = 44.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val letra = LocalTextStyle.current.copy(fontSize = 15.sp)
+    val letra = LocalTextStyle.current.copy(fontSize = if (esPrisma) EstiloTexto.de(15.sp).tamano else 15.sp)   // en Prisma, el mismo que la pista
     BasicTextField(
         value = value, onValueChange = onValueChange, modifier = modifier.height(alto), singleLine = true,
         textStyle = letra.copy(color = Paleta.Texto), cursorBrush = SolidColor(Paleta.Primario),
@@ -424,8 +433,9 @@ private fun DeslizadorCristal(
     val rango = valueRange.endInclusive - valueRange.start
     val fraccion = if (rango > 0f) ((value - inicio) / rango).coerceIn(0f, 1f) else 0f
     val escena = esEscena
-    val radio = if (escena) 7.dp else 12.dp
-    val grosor = if (escena) 4.dp else 5.dp
+    val prisma = esPrisma
+    val radio = if (escena) 7.dp else if (prisma) 8.dp else 12.dp
+    val grosor = if (escena || prisma) 4.dp else 5.dp
     val pista = FiloApp.copy(alpha = if (escena) 0.24f else 0.16f)
     val relleno = if (enabled) activo else FiloApp.copy(alpha = 0.25f)
     fun valorEn(x: Float, ancho: Float, r: Float): Float {
@@ -434,7 +444,7 @@ private fun DeslizadorCristal(
         return inicio + f * rango
     }
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(40.dp)
+        modifier.fillMaxWidth().height(if (prisma) Rejilla.toque else 40.dp)
             .pointerInput(enabled, valueRange, steps) {
                 if (!enabled) return@pointerInput
                 detectTapGestures { o -> cambiar(valorEn(o.x, size.width.toFloat(), radio.toPx())); terminar?.invoke() }
@@ -461,8 +471,9 @@ private fun DeslizadorCristal(
             if (fraccion > 0f) drawLine(relleno, Offset(r, y), Offset(x, y), size.height, StrokeCap.Round)
         }
         Box(
-            Modifier.offset(x = (ancho - radio * 2) * fraccion).size(radio * 2).shadow(if (escena) 0.dp else 3.dp, CircleShape)
-                .clip(CircleShape).background(if (enabled) Color.White else Color.White.copy(alpha = 0.7f)),
+            Modifier.offset(x = (ancho - radio * 2) * fraccion).size(radio * 2).shadow(if (escena || prisma) 0.dp else 3.dp, CircleShape)
+                // Sin sombra, en blanco se perdería sobre el tema claro.
+                .clip(CircleShape).background(if (prisma) (if (enabled) activo else Paleta.TextoSec) else if (enabled) Color.White else Color.White.copy(alpha = 0.7f)),
         )
     }
 }

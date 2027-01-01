@@ -16,7 +16,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import dev.arranque.musica.presentation.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -51,15 +51,15 @@ class AjusteBuscable(val pantalla: PantallaAjuste, val titulo: String, val detal
 
 /** Todos los ajustes. Al añadir, quitar o renombrar uno en `PantallasAjustes.kt`, hay que hacerlo también aquí. */
 private val INDICE = listOf(
-    AjusteBuscable(PantallaAjuste.APARIENCIA, "Estilo de la aplicación", "Escena, Material o Cristal"),
+    AjusteBuscable(PantallaAjuste.APARIENCIA, "Estilo de la aplicación", "Escena, Material, Cristal o Prisma"),
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Tema", "Claro, oscuro o el del sistema") { !esEscena },
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Oscuro AMOLED", "Fondo negro puro (en tema oscuro)") { !esEscena && !esCristal },
-    AjusteBuscable(PantallaAjuste.APARIENCIA, "Color según la canción", "El color de acento sigue la portada de lo que suena") { !esEscena },
+    AjusteBuscable(PantallaAjuste.APARIENCIA, "Color según la canción", "El color de acento sigue la portada de lo que suena") { !esEscena && !esPrisma },
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Color dinámico", "Usar los colores de tu fondo de pantalla") { !esEscena && !esCristal && Build.VERSION.SDK_INT >= 31 },
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Color de acento", "El color de los botones y de lo activo"),
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Transparencia del vidrio", "Cuánto se ve lo que pasa por detrás de la barra de pestañas") { esCristal },
-    AjusteBuscable(PantallaAjuste.APARIENCIA, "Borde superior desenfocado", "Las listas se difuminan poco a poco al pasar bajo la barra de arriba") { esCristal },
-    AjusteBuscable(PantallaAjuste.APARIENCIA, "Borde inferior desenfocado", "Las listas se difuminan poco a poco al pasar bajo la barra de pestañas") { esCristal },
+    AjusteBuscable(PantallaAjuste.APARIENCIA, "Borde superior desenfocado", "Las listas se difuminan poco a poco al pasar bajo la barra de arriba") { esCristal && !esPrisma },
+    AjusteBuscable(PantallaAjuste.APARIENCIA, "Borde inferior desenfocado", "Las listas se difuminan poco a poco al pasar bajo la barra de pestañas") { esCristal && !esPrisma },
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Controles transparentes", "Los botones del reproductor y los versos van sin panel, sin fondo y sin oscurecer la imagen, para que se vea mejor el vídeo. Transparencia, videoclip, letra"),
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Usar la fuente del sistema", "En vez de Manrope e Inter"),
     AjusteBuscable(PantallaAjuste.APARIENCIA, "Fondo desenfocado en el reproductor", "Difumina la portada detrás de los controles"),
@@ -110,7 +110,7 @@ private val INDICE = listOf(
     AjusteBuscable(PantallaAjuste.SONIDO, "Varias pulsaciones", "Qué hace el botón de los auriculares al pulsarlo una, dos o tres veces"),
     AjusteBuscable(PantallaAjuste.SONIDO, "Alta resolución", "Los archivos de 24 bits suenan sin bajarlos a 16. Hi-res, sin pérdida, FLAC, ALAC"),
     AjusteBuscable(PantallaAjuste.SONIDO, "USB bit-perfect (experimental)", "Manda el audio sin tocar a un DAC USB") { Build.VERSION.SDK_INT >= 34 },
-    AjusteBuscable(PantallaAjuste.SONIDO, "Salida exclusiva (bit-perfect)", "Directo a la tarjeta de sonido, sin el mezclador de Windows. WASAPI, DAC, USB") { Tele.enPc },
+    AjusteBuscable(PantallaAjuste.SONIDO, "Salida exclusiva (bit-perfect)", "Directo a la tarjeta de sonido, sin el mezclador ${Tele.delSistema}. WASAPI, DAC, USB") { Tele.enPc },
     AjusteBuscable(PantallaAjuste.FLOTANTE, "Mostrar el mini controlador", "Anterior, pausa y siguiente sobre Waze, Google Maps…"),
     AjusteBuscable(PantallaAjuste.FLOTANTE, "Mostrar sobre otras apps", "Permiso de Android"),
     AjusteBuscable(PantallaAjuste.FLOTANTE, "Acceso al uso", "Permiso de Android"),

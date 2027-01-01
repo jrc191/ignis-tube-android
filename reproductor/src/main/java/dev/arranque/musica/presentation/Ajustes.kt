@@ -17,12 +17,14 @@ enum class PulsacionAuriculares(val etiqueta: String) {
 
 /**
  * Estilo de toda la interfaz. MATERIAL es el de siempre; CRISTAL, el alternativo: fondo negro (o gris claro), títulos
- * grandes, barra de pestañas flotante de vidrio y ajustes en tarjetas agrupadas.
+ * grandes, barra de pestañas flotante de vidrio y ajustes en tarjetas agrupadas. PRISMA parte de Cristal: neutros, un solo
+ * acento y cristal líquido solo en lo que flota (ver `Prisma.kt`).
  */
 enum class EstiloApp(val etiqueta: String, val descripcion: String) {
     MATERIAL("Material", "El aspecto de siempre de Ignis, con Material 3"),
     CRISTAL("Cristal", "Títulos grandes, barra de pestañas flotante de vidrio y ajustes en tarjetas"),
     ESCENA("Escena", "Negro, verde y portadas a lo grande, como las apps de música de la tele"),
+    PRISMA("Prisma", "Neutro, con un solo color y cristal líquido en lo que flota: manda la música"),
 }
 
 /**

@@ -16,6 +16,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
@@ -168,6 +169,13 @@ fun ImagenQueAparece(bmp: android.graphics.Bitmap, inmediata: Boolean, descripci
  */
 @androidx.compose.runtime.Composable
 fun IconoPlayPausa(reproduciendo: Boolean, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    // En Prisma son de línea, como los demás: se funde uno con otro.
+    if (esPrisma) {
+        androidx.compose.animation.Crossfade(reproduciendo, modifier, Animacion.CONTROLES.specFinita(tween(ms(160))), label = "play-pausa-prisma") { suena ->
+            androidx.compose.material3.Icon(if (suena) Iconos.Pausa else Iconos.Reproducir, null, Modifier.fillMaxSize(), tint = color)
+        }
+        return
+    }
     val p by androidx.compose.animation.core.animateFloatAsState(
         if (reproduciendo) 1f else 0f, Animacion.CONTROLES.spec(tween(ms(220), easing = FastOutSlowInEasing)), label = "play-pausa",
     )

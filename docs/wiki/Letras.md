@@ -18,7 +18,7 @@ Los versos se activan en **Ajustes → Letra** y solo salen si la letra está si
 letra entera. Tocar los versos también la abre.
 
 La letra entera puede ir **sobre el vídeo** o en **una hoja aparte**: se cambia con el botón de su esquina o en Ajustes → Letra.
-Escena empieza con la hoja; Material y Cristal, con ella sobre el vídeo.
+Escena empieza con la hoja; Material, Cristal y Prisma, con ella sobre el vídeo.
 
 Con **Letra sin fondo** (Ajustes → Letra, o el botón de debajo en la propia letra) los versos y la letra entera van directamente sobre
 la imagen, sin caja y sin oscurecerla, con una sombra para que se lean. En el PC viene puesta.

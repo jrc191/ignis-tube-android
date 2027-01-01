@@ -127,7 +127,7 @@ fun VersoEnVivo(rep: ReproductorViewModel, modifier: Modifier = Modifier, compac
         esEscena -> Modifier
         // A la altura del título.
         versosSueltos -> Modifier.padding(horizontal = 16.dp)
-        esCristal -> Modifier.vidrio(RoundedCornerShape(28.dp)).padding(horizontal = 18.dp, vertical = 14.dp)
+        esCristal -> Modifier.vidrio(RoundedCornerShape(if (esPrisma) 24.dp else 28.dp)).padding(horizontal = if (esPrisma) 16.dp else 18.dp, vertical = if (esPrisma) 16.dp else 14.dp)
         else -> Modifier.clip(RoundedCornerShape(20.dp)).background(Paleta.Superficie.copy(alpha = 0.92f)).padding(horizontal = 18.dp, vertical = 14.dp)
     }
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(if (versosSueltos) 8.dp else 28.dp)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, if (versosSueltos) null else androidx.compose.foundation.LocalIndication.current, onClickLabel = "Abrir la letra", onClick = alAbrir).then(caja)) {

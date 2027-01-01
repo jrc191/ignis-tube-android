@@ -24,7 +24,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
+import dev.arranque.musica.presentation.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusGroup
@@ -61,42 +60,47 @@ import dev.arranque.musica.presentation.FilaDeslizante
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.presentation.CampoBusqueda
 import dev.arranque.musica.presentation.EstadoVacio
+import dev.arranque.musica.presentation.IconoDeEstilo
 import dev.arranque.musica.presentation.Iconos
 import dev.arranque.musica.presentation.Paleta
 import dev.arranque.musica.presentation.conInferior
 import dev.arranque.musica.presentation.esCristal
 import dev.arranque.musica.presentation.esEscena
+import dev.arranque.musica.presentation.esPrisma
+import dev.arranque.musica.presentation.fundirBordes
+import dev.arranque.musica.presentation.vidrio
+import dev.chrisbanes.haze.hazeSource
 
 /** Iconos propios de Ignis Tube (los de Ignis están en Tema.kt; aquí para no tocar ese fichero al traer cambios). */
 object IconosTube {
-    private fun icono(nombre: String, ruta: String): ImageVector = ImageVector.Builder(nombre, 24.dp, 24.dp, 24f, 24f).apply {
+    private fun icono(nombre: String, ruta: String): IconoDeEstilo = IconoDeEstilo(ImageVector.Builder(nombre, 24.dp, 24.dp, 24f, 24f).apply {
         addPath(PathParser().parsePathString(ruta).toNodes(), fill = SolidColor(Color.Black))
-    }.build()
+    }.build())
 
-    val Estrella = icono(
+    val Estrella by icono(
         "star-border",
         "M22 9.24l-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z",
     )
-    val EstrellaLlena = icono("star", "M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z")
-    val Campana = icono(
+    val EstrellaLlena by icono("star", "M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z")
+    val Campana by icono(
         "notifications-active",
         "M7.58 4.08L6.15 2.65C3.75 4.48 2.17 7.3 2.03 10.5h2c.15-2.65 1.51-4.97 3.55-6.42zm12.39 6.42h2c-.15-3.2-1.73-6.02-4.12-7.85l-1.42 1.43c2.02 1.45 3.39 3.77 3.54 6.42zM18 11c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2v-5zm-6 11c.14 0 .27-.01.4-.04.65-.14 1.18-.58 1.44-1.18.1-.24.15-.5.15-.78h-4c.01 1.1.9 2 2.01 2z",
     )
-    val MasOpciones = icono(
+    val MasOpciones by icono(
         "more-horiz",
         "M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
     )
-    val Tele = icono("tv", "M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z")
-    val Pc = icono("computer", "M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z")
-    val Movil = icono("smartphone", "M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z")
-    val Flecha = icono("arrow-forward", "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z")
-    val Radio = icono(
+    val Tele by icono("tv", "M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z")
+    val Pc by icono("computer", "M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z")
+    val Movil by icono("smartphone", "M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z")
+    val Flecha by icono("arrow-forward", "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z")
+    val Radio by icono(
         "radio",
         "M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.11 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z",
     )
 
     /** Brújula de Material («explore»). */
-    val Explorar: ImageVector = ImageVector.Builder("explorar", 24.dp, 24.dp, 24f, 24f).apply {
+    val Explorar by IconoDeEstilo(ImageVector.Builder("explorar", 24.dp, 24.dp, 24f, 24f).apply {
         addPath(
             PathParser().parsePathString(
                 "M12 10.9c-.61 0-1.1.49-1.1 1.1s.49 1.1 1.1 1.1c.61 0 1.1-.49 1.1-1.1s-.49-1.1-1.1-1.1zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 " +
@@ -104,7 +108,7 @@ object IconosTube {
             ).toNodes(),
             fill = SolidColor(Color.Black),
         )
-    }.build()
+    }.build())
 }
 
 /** Últimas búsquedas de Explorar, guardadas en el móvil (como mucho diez). */
@@ -230,7 +234,10 @@ fun PantallaExplorar(
     Row(Modifier.fillMaxWidth().weight(1f)) {
     if (tele && !esCristal) buscador(Modifier.width(if (esEscena) 400.dp else 460.dp).fillMaxHeight())
     Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = if (tele && esCristal) 12.dp else 0.dp)) {
-        LazyColumn(Modifier.fillMaxSize().then(if (tele) Modifier.focusRequester(focoResultados).focusGroup() else Modifier), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (tele) 28.dp else altoCampo - 8.dp, bottom = 16.dp))) {
+        // El buscador flota y la lista pasa por detrás, desvaneciéndose hasta el título. En Cristal y Prisma es de cristal.
+        val deCristal = esCristal && !tele
+        val fuente = dev.chrisbanes.haze.rememberHazeState()
+        LazyColumn(Modifier.fillMaxSize().then(if (deCristal) Modifier.hazeSource(fuente).background(Paleta.Lienzo) else Modifier).then(if (tele) Modifier else Modifier.fundirBordes(altoCampo, 0.dp)).then(if (tele) Modifier.focusRequester(focoResultados).focusGroup() else Modifier), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (tele) 28.dp else altoCampo, bottom = 16.dp))) {
             // En la tele, las sugerencias en una línea y sin el lápiz: un solo botón por cada una.
             if (tele && sugerencias.isNotEmpty()) item(key = "sugerencias-tele") {
                 FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -299,26 +306,24 @@ fun PantallaExplorar(
         }
         if (!tele) Box(
             Modifier.fillMaxWidth()
-                // Liso hasta 10 dp por debajo del campo: la lista se desvanece antes de tocarlo, no detrás de él.
-                .background(Brush.verticalGradient(0f to Paleta.Lienzo, 1f - 16.dp / altoCampo to Paleta.Lienzo, 1f to Color.Transparent))
                 .onSizeChanged { altoCampo = with(densidad) { it.height.toDp() } }
-                .padding(bottom = 22.dp),
+                .padding(bottom = 14.dp),
         ) {
-            CampoBusqueda(
+            androidx.compose.runtime.CompositionLocalProvider(dev.arranque.musica.presentation.LocalVidrio provides if (deCristal) fuente else dev.arranque.musica.presentation.LocalVidrio.current) { CampoBusqueda(
                 consulta, { sugerir = true; alCambiar(it) },
                 placeholder = "Buscar en YouTube Music",
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).focusRequester(focoCampo).onFocusChanged { enfocado = it.hasFocus },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (esPrisma) 8.dp else 4.dp).then(if (deCristal) Modifier.vidrio(androidx.compose.foundation.shape.CircleShape) else Modifier).focusRequester(focoCampo).onFocusChanged { enfocado = it.hasFocus },
                 trailingIcon = { if (consulta.isNotEmpty()) IconButton(onClick = { alCambiar("") }) { Icon(Iconos.Cerrar, "Borrar texto") } },
                 keyboardActions = KeyboardActions(onSearch = {
                     sugerir = false; recientes.anotar(consulta); soltarTeclado()
                 }),
                 shape = if (esCristal) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Paleta.Superficie, unfocusedContainerColor = Paleta.Superficie,
+                    focusedContainerColor = if (deCristal) Color.Transparent else Paleta.Superficie, unfocusedContainerColor = if (deCristal) Color.Transparent else Paleta.Superficie,
                     unfocusedBorderColor = if (esCristal || esEscena) Color.Transparent else Paleta.Borde,
                     focusedBorderColor = if (esCristal) Color.Transparent else Paleta.Primario,
                 ),
-            )
+            ) }
         }
     }
     }

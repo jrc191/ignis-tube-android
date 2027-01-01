@@ -49,6 +49,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import dev.arranque.musica.domain.CalidadVideo
+import dev.arranque.musica.domain.Trozo
 import dev.arranque.musica.domain.TrozoVideo
 import dev.arranque.musica.escena.DatosVideo
 import kotlinx.coroutines.CoroutineStart
@@ -67,20 +68,18 @@ import kotlin.coroutines.resumeWithException
  */
 @OptIn(UnstableApi::class)
 object VideoTarjeta {
-    private const val MINIMO_MS = 3_000L
-
     /**
-     * Monta el trozo que empieza en `inicioMs`; si aún no ha llegado, lo espera. `marco`: la tarjeta con el hueco del vídeo
+     * Monta el `trozo`; si aún no ha llegado, lo espera. `marco`: la tarjeta con el hueco del vídeo
      * transparente ([TarjetaCancion.marcoVideo]). `letra`: la capa con los versos de ese trozo (principio y fin en el vídeo), o
      * null si no lleva. Llamar en el hilo principal.
      */
-    suspend fun crear(ctx: Context, descarga: DescargaTarjeta, inicioMs: Long, marco: Bitmap, letra: (Long, Long) -> BitmapOverlay?, alAvanzar: (Float) -> Unit): File {
+    suspend fun crear(ctx: Context, descarga: DescargaTarjeta, trozo: Trozo, marco: Bitmap, letra: (Long, Long) -> BitmapOverlay?, alAvanzar: (Float) -> Unit): File {
         val dir = File(ctx.cacheDir, "compartir").apply { mkdirs() }
         dir.listFiles { f -> f.name.startsWith("cancion-") }?.forEach { it.delete() }
         val salida = File(dir, "cancion-${System.currentTimeMillis()}.mp4")
         var bien = false
         try {
-            val meta = inicioMs + TrozoVideo.DURACION_MS + 1_000
+            val meta = trozo.finMs + 1_000
             descarga.pedirHasta(meta)
             while (!descarga.tiene(meta)) {
                 alAvanzar((descarga.video.hastaMs.toFloat() / meta).coerceIn(0f, 1f) * 0.5f)
@@ -88,16 +87,17 @@ object VideoTarjeta {
             }
             if (descarga.video.hastaMs <= 0) throw descarga.error ?: IOException("YouTube no ha dado el vídeo")
             // Si YouTube lo corta antes, lo último que haya llegado.
-            val fin = minOf(descarga.video.hastaMs, inicioMs + TrozoVideo.DURACION_MS)
-            val inicio = if (fin - inicioMs >= MINIMO_MS) inicioMs else (fin - TrozoVideo.DURACION_MS).coerceAtLeast(0)
-            if (fin - inicio < MINIMO_MS) throw IOException("YouTube no ha dado el vídeo")
+            val fin = minOf(descarga.video.hastaMs, trozo.finMs)
+            val minimo = minOf(trozo.duraMs, TrozoVideo.MINIMA_MS)
+            val inicio = if (fin - trozo.inicioMs >= minimo) trozo.inicioMs else (fin - trozo.duraMs).coerceAtLeast(0)
+            if (fin - inicio < minimo) throw IOException("YouTube no ha dado el vídeo")
             val avance = { p: Float -> alAvanzar(0.5f + p * 0.5f) }
             try {
                 montar(ctx, descarga.bruto, inicio, fin, marco, letra(inicio, fin), salida, avance)
             } catch (e: IOException) {
                 // Hay vídeos en los que no se puede saltar a la mitad: entonces, desde el principio.
                 if (inicio == 0L) throw e
-                val hasta = minOf(fin, TrozoVideo.DURACION_MS)
+                val hasta = minOf(fin, trozo.duraMs)
                 montar(ctx, descarga.bruto, 0, hasta, marco, letra(0, hasta), salida, avance)
             }
             bien = true
@@ -122,9 +122,9 @@ object VideoTarjeta {
             MatrixTransformation { alHueco },
             OverlayEffect(listOfNotNull(BitmapOverlay.createStaticBitmapOverlay(marco), letra)),
         )
-        val trozo = MediaItem.Builder().setUri(Uri.fromFile(bruto))
+        val parte = MediaItem.Builder().setUri(Uri.fromFile(bruto))
             .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(inicio).setEndPositionMs(fin).build()).build()
-        val editado = EditedMediaItem.Builder(trozo).setRemoveAudio(true).setEffects(Effects(emptyList(), efectos)).build()
+        val editado = EditedMediaItem.Builder(parte).setRemoveAudio(true).setEffects(Effects(emptyList(), efectos)).build()
         lateinit var transformer: Transformer
         val progreso = launch(start = CoroutineStart.LAZY) {
             val p = ProgressHolder()
@@ -158,7 +158,7 @@ object VideoTarjeta {
  */
 @OptIn(UnstableApi::class)
 @Composable
-internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Modifier, alIr: (Long) -> Unit, alDurar: (Long) -> Unit) {
+internal fun VistaTrozo(descarga: DescargaTarjeta, trozo: Trozo, modifier: Modifier, alIr: (Long) -> Unit, alDurar: (Long) -> Unit) {
     val ctx = LocalContext.current
     val jugador = remember(descarga) {
         ExoPlayer.Builder(ctx).build().apply {
@@ -168,7 +168,7 @@ internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Mod
         }
     }
     DisposableEffect(jugador) { onDispose { jugador.release() } }
-    val inicio by rememberUpdatedState(inicioMs)
+    val elegido by rememberUpdatedState(trozo)
     val durar by rememberUpdatedState(alDurar)
     var listo by remember(descarga) { mutableStateOf(false) }
     LaunchedEffect(jugador) {
@@ -176,11 +176,11 @@ internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Mod
             // Si YouTube lo ha cortado, solo se puede elegir entre lo que llegó.
             val total = if (descarga.acabada && !descarga.video.entero) descarga.video.hastaMs else jugador.duration.coerceAtLeast(0)
             if (total > 0) durar(total)
-            val i = TrozoVideo.inicio(inicio, total)
-            descarga.pedirHasta(i + TrozoVideo.DURACION_MS + 1_000)
+            val (i, fin) = TrozoVideo.dentro(elegido, total)
+            descarga.pedirHasta(fin + 1_000)
             // Con un segundo por delante ya se puede empezar a ver.
             if (descarga.video.hastaMs > i + 1_000) {
-                if (jugador.currentPosition !in i - 250..i + TrozoVideo.DURACION_MS) jugador.seekTo(i)
+                if (jugador.currentPosition !in i - 250..fin) jugador.seekTo(i)
                 listo = jugador.playbackState == Player.STATE_READY || listo && jugador.playbackState != Player.STATE_IDLE
             } else listo = false
             delay(120)
@@ -193,7 +193,7 @@ internal fun VistaTrozo(descarga: DescargaTarjeta, inicioMs: Long, modifier: Mod
         while (true) androidx.compose.runtime.withFrameMillis { ahora ->
             val p = jugador.currentPosition
             if (p != dicha) { dicha = p; cuando = ahora }
-            ir(p + (if (jugador.isPlaying) (ahora - cuando).coerceAtMost(400) else 0) - inicio)
+            ir(p + (if (jugador.isPlaying) (ahora - cuando).coerceAtMost(400) else 0) - elegido.inicioMs)
         }
     }
     val alfa by animateFloatAsState(if (listo) 1f else 0f, label = "trozo")

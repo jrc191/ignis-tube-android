@@ -365,7 +365,7 @@ private fun EditorTransicion(de: Cancion, a: Cancion, guardada: Transicion?, rep
                     Spacer(Modifier.width(14.dp))
                     Text(c.etiqueta, Modifier.weight(1f), fontSize = 16.sp)
                     Text(carril.preset?.etiqueta ?: "Personalizado", fontSize = 14.sp, color = Paleta.TextoSec, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("  ▾", fontSize = 14.sp, color = Paleta.TextoSec)
+                    Spacer(Modifier.width(8.dp)); FlechaMenu()
                 }
             }
         }
@@ -493,7 +493,7 @@ private fun SelectorDuracion(duracionMs: Long, bpm: Float?, activo: Boolean, alE
         else listOf(2, 4, 6, 8, 12, 16, 24, 32).map { s -> "$s s" to s * 1000L }
     val actual = opciones.firstOrNull { abs(it.second - duracionMs) < 50 }?.first ?: "${(duracionMs / 100) / 10.0} s".replace(".0 s", " s")
     Box {
-        BotonContorno(onClick = { abierto = true }, enabled = activo) { Text(if (activo) "$actual  ▾" else "Sin mezcla") }
+        BotonContorno(onClick = { abierto = true }, enabled = activo) { Text(if (activo) actual else "Sin mezcla"); if (activo) { Spacer(Modifier.width(8.dp)); FlechaMenu() } }
         Menu(expanded = abierto, onDismissRequest = { abierto = false }, shape = Flotantes.FormaMenu, containerColor = Flotantes.Fondo) {
             opciones.forEach { (texto, ms) ->
                 OpcionMenu(texto + if (compas != null) "  (${"%.1f".format(ms / 1000.0)} s)" else "", texto == actual) { abierto = false; alElegir(ms) }

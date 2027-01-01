@@ -18,6 +18,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.arranque.musica.R
+import dev.arranque.musica.player.ControlDelOtro
 import dev.arranque.musica.red.ContratoRed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +61,8 @@ object EstadoCompartir {
 class ServicioCompartir : Service() {
     private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var servidor: ServidorMusica? = null
+    /** Los controles del sistema cuando se escucha en el PC o en la tele. */
+    private var delOtro: ControlDelOtro? = null
     private var nsd: NsdManager? = null
     private var registro: NsdManager.RegistrationListener? = null
     private var wifi: WifiManager.WifiLock? = null
@@ -70,6 +73,7 @@ class ServicioCompartir : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == PARAR) { stopSelf(); return START_NOT_STICKY }
+        if (delOtro?.atender(intent?.action) == true) return START_NOT_STICKY
         crearCanal()
         ServiceCompat.startForeground(
             this, NOTIFICACION, notificacion("Preparando…"),
@@ -92,6 +96,9 @@ class ServicioCompartir : Service() {
         }
         servidor = srv
         srv.sesion.iniciar()
+        delOtro = ControlDelOtro(this, dev.arranque.musica.presentation.ContenedorMusica.obtener(this).reproductor, ambito) { accion ->
+            PendingIntent.getService(this, 2, Intent(this, ServicioCompartir::class.java).setAction(accion), PendingIntent.FLAG_IMMUTABLE)
+        }.also { it.iniciar() }
         anunciar(srv.listeningPort, nombre)
         mantenerDespierto()
         publicar()
@@ -175,6 +182,7 @@ class ServicioCompartir : Service() {
         .build()
 
     override fun onDestroy() {
+        delOtro?.quitar()
         try { registro?.let { nsd?.unregisterService(it) } } catch (_: Exception) {}
         servidor?.sesion?.let { it.parar(); dev.arranque.musica.tube.Aparatos.desconectar() }
         servidor?.stop()

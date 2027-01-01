@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,6 +76,7 @@ import dev.arranque.musica.escena.CabeceraCentrada
 import dev.arranque.musica.escena.MarcoReproductor
 import dev.arranque.musica.escena.PrimeraPantalla
 import dev.arranque.musica.escena.RotuloOrigen
+import dev.arranque.musica.escena.conTemporizador
 import dev.arranque.musica.domain.EstadoReproductor
 import dev.arranque.musica.domain.Repetir
 import dev.arranque.musica.domain.formatearDuracionLarga
@@ -414,7 +416,7 @@ private fun FondoDesenfocado(uri: String?, respaldo: Brush) {
                 PortadaLlena(uri, Modifier.fillMaxSize().then(capa), lado = 160, fundidoMs = 350)
             }
             Box(Modifier.fillMaxSize().background(Paleta.Lienzo.copy(alpha = if (nativo) 0.58f else 0.84f)))
-        } else Box(Modifier.fillMaxSize().background(respaldo))
+        } else Box(Modifier.fillMaxSize().then(if (esPrisma) Modifier.background(Paleta.Lienzo) else Modifier.background(respaldo)))
     }
 }
 
@@ -585,20 +587,28 @@ private fun Principal(
     // fundido hacia el fondo como ella. Con los controles transparentes, llena la pantalla en los dos y no hay panel.
     val libres = Ajustes.controlesTransparentes
     val llena = esCristal || libres
-    val aSangre = llena && conVideo
+    // Prisma: la portada también va a sangre, así que el panel de cristal está siempre.
+    val prisma = esPrisma && !libres
+    val aSangre = llena && (conVideo || prisma)
+    var altoPanel by remember { mutableIntStateOf(0) }
     // En blanco sobre el vídeo; sobre el fondo de la app o la letra (del color del tema), con el del texto.
     val sobreVideo = aSangre && (!letraVisible || suelta)
     val colorLibre = if (!libres) null else if (sobreVideo) Color.White else Paleta.Texto
-    val margenPanel by androidx.compose.animation.core.animateDpAsState(if (aSangre) 10.dp else 0.dp, tween(ms(300)), label = "margen-panel")
+    val margenPanel by androidx.compose.animation.core.animateDpAsState(if (aSangre) (if (prisma) Rejilla.xs else 10.dp) else 0.dp, tween(ms(300)), label = "margen-panel")
     // Un toque en la imagen esconde o devuelve la cabecera, como en Escena.
     val tocarImagen by rememberUpdatedState { alBarra(!barraVisible) }
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { tocarImagen() } }) {
     if (llena) video(Modifier.fillMaxSize().then(fuenteVidrio))
+    if (prisma && !letraVisible) PortadaPrisma(
+        c.uri, with(LocalDensity.current) { altoPanel.toDp() }, Modifier.fillMaxSize().graphicsLayer { alpha = portada }.then(fuenteVidrio),
+        if (compartirPortada && Animacion.MINI_A_COMPLETO.activa) Modifier.compartido("portada-reproductor") else Modifier,
+    )
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (!llena) video(Modifier.fillMaxSize().fundirAbajo())
             AnimatedContent(letraVisible, fuenteVidrio, transitionSpec = { fadeIn(tween(ms(180))) togetherWith fadeOut(tween(ms(120))) }, label = "portada-letra") { conLetra ->
-            if (!conLetra) {
+            if (!conLetra && prisma) Box(Modifier.fillMaxSize())
+            else if (!conLetra) {
                 // Portada a sangre, difuminada hacia el fondo por abajo.
                 PortadaLlena(
                     c.uri,
@@ -612,7 +622,10 @@ private fun Principal(
             if (!letraVisible) Box(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)) { conVidrio { VersoMovible(rep, alAbrir = { alLetra(PasoLetra.ABRIR) }) } }
             // Cabecera con velo oscuro detrás: se lee bien sobre cualquier portada o letra, también las claras.
             androidx.compose.animation.AnimatedVisibility(barraVisible, enter = fadeIn(tween(ms(180))) + slideInVertically(tween(ms(220))) { -it }, exit = fadeOut(tween(ms(160))) + slideOutVertically(tween(ms(200))) { -it }) {
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
+            if (prisma) conVidrio {
+                CabeceraPrisma(e, rep, Modifier.statusBarsPadding().padding(Rejilla.xs), alCerrar, alTemporizador, alMenu)
+            }
+            else androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
             CabeceraCentrada(
                 Modifier.fillMaxWidth()
                     .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.7f), 0.65f to Color.Black.copy(alpha = 0.5f), 1f to Color.Transparent))
@@ -629,15 +642,81 @@ private fun Principal(
             }
             }
         }
-        Box(Modifier.padding(horizontal = margenPanel).padding(bottom = margenPanel)) {
+        Box(Modifier.onSizeChanged { altoPanel = it.height }.padding(horizontal = margenPanel).padding(bottom = margenPanel)) {
             androidx.compose.animation.AnimatedVisibility(aSangre && !libres, Modifier.matchParentSize(), enter = fadeIn(tween(ms(300))), exit = fadeOut(tween(ms(200)))) {
-                conVidrio { Box(Modifier.fillMaxSize().vidrio(RoundedCornerShape(36.dp))) }
+                conVidrio { Box(Modifier.fillMaxSize().vidrio(if (prisma) Curvas.flotante else RoundedCornerShape(36.dp))) }
             }
             androidx.compose.runtime.CompositionLocalProvider(LocalControlesTransparentes provides colorLibre, LocalContentColor provides (colorLibre ?: LocalContentColor.current)) {
-                Box((if (libres && sobreVideo) Modifier.sombraDelContenido() else Modifier).padding(top = margenPanel * 1.6f)) { ControlesPrincipal(c, e, rep, letraVisible, alArtista, alCompartir, alLetra, alSalida) }
+                Box((if (libres && sobreVideo) Modifier.sombraDelContenido() else Modifier).padding(top = margenPanel * (if (prisma) 2f else 1.6f))) {
+                    if (esPrisma) ControlesPrisma(c, e, rep, letraVisible, alArtista, alCompartir, alLetra, alSalida, alCola)
+                    else ControlesPrincipal(c, e, rep, letraVisible, alArtista, alCompartir, alLetra, alSalida)
+                }
             }
         }
     }
+    }
+}
+
+/**
+ * La portada de Prisma, a sangre desde arriba hasta detrás del panel, que la dobla en su borde. De ahí abajo sigue su reflejo: así
+ * detrás del cristal no hay ningún corte, y la portada se ve más entera que estirada a toda la pantalla.
+ */
+@Composable
+private fun PortadaPrisma(uri: String?, panel: androidx.compose.ui.unit.Dp, modifier: Modifier, imagen: Modifier) = BoxWithConstraints(modifier.clipToBounds()) {
+    val resto = (panel - Rejilla.xl).coerceIn(0.dp, maxHeight / 2)
+    val alto = maxHeight - resto
+    PortadaLlena(uri, Modifier.fillMaxWidth().height(alto).then(imagen), encajar = false)
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(resto).clipToBounds(), contentAlignment = Alignment.TopCenter) {
+        PortadaLlena(uri, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height(alto).graphicsLayer { scaleY = -1f }, encajar = false)
+    }
+}
+
+/** La cabecera de Prisma: de cristal y con lo justo. El temporizador solo sale cuando está puesto (se pone en «Más opciones»). */
+@Composable
+private fun CabeceraPrisma(e: EstadoReproductor, rep: ReproductorViewModel, modifier: Modifier, alCerrar: () -> Unit, alTemporizador: () -> Unit, alMenu: () -> Unit) = CabeceraCentrada(
+    modifier.fillMaxWidth().height(56.dp).vidrio(CircleShape).padding(horizontal = 4.dp),
+    izquierda = { IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") } },
+    derecha = {
+        if (e.conTemporizador) BotonTemporizador(e, alTemporizador)
+        IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
+    },
+) { RotuloOrigen(e, rep) }
+
+/**
+ * Los controles de Prisma en vertical, de más a menos: la canción, por dónde va, los botones (reproducir, el único con color) y,
+ * abajo y más apagado, lo que se usa de vez en cuando.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun ControlesPrisma(
+    c: Cancion, e: EstadoReproductor, rep: ReproductorViewModel, letraVisible: Boolean, alArtista: () -> Unit, alCompartir: () -> Unit, alLetra: (PasoLetra) -> Unit, alSalida: () -> Unit, alCola: () -> Unit,
+) {
+    val favs by rep.favoritos.collectAsState()
+    val apagado = LocalControlesTransparentes.current?.copy(alpha = 0.85f) ?: Paleta.TextoSec
+    Column(Modifier.padding(horizontal = Rejilla.s)) {
+        Row(Modifier.padding(start = Rejilla.xs), verticalAlignment = Alignment.CenterVertically) {
+            TextoCambiante(c, Modifier.weight(1f)) { cc ->
+                Column {
+                    Text(cc.titulo, Modifier.marquesina(), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Text(cc.artista, Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Ir al artista", role = Role.Button, onClick = alArtista), fontSize = 16.sp, color = apagado, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            BotonFavorito(c.id in favs, LocalControlesTransparentes.current ?: Paleta.Texto) { rep.alternarFavorito(c.id) }
+        }
+        Barra(e, rep, e.infoAudio, conCaja = false)
+        Row(Modifier.fillMaxWidth().padding(top = Rejilla.xs), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            BotonGrupo(Iconos.Aleatorio, "Aleatorio", e.aleatorio, rep::aleatorio, CircleShape)
+            BotonAncho(Modifier.width(56.dp), Iconos.Anterior, "Anterior", false, rep::anterior, 48.dp)
+            BotonAncho(Modifier.width(64.dp), if (e.reproduciendo) Iconos.Pausa else Iconos.Reproducir, if (e.reproduciendo) "Pausa" else "Reproducir", true, rep::alternar)
+            BotonAncho(Modifier.width(56.dp), Iconos.Siguiente, "Siguiente", false, rep::siguiente, 48.dp)
+            BotonGrupo(if (e.repetir == Repetir.UNA) Iconos.RepetirUna else Iconos.Repetir, "Repetir", e.repetir != Repetir.NO, rep::repetir, CircleShape)
+        }
+        Row(Modifier.fillMaxWidth().padding(top = Rejilla.xs, bottom = Rejilla.xs), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            BotonCuadrado(Iconos.Letra, textoBotonLetra(rep, letraVisible), letraVisible || hayVersoEnVivo(rep)) { alLetra(PasoLetra.SIGUIENTE) }
+            BotonSalida(e, alSalida)
+            BotonCompartir(apagado, alCompartir)
+            IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción", tint = apagado) }
+        }
     }
 }
 
@@ -679,17 +758,19 @@ private fun PrincipalSobreVideo(
     val veloArriba by androidx.compose.animation.core.animateFloatAsState(if (barraVisible) 0.55f else 0.15f, tween(ms(260)), label = "velo-cabecera")
     val presencia by androidx.compose.animation.core.animateFloatAsState(if (controles) 1f else 0f, tween(ms(260)), label = "controles")
     Box(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = veloArriba), 0.3f to Color.Transparent))
+        Modifier.fillMaxSize().then(if (esPrisma && !libres) Modifier else Modifier.background(Brush.verticalGradient(0f to Color.Black.copy(alpha = veloArriba), 0.3f to Color.Transparent)))
             .alMoverRaton { controles = true; alBarra(true) }.pointerInput(Unit) { detectTapGestures { tocar() } },
     ) {
         if (!esCristal && !libres) Box(Modifier.fillMaxSize().graphicsLayer { alpha = presencia }.background(Brush.verticalGradient(0.35f to Color.Transparent, 0.68f to Paleta.Lienzo.copy(alpha = 0.82f), 1f to Paleta.Lienzo)))
         Column(Modifier.fillMaxSize().zonaSeguraCentrada().padding(horizontal = 12.dp).padding(bottom = 4.dp)) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides Color.White) {
+            // En Prisma la cabecera va en su cristal, con los colores del tema, y no necesita un velo.
+            val enCristal = esPrisma && !libres
+            androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides if (enCristal) Paleta.Texto else Color.White) {
                 // Se esconde sola, como en vertical, y vuelve deslizando hacia abajo desde arriba o tocando el vídeo.
                 Box(Modifier.fillMaxWidth().height(48.dp)) {
                 androidx.compose.animation.AnimatedVisibility(barraVisible, enter = fadeIn(tween(ms(180))) + slideInVertically(tween(ms(220))) { -it }, exit = fadeOut(tween(ms(160))) + slideOutVertically(tween(ms(200))) { -it }) {
-                CabeceraCentrada(
-                    Modifier.fillMaxSize(),
+                conVidrio { CabeceraCentrada(
+                    Modifier.fillMaxSize().then(if (enCristal) Modifier.vidrio(CircleShape) else Modifier),
                     izquierda = {
                         IconButton(onClick = alCerrar) { Icon(Iconos.Abajo, "Minimizar el reproductor") }
                         BotonTemporizador(e, alTemporizador)
@@ -697,11 +778,11 @@ private fun PrincipalSobreVideo(
                     },
                     derecha = {
                         IconButton(onClick = { Ajustes.fijarVideoDeFondo(false) }) { Icon(Iconos.Reducir, "Poner el vídeo a un lado") }
-                        BotonFavorito(c.id in favs, Color.White) { rep.alternarFavorito(c.id) }
+                        BotonFavorito(c.id in favs, LocalContentColor.current) { rep.alternarFavorito(c.id) }
                         IconButton(onClick = alCola) { Icon(Iconos.ColaMusica, "Cola de reproducción") }
                         IconButton(onClick = alMenu) { Icon(Iconos.Mas3, "Más opciones") }
                     },
-                ) { RotuloOrigen(e, rep) }
+                ) { RotuloOrigen(e, rep) } }
                 }
                 }
             }
@@ -911,16 +992,17 @@ internal fun BotonAncho(modifier: Modifier, icono: androidx.compose.ui.graphics.
     val a = Animacion.CONTROLES
     val interaccion = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     // Cristal: los símbolos grandes y sueltos, como en iOS. Escena: igual, con el de reproducir en un círculo blanco.
+    // Prisma: igual, con el de reproducir relleno del acento, el único que lo está.
     if (esCristal || esEscena) {
-        val redondo = principal && esEscena && libre == null
+        val redondo = principal && (esEscena || esPrisma) && libre == null
         Box(modifier.height(alto + 8.dp), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(alto + 8.dp).encogerAlPulsar(interaccion, a).clip(CircleShape).background(if (redondo) Color.White else Color.Transparent)
+                Modifier.size(alto + 8.dp).encogerAlPulsar(interaccion, a).clip(CircleShape).background(if (!redondo) Color.Transparent else if (esPrisma) Paleta.Primario else Color.White)
                     .clickable(interaccion, androidx.compose.foundation.LocalIndication.current, onClick = alPulsar).semantics { contentDescription = descripcion },
                 contentAlignment = Alignment.Center,
             ) {
-                val tinte = if (libre != null) libre else if (redondo) Color.Black else Paleta.Texto
-                val lado = if (redondo) 32.dp else if (principal) (if (alto < 48.dp) 44.dp else 52.dp) else if (alto < 48.dp) 34.dp else 40.dp
+                val tinte = if (libre != null) libre else if (redondo) (if (esPrisma) Paleta.SobrePrimario else Color.Black) else Paleta.Texto
+                val lado = if (esPrisma) (if (principal) 32.dp else 28.dp) else if (redondo) 32.dp else if (principal) (if (alto < 48.dp) 44.dp else 52.dp) else if (alto < 48.dp) 34.dp else 40.dp
                 if (principal && (icono == Iconos.Pausa || icono == Iconos.Reproducir)) IconoPlayPausa(icono == Iconos.Pausa, tinte, Modifier.size(lado))
                 else Icon(icono, null, Modifier.size(lado), tint = tinte)
             }
@@ -956,7 +1038,7 @@ private fun BotonEstado(
     val libre = LocalControlesTransparentes.current
     val a = Animacion.CONTROLES
     val fondo by androidx.compose.animation.animateColorAsState(if (activo) Paleta.Activo else Paleta.Neutro, a.spec(tween(ms(200))), label = "fondo-boton")
-    val tinte by androidx.compose.animation.animateColorAsState(if (activo) Paleta.Secundario else if (libre != null) libre else if (esCristal || esEscena) Paleta.Texto.copy(alpha = 0.8f) else Paleta.TextoSec, a.spec(tween(ms(200))), label = "tinte-boton")
+    val tinte by androidx.compose.animation.animateColorAsState(if (activo) (if (esPrisma) Paleta.Primario else Paleta.Secundario) else if (libre != null) libre else if (esPrisma) Paleta.TextoSec else if (esCristal || esEscena) Paleta.Texto.copy(alpha = 0.8f) else Paleta.TextoSec, a.spec(tween(ms(200))), label = "tinte-boton")
     // Cristal y Escena: sin caja. Activo, en Cristal lleva un círculo tenue detrás y en Escena, un punto debajo.
     val suelto = esCristal || esEscena
     Box(
@@ -967,17 +1049,17 @@ private fun BotonEstado(
         contentAlignment = Alignment.Center,
     ) {
         if (a.activa) AnimatedContent(icono, label = "icono-estado", transitionSpec = { fadeIn(tween(ms(160))) togetherWith fadeOut(tween(ms(100))) }) { ic ->
-            Icon(ic, null, Modifier.size(22.dp), tint = tinte)
-        } else Icon(icono, null, Modifier.size(22.dp), tint = tinte)
+            Icon(ic, null, Modifier.size(if (esPrisma) 24.dp else 22.dp), tint = tinte)
+        } else Icon(icono, null, Modifier.size(if (esPrisma) 24.dp else 22.dp), tint = tinte)
     }
 }
 
-/** Barra de progreso y volumen: del acento en Material; blancas en Cristal y Escena, donde el acento marca solo lo activo. */
+/** Barra de progreso y volumen: del acento en Material; blancas en Cristal y Escena, donde el acento marca solo lo activo. En Prisma, el avance lleva el acento. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun coloresTransporte(): androidx.compose.material3.SliderColors {
     val libre = LocalControlesTransparentes.current
-    val color = if (libre != null) libre else if (esCristal || esEscena) Paleta.Texto else Paleta.Secundario
+    val color = if (libre != null) libre else if (esPrisma) Paleta.Primario else if (esCristal || esEscena) Paleta.Texto else Paleta.Secundario
     return SliderDefaults.colors(thumbColor = color, activeTrackColor = color, inactiveTrackColor = if (libre != null) libre.copy(alpha = 0.35f) else Paleta.Borde)
 }
 
@@ -1115,7 +1197,7 @@ private fun LetraEnPantalla(
     // Sin fondo va en blanco sea cual sea el tema, con lo que no suena menos apagado: sobre un vídeo claro se perdía.
     val suelta = LocalLetraSuelta.current
     val tinta = if (suelta) Color.White else Paleta.Texto
-    val tintaApagada = if (suelta) Color.White.copy(alpha = 0.68f) else if (esEscena) Color.White.copy(alpha = 0.45f) else Paleta.TextoSec.copy(alpha = 0.55f)
+    val tintaApagada = if (suelta) Color.White.copy(alpha = 0.68f) else if (esPrisma) Paleta.TextoSec else if (esEscena) Color.White.copy(alpha = 0.45f) else Paleta.TextoSec.copy(alpha = 0.55f)
     val pivote = when (alineacion) { TextAlign.Center -> 0.5f; TextAlign.End -> 1f; else -> 0f }
     var arrastre by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
     val ambitoLetra = rememberCoroutineScope()
@@ -1349,7 +1431,7 @@ private fun SelectorColas(e: EstadoReproductor, rep: ReproductorViewModel) {
     var menu by remember { mutableStateOf(false) }
     var renombrando by remember { mutableStateOf(false) }
     val anterior by rep.colaAnterior.collectAsState()
-    FilaDeslizante(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FilaDeslizante(Modifier.aSangre().padding(vertical = 4.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         anterior?.let { a -> item(key = "anterior") { ChipFiltro("Recuperar anterior · ${a.canciones.size}", false, Iconos.Deshacer) { rep.recuperarCola() } } }
         items(v.colas, key = { it.id }) { cola ->
             val activa = cola.id == v.activa
@@ -1405,7 +1487,9 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
         SelectorColas(e, rep)
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("${e.cola.size} canciones · ${formatearDuracionLarga(e.cola.sumOf { it.duracionMs })} ", fontSize = 12.sp, color = Paleta.TextoSec)
+                val duracion = formatearDuracionLarga(e.cola.sumOf { it.duracionMs })
+                // En el móvil no cabe junto a los botones: en dos líneas enteras, y no partido por donde caiga.
+                Text("${e.cola.size} canciones${if (tele) " · " else "\n"}$duracion ", fontSize = 12.sp, color = Paleta.TextoSec)
             }
             // Ordena lo que queda por tonalidad y tempo para que las mezclas suenen como las de un DJ.
             BotonContorno(onClick = rep::ordenarParaMezclar, enabled = ordenando == null && e.cola.size - e.indice > 2) {
@@ -1424,7 +1508,11 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
         if (ordenando == null) mensaje?.let { Text(it, Modifier.padding(bottom = 8.dp), fontSize = 12.sp, color = Paleta.Secundario) }
         val colaSize by rememberUpdatedState(e.cola.size)
         val hapticaCola = androidx.compose.ui.platform.LocalHapticFeedback.current
-        LazyColumn(Modifier.fillMaxSize(), state = estadoLista) {
+        // La lista se desvanece bajo los botones y sobre los controles, en vez de cortarse.
+        LazyColumn(
+            Modifier.fillMaxSize().then(if (tele) Modifier else Modifier.fundirBordes(Rejilla.s, Rejilla.s)), state = estadoLista,
+            contentPadding = PaddingValues(vertical = if (tele) 0.dp else Rejilla.xs),
+        ) {
             itemsIndexed(e.cola, key = { i, c -> "${c.id}#${e.cola.take(i).count { it.id == c.id }}" }, contentType = { _, _ -> "cancion-cola" }) { i, c ->
                 val actual = i == e.indice
                 val posicion by rememberUpdatedState(i)
@@ -1442,10 +1530,10 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
                             shadowElevation = 12f * elevacion; shape = RoundedCornerShape(12.dp); clip = elevacion > 0f
                         }
                         .fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp))
-                        .background(if (arrastrando) Paleta.Elevada else if (actual && !esEscena) Paleta.Superficie else Color.Transparent)
+                        .background(if (arrastrando) Paleta.Elevada else if (actual && !esEscena && !esPrisma) Paleta.Superficie else Color.Transparent)
                         // En la tele la fila no es un solo botón: con el mando, lo que hay dentro (quitar, subir, bajar) no
                         // se alcanzaba, porque el foco solo salta a lo que está al lado, no a lo que está dentro.
-                        .then(if (!tele) Modifier.clickable { rep.saltarA(i) } else Modifier).padding(start = 8.dp),
+                        .then(if (!tele) Modifier.clickable { rep.saltarA(i) } else Modifier).padding(start = if (esPrisma) 0.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
@@ -1456,14 +1544,15 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
                         ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                    Portada(c.uri, 44.dp, lado = 96)
-                    Spacer(Modifier.width(12.dp))
+                    Portada(c.uri, if (esPrisma) 48.dp else 44.dp, lado = if (esPrisma) 160 else 96)
+                    Spacer(Modifier.width(if (esPrisma) Rejilla.s else 12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(c.titulo, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (actual) Paleta.Primario else Paleta.Texto, fontWeight = if (actual) FontWeight.SemiBold else FontWeight.Normal)
                         // Tempo y tonalidad, si ya se analizaron: «Artista · 128 BPM · 8A».
                         val datos = analisis[c.id]?.let { a -> listOfNotNull(a.bpm?.let { "${it.roundToInt()} BPM" }, a.camelot?.toString()) }.orEmpty()
                         Text((listOf(c.artista) + datos).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = Paleta.TextoSec)
                     }
+                    if (esPrisma) Spacer(Modifier.width(Rejilla.xs))
                     Text(formatearTiempo(c.duracionMs), fontSize = 12.sp, color = Paleta.TextoSec)
                     if (tele) Spacer(Modifier.width(8.dp))
                     }

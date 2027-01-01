@@ -22,7 +22,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 private fun Seccion(texto: String) =
-    if (esCristal) Text(texto, Modifier.fillMaxWidth().resaltable(texto).padding(start = 16.dp, top = 22.dp, bottom = 6.dp), fontSize = 15.sp, color = Paleta.TextoSec)
+    if (esPrisma) Text(texto, Modifier.fillMaxWidth().resaltable(texto).padding(start = Rejilla.s, top = Rejilla.l, bottom = Rejilla.xs), fontSize = 13.sp, color = Paleta.TextoSec, fontWeight = FontWeight.SemiBold)
+    else if (esCristal) Text(texto, Modifier.fillMaxWidth().resaltable(texto).padding(start = 16.dp, top = 22.dp, bottom = 6.dp), fontSize = 15.sp, color = Paleta.TextoSec)
     else if (esEscena) Text(texto, Modifier.fillMaxWidth().resaltable(texto).padding(start = 16.dp, top = 26.dp, bottom = 8.dp), fontSize = 19.sp, color = Paleta.Texto, fontWeight = FontWeight.ExtraBold, fontFamily = Manrope)
     else Text(texto, Modifier.fillMaxWidth().resaltable(texto).padding(start = 8.dp, top = 18.dp, bottom = 6.dp), fontSize = 13.sp, color = Paleta.Secundario, fontWeight = FontWeight.SemiBold)
 
@@ -33,7 +34,7 @@ private fun Seccion(texto: String) =
  */
 @Composable
 private fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable ColumnScope.() -> Unit) {
-    if (esCristal) Box(modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Paleta.Superficie)) {
+    if (esCristal) Box(modifier.fillMaxWidth().clip(RoundedCornerShape(if (esPrisma) 24.dp else 22.dp)).background(Paleta.Superficie)) {
         Column(Modifier.fillMaxWidth(), content = contenido)
         Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.dp).background(Paleta.Superficie))
     }
@@ -43,11 +44,11 @@ private fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable Column
 
 /** Separación de Cristal bajo las filas con icono (empieza en el texto) y color de sus iconos (el acento). */
 private val separacion: Modifier get() = if (esCristal) Modifier.separacionCristal(56.dp) else Modifier
-private val tinteIcono get() = if (esCristal) Paleta.Primario else Paleta.TextoSec
+private val tinteIcono get() = if (esCristal && !esPrisma) Paleta.Primario else Paleta.TextoSec
 
 @Composable
 private fun FilaAjuste(icono: ImageVector, titulo: String, detalle: String?, alPulsar: () -> Unit) {
-    Row(Modifier.fillMaxWidth().then(separacion).resaltable(titulo).clickable(onClick = alPulsar).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(separacion).resaltable(titulo).clickable(onClick = alPulsar).padding(horizontal = 16.dp, vertical = if (esPrisma) 16.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icono, null, tint = tinteIcono)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
@@ -60,7 +61,7 @@ private fun FilaAjuste(icono: ImageVector, titulo: String, detalle: String?, alP
 
 @Composable
 internal fun FilaInterruptor(icono: ImageVector, titulo: String, detalle: String?, valor: Boolean, alCambiar: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().then(separacion).resaltable(titulo).clickable { alCambiar(!valor) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(separacion).resaltable(titulo).clickable { alCambiar(!valor) }.padding(horizontal = 16.dp, vertical = if (esPrisma) 16.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icono, null, tint = tinteIcono)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
@@ -235,9 +236,10 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                 }
                 // Cristal ya es negro puro en oscuro y usa sus propios colores: AMOLED y color dinámico no aplican.
                 if (!esCristal) FilaInterruptor(Iconos.Luna, "Oscuro AMOLED", "Fondo negro puro (en tema oscuro)", Ajustes.amoled, Ajustes::fijarAmoled)
-                FilaInterruptor(Iconos.Paleta, "Color según la canción", "El color de acento sigue la portada de lo que suena", Ajustes.colorSegunCancion, Ajustes::fijarColorSegunCancion)
+                // Prisma tiene un solo acento: no cambia con cada portada.
+                if (!esPrisma) FilaInterruptor(Iconos.Paleta, "Color según la canción", "El color de acento sigue la portada de lo que suena", Ajustes.colorSegunCancion, Ajustes::fijarColorSegunCancion)
                 if (!esCristal && android.os.Build.VERSION.SDK_INT >= 31)
-                    FilaInterruptor(Iconos.Paleta, "Color dinámico", if (dev.arranque.musica.tele.Tele.enPc) "Usar el color de acento de Windows" else "Usar los colores de tu fondo de pantalla", Ajustes.colorDinamico, Ajustes::fijarColorDinamico)
+                    FilaInterruptor(Iconos.Paleta, "Color dinámico", if (dev.arranque.musica.tele.Tele.enPc) "Usar el color de acento ${dev.arranque.musica.tele.Tele.delSistema}" else "Usar los colores de tu fondo de pantalla", Ajustes.colorDinamico, Ajustes::fijarColorDinamico)
             }
         }
         item { Seccion("Color de acento") }
@@ -252,7 +254,7 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                 }
                 if (!esCristal && !esEscena && Ajustes.colorDinamico && android.os.Build.VERSION.SDK_INT >= 31 && Ajustes.acento !in Acentos.lista.indices)
                     Text("Con el color dinámico, «Predeterminado» usa el de tu fondo de pantalla.", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), fontSize = 12.sp, color = Paleta.TextoSec)
-                if (!esEscena && Ajustes.colorSegunCancion)
+                if (!esEscena && !esPrisma && Ajustes.colorSegunCancion)
                     Text("En el reproductor manda el color de la portada («Color según la canción»).", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), fontSize = 12.sp, color = Paleta.TextoSec)
             }
         }
@@ -268,12 +270,13 @@ fun PantallaApariencia(alAnimaciones: () -> Unit = {}) {
                         "Cuánto se ve lo que pasa por detrás de la barra de pestañas. ${if (dev.arranque.musica.tele.Tele.enPc) "" else "El desenfoque necesita Android 12 o posterior."}",
                         Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), fontSize = 12.sp, color = Paleta.TextoSec,
                     )
-                    FilaInterruptor(
+                    // Los bordes difuminados son de Cristal: en Prisma nada tapa las listas por arriba.
+                    if (!esPrisma) FilaInterruptor(
                         Iconos.Desenfoque, "Borde superior desenfocado",
                         "Las listas se difuminan poco a poco al pasar bajo la barra de arriba${notaAndroid("Android 12+")}",
                         Ajustes.desenfoqueArriba, Ajustes::fijarDesenfoqueArriba,
                     )
-                    FilaInterruptor(
+                    if (!esPrisma) FilaInterruptor(
                         Iconos.Desenfoque, "Borde inferior desenfocado",
                         "Las listas se difuminan poco a poco al pasar bajo la barra de pestañas${notaAndroid("Android 12+")}",
                         Ajustes.desenfoqueAbajo, Ajustes::fijarDesenfoqueAbajo,
@@ -356,6 +359,7 @@ private fun iconoDe(s: dev.arranque.musica.domain.SeccionInicio): ImageVector = 
 @Composable
 private fun MuestraEstilo(e: EstiloApp) {
     if (e == EstiloApp.ESCENA) { MuestraEscena(); return }
+    if (e == EstiloApp.PRISMA) { MuestraPrisma(); return }
     val cristal = e == EstiloApp.CRISTAL
     val fondo = if (cristal) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color(0xFF121412)
     val acento = if (cristal) androidx.compose.ui.graphics.Color(0xFF0A84FF) else androidx.compose.ui.graphics.Color(0xFF76F265)
@@ -381,6 +385,18 @@ private fun MuestraEscena() {
         Box(Modifier.padding(start = 5.dp, top = 6.dp).size(30.dp, 22.dp).clip(RoundedCornerShape(3.dp)).background(c(0xFF3A3A3A)))
         Box(Modifier.padding(start = 5.dp, top = 32.dp).size(width = 18.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(blanco))
         Box(Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 5.dp).size(11.dp).clip(RoundedCornerShape(50)).background(c(0xFF1ED760)))
+    }
+}
+
+/** Miniatura de Prisma: gris neutro, la portada, el botón principal en el acento y el muelle que flota. */
+@Composable
+private fun MuestraPrisma() {
+    val d = paletaPrismaOscura
+    Box(Modifier.size(width = 40.dp, height = 56.dp).clip(RoundedCornerShape(8.dp)).background(d.lienzo).border(1.dp, Paleta.Borde, RoundedCornerShape(8.dp))) {
+        Box(Modifier.padding(start = 4.dp, top = 4.dp).size(32.dp, 24.dp).clip(RoundedCornerShape(4.dp)).background(d.borde))
+        Box(Modifier.padding(start = 4.dp, top = 32.dp).size(12.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(d.texto))
+        Box(Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 31.dp).size(12.dp, 6.dp).clip(RoundedCornerShape(50)).background(d.primario))
+        Box(Modifier.align(Alignment.BottomCenter).padding(4.dp).fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(d.contenedorPrimario).border(0.5.dp, d.texto.copy(alpha = 0.3f), RoundedCornerShape(5.dp)))
     }
 }
 
@@ -758,7 +774,7 @@ fun PantallaAjustesSonido(rep: ReproductorViewModel) {
             Tarjeta {
                 FilaInterruptor(
                     Iconos.Altavoz, "Salida exclusiva (bit-perfect)",
-                    "El audio va directo a la tarjeta de sonido o al DAC, sin pasar por el mezclador de Windows y a su frecuencia original. Mientras suena, las demás apps se quedan sin sonido",
+                    "El audio va directo a la tarjeta de sonido o al DAC, sin pasar por el mezclador ${dev.arranque.musica.tele.Tele.delSistema} y a su frecuencia original. Mientras suena, las demás apps se quedan sin sonido",
                     a.bitPerfectUsb,
                 ) { v -> rep.cambiarAudio { it.copy(bitPerfectUsb = v) } }
             }
@@ -891,8 +907,8 @@ fun PantallaAjustesOverlay() {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Para mostrar los botones sobre Waze o Google Maps, Android necesita que lo autorices tú en sus ajustes:")
-                Text((if (dibuja) "✔" else "•") + " Mostrar sobre otras apps: dibujar estos tres botones encima de otras apps.")
-                Text((if (uso) "✔" else "•") + " Acceso al uso: saber cuándo abres una app de navegación.")
+                Permiso(dibuja, "Mostrar sobre otras apps: dibujar estos tres botones encima de otras apps.")
+                Permiso(uso, "Acceso al uso: saber cuándo abres una app de navegación.")
                 Text("Se abrirán los ajustes del sistema. Si no quieres, pulsa «Ahora no» y la opción seguirá apagada.", fontSize = 12.sp, color = Paleta.TextoSec)
                 HorizontalDivider(color = Paleta.Borde)
                 Text("¿Android dice «Se ha denegado el acceso a la aplicación»?", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -1134,4 +1150,11 @@ fun PantallaAjustesYouTube(abrirArtista: (String) -> Unit = {}) {
             )
         }
     }
+}
+
+/** Un permiso de los que hacen falta, con su marca cuando ya está dado. */
+@Composable
+private fun Permiso(dado: Boolean, texto: String) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (dado) Icon(Iconos.Check, "Concedido", Modifier.size(20.dp), tint = Paleta.Primario) else Text("•", Modifier.width(20.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    Text(texto, Modifier.weight(1f))
 }

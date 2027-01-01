@@ -1,6 +1,6 @@
 # Changelog
 
-Todos los cambios relevantes de Ignis Tube para Android, Google TV y Windows.
+Todos los cambios relevantes de Ignis Tube para Android, Google TV, Windows y Linux.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [Versionado Semántico](https://semver.org/lang/es/).
 
@@ -11,10 +11,18 @@ lo anterior está en su CHANGELOG.
 
 ### Añadido
 
+- **Prisma, un estilo nuevo** (Ajustes → Apariencia), en el móvil, el PC y la tele: colores neutros con uno solo de acento, cuatro tamaños
+  de letra, iconos de línea y cristal líquido, que dobla lo que pasa por detrás, solo en lo que flota. Inicio empieza con una sola
+  propuesta en grande y deja las herramientas al final; lo que suena y las pestañas van juntos en una pieza; y en el reproductor la
+  portada llega de borde a borde. Los géneros de Explorar conservan su color, más suave. En claro y en oscuro.
 - **Ignis Tube para Windows**: la misma app que la del móvil, con las mismas pantallas, los tres estilos (también el cristal
   desenfocado) y los mismos ajustes: Explorar, Descubrir, listas y mezclas, editor de transiciones, letra, videoclip al compás,
   ecualizador, historial, tu año en música y copia de seguridad. Se adapta al tamaño de la ventana. Suena también APE, WavPack, DSD
   y WMA. Al cerrar la ventana sigue junto al reloj.
+- **Ignis Tube para Linux**, también en Bazzite: la misma app que la de Windows. Se instala con una orden, sin contraseña ni tocar el
+  sistema, y se actualiza sola. Las teclas multimedia, los auriculares y la tarjeta de lo que suena del escritorio la manejan, también
+  cuando suena en el móvil o en la tele. Usa el tema, el color de acento, la escala, las notificaciones y el selector de archivos de
+  KDE y GNOME.
 - **Las mismas listas y favoritas en el móvil, el PC y la tele**: lo que se crea, se cambia o se borra en uno pasa a los demás al
   momento por la Wi-Fi de casa. Lo que se cambia sin conexión se junta al volver. Las canciones que solo están en un aparato no se
   pierden de la lista.
@@ -74,9 +82,14 @@ lo anterior está en su CHANGELOG.
 - **Elegir qué lleva la tarjeta**: logo y nombre de la app, solo el logo o ninguno, y con o sin el texto «Vídeo musical». Se recuerda.
 - **Letra sin fondo** (Ajustes → Letra, o el botón de la propia letra): los versos y la letra entera van directamente sobre el vídeo o
   la portada, sin caja y sin oscurecerlos, con una sombra para que se lean. En los tres estilos; en el PC viene puesta.
+- **Controles en la notificación con la música en otro aparato**: si suena en el PC o en la tele, el móvil enseña qué suena y dónde en
+  la notificación y en la pantalla de bloqueo, y desde ahí se pausa, se pasa de canción, se adelanta y se cambia su volumen.
 
 ### Cambiado
 
+- **Los filtros de Biblioteca y los buscadores flotan sobre las listas**, que pasan por debajo y se desvanecen hasta el título en vez de
+  cortarse; en Cristal y Prisma son de cristal. El número de discos y el filtro de formato van con la lista y se van al bajar, para
+  ver más portadas. La cola también se funde arriba y abajo. En todos los estilos, en el móvil y el PC.
 - «Compartir con la tele» pasa a llamarse **«Tele y PC»** en Ajustes.
 - **Si ya tienes la canción, suena la tuya**: al poner algo de YouTube Music desde cualquier sitio (búsqueda, discos, mixes, listas,
   radio o cola), si está en tu biblioteca suena tu archivo, con más calidad y sin gastar datos. En las listas, esas canciones llevan
@@ -97,11 +110,16 @@ lo anterior está en su CHANGELOG.
   app, también sin conexión. Se bajan más a la vez, y Explorar recuerda los géneros con su foto.
 - **La app de Windows se abre en la mitad de tiempo**, y gasta menos procesador al hacerlo.
 - **En el PC, la letra se mueve arrastrándola** sin más, sin mantenerla pulsada, y es más grande en ventanas grandes.
+- **El vídeo que se comparte empieza justo donde va la canción**: si suena por 1:36, empieza en 1:36, aunque el videoclip lleve
+  introducción o cortes. Se ve de cerca dónde empieza y dónde acaba, y con los tiradores se recorta o se alarga, de 3 a 30 segundos.
+  En el móvil y en el PC. El enlace del vídeo también se abre por ahí.
 
 ### Corregido
 
-- **El buscador de Explorar ocupa menos y ya no va pegado a lo de debajo**: la barra es más baja y los géneros y resultados se
-  desvanecen antes de llegar a ella, en los tres estilos y también en el PC.
+- **El buscador de Explorar ocupa menos y ya no va pegado a lo de debajo**: la barra es más baja y los géneros y resultados empiezan
+  un poco más abajo, en los cuatro estilos y también en el PC.
+- En la cola, el ecualizador y las estadísticas, las filas de botones que se deslizan ya no se cortan antes de llegar al borde.
+- En Cristal, al cambiar entre claro y oscuro las pestañas ya no se quedan con el color del tema anterior.
 - En Cristal, el difuminado de la cabecera ya no tapa los filtros de Biblioteca ni los del buscador.
 - **La app ya no puede cerrarse al recuperar la cola en pausa**, ni al pedir sin conexión una canción que no llega a sonar: el
   servicio de música solo se arranca al ir a sonar, y si al final no suena, se quita solo.
@@ -126,6 +144,9 @@ lo anterior está en su CHANGELOG.
   sale cuando hay algo pasando por debajo.
 - En Windows, con la ventana maximizada ya no queda una línea blanca junto a la barra de tareas.
 - Al soltar la letra entera después de moverla, a veces se quedaba descolocada y con el fondo de estar agarrada.
+- Las canciones que están en el móvil y en el PC salen una sola vez aunque cambien el disco, las etiquetas o el nombre del archivo, o
+  aunque se muevan de carpeta en uno de los dos. Si ya se había copiado una que tenías, se quita la copia. Tampoco se repiten en las
+  listas, y el corazón es el mismo en los dos.
 
 ## [0.1.0-beta.1] - 2026-12-23
 
