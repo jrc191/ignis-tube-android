@@ -1488,8 +1488,8 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 val duracion = formatearDuracionLarga(e.cola.sumOf { it.duracionMs })
-                // En Prisma no cabe junto a los botones: en dos líneas enteras, y no partido por donde caiga.
-                Text("${e.cola.size} canciones${if (esPrisma) "\n" else " · "}$duracion ", fontSize = 12.sp, color = Paleta.TextoSec)
+                // En el móvil no cabe junto a los botones: en dos líneas enteras, y no partido por donde caiga.
+                Text("${e.cola.size} canciones${if (tele) " · " else "\n"}$duracion ", fontSize = 12.sp, color = Paleta.TextoSec)
             }
             // Ordena lo que queda por tonalidad y tempo para que las mezclas suenen como las de un DJ.
             BotonContorno(onClick = rep::ordenarParaMezclar, enabled = ordenando == null && e.cola.size - e.indice > 2) {
@@ -1508,10 +1508,10 @@ private fun VistaCola(e: EstadoReproductor, rep: ReproductorViewModel, alQuitar:
         if (ordenando == null) mensaje?.let { Text(it, Modifier.padding(bottom = 8.dp), fontSize = 12.sp, color = Paleta.Secundario) }
         val colaSize by rememberUpdatedState(e.cola.size)
         val hapticaCola = androidx.compose.ui.platform.LocalHapticFeedback.current
-        // Prisma: la lista se desvanece bajo los botones y sobre los controles, en vez de cortarse.
+        // La lista se desvanece bajo los botones y sobre los controles, en vez de cortarse.
         LazyColumn(
-            Modifier.fillMaxSize().then(if (esPrisma) Modifier.fundirBordes(Rejilla.s, Rejilla.s) else Modifier), state = estadoLista,
-            contentPadding = PaddingValues(vertical = if (esPrisma) Rejilla.xs else 0.dp),
+            Modifier.fillMaxSize().then(if (tele) Modifier else Modifier.fundirBordes(Rejilla.s, Rejilla.s)), state = estadoLista,
+            contentPadding = PaddingValues(vertical = if (tele) 0.dp else Rejilla.xs),
         ) {
             itemsIndexed(e.cola, key = { i, c -> "${c.id}#${e.cola.take(i).count { it.id == c.id }}" }, contentType = { _, _ -> "cancion-cola" }) { i, c ->
                 val actual = i == e.indice

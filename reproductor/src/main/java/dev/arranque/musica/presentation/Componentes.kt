@@ -41,11 +41,12 @@ import androidx.compose.ui.unit.sp
 import dev.arranque.musica.domain.Cancion
 import dev.arranque.musica.domain.EstadoReproductor
 import dev.arranque.musica.domain.formatearTiempo
+import dev.chrisbanes.haze.hazeSource
 
 /** Alto de las barras de abajo: las listas lo suman a su final para que lo último no quede tapado por la barra translúcida. */
 val LocalRellenoInferior = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
-/** Alto de lo que flota arriba en Prisma (ver [BajoFiltros]): las listas lo suman a su principio y luego pasan por debajo. */
+/** Alto de los filtros que flotan arriba (ver [BajoFiltros]): las listas lo suman a su principio y luego pasan por debajo. */
 internal val LocalRellenoSuperior = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 @Composable
@@ -100,6 +101,29 @@ fun DialogoFormulario(
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { contenido(true) }
             }
+        }
+    }
+}
+
+/** true donde los filtros flotan sobre el contenido: en Cristal y Prisma, los [ChipFiltro] y el [SelectorSegmentado] van entonces de cristal. */
+internal val LocalFiltrosDeCristal = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
+ * Filtros que flotan sobre su contenido, de cristal o macizos según el estilo: las listas empiezan debajo, pasan por detrás al bajar y se
+ * desvanecen poco a poco hasta el título, sin un corte. El cristal necesita un fondo pintado detrás: sin él no desenfoca los huecos.
+ * Las listas tienen que usar [conInferior], que les deja el sitio de arriba.
+ */
+@Composable
+internal fun BajoFiltros(filtros: @Composable () -> Unit, contenido: @Composable () -> Unit) {
+    val fuente = dev.chrisbanes.haze.rememberHazeState()
+    val densidad = androidx.compose.ui.platform.LocalDensity.current
+    var alto by remember { mutableStateOf(Rejilla.toque + Rejilla.s) }
+    Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalRellenoSuperior provides alto) {
+            Box(Modifier.fillMaxSize().then(if (esCristal) Modifier.hazeSource(fuente).background(Paleta.Lienzo) else Modifier).fundirBordes(alto, 0.dp)) { contenido() }
+        }
+        CompositionLocalProvider(LocalVidrio provides fuente, LocalFiltrosDeCristal provides true) {
+            Box(Modifier.fillMaxWidth().onSizeChanged { alto = with(densidad) { it.height.toDp() } }.padding(vertical = Rejilla.xs)) { filtros() }
         }
     }
 }
@@ -227,7 +251,7 @@ fun ChipFiltro(texto: String, seleccionado: Boolean, icono: ImageVector? = null,
     val escena = esEscena
     // Prisma: sin borde; el elegido, sobre un gris más claro y con el texto en el acento.
     val prisma = esPrisma && !relleno
-    val flota = prisma && LocalFiltrosDeCristal.current
+    val flota = esCristal && !relleno && LocalFiltrosDeCristal.current
     val fondo by androidx.compose.animation.animateColorAsState(
         if (flota) Paleta.Texto.copy(alpha = if (seleccionado) 0.08f else 0f) else if (prisma) (if (seleccionado) Paleta.ContenedorPrimario else Paleta.Superficie) else if (relleno || (escena && seleccionado)) Paleta.Primario else if (escena) Paleta.Tonal else Paleta.Superficie, t, label = "chip-fondo",
     )

@@ -117,11 +117,13 @@ internal class BajadaLista : androidx.compose.ui.input.nestedscroll.NestedScroll
     }
 }
 
-/** La franja difuminada bajo la barra superior; solo cuando hay algo pasando por debajo. */
+/** La franja difuminada (o desvanecida) bajo la barra superior; solo cuando hay algo pasando por debajo. */
 @Composable
 internal fun FranjaArriba(bajada: BajadaLista, modifier: Modifier) {
-    // Prisma: se desvanece, sin emborronarse.
-    if (bajada.hay && esPrisma) { Box(modifier.fillMaxWidth().height(Rejilla.s).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Paleta.Lienzo, Paleta.Lienzo.copy(alpha = 0f))))); return }
+    // Los demás: se desvanece, sin emborronarse. En un disco o una lista de Escena no: ahí la barra lleva el color de la portada.
+    if (bajada.hay && (!esCristal || esPrisma)) {
+        if (esEscena && dev.arranque.musica.escena.CabeceraEscena.activa) return
+        Box(modifier.fillMaxWidth().height(Rejilla.s).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Paleta.Lienzo, Paleta.Lienzo.copy(alpha = 0f))))); return }
     if (bajada.hay) Box(modifier.fillMaxWidth().height(26.dp).bordeDesenfocado(haciaArriba = true))
 }
 

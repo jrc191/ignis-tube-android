@@ -38,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusGroup
@@ -237,10 +236,10 @@ fun PantallaExplorar(
     Row(Modifier.fillMaxWidth().weight(1f)) {
     if (tele && !esCristal) buscador(Modifier.width(if (esEscena) 400.dp else 460.dp).fillMaxHeight())
     Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = if (tele && esCristal) 12.dp else 0.dp)) {
-        // Prisma: el buscador es de cristal y la lista pasa por detrás.
-        val flota = esPrisma && !tele
+        // El buscador flota y la lista pasa por detrás, desvaneciéndose hasta el título. En Cristal y Prisma es de cristal.
+        val deCristal = esCristal && !tele
         val fuente = dev.chrisbanes.haze.rememberHazeState()
-        LazyColumn(Modifier.fillMaxSize().then(if (flota) Modifier.hazeSource(fuente).fundirBordes(altoCampo, 0.dp) else Modifier).then(if (tele) Modifier.focusRequester(focoResultados).focusGroup() else Modifier), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (tele) 28.dp else altoCampo - 4.dp, bottom = 16.dp))) {
+        LazyColumn(Modifier.fillMaxSize().then(if (deCristal) Modifier.hazeSource(fuente).background(Paleta.Lienzo) else Modifier).then(if (tele) Modifier else Modifier.fundirBordes(altoCampo, 0.dp)).then(if (tele) Modifier.focusRequester(focoResultados).focusGroup() else Modifier), state = estadoLista, contentPadding = conInferior(PaddingValues(top = if (tele) 28.dp else altoCampo - 4.dp, bottom = 16.dp))) {
             // En la tele, las sugerencias en una línea y sin el lápiz: un solo botón por cada una.
             if (tele && sugerencias.isNotEmpty()) item(key = "sugerencias-tele") {
                 FilaDeslizante(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -309,13 +308,12 @@ fun PantallaExplorar(
         }
         if (!tele) Box(
             Modifier.fillMaxWidth()
-                .then(if (flota) Modifier else Modifier.background(Brush.verticalGradient(0f to Paleta.Lienzo, 0.72f to Paleta.Lienzo, 1f to Color.Transparent)))
                 .onSizeChanged { altoCampo = with(densidad) { it.height.toDp() } }
                 .padding(bottom = 10.dp),
         ) {
-            androidx.compose.runtime.CompositionLocalProvider(dev.arranque.musica.presentation.LocalVidrio provides if (flota) fuente else dev.arranque.musica.presentation.LocalVidrio.current) { CampoTexto(
+            androidx.compose.runtime.CompositionLocalProvider(dev.arranque.musica.presentation.LocalVidrio provides if (deCristal) fuente else dev.arranque.musica.presentation.LocalVidrio.current) { CampoTexto(
                 consulta, { sugerir = true; alCambiar(it) },
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (flota) 8.dp else 4.dp).then(if (flota) Modifier.vidrio(androidx.compose.foundation.shape.CircleShape) else Modifier).focusRequester(focoCampo).onFocusChanged { enfocado = it.hasFocus }, singleLine = true,
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (esPrisma) 8.dp else 4.dp).then(if (deCristal) Modifier.vidrio(androidx.compose.foundation.shape.CircleShape) else Modifier).focusRequester(focoCampo).onFocusChanged { enfocado = it.hasFocus }, singleLine = true,
                 placeholder = { Text("Buscar en YouTube Music", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Iconos.Buscar, null, tint = Paleta.TextoSec) },
                 trailingIcon = { if (consulta.isNotEmpty()) IconButton(onClick = { alCambiar("") }) { Icon(Iconos.Cerrar, "Borrar texto") } },
@@ -325,7 +323,7 @@ fun PantallaExplorar(
                 }),
                 shape = if (esCristal) RoundedCornerShape(50) else RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = if (flota) Color.Transparent else Paleta.Superficie, unfocusedContainerColor = if (flota) Color.Transparent else Paleta.Superficie,
+                    focusedContainerColor = if (deCristal) Color.Transparent else Paleta.Superficie, unfocusedContainerColor = if (deCristal) Color.Transparent else Paleta.Superficie,
                     unfocusedBorderColor = if (esCristal || esEscena) Color.Transparent else Paleta.Borde,
                     focusedBorderColor = if (esCristal) Color.Transparent else Paleta.Primario,
                 ),
